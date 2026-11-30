@@ -134,7 +134,7 @@ docker buildx imagetools inspect ghcr.io/bigtcze/tendo:v5.0.0 --format '{{.Manif
 
 Check it with `gh attestation verify oci://ghcr.io/bigtcze/tendo@sha256:...` and the same options as above, then set `TENDO_VERSION=v5.0.0@sha256:...` in `.env` with the full digest. Compose then pulls only that image. To update later, replace the whole value, digest included.
 
-If a check reports that no attestation was found for an older release whose `compose.yaml` or `example.env` did not change in later releases, add `--limit 100`: identical files share one digest, and the CLI fetches 30 signatures by default.
+If a check of an older release fails with `expected SourceRepositoryRef to be refs/tags/...` and the file did not change in later releases, add `--limit 100`: identical files share one digest, and the CLI fetches 30 signatures by default.
 
 ## Go back to an earlier version
 
