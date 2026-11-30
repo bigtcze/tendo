@@ -2,6 +2,8 @@ name: Release
 
 # Pushing a vX.Y.Z tag publishes ghcr.io/bigtcze/tendo with the tags vX.Y.Z, vX.Y, vX and latest,
 # then creates the GitHub release with compose.yaml and example.env attached.
+# The image and both files are signed with keyless Sigstore build provenance (GitHub artifact attestations),
+# and the release is created only after those signatures verify against this workflow and tag.
 # The release notes come from docs/releases/vX.Y.Z.md, which must already be on main.
 on:
   push:
@@ -68,6 +70,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Keyless signing: the workflow's OIDC token gets a short-lived Sigstore certificate; no signing key exists.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: docker/setup-buildx-action@v4.4.1
@@ -94,7 +99,8 @@ jobs:
             org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember.
             org.opencontainers.image.licenses=Apache-2.0
             org.opencontainers.image.url=https://github.com/bigtcze/tendo
-      - uses: docker/build-push-action@v7.4.0
+      - id: build
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -102,27 +108,59 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+      # Signs the multi-platform index digest that every published tag points to, and stores the signature
+      # both in GitHub's attestation API and next to the image in the registry.
+      - name: Sign image build provenance
+        uses: actions/attest@v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
   release:
     name: release
     needs: image
-    timeout-minutes: 5
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Stage release files
+        run: bash scripts/release-assets.sh "$RUNNER_TEMP/release-assets"
+      - name: Sign release files build provenance
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release-assets/compose.yaml
+            ${{ runner.temp }}/release-assets/example.env
+      # The same checks a self-hoster runs (docs/admin/update.md): signed by this workflow, from this tag, on a
+      # GitHub-hosted runner. A missing or mismatched signature stops the release before it is published.
+      - name: Verify signatures before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verify=(--repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            --source-ref "refs/tags/$GITHUB_REF_NAME" --deny-self-hosted-runners)
+          gh attestation verify "oci://$IMAGE:$GITHUB_REF_NAME" "${verify[@]}"
+          gh attestation verify "oci://$IMAGE:$GITHUB_REF_NAME" "${verify[@]}" --bundle-from-oci
+          for file in compose.yaml example.env; do
+            gh attestation verify "$RUNNER_TEMP/release-assets/$file" "${verify[@]}"
+          done
       - name: Create GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          assets=$(mktemp -d)
-          bash scripts/release-assets.sh "$assets"
           gh release create "$GITHUB_REF_NAME" \
             --verify-tag \
             --latest \
             --title "Tendo $GITHUB_REF_NAME" \
             --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
-            "$assets/compose.yaml" "$assets/example.env"
+            "$RUNNER_TEMP/release-assets/compose.yaml" "$RUNNER_TEMP/release-assets/example.env"

@@ -27,13 +27,20 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
 4. The `Release` workflow (`.github/workflows/release.yml`) then:
    - refuses the tag unless its commit is on `main`, passed the `required` check, and has release notes;
    - builds the image for `linux/amd64` and `linux/arm64` and pushes it as `vX.Y.Z`, `vX.Y`, `vX`, and `latest`;
-   - creates the GitHub release with the notes and attaches `compose.yaml` and `example.env` (`.env.example` under a name GitHub keeps), staged by `scripts/release-assets.sh`.
+   - signs the image's multi-platform digest with SLSA build provenance (`actions/attest`, keyless Sigstore through the workflow's OIDC token) and pushes the signature to the registry next to the image;
+   - stages `compose.yaml` and `example.env` (`.env.example` under a name GitHub keeps) with `scripts/release-assets.sh` and signs both files the same way;
+   - verifies every signature with `gh attestation verify`, pinned to this repository, `.github/workflows/release.yml`, the tag, and GitHub-hosted runners, and fails before publishing if any check fails;
+   - creates the GitHub release with the notes and attaches the two signed files.
 
-5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, and the release page lists both files.
+5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, the release page lists both files, and the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) succeed for the image and both downloaded files.
 
 The first push creates the `tendo` package on GitHub Container Registry as private. Once, in the package settings, change its visibility to public and link it to this repository.
 
 Tags are never moved or reused. A fix is a new patch release.
+
+### Signing
+
+Signing needs no key or secret: only the `image` and `release` jobs get `id-token: write` and `attestations: write`, and GitHub's OIDC token for that job is exchanged for a short-lived Sigstore certificate. Because the repository is public, signatures go to the public Sigstore transparency log. A signature proves which workflow run built the artifact from which tag; it does not prove that the code is free of defects. An artifact edited or rebuilt after the run, or one built by another workflow, a fork or a self-hosted runner, fails verification. If `gh attestation verify` fails in the workflow, the release is not created; fix the cause in a new pull request and release a new patch version, never re-run publishing for the same tag by hand.
 
 ## Compatibility rules for every change
 

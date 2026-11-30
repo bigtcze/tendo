@@ -105,6 +105,29 @@ Before version 1.0, Tendo was installed with `git clone` and built locally. Such
 
 Your data stays where it is. Without `TENDO_VERSION` in `.env`, Compose uses `latest`. From now on, follow the update steps above in the same directory. Do not move the installation to a directory with a different name: Compose names the data volume after the directory, so a new name starts with an empty database.
 
+## Check that a release is genuine
+
+Releases after 4.0.0 are signed. The release workflow signs the app image and the release's `compose.yaml` and `example.env` with [Sigstore](https://www.sigstore.dev/) build provenance, using GitHub artifact attestations. No signing key exists: GitHub issues the workflow a short-lived certificate that names the repository, the workflow file and the tag it ran for, and the signature is recorded in Sigstore's public transparency log. Releases up to 4.0.0 are not signed.
+
+Checking is optional. You need a current [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`; it fetches the signatures from GitHub. Replace `v5.0.0` with the release you install:
+
+```sh
+gh attestation verify oci://ghcr.io/bigtcze/tendo:v5.0.0 \
+  --repo bigtcze/tendo \
+  --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
+  --source-ref refs/tags/v5.0.0 \
+  --deny-self-hosted-runners
+gh attestation verify compose.yaml \
+  --repo bigtcze/tendo \
+  --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
+  --source-ref refs/tags/v5.0.0 \
+  --deny-self-hosted-runners
+```
+
+Check `example.env` the same way before you copy settings from it. Each command exits with status 0 and, in a terminal, prints `Verification succeeded!`. Any other result means the file or image did not come from that release: do not use it, and report it as described in the [security policy](../../.github/SECURITY.md). A `compose.yaml` you edited no longer verifies; keep your own changes in `.env` or an override file.
+
+The image check verifies the multi-platform image that the tag names, so it covers both `linux/amd64` and `linux/arm64`. To be sure Compose runs exactly the image you checked, pin it by digest: `docker buildx imagetools inspect ghcr.io/bigtcze/tendo:v5.0.0` prints the `Digest:`, and `gh attestation verify oci://ghcr.io/bigtcze/tendo@sha256:...` with the same options checks that digest.
+
 ## Go back to an earlier version
 
 An older Tendo cannot use a database whose schema version is newer than it supports. If an update advanced the schema, the older app stops with `database schema validation failed`, and the newer app's startup refuses with `database schema is newer than this application`.
