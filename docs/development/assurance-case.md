@@ -208,7 +208,7 @@ Enforcement: `.github/workflows/release.yml` signs the published multi-platform 
 |---|---|---|
 | A release is published only when the image and both files carry valid signatures from this workflow and tag | `release.yml` job `release`, step `Verify signatures before publishing` | release |
 
-Releases up to 4.0.0 were published before signing and carry no signatures. The release workflow runs only for a pushed tag, so signing is first exercised by the next release; pull requests cannot run it.
+Releases up to 4.0.0 were published before signing and carry no signatures. The release workflow runs only for a pushed tag; pull requests cannot run it. Residual risk: the third-party build actions in the `image` job run in a job that may request a signing certificate, so a compromised build action could have its own output signed; the actions are pinned to exact release tags and updated through reviewed pull requests ([dependencies](dependencies.md)).
 
 ### Frontend
 

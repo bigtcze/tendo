@@ -107,7 +107,7 @@ Your data stays where it is. Without `TENDO_VERSION` in `.env`, Compose uses `la
 
 ## Check that a release is genuine
 
-Releases after 4.0.0 are signed. The release workflow signs the app image and the release's `compose.yaml` and `example.env` with [Sigstore](https://www.sigstore.dev/) build provenance, using GitHub artifact attestations. No signing key exists: GitHub issues the workflow a short-lived certificate that names the repository, the workflow file and the tag it ran for, and the signature is recorded in Sigstore's public transparency log. Releases up to 4.0.0 are not signed.
+Releases after 4.0.0 are signed. The release workflow signs the app image and the release's `compose.yaml` and `example.env` with [Sigstore](https://www.sigstore.dev/) build provenance, using GitHub artifact attestations. No signing key exists: GitHub issues the workflow a short-lived certificate that names the repository, the workflow file and the tag it ran for, and the signature is recorded in Sigstore's public transparency log. There is no public key to download either. A genuine signature is one whose certificate names the repository `bigtcze/tendo` and the workflow `.github/workflows/release.yml` and was issued for GitHub Actions (`https://token.actions.githubusercontent.com`); the GitHub CLI fetches Sigstore's root of trust itself. Releases up to 4.0.0 are not signed.
 
 Checking is optional. You need a current [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`; it fetches the signatures from GitHub. Replace `v5.0.0` with the release you install:
 
@@ -124,9 +124,17 @@ gh attestation verify compose.yaml \
   --deny-self-hosted-runners
 ```
 
-Check `example.env` the same way before you copy settings from it. Each command exits with status 0 and, in a terminal, prints `Verification succeeded!`. Any other result means the file or image did not come from that release: do not use it, and report it as described in the [security policy](../../.github/SECURITY.md). A `compose.yaml` you edited no longer verifies; keep your own changes in `.env` or an override file.
+Check `example.env` the same way before you edit it or copy settings from it; the check compares the file's contents, not its name, so a freshly downloaded `.env` from [install](install.md#2-create-your-settings-file) step 2 verifies too, but only before you change it. Each command exits with status 0 and, in a terminal, prints `Verification succeeded!`. Any other result means the file or image did not come from that release: do not use it, and report it as described in the [security policy](../../.github/SECURITY.md). A `compose.yaml` you edited no longer verifies; keep your own changes in `.env` or an override file.
 
-The image check verifies the multi-platform image that the tag names, so it covers both `linux/amd64` and `linux/arm64`. To be sure Compose runs exactly the image you checked, pin it by digest: `docker buildx imagetools inspect ghcr.io/bigtcze/tendo:v5.0.0` prints the `Digest:`, and `gh attestation verify oci://ghcr.io/bigtcze/tendo@sha256:...` with the same options checks that digest.
+The image check verifies the multi-platform image that the tag names, so it covers both `linux/amd64` and `linux/arm64`. Compose looks the tag up again when it pulls, so to run exactly the image you checked, pin it by digest. Print the digest:
+
+```sh
+docker buildx imagetools inspect ghcr.io/bigtcze/tendo:v5.0.0 --format '{{.Manifest.Digest}}'
+```
+
+Check it with `gh attestation verify oci://ghcr.io/bigtcze/tendo@sha256:...` and the same options as above, then set `TENDO_VERSION=v5.0.0@sha256:...` in `.env` with the full digest. Compose then pulls only that image. To update later, replace the whole value, digest included.
+
+If a check reports that no attestation was found for an older release whose `compose.yaml` or `example.env` did not change in later releases, add `--limit 100`: identical files share one digest, and the CLI fetches 30 signatures by default.
 
 ## Go back to an earlier version
 

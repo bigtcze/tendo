@@ -22,7 +22,7 @@ cd tendo
 curl -fsSLO https://github.com/bigtcze/tendo/releases/latest/download/compose.yaml
 ```
 
-Run every later command from this `tendo` directory. Compose uses the directory name as the project name, and the database volume is named after it, so keep Tendo in this directory.
+Run every later command from this `tendo` directory. Compose uses the directory name as the project name, and the database volume is named after it, so keep Tendo in this directory. Optionally, [check that the files and the image are genuine](update.md#check-that-a-release-is-genuine) before you continue.
 
 ## 2. Create your settings file
 
