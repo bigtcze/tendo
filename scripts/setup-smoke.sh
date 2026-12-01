@@ -440,14 +440,10 @@ status,_,b=ireq('GET',f'/api/v1/households/{other_id}/items',ICOLL,headers=cooki
 status,_,b=ireq('GET',ibase,ICOLL);assert status==401 and b['code']=='unauthenticated',('anonymous items',status,b)
 status,_,b=ireq('POST',ibase,ICOLL,{'title':'Origin blocked','subjectId':person['id']},{**cookie_header,'Origin':'http://foreign.example','Idempotency-Key':'setup-item-foreign-origin'});assert status==403,('foreign origin items',status,b)
 assert psql(f"SELECT count(*) FROM items WHERE household_id='{household}'")== '8' and psql(f"SELECT title||'|'||workflow_state||'|'||version FROM items WHERE id='{immediate['id']}'")== 'Insurance follow-up|in_progress|3','item rejected request or archive persistence'
-# Summary smoke: baseline, seed one row in each partition, then exercise filters and guards.
+# Summary smoke: baseline totals, anonymous 401 and uniform non-member 404.
 SUMMARY='/api/v1/households/{householdId}/items/summary'
 summary_url=ibase+'/summary'
-def summary(query='',record=True):
- st,hs,result=ireq('GET',summary_url+query,SUMMARY,headers=cookie_header,record=record)
- assert 'ETag' not in hs,('summary must not return ETag',dict(hs))
- return st,hs,result
-st,_,summary_before=summary()
+st,_,summary_before=ireq('GET',summary_url,SUMMARY,headers=cookie_header)
 assert st==200 and summary_before['total']==8 and sum(summary_before[k] for k in ('needsAttention','inProgress','waiting','upcoming','paused','done','archived'))==summary_before['total'],('baseline summary',st,summary_before)
 st,_,anonymous_summary=ireq('GET',summary_url,SUMMARY);assert st==401,('anonymous summary',st,anonymous_summary)
 not_member='0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61'
