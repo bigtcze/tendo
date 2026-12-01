@@ -6,7 +6,7 @@ const baseURL = process.env.E2E_BASE_URL;
 if (!baseURL) throw new Error('E2E_BASE_URL is required; run scripts/e2e-smoke.sh');
 
 const projects: Project[] = [
-  { name: 'e2e', testMatch: ['journey.spec.ts', 'primitives-browser.spec.ts', 'theme.spec.ts'] },
+  { name: 'e2e', testMatch: ['journey.spec.ts', 'large-collections.spec.ts', 'primitives-browser.spec.ts', 'theme.spec.ts'] },
   { name: 'cross-browser-firefox', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'firefox' } },
   { name: 'cross-browser-webkit', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'webkit' } },
   { name: 'clock', testMatch: ['attention-clock.spec.ts'] },
