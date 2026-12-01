@@ -99,7 +99,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage, plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
 | `test_continuous_integration` | SUGGESTED | Met | [`required.yml`](../../.github/workflows/required.yml) on every pull request and push to `main` |
 | `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.autonomous/TESTING.md) |
-| `tests_are_added` | MUST | Met | Major features add tests: test files grew from 143 at v3.0.0 to 180 at v4.0.0 and 336 on `main`, including 68 MCP test files for the 5.0 MCP feature; the bug-fix ratio is under `regression_tests_added50` |
+| `tests_are_added` | MUST | Met | Major features add tests: test files grew from 143 at v3.0.0 to 180 at v4.0.0 and 336 on `main`, including 76 MCP test files (68 Go, 8 frontend) for the 5.0 MCP feature; the bug-fix ratio is under `regression_tests_added50` |
 | `tests_documented_added` | SUGGESTED | Met | CONTRIBUTING item 2 |
 | `warnings` | MUST | Met | `go vet` (all analyzers), staticcheck, gosec, ESLint, `tsc --strict` |
 | `warnings_fixed` | MUST | Met | Each tool fails the build; there are no open findings |
