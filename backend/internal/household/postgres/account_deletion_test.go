@@ -877,38 +877,3 @@ func TestAccountDeletionRacesAgainstPostgres(t *testing.T) {
 		}
 	})
 }
-
-// queueOnHousehold holds householdID's row in a raw transaction, starts first
-// and waits until it blocks on that row, then starts second and waits until it
-// blocks too, and finally releases the row. PostgreSQL grants a contended row
-// lock to its waiters in arrival order, so first takes the household before
-// second while both are in flight. It returns the results in call order.
-func (f *accountDeletionFixture) queueOnHousehold(t *testing.T, householdID string, first, second func() error) []error {
-	t.Helper()
-	raw, err := f.app.Begin(f.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = raw.Rollback(context.Background()) }()
-	if _, err = raw.Exec(f.ctx, `SELECT 1 FROM households WHERE id=$1::uuid FOR NO KEY UPDATE`, householdID); err != nil {
-		t.Fatalf("hold the household row: %v", err)
-	}
-	results := make([]error, 2)
-	done := make(chan struct{}, 2)
-	start := func(i int, call func() error) {
-		go func() {
-			results[i] = call()
-			done <- struct{}{}
-		}()
-	}
-	start(0, first)
-	waitForAppLockWaiters(t, f.ctx, f.app, 1)
-	start(1, second)
-	waitForAppLockWaiters(t, f.ctx, f.app, 2)
-	if err := raw.Commit(f.ctx); err != nil {
-		t.Fatalf("release the household row: %v", err)
-	}
-	<-done
-	<-done
-	return results
-}
