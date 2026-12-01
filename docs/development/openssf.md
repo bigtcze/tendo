@@ -11,27 +11,31 @@ Status values:
 | Status | Meaning |
 |---|---|
 | Met | Met today, with evidence in the repository or its settings. |
-| Met on `main` | Met by the code on `main`; the latest release (`v4.0.0`) predates the change, so it takes effect with the next release. |
 | Partly met | Some of the requirement holds; the gap is stated. |
-| Not met | Not met; the reason is stated. |
+| Not met | Not met; the reason is stated. "Fixed on `main`" means the repository holds the fix, but no release carries it yet, so the criterion stays unmet until the next release. |
 | Unverifiable | Depends on facts the project cannot show from the repository, such as account settings. |
 | Owner attestation | A statement about a person's knowledge or intent that only the maintainer can make. |
 | N/A | Does not apply, with the reason. |
 
 ## Summary
 
-Every criterion the repository can satisfy by itself is met, or is met on `main` and waits for the next release. The rest needs the maintainer or an outside service:
+Most criteria are met. The table lists every criterion that is not fully met, whether the gap needs the maintainer, an outside service, the next release, or a product change:
 
 | Gap | Criteria | Kind |
 |---|---|---|
 | Project not registered on bestpractices.dev; no badge | `achieve_passing`, `documentation_achievements` | External, maintainer only |
 | One maintainer; nobody else can administer the repository or the image | `access_continuity` (MUST), `bus_factor` (SHOULD) | External, maintainer only ([governance](../../GOVERNANCE.md#continuity)) |
 | Two-factor authentication on the account that owns the repository cannot be read through the API | Baseline OSPS-AC-01.01 | Unverifiable |
-| No published release is signed yet; release tags are not signed | `signed_releases` (Met on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
-| `v4.0.0` image carries operating-system package CVEs older than 60 days | `vulnerabilities_fixed_60_days` (Met on `main`) | Next release |
-| Earlier release notes did not name fixed CVEs | `release_notes_vulns` | Process fixed for the next release |
+| No published release is signed yet; release tags are not signed | `signed_releases` (MUST, not met; fixed on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
+| `v4.0.0` image carries operating-system package CVEs older than 60 days | `vulnerabilities_fixed_60_days` (MUST, not met; fixed on `main`) | Next release |
+| Earlier release notes did not name fixed CVEs | `release_notes_vulns` (MUST, not met for v2.0.0) | Process fixed for the next release |
 | No DCO or CLA | `dco` (SHOULD) | Not adopted |
-| Database passwords and the setup code cannot come from separate secret files | `crypto_credential_agility` (Partly met) | Product change, not part of this assessment |
+| Database passwords and the setup code cannot come from separate secret files | `crypto_credential_agility` (MUST, partly met) | Product change, not part of this assessment |
+| No minimum size for identity-provider signing keys; RSA keys from 1024 bits are accepted | `crypto_keylength` (MUST, partly met) | Product change, not part of this assessment |
+| Plain HTTP by default on loopback; PostgreSQL on the private Compose network without TLS | `crypto_used_network` (SHOULD, partly met) | Design choice for local installations |
+| Token digests fixed to SHA-256 | `crypto_algorithm_agility` (SHOULD, partly met) | Design choice |
+| The image build strips debug information | `build_preserve_debug` (SHOULD, not met) | Build change, not part of this assessment |
+| A personal-account repository has one collaborator permission level | Baseline OSPS-AC-02.01 (partly met) | GitHub account type |
 
 [Maintainer-only steps](#maintainer-only-steps) lists what the maintainer would do to close the external gaps. None of them is required by the project.
 
@@ -53,7 +57,7 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 | `sites_https` | MUST | Met | Repository, releases and `ghcr.io` are served only over HTTPS |
 | `discussion` | MUST | Met | Public, searchable [GitHub issues](https://github.com/bigtcze/tendo/issues) and pull requests |
 | `english` | SHOULD | Met | All documentation is in English; reports are accepted in English |
-| `maintained` | MUST | Met | Continuous commits and releases v1.0.0 to v4.0.0 (2026-10-16 to 2026-11-11) |
+| `maintained` | MUST | Met | Continuous commits and five releases from v1.0.0 to v4.0.0 (2026-10-16 to 2026-11-11) |
 
 ### Change control
 
@@ -80,7 +84,7 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 | `report_archive` | MUST | Met | GitHub issues and pull requests are public and kept |
 | `vulnerability_report_process` | MUST | Met | [Security policy](../../.github/SECURITY.md) |
 | `vulnerability_report_private` | MUST | Met | Email and GitHub private vulnerability reporting (enabled) |
-| `vulnerability_report_response` | MUST | N/A | No vulnerability reports in the last 6 months: no GitHub advisories. The email inbox cannot be checked from the repository. |
+| `vulnerability_report_response` | MUST | N/A (owner attestation for email) | No vulnerability reports in the last 6 months through GitHub (no advisories or private reports). Whether any arrived by email can only be confirmed by the maintainer. |
 
 ### Quality
 
@@ -94,7 +98,7 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 | `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage, plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
 | `test_continuous_integration` | SUGGESTED | Met | [`required.yml`](../../.github/workflows/required.yml) on every pull request and push to `main` |
 | `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.autonomous/TESTING.md) |
-| `tests_are_added` | MUST | Met | 58 of 61 bug fixes in the last six months added a regression test ([#512 evidence](https://github.com/bigtcze/tendo/issues/512#issuecomment-7230195312)) |
+| `tests_are_added` | MUST | Met | 58 of 61 bug fixes in the last six months included test changes ([#512 evidence](https://github.com/bigtcze/tendo/issues/512#issuecomment-7230195312)) |
 | `tests_documented_added` | SUGGESTED | Met | CONTRIBUTING item 2 |
 | `warnings` | MUST | Met | `go vet` (all analyzers), staticcheck, gosec, ESLint, `tsc --strict` |
 | `warnings_fixed` | MUST | Met | Each tool fails the build; there are no open findings |
@@ -109,15 +113,15 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 | `crypto_published` | MUST | Met | Argon2id, SHA-256, TLS, OAuth 2.0 with PKCE S256, OpenID Connect |
 | `crypto_call` | SHOULD | Met | Go standard library, `golang.org/x/crypto/argon2`, `go-oidc`; no own primitives |
 | `crypto_floss` | MUST | Met | All FLOSS |
-| `crypto_keylength` | MUST | Met | 256-bit random tokens; 16-byte salts; RSA and ECDSA keys from the identity provider |
-| `crypto_working` | MUST | Met | No broken algorithms in production code; ID tokens accept only RS256/384/512 and ES256/384/512 |
+| `crypto_keylength` | MUST | Partly met | Tendo's own secrets are 256-bit random tokens with 16-byte password salts. ID-token signatures use the identity provider's keys, and Tendo sets no minimum size: Go's `crypto/rsa` accepts RSA keys from 1024 bits, below the NIST minimum of 2048, and smaller keys cannot be turned off by configuration |
+| `crypto_working` | MUST | Met | No broken algorithms in production code; ID tokens accept only asymmetric algorithms (RS, PS and ES at 256/384/512, and EdDSA), never HS or `none` |
 | `crypto_weaknesses` | SHOULD | Met | No MD5, SHA-1, DES or RC4 in production code |
 | `crypto_pfs` | SHOULD | Met | Outbound TLS uses Go's defaults (ECDHE only). Inbound TLS ends at the operator's reverse proxy; the documented Caddy, Nginx and Traefik setups use their forward-secret defaults |
 | `crypto_password_storage` | MUST | Met | Argon2id, 64 MiB, 3 iterations, per-hash salt ([assurance case](assurance-case.md#local-passwords-and-rate-limits)) |
 | `crypto_random` | MUST | Met | `crypto/rand` for every token |
-| `delivery_mitm` | MUST | Met | HTTPS from GitHub releases and `ghcr.io`; image pulls are digest-addressed |
+| `delivery_mitm` | MUST | Met | HTTPS from GitHub releases and `ghcr.io`. `compose.yaml` pulls by tag; users can pin the image by digest and, from the next release, verify its attestation |
 | `delivery_unsigned` | MUST | Met | No hash is fetched over HTTP; signatures are checked with `gh attestation verify` ([check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)) |
-| `vulnerabilities_fixed_60_days` | MUST | Met on `main` | See [Vulnerabilities in the latest release](#vulnerabilities-in-the-latest-release) |
+| `vulnerabilities_fixed_60_days` | MUST | Not met (fixed on `main`) | See [Vulnerabilities in the latest release](#vulnerabilities-in-the-latest-release) |
 | `vulnerabilities_critical_fixed` | SHOULD | Met | No critical vulnerability is known in Tendo or what it ships |
 | `no_leaked_credentials` | MUST | Met | Secret scanning with push protection: 0 alerts. A gitleaks scan of the full history found 10 matches, all test fixtures (idempotency keys and test-runner placeholders in `frontend/e2e/journey.spec.ts`, `scripts/test_e2e_native_runner.py` and a placeholder in `docs/development/testing.md`) |
 
@@ -151,11 +155,11 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 | `documentation_security` | MUST | Met | [Security requirements](../../.autonomous/SECURITY.md), [assurance case](assurance-case.md), [security policy scope](../../.github/SECURITY.md#scope) |
 | `documentation_quick_start` | MUST | Met | [README quick start](../../README.md#quick-start), checked by `scripts/quickstart-smoke.sh` in required CI |
 | `documentation_current` | MUST | Met | Behavior changes must update their guide ([release rules](release.md#compatibility-rules-for-every-change)); install, backup and signature commands are run by CI smokes; no known documentation defect is open |
-| `documentation_achievements` | MUST | N/A | No achievement has been granted yet. Once a badge is granted, the README must link to it within 48 hours (maintainer step) |
+| `documentation_achievements` | MUST | Met (no achievements yet) | There is nothing to link yet. Once a badge is granted, the README must link to it within 48 hours (maintainer step) |
 | `accessibility_best_practices` | SHOULD | Met | WCAG 2.2 AA target ([UX](../../.autonomous/UX.md)); axe in E2E; Orca screen-reader check in [release qualification](release-qualification.md) |
 | `internationalization` | SHOULD | Met | English and Czech interface (`frontend/src/i18n/`) |
 | `sites_password_security` | MUST | N/A | Project sites are on GitHub; the project stores no passwords for its sites |
-| `maintenance_or_update` | MUST | Met | [Supported versions](../../.github/SECURITY.md#supported-versions) and an upgrade path from every major version ([update](../admin/update.md)); upgrades from v1.0.0 to v4.0.0 are tested in required CI (`upgrade-smoke`) |
+| `maintenance_or_update` | MUST | Met | [Supported versions](../../.github/SECURITY.md#supported-versions) and an upgrade path from every major version ([update](../admin/update.md)); required CI (`upgrade-smoke`) tests upgrades from v1.0.0, v2.1.0, v3.0.0 and v4.0.0 to `main` |
 | `report_tracker` | MUST | Met | GitHub issues |
 | `vulnerability_report_credit` | MUST | N/A | No vulnerability reports resolved in the last 12 months; the policy promises credit ([security policy](../../.github/SECURITY.md#what-happens-after-you-report)) |
 | `vulnerability_response_process` | MUST | Met | [What happens after you report](../../.github/SECURITY.md#what-happens-after-you-report) |
@@ -173,7 +177,7 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 | `updateable_reused_components` | MUST | Met | Everything comes through Go modules, npm and pinned images, with no vendored copies |
 | `interfaces_current` | SHOULD | Met | staticcheck reports deprecated APIs; Renovate keeps dependencies current |
 | `automated_integration_testing` | MUST | Met | `required.yml` runs unit, PostgreSQL, E2E, visual and deployment tests on every pull request and push to `main` |
-| `regression_tests_added50` | MUST | Met | 58 of 61 bug fixes in the last six months (95%) |
+| `regression_tests_added50` | MUST | Met | 58 of 61 bug fixes in the last six months (95%) included test changes |
 | `test_statement_coverage80` | MUST | Met | Go 88.7%, TypeScript 93.8%; an 80% floor fails CI ([test coverage](testing.md#test-coverage)) |
 | `test_policy_mandated` | MUST | Met | [TESTING](../../.autonomous/TESTING.md); CONTRIBUTING item 2 |
 | `tests_documented_added` | MUST | Met | CONTRIBUTING item 2 |
@@ -182,11 +186,11 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 | `crypto_weaknesses` | MUST | Met | See passing `crypto_weaknesses` |
 | `crypto_algorithm_agility` | SHOULD | Partly met | Password hashes are self-describing PHC strings, so parameters or the algorithm can change without breaking old hashes; ID tokens accept several RS and ES algorithms. Token digests are fixed to SHA-256 |
 | `crypto_credential_agility` | MUST | Partly met | All secrets live in `.env`, outside `compose.yaml`, the image and the database, and are replaced without recompiling; the OIDC client secret can also come from its own file (`TENDO_OIDC_CLIENT_SECRET_FILE`). Database passwords and the setup code have no separate-file option, and changing a database password after first start is not documented ([update](../admin/update.md#things-an-update-does-not-change)) |
-| `crypto_used_network` | SHOULD | Met | HTTPS is required for MCP and OIDC on any non-loopback origin; plain HTTP serves only local or operator-chosen trusted networks; PostgreSQL is reachable only on the private Compose network |
+| `crypto_used_network` | SHOULD | Partly met | HTTPS is required for MCP and OIDC on any non-loopback origin. The app serves plain HTTP, by default only on `127.0.0.1`, and HTTPS comes from the operator's reverse proxy. PostgreSQL is reached with `sslmode=disable`, only on the private Compose network |
 | `crypto_tls12` | SHOULD | Met | Go's TLS client (minimum TLS 1.2) for OIDC; inbound TLS is the reverse proxy's |
 | `crypto_certificate_verification` | MUST | Met | Default Go certificate verification; no `InsecureSkipVerify` in production code; proxy smoke checks real TLS to the identity provider |
 | `crypto_verification_private` | MUST | Met | The only outbound TLS is to the identity provider, and certificates are verified before any request is sent |
-| `signed_releases` | MUST | Met on `main` | Keyless Sigstore build provenance for the image, `compose.yaml` and `example.env`, verified before publishing; no long-lived private key exists ([release signing](assurance-case.md#release-signing), [check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)). v1.0.0 to v4.0.0 are unsigned; the next release is the first signed one |
+| `signed_releases` | MUST | Not met (fixed on `main`) | Keyless Sigstore build provenance for the image, `compose.yaml` and `example.env`, verified before publishing; no long-lived private key exists ([release signing](assurance-case.md#release-signing), [check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)). No release is signed yet: v1.0.0 to v4.0.0 carry no signatures, and their source is identified only by unsigned tags. The next release is the first with signed artifacts |
 | `version_tags_signed` | SUGGESTED | Not met | Tags are annotated but unsigned |
 | `input_validation` | MUST | Met | [Input validation with allowlists](assurance-case.md#secure-design-principles) |
 | `hardening` | SHOULD | Met | CSP, `X-Frame-Options`, `nosniff`, timeouts and size limits ([HTTP hardening](assurance-case.md#http-hardening)); read-only, non-root container on distroless static ([container](assurance-case.md#container)) |
@@ -209,7 +213,7 @@ Every criterion the repository can satisfy by itself is met, or is met on `main`
 
 | Control | Status | Evidence |
 |---|---|---|
-| OSPS-AC-01.01 MFA for sensitive repository actions | Unverifiable | The API does not show two-factor status for the owner account `bigtcze`. GitHub requires two-factor authentication for accounts that publish releases, but the project cannot show that this account enrolled. Only `bigtcze` has access |
+| OSPS-AC-01.01 MFA for sensitive repository actions | Unverifiable | The API token used for this assessment cannot read the two-factor status of the owner account `bigtcze`, and a personal-account repository cannot enforce two-factor authentication on collaborators. Only `bigtcze` has access |
 | OSPS-AC-02.01 Least privilege for new collaborators | Partly met | Collaborators join only by a manual invitation from the owner. A personal-account repository has one collaborator level (read and write), so a lower default is not available |
 | OSPS-AC-03.01 No direct commits to the primary branch | Met | `main` protection: pull request required, `required` status check, enforced for administrators |
 | OSPS-AC-03.02 Primary branch deletion | Met | Deletion and force pushes are disabled for `main` |
@@ -242,7 +246,7 @@ None of these is required by the project ([governance](../../GOVERNANCE.md#conti
 
 1. **Register the project** on [bestpractices.dev](https://www.bestpractices.dev/) while signed in as the repository owner, and answer the criteria from this page. Passing is the prerequisite for silver (`achieve_passing`).
 2. **Link a granted badge** from the README within 48 hours (`documentation_achievements`).
-3. **Confirm two-factor authentication** on the `bigtcze` account in GitHub settings (OSPS-AC-01.01).
+3. **Confirm two-factor authentication** on the `bigtcze` account (OSPS-AC-01.01). Signed in as that account, `gh api user --jq .two_factor_authentication` prints `true` once it is on; the token needs the `user` scope (`gh auth refresh -s user`).
 4. **Arrange continuity** with one of the options in [governance](../../GOVERNANCE.md#continuity) (`access_continuity`, `bus_factor`).
 5. **Decide on a contributor sign-off** (DCO) before accepting outside contributions (`dco`).
 6. **Optionally sign release tags** with a key the maintainer controls (`version_tags_signed`).
