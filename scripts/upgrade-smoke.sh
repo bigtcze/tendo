@@ -124,7 +124,8 @@ def session_cookie(hs):
     for value in hs.get_all('Set-Cookie') or []:
         name,_,token=value.split(';',1)[0].partition('=')
         if name=='tendo_session' and token: return token
-    raise AssertionError(('missing session cookie',hs.get_all('Set-Cookie')))
+    # Failure messages name cookies and paths only, never their secret values.
+    raise AssertionError(('missing session cookie',[v.split('=',1)[0] for v in hs.get_all('Set-Cookie') or []]))
 def oidc(purpose,session=None,password=None):
     # Drives the published browser flow: start, provider authorization for the fixed
     # subject, then the callback with the flow cookie (and the session when linking).
@@ -132,13 +133,13 @@ def oidc(purpose,session=None,password=None):
     if password is not None: body['currentPassword']=password
     hs,b=ok(200,'POST','/api/v1/auth/oidc/start',body,cookie=session)
     flow=next(v.split(';',1)[0] for v in hs.get_all('Set-Cookie') if v.startswith('tendo_oidc='))
-    authorization=urllib.parse.urlsplit(b['authorizationUrl']); assert (authorization.scheme,authorization.netloc)==('http','oidc.test:8089'),b
+    authorization=urllib.parse.urlsplit(b['authorizationUrl']); assert (authorization.scheme,authorization.netloc)==('http','oidc.test:8089'),('authorization endpoint',authorization.scheme,authorization.netloc,authorization.path)
     query=urllib.parse.parse_qs(authorization.query,strict_parsing=True); query['sub']=[oidc_subject]
     conn=http.client.HTTPConnection('127.0.0.1',int(os.environ['UPGRADE_SMOKE_OIDC_PORT']),timeout=10)
     conn.request('GET',authorization.path+'?'+urllib.parse.urlencode(query,doseq=True),headers={'Host':authorization.netloc})
     response=conn.getresponse(); location=response.getheader('Location'); response.read(); conn.close()
     assert response.status==302 and location,('provider authorize',response.status)
-    callback=urllib.parse.urlsplit(location); assert callback.netloc==urllib.parse.urlsplit(origin).netloc,location
+    callback=urllib.parse.urlsplit(location); assert callback.netloc==urllib.parse.urlsplit(origin).netloc,('callback authority',callback.netloc,callback.path)
     cookies=flow+('; tendo_session='+session if session else '')
     status,hs,b=req('GET',callback.path+'?'+callback.query,headers={'Cookie':cookies})
     return status,hs
@@ -508,13 +509,16 @@ printf 'Migration 021 recovered anchor 31 and 29 from continuous receipt chains,
 instance_admins=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(u.login || ':' || a.grant_source, ',' ORDER BY u.login) FROM instance_admins a JOIN user_accounts u ON u.id = a.user_id")
 [[ "$instance_admins" == "owner_upgrade:v4_bootstrap_migration" ]] || { printf 'Migration 022 instance administrators unexpected: %s\n' "$instance_admins" >&2; exit 1; }
 printf 'Migration 022 granted instance administrator to the setup account only.\n'
-# Migration 031 (ADR 0024): accepted, revoked and expired invitations keep their row but no
-# token digest; the pending invitation keeps its digest and still works (exercise).
+# ADR 0024: accepted, revoked and expired invitations keep their row but no token digest;
+# the pending invitation keeps its digest and still works (exercise). Migration 031 clears
+# the accepted and revoked digests; the expired one is cleared by migration 031 or by the
+# startup retention sweep, which this end state cannot tell apart (031's expiry clause has
+# its own migration test).
 invitation_digests=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(creation_key || ':' || (token_hash IS NOT NULL)::text, ',' ORDER BY creation_key) FROM household_invitations")
 expected_digests="upgrade-expired:false,upgrade-member:false,upgrade-pending:true,upgrade-revoked:false"
 [[ "$source_version" != v4.0.0 ]] || expected_digests="upgrade-coadmin:false,$expected_digests"
-[[ "$invitation_digests" == "$expected_digests" ]] || { printf 'Migration 031 invitation digests unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
-printf 'Migration 031 cleared the token digests of accepted, revoked and expired invitations and kept the pending one.\n'
+[[ "$invitation_digests" == "$expected_digests" ]] || { printf 'Invitation digests after upgrade unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
+printf 'Accepted, revoked and expired invitations hold no token digest after the upgrade (migration 031 / startup retention sweep); the pending one kept its digest.\n'
 # Migration 032 (ADR 0023 "Slice B1a"): the installation policy row holds the
 # permissive defaults and every account has exactly one default account row, so the
 # upgrade changes no account's effective MCP scopes.
