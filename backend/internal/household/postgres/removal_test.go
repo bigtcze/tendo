@@ -390,6 +390,49 @@ func race(calls ...func() error) []error {
 	return results
 }
 
+// queueBehindLock holds the row lockStatement selects in a raw runtime-role
+// transaction, starts first and waits until it blocks on that row, then starts
+// second and waits until it blocks too, and finally releases the row.
+// PostgreSQL grants a contended row lock to its waiters in arrival order, so
+// first takes the row before second while both are in flight. It returns the
+// results in call order.
+func (f *removalFixture) queueBehindLock(t *testing.T, lockStatement string, args []any, first, second func() error) []error {
+	t.Helper()
+	raw, err := f.app.Begin(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = raw.Rollback(context.Background()) }()
+	if _, err = raw.Exec(f.ctx, lockStatement, args...); err != nil {
+		t.Fatalf("hold the contended row: %v", err)
+	}
+	results := make([]error, 2)
+	done := make(chan struct{}, 2)
+	start := func(i int, call func() error) {
+		go func() {
+			results[i] = call()
+			done <- struct{}{}
+		}()
+	}
+	start(0, first)
+	waitForAppLockWaiters(t, f.ctx, f.app, 1)
+	start(1, second)
+	waitForAppLockWaiters(t, f.ctx, f.app, 2)
+	if err := raw.Commit(f.ctx); err != nil {
+		t.Fatalf("release the contended row: %v", err)
+	}
+	<-done
+	<-done
+	return results
+}
+
+// queueOnHousehold queues first before second on the household row every
+// household command locks first (ADR 0019 step 1).
+func (f *removalFixture) queueOnHousehold(t *testing.T, householdID string, first, second func() error) []error {
+	t.Helper()
+	return f.queueBehindLock(t, `SELECT 1 FROM households WHERE id=$1::uuid FOR NO KEY UPDATE`, []any{householdID}, first, second)
+}
+
 func pgCode(err error) string {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
