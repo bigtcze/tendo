@@ -119,6 +119,8 @@ The required workflow retains one stable branch-protection aggregate check named
 
 ### CI E2E failure artifacts
 
+The `e2e` and `visual` jobs install browsers through `.github/actions/playwright-browsers`. It runs the same `npx --no-install playwright install --with-deps <browsers>` under its own 300-second bound, so a stalled Ubuntu mirror fails that step with an `::error::` naming the bound, elapsed time and restored-cache size, instead of consuming the browser suite's time budget (Issue #619). The `.deb` archives apt fetches for that install are kept in `/var/cache/tendo-playwright-apt` and cached per job, OS release, architecture, Playwright version and ISO week (falling back to the newest earlier entry). apt still verifies every cached archive against the signed package index and downloads any that are missing or stale, so a cold or partial cache only costs download time. `apt-get autoclean` prunes archives the mirror no longer offers before the cache is saved.
+
 When the required `e2e` job fails, it stages two independent outputs for 14 days in a unique per-run directory under `runner.temp`, and the upload step runs only when the E2E step reports `ci_upload=ready` (emitted only after a successful single-directory rename):
 
 - Sanitized public text: `process.redacted.log`, sanitized JSON reports, and sanitized `error-context.md` files. Redaction uses registered secret values and their predictable encodings plus structural and high-entropy patterns; it is best-effort for arbitrary free-form transformations, not an absolute credential-removal guarantee. Structured JSON stdout/stderr attachments are removed.

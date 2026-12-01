@@ -208,9 +208,10 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
-      - name: Install pinned Playwright browser prerequisites
-        working-directory: frontend
-        run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Install pinned Playwright browsers
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium firefox webkit
       - name: Browser E2E against native production build and PostgreSQL
         id: e2e
         timeout-minutes: 15
@@ -275,8 +276,9 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Install pinned Chromium and dependencies
-        working-directory: frontend
-        run: npx --no-install playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
       - name: Visual regression against native production build and PostgreSQL
         id: visual
         timeout-minutes: 15
