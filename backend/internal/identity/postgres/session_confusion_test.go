@@ -21,7 +21,7 @@ import (
 // confusionTables hold every browser session, MCP credential, their audit and
 // the account credentials: a refused confused credential must create, use,
 // consume, rotate or revoke none of them.
-var confusionTables = []string{"user_accounts", "local_credentials", "user_sessions", "oidc_identities", "oidc_pending_logins",
+var confusionTables = []string{"user_accounts", "local_credentials", "password_reset_tokens", "user_sessions", "oidc_identities", "oidc_pending_logins",
 	"mcp_clients", "mcp_authorization_requests", "mcp_authorization_codes", "mcp_grants", "mcp_access_tokens",
 	"mcp_refresh_tokens", "mcp_grant_events"}
 
@@ -80,7 +80,6 @@ func (e *mcpEnv) confusionRouter(t *testing.T) (http.Handler, *identity.SessionS
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions.SetPasswordVerifier(fakeCredentialVerifier)
 	change, err := identity.NewPasswordChangeService(NewPasswordChangeRepository(e.app), e.clock.now)
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +131,9 @@ func clearsSessionCookie(w *httptest.ResponseRecorder) bool {
 const confusionPasswordBody = `{"currentPassword":"mcp-test","newPassword":"a brand new long password"}`
 
 // TestSessionConfusionAgainstPostgres is the end-to-end session-confusion
-// matrix of SECURITY "Authorization invariants" and ADR 0024: an MCP OAuth
+// matrix of SECURITY "Authorization invariants", ADR 0018 (the recorded session
+// kind is authoritative) and ADR 0023 (an MCP grant is never a browser session,
+// and a session is never a bearer): an MCP OAuth
 // credential is never a browser session, a browser session is never an MCP
 // credential, and a real OIDC session can never change a local password. Every
 // credential is real and live (issued through the production MCP flow or the
@@ -147,7 +148,16 @@ func TestSessionConfusionAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("exchange: %v", err)
 	}
-	oidcUser, oidcSession := env.newJITOIDCAccount(t, "subject-confusion", "member-confusio")
+	// A confused PATCH /api/v1/session would move this default and change
+	// user_accounts, so that row is caught by the digest as well as the status.
+	var house string
+	if err = env.admin.QueryRow(env.ctx, `INSERT INTO households(name,timezone) VALUES('confusion home','UTC') RETURNING id::text`).Scan(&house); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = env.admin.Exec(env.ctx, `INSERT INTO household_memberships(user_id,household_id,role) VALUES($1::uuid,$2::uuid,'admin')`, localUser, house); err != nil {
+		t.Fatal(err)
+	}
+	oidcUser, oidcSession := env.newJITOIDCAccount(t, "subject-confusion", "member-confusion1")
 
 	// Every credential is live before the matrix runs, so each refusal below is
 	// about the credential's kind, not about a dead token.
@@ -177,7 +187,7 @@ func TestSessionConfusionAgainstPostgres(t *testing.T) {
 			}
 			for _, call := range []struct{ method, path, body string }{
 				{http.MethodGet, "/api/v1/session", ""},
-				{http.MethodPatch, "/api/v1/session", `{"defaultHouseholdId":"00000000-0000-7000-8000-000000000000"}`},
+				{http.MethodPatch, "/api/v1/session", `{"defaultHouseholdId":"` + house + `"}`},
 				{http.MethodPost, "/api/v1/auth/password", confusionPasswordBody},
 			} {
 				before := env.confusionDigest(t)
@@ -265,5 +275,10 @@ func TestSessionConfusionAgainstPostgres(t *testing.T) {
 		if _, err = sessions.Lookup(env.ctx, token); err != nil {
 			t.Fatalf("session lost by a refused confusion: %v", err)
 		}
+	}
+	// Last, because it rotates the pair: the refresh token was live throughout,
+	// so its refusals as a cookie were about its kind.
+	if _, err = env.refresh(tokens.RefreshToken); err != nil {
+		t.Fatalf("refresh token after the matrix: %v", err)
 	}
 }
