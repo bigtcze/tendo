@@ -72,8 +72,10 @@ describe('CSS theme declarations', () => {
     for (const [key, pair] of Object.entries(lightDarkPairs)) expect(pair.light, key).toBe(fallbackLight[key]);
   });
 
+  // No required browser project lacks light-dark(), so only this source check protects those browsers.
   it('keeps browsers without light-dark() on the light scheme their fallback colors belong to', () => {
     expect(fallbackRoot).toMatch(/color-scheme:\s*light;/);
+    expect(css.slice(0, css.indexOf('@supports (color: light-dark('))).not.toMatch(/color-scheme:\s*dark/);
   });
 });
 

@@ -9,8 +9,9 @@ scope=system-level primitives only; shell/navigation/Home composition is V4-03, 
 
 This is the implemented V4 visual foundation. Values come from [`.autonomous/V4_DESIGN_BRIEF.md`](https://github.com/bigtcze/tendo/blob/v4.0.0/.autonomous/V4_DESIGN_BRIEF.md)
 (initial palette + Inter Variable + 10–16 px radii) adjusted only where a measured contrast check
-required it. Measured ratios are computed from the token source by `frontend/src/designTokens.test.ts`
-and the CSS/TS mirror is parity-tested; the tables below repeat those measured values.
+required it. The tables below record the ratios measured from the token source at V4; since #587
+`frontend/src/designTokens.test.ts` asserts each pair's WCAG minimum (not the exact ratio) and the
+CSS/TS mirror parity.
 
 ## Typography
 
@@ -180,8 +181,9 @@ its paper constants were updated to the new palette.
 ## Tests that lock this down
 
 - `frontend/src/designTokens.test.ts` — CSS ↔ TS parity for every token, light fallback equals the
-  light side of `light-dark()`, and the measured ratios above (new pairs for `navSelected`,
-  `upcoming` and focus/control boundaries). A changed hex without a documented measurement fails.
+  light side of `light-dark()`, and the WCAG minimum of every pair above (new pairs for `navSelected`,
+  `upcoming` and focus/control boundaries). At V4 it also pinned the exact ratios; #587 dropped
+  those pins, so a changed hex fails only when it breaks parity or a minimum.
 - `frontend/e2e/theme.spec.ts` — System/Light/Dark first paint and reload, rendered-frame evidence,
   tamper fallback, contrast audit on Login in both themes, and a new production-browser test:
   body/heading resolve to Inter Variable and the heading weight is 700; both the `latin` and
