@@ -1235,6 +1235,14 @@ container=$("${compose[@]}" ps -q app)
 [[ $(docker inspect --format '{{json .HostConfig.CapDrop}}' "$container") == '["ALL"]' ]]
 [[ $(docker inspect --format '{{json .HostConfig.SecurityOpt}}' "$container") == '["no-new-privileges:true"]' ]]
 [[ $(docker inspect --format '{{json .NetworkSettings.Ports}}' "$("${compose[@]}" ps -q postgres)") == *'null'* ]]
+# The static binary runs on distroless static: CA certificates and tzdata, but no C library or OpenSSL to patch.
+app_files=$(docker export "$container" | tar -t)
+grep -qx 'etc/ssl/certs/ca-certificates.crt' <<<"$app_files"
+grep -qx 'tendo' <<<"$app_files"
+if grep -Eq '(^|/)(libc\.so\.6|libssl\.so\.3|libcrypto\.so\.3)$' <<<"$app_files"; then
+  echo "app image ships a C library or OpenSSL; the runtime base must stay distroless static" >&2
+  exit 1
+fi
 
 "${compose[@]}" stop app >/dev/null
 "${compose[@]}" start app >/dev/null

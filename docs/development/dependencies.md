@@ -15,7 +15,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20; see below)
 | actionlint, ShellCheck | 1.7.12, 0.11.0 | 1.7.12, 0.11.0 | Current; workflow lint, MIT and GPL-3.0 developer/CI tools, not linked into Tendo; release archive SHA-256 verified against the GitHub release asset digests |
 | mise (CI via `jdx/mise-action` v5.2.10; local minimum via `min_version`) | 2026.11.0 | 2026.11.0 | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
 | oapi-codegen | v2.8.2 | v2.8.2 | Current; see migration notes below |
-| Distroless runtime images | `base-debian13`, `static-debian13` (`nonroot`) | same | Current; binaries are static (`CGO_ENABLED=0`) |
+| Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
 | Proxy smoke images | Caddy 2.11.9, Nginx 1.30.5 (stable), Traefik v3.7.14 | same | Current within supported lines |
 | GitHub Actions | checkout v7.0.1, cache v6.1.0, jdx/mise-action v5.2.10, upload-artifact v7.0.2, attest v4.2.2 (release signing; MIT) | same | Current; exact release tags; actions run on Node 24 (runner ≥ 2.327.1) |
 

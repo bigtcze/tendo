@@ -194,11 +194,12 @@ Enforcement: `cmd/tendo/main.go` `newRuntimeServer` sets header, read, write and
 
 ### Container
 
-Enforcement: the `Dockerfile` builds a static binary on a distroless `nonroot` base pinned by digest. `compose.yaml` runs the app as `65532:65532` with a read-only root filesystem, a small `noexec` `/tmp`, `no-new-privileges` and all capabilities dropped.
+Enforcement: the `Dockerfile` builds a static binary (`CGO_ENABLED=0`) on the distroless `static-debian13:nonroot` base pinned by digest, which holds CA certificates, the `nonroot` user and time-zone data but no C library, OpenSSL or shell. `compose.yaml` runs the app as `65532:65532` with a read-only root filesystem, a small `noexec` `/tmp`, `no-new-privileges` and all capabilities dropped.
 
 | Claim | Test | Layer |
 |---|---|---|
 | Non-root user, read-only root filesystem, no capabilities, `no-new-privileges`, PostgreSQL without a host port | `scripts/setup-smoke.sh` (`docker inspect` checks) | smoke |
+| The app image contains CA certificates but no C library or OpenSSL | `scripts/setup-smoke.sh` (`docker export` file list) | smoke |
 
 ### Release signing
 
