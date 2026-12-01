@@ -95,6 +95,10 @@ docker compose up -d --force-recreate --wait app
 - Optional: let people sign in through an identity provider such as Pocket ID; see [OIDC](oidc.md).
 - Learn how to [update Tendo](update.md).
 
+## Remove Tendo
+
+To stop Tendo and keep its data, run `docker compose down` in the `tendo` directory. To remove Tendo for good, [back up](backup-restore.md#back-up) anything you want to keep first, then run `docker compose down --volumes --rmi all` there and delete the directory. `--volumes` deletes the database with every household record, and `--rmi all` deletes the images that Compose pulled.
+
 ## How this is tested
 
-Required CI runs the exact commands on this page, extracted from these code blocks, in `scripts/quickstart-smoke.sh`. It replaces only the release download address with the files `scripts/release-assets.sh` stages from the checkout being tested, and runs them against an app image built from that checkout. It also performs the setup step over the same HTTP API used by the browser. Other deployment checks start this same `compose.yaml`, with `deploy/compose.build.yaml` building the app from source, using generated secrets in `scripts/setup-smoke.sh`; `scripts/compose-startup-smoke.sh` additionally covers role and schema bootstrap, restarts, concurrent starts and every startup failure path; browser end-to-end tests create the first household through the setup screen.
+Required CI runs the exact commands in the numbered steps on this page, extracted from these code blocks, in `scripts/quickstart-smoke.sh`. It replaces only the release download address with the files `scripts/release-assets.sh` stages from the checkout being tested, and runs them against an app image built from that checkout. It also performs the setup step over the same HTTP API used by the browser. Other deployment checks start this same `compose.yaml`, with `deploy/compose.build.yaml` building the app from source, using generated secrets in `scripts/setup-smoke.sh`; `scripts/compose-startup-smoke.sh` additionally covers role and schema bootstrap, restarts, concurrent starts and every startup failure path; browser end-to-end tests create the first household through the setup screen.
