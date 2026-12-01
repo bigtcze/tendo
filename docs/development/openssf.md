@@ -1,0 +1,250 @@
+# OpenSSF criteria inventory
+
+This is Tendo's own assessment against the [OpenSSF Best Practices](https://www.bestpractices.dev/en/criteria) passing and silver criteria and [OpenSSF Security Baseline](https://baseline.openssf.org/) level 1. It records where the project stands and the evidence behind each answer. It is not a certification. Tendo is not registered on bestpractices.dev and holds no badge, and nothing here claims compliance.
+
+- **Assessed:** 2026-12-01, `main` at `d714c5d6`. The criteria texts come from the upstream Best Practices `criteria/criteria.yml` as fetched on 2026-12-01 (SHA-256 `ca39078e…90b1b9`) and the Baseline release of 2026-08-28.
+- **How:** reading the repository and its CI, reading repository settings and alerts through the GitHub API, and running scanners on the released `v4.0.0` image and binaries (`govulncheck` 1.10.0, Trivy 0.69.3, gitleaks 8.30.0).
+- **Requirement levels:** MUST, SHOULD and SUGGESTED as upstream defines them. N/A means the criterion does not apply, and the reason is given.
+
+Status values:
+
+| Status | Meaning |
+|---|---|
+| Met | Met today, with evidence in the repository or its settings. |
+| Met on `main` | Met by the code on `main`; the latest release (`v4.0.0`) predates the change, so it takes effect with the next release. |
+| Partly met | Some of the requirement holds; the gap is stated. |
+| Not met | Not met; the reason is stated. |
+| Unverifiable | Depends on facts the project cannot show from the repository, such as account settings. |
+| Owner attestation | A statement about a person's knowledge or intent that only the maintainer can make. |
+| N/A | Does not apply, with the reason. |
+
+## Summary
+
+Every criterion the repository can satisfy by itself is met, or is met on `main` and waits for the next release. The rest needs the maintainer or an outside service:
+
+| Gap | Criteria | Kind |
+|---|---|---|
+| Project not registered on bestpractices.dev; no badge | `achieve_passing`, `documentation_achievements` | External, maintainer only |
+| One maintainer; nobody else can administer the repository or the image | `access_continuity` (MUST), `bus_factor` (SHOULD) | External, maintainer only ([governance](../../GOVERNANCE.md#continuity)) |
+| Two-factor authentication on the account that owns the repository cannot be read through the API | Baseline OSPS-AC-01.01 | Unverifiable |
+| No published release is signed yet; release tags are not signed | `signed_releases` (Met on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
+| `v4.0.0` image carries operating-system package CVEs older than 60 days | `vulnerabilities_fixed_60_days` (Met on `main`) | Next release |
+| Earlier release notes did not name fixed CVEs | `release_notes_vulns` | Process fixed for the next release |
+| No DCO or CLA | `dco` (SHOULD) | Not adopted |
+| Database passwords and the setup code cannot come from separate secret files | `crypto_credential_agility` (Partly met) | Product change, not part of this assessment |
+
+[Maintainer-only steps](#maintainer-only-steps) lists what the maintainer would do to close the external gaps. None of them is required by the project.
+
+## Best Practices: passing
+
+### Basics
+
+| Criterion | Level | Status | Evidence |
+|---|---|---|---|
+| `description_good` | MUST | Met | [README](../../README.md) opening and "What Tendo does" |
+| `interact` | MUST | Met | [README](../../README.md#documentation): install, issues, security policy, contributing |
+| `contribution` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md) |
+| `contribution_requirements` | SHOULD | Met | [Requirements for an acceptable contribution](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) |
+| `floss_license` | MUST | Met | [Apache License 2.0](../../LICENSE) |
+| `floss_license_osi` | SUGGESTED | Met | Apache-2.0 is OSI-approved |
+| `license_location` | MUST | Met | [`LICENSE`](../../LICENSE) in the repository root |
+| `documentation_basics` | MUST | Met | [docs/user](../user/), [docs/admin](../admin/) |
+| `documentation_interface` | MUST | Met | [`api/openapi.yaml`](../../api/openapi.yaml), [API conventions](api.md), [configuration reference](../admin/configuration.md) (settings, MCP tools), CLI commands in [troubleshooting](../admin/troubleshooting.md) |
+| `sites_https` | MUST | Met | Repository, releases and `ghcr.io` are served only over HTTPS |
+| `discussion` | MUST | Met | Public, searchable [GitHub issues](https://github.com/bigtcze/tendo/issues) and pull requests |
+| `english` | SHOULD | Met | All documentation is in English; reports are accepted in English |
+| `maintained` | MUST | Met | Continuous commits and releases v1.0.0 to v4.0.0 (2026-10-16 to 2026-11-11) |
+
+### Change control
+
+| Criterion | Level | Status | Evidence |
+|---|---|---|---|
+| `repo_public` | MUST | Met | <https://github.com/bigtcze/tendo> |
+| `repo_track` | MUST | Met | Git history with author and date |
+| `repo_interim` | MUST | Met | Every merged pull request is on `main` between releases |
+| `repo_distributed` | SUGGESTED | Met | Git |
+| `version_unique` | MUST | Met | `vX.Y.Z` tags; the [release workflow](../../.github/workflows/release.yml) refuses an existing release or a lower version |
+| `version_semver` | SUGGESTED | Met | [Release process](release.md#cut-a-release) |
+| `version_tags` | SUGGESTED | Met | Annotated tags v1.0.0 to v4.0.0 |
+| `release_notes` | MUST | Met | [`docs/releases/`](../releases/); the release workflow requires the file |
+| `release_notes_vulns` | MUST | Not met for past releases | v2.0.0 moved the Go toolchain from 1.27.2 to 1.27.3, which fixed GO-2026-6809 (CVE-2026-111943, public 2026-10-21), but its notes do not name it. From now on, the [release process](release.md#cut-a-release) requires a **Security** section that lists every fixed CVE in what the release ships. |
+
+### Reporting
+
+| Criterion | Level | Status | Evidence |
+|---|---|---|---|
+| `report_process` | MUST | Met | [Report a problem](../../CONTRIBUTING.md#report-a-problem-or-suggest-a-change) |
+| `report_tracker` | SHOULD | Met | GitHub issues |
+| `report_responses` | MUST | Met (no outside reports) | All issues so far were opened by the maintainer or Renovate; there were no reports from others to answer |
+| `enhancement_responses` | SHOULD | Met (no outside requests) | As above |
+| `report_archive` | MUST | Met | GitHub issues and pull requests are public and kept |
+| `vulnerability_report_process` | MUST | Met | [Security policy](../../.github/SECURITY.md) |
+| `vulnerability_report_private` | MUST | Met | Email and GitHub private vulnerability reporting (enabled) |
+| `vulnerability_report_response` | MUST | N/A | No vulnerability reports in the last 6 months: no GitHub advisories. The email inbox cannot be checked from the repository. |
+
+### Quality
+
+| Criterion | Level | Status | Evidence |
+|---|---|---|---|
+| `build` | MUST | Met | `Dockerfile`; `go build`; `npm run build` |
+| `build_common_tools` | SUGGESTED | Met | Go, npm, Docker |
+| `build_floss_tools` | SHOULD | Met | All build tools are FLOSS |
+| `test` | MUST | Met | [Development and tests](testing.md) |
+| `test_invocation` | SHOULD | Met | `go test ./...`, `npm test`; complete gate `scripts/verify-local.sh` |
+| `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage, plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
+| `test_continuous_integration` | SUGGESTED | Met | [`required.yml`](../../.github/workflows/required.yml) on every pull request and push to `main` |
+| `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.autonomous/TESTING.md) |
+| `tests_are_added` | MUST | Met | 58 of 61 bug fixes in the last six months added a regression test ([#512 evidence](https://github.com/bigtcze/tendo/issues/512#issuecomment-7230195312)) |
+| `tests_documented_added` | SUGGESTED | Met | CONTRIBUTING item 2 |
+| `warnings` | MUST | Met | `go vet` (all analyzers), staticcheck, gosec, ESLint, `tsc --strict` |
+| `warnings_fixed` | MUST | Met | Each tool fails the build; there are no open findings |
+| `warnings_strict` | SUGGESTED | Met | ESLint `--max-warnings=0`; every `go vet` analyzer except two style-only ones |
+
+### Security
+
+| Criterion | Level | Status | Evidence |
+|---|---|---|---|
+| `know_secure_design` | MUST | Owner attestation | Applied design principles are argued in the [assurance case](assurance-case.md#secure-design-principles) |
+| `know_common_errors` | MUST | Owner attestation | [Common implementation weaknesses](assurance-case.md#common-implementation-weaknesses) |
+| `crypto_published` | MUST | Met | Argon2id, SHA-256, TLS, OAuth 2.0 with PKCE S256, OpenID Connect |
+| `crypto_call` | SHOULD | Met | Go standard library, `golang.org/x/crypto/argon2`, `go-oidc`; no own primitives |
+| `crypto_floss` | MUST | Met | All FLOSS |
+| `crypto_keylength` | MUST | Met | 256-bit random tokens; 16-byte salts; RSA and ECDSA keys from the identity provider |
+| `crypto_working` | MUST | Met | No broken algorithms in production code; ID tokens accept only RS256/384/512 and ES256/384/512 |
+| `crypto_weaknesses` | SHOULD | Met | No MD5, SHA-1, DES or RC4 in production code |
+| `crypto_pfs` | SHOULD | Met | Outbound TLS uses Go's defaults (ECDHE only). Inbound TLS ends at the operator's reverse proxy; the documented Caddy, Nginx and Traefik setups use their forward-secret defaults |
+| `crypto_password_storage` | MUST | Met | Argon2id, 64 MiB, 3 iterations, per-hash salt ([assurance case](assurance-case.md#local-passwords-and-rate-limits)) |
+| `crypto_random` | MUST | Met | `crypto/rand` for every token |
+| `delivery_mitm` | MUST | Met | HTTPS from GitHub releases and `ghcr.io`; image pulls are digest-addressed |
+| `delivery_unsigned` | MUST | Met | No hash is fetched over HTTP; signatures are checked with `gh attestation verify` ([check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)) |
+| `vulnerabilities_fixed_60_days` | MUST | Met on `main` | See [Vulnerabilities in the latest release](#vulnerabilities-in-the-latest-release) |
+| `vulnerabilities_critical_fixed` | SHOULD | Met | No critical vulnerability is known in Tendo or what it ships |
+| `no_leaked_credentials` | MUST | Met | Secret scanning with push protection: 0 alerts. A gitleaks scan of the full history found 10 matches, all test fixtures (idempotency keys and test-runner placeholders in `frontend/e2e/journey.spec.ts`, `scripts/test_e2e_native_runner.py` and a placeholder in `docs/development/testing.md`) |
+
+### Analysis
+
+| Criterion | Level | Status | Evidence |
+|---|---|---|---|
+| `static_analysis` | MUST | Met | golangci-lint with staticcheck and gosec; ESLint; actionlint with ShellCheck ([static analysis](assurance-case.md#static-analysis)) |
+| `static_analysis_common_vulnerabilities` | SUGGESTED | Met | gosec |
+| `static_analysis_fixed` | MUST | Met | Findings fail the build; accepted exceptions are listed with reasons |
+| `static_analysis_often` | SUGGESTED | Met | Every pull request and every push to `main` |
+| `dynamic_analysis` | SUGGESTED | Met | Go race detector on every unit test run; fuzz targets `FuzzCanonicalEmail` and `FuzzNextCycle`, whose seed corpus runs as unit tests (no continuous fuzzing); Playwright E2E with axe accessibility checks; deployment smokes against real proxies |
+| `dynamic_analysis_unsafe` | SUGGESTED | N/A | Go without cgo or `unsafe`, and TypeScript: no memory-unsafe code |
+| `dynamic_analysis_enable_assertions` | SUGGESTED | Met | The race detector, and tests that assert stored state |
+| `dynamic_analysis_fixed` | MUST | Met | No open findings |
+
+## Best Practices: silver
+
+| Criterion | Level | Status | Evidence |
+|---|---|---|---|
+| `achieve_passing` | MUST | Not met | Not registered on bestpractices.dev (maintainer only) |
+| `contribution_requirements` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) |
+| `dco` | SHOULD | Not met | No DCO or CLA. [CONTRIBUTING](../../CONTRIBUTING.md#license-of-contributions) relies on Apache-2.0 section 5 and asks contributors to submit only work they may contribute; there are no outside contributors so far |
+| `governance` | MUST | Met | [GOVERNANCE](../../GOVERNANCE.md#how-decisions-are-made) |
+| `code_of_conduct` | MUST | Met | [CODE_OF_CONDUCT](../../CODE_OF_CONDUCT.md) (Contributor Covenant) |
+| `roles_responsibilities` | MUST | Met | [Roles and who holds them](../../GOVERNANCE.md#roles-and-who-holds-them) |
+| `access_continuity` | MUST | Not met | [Continuity](../../GOVERNANCE.md#continuity): one maintainer; repository and image owned by a personal account |
+| `bus_factor` | SHOULD | Not met | Bus factor 1 |
+| `documentation_roadmap` | MUST | Met | [Roadmap to the end of 2027](../../GOVERNANCE.md#roadmap-to-the-end-of-2027) |
+| `documentation_architecture` | MUST | Met | [ARCHITECTURE](../../.autonomous/ARCHITECTURE.md), [ADRs](../adr/), [runtime](runtime.md) |
+| `documentation_security` | MUST | Met | [Security requirements](../../.autonomous/SECURITY.md), [assurance case](assurance-case.md), [security policy scope](../../.github/SECURITY.md#scope) |
+| `documentation_quick_start` | MUST | Met | [README quick start](../../README.md#quick-start), checked by `scripts/quickstart-smoke.sh` in required CI |
+| `documentation_current` | MUST | Met | Behavior changes must update their guide ([release rules](release.md#compatibility-rules-for-every-change)); install, backup and signature commands are run by CI smokes; no known documentation defect is open |
+| `documentation_achievements` | MUST | N/A | No achievement has been granted yet. Once a badge is granted, the README must link to it within 48 hours (maintainer step) |
+| `accessibility_best_practices` | SHOULD | Met | WCAG 2.2 AA target ([UX](../../.autonomous/UX.md)); axe in E2E; Orca screen-reader check in [release qualification](release-qualification.md) |
+| `internationalization` | SHOULD | Met | English and Czech interface (`frontend/src/i18n/`) |
+| `sites_password_security` | MUST | N/A | Project sites are on GitHub; the project stores no passwords for its sites |
+| `maintenance_or_update` | MUST | Met | [Supported versions](../../.github/SECURITY.md#supported-versions) and an upgrade path from every major version ([update](../admin/update.md)); upgrades from v1.0.0 to v4.0.0 are tested in required CI (`upgrade-smoke`) |
+| `report_tracker` | MUST | Met | GitHub issues |
+| `vulnerability_report_credit` | MUST | N/A | No vulnerability reports resolved in the last 12 months; the policy promises credit ([security policy](../../.github/SECURITY.md#what-happens-after-you-report)) |
+| `vulnerability_response_process` | MUST | Met | [What happens after you report](../../.github/SECURITY.md#what-happens-after-you-report) |
+| `coding_standards` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 3 |
+| `coding_standards_enforced` | MUST | Met | `gofmt`, golangci-lint, ESLint and `tsc` in required CI |
+| `build_standard_variables` | MUST | N/A | No native C or C++ build; Go builds with `CGO_ENABLED=0` |
+| `build_preserve_debug` | SHOULD | Not met | The image build strips the binary (`-ldflags='-s -w'`) and takes no flags to keep debug information; a local `go build` keeps it |
+| `build_non_recursive` | MUST | Met | One Go module and one frontend build, each built by its own tool |
+| `build_repeatable` | MUST | Met | Rebuilding `v4.0.0` from its tag (`linux/amd64`) gave a binary byte-identical to the one in the published image (SHA-256 `a47efdb4…1e583602`); the build uses `-trimpath` and pinned toolchains |
+| `installation_common` | MUST | Met | Container image plus Docker Compose; [install](../admin/install.md) and [remove](../admin/install.md#remove-tendo) |
+| `installation_standard_variables` | MUST | N/A | Installed as a container; nothing is written to host paths |
+| `installation_development_quick` | MUST | Met | mise with checksum-verified pins and `scripts/dev-exec.sh` ([development and tests](testing.md)) |
+| `external_dependencies` | MUST | Met | `backend/go.mod`, `frontend/package.json`, `api/package.json` and their lock files; toolchains in `mise.toml` and `mise.lock` |
+| `dependency_monitoring` | MUST | Met | Dependabot alerts (0 open), Renovate, `npm audit` in the gate, gosec; scanner runs recorded below |
+| `updateable_reused_components` | MUST | Met | Everything comes through Go modules, npm and pinned images, with no vendored copies |
+| `interfaces_current` | SHOULD | Met | staticcheck reports deprecated APIs; Renovate keeps dependencies current |
+| `automated_integration_testing` | MUST | Met | `required.yml` runs unit, PostgreSQL, E2E, visual and deployment tests on every pull request and push to `main` |
+| `regression_tests_added50` | MUST | Met | 58 of 61 bug fixes in the last six months (95%) |
+| `test_statement_coverage80` | MUST | Met | Go 88.7%, TypeScript 93.8%; an 80% floor fails CI ([test coverage](testing.md#test-coverage)) |
+| `test_policy_mandated` | MUST | Met | [TESTING](../../.autonomous/TESTING.md); CONTRIBUTING item 2 |
+| `tests_documented_added` | MUST | Met | CONTRIBUTING item 2 |
+| `warnings_strict` | MUST | Met | See `warnings_strict` above |
+| `implement_secure_design` | MUST | Met | [Secure design principles](assurance-case.md#secure-design-principles) |
+| `crypto_weaknesses` | MUST | Met | See passing `crypto_weaknesses` |
+| `crypto_algorithm_agility` | SHOULD | Partly met | Password hashes are self-describing PHC strings, so parameters or the algorithm can change without breaking old hashes; ID tokens accept several RS and ES algorithms. Token digests are fixed to SHA-256 |
+| `crypto_credential_agility` | MUST | Partly met | All secrets live in `.env`, outside `compose.yaml`, the image and the database, and are replaced without recompiling; the OIDC client secret can also come from its own file (`TENDO_OIDC_CLIENT_SECRET_FILE`). Database passwords and the setup code have no separate-file option, and changing a database password after first start is not documented ([update](../admin/update.md#things-an-update-does-not-change)) |
+| `crypto_used_network` | SHOULD | Met | HTTPS is required for MCP and OIDC on any non-loopback origin; plain HTTP serves only local or operator-chosen trusted networks; PostgreSQL is reachable only on the private Compose network |
+| `crypto_tls12` | SHOULD | Met | Go's TLS client (minimum TLS 1.2) for OIDC; inbound TLS is the reverse proxy's |
+| `crypto_certificate_verification` | MUST | Met | Default Go certificate verification; no `InsecureSkipVerify` in production code; proxy smoke checks real TLS to the identity provider |
+| `crypto_verification_private` | MUST | Met | The only outbound TLS is to the identity provider, and certificates are verified before any request is sent |
+| `signed_releases` | MUST | Met on `main` | Keyless Sigstore build provenance for the image, `compose.yaml` and `example.env`, verified before publishing; no long-lived private key exists ([release signing](assurance-case.md#release-signing), [check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)). v1.0.0 to v4.0.0 are unsigned; the next release is the first signed one |
+| `version_tags_signed` | SUGGESTED | Not met | Tags are annotated but unsigned |
+| `input_validation` | MUST | Met | [Input validation with allowlists](assurance-case.md#secure-design-principles) |
+| `hardening` | SHOULD | Met | CSP, `X-Frame-Options`, `nosniff`, timeouts and size limits ([HTTP hardening](assurance-case.md#http-hardening)); read-only, non-root container on distroless static ([container](assurance-case.md#container)) |
+| `assurance_case` | MUST | Met | [Assurance case](assurance-case.md): threat model, trust boundaries, secure design principles, common weaknesses |
+| `static_analysis_common_vulnerabilities` | MUST | Met | gosec in required CI |
+| `dynamic_analysis_unsafe` | MUST | N/A | No memory-unsafe language |
+
+### Vulnerabilities in the latest release
+
+`v4.0.0` (2026-11-11) was scanned on 2026-12-01:
+
+- **Operating-system packages:** Trivy found 45 findings in the `base-debian13` runtime image (libc6, libssl3t64, libzstd1, zlib1g; 4 high, 24 medium). Some medium and high findings with a Debian fix have been public for more than 60 days, for example CVE-2026-85091 in zlib1g (2026-09-03). The Tendo binary is static and loads none of these libraries, but they ship in the image. [#607](https://github.com/bigtcze/tendo/pull/607) moved the image to `static-debian13`, which has no C library or OpenSSL; a build of `main` shows 0 operating-system findings.
+- **Go standard library:** GO-2026-6859 (CVE-2026-97054, `net/http`, public 2026-11-11) is fixed on `main` by Go 1.27.4. It is less than 60 days old.
+- **Go modules:** GO-2026-5932 marks the whole `golang.org/x/crypto/openpgp` package as unmaintained. Tendo does not link that package (`go list -deps ./cmd/tendo`), and `govulncheck` reports no call path. The module update is pending in the Renovate Dependency Dashboard.
+- **npm:** 0 open Dependabot alerts. The one past alert (zod, CVE-2023-54404) was in a development dependency and was fixed on 2026-10-24.
+
+`main` cannot ship as a 4.x patch release because it already holds the 5.0 changes. The fixes reach self-hosters with the next release.
+
+## Security Baseline level 1
+
+| Control | Status | Evidence |
+|---|---|---|
+| OSPS-AC-01.01 MFA for sensitive repository actions | Unverifiable | The API does not show two-factor status for the owner account `bigtcze`. GitHub requires two-factor authentication for accounts that publish releases, but the project cannot show that this account enrolled. Only `bigtcze` has access |
+| OSPS-AC-02.01 Least privilege for new collaborators | Partly met | Collaborators join only by a manual invitation from the owner. A personal-account repository has one collaborator level (read and write), so a lower default is not available |
+| OSPS-AC-03.01 No direct commits to the primary branch | Met | `main` protection: pull request required, `required` status check, enforced for administrators |
+| OSPS-AC-03.02 Primary branch deletion | Met | Deletion and force pushes are disabled for `main` |
+| OSPS-BR-01.01 Sanitize untrusted CI metadata | Met | No workflow puts pull-request titles, branch names or other untrusted event fields into a script; the release tag name reaches scripts only through `GITHUB_REF_NAME` after a `v[0-9]+.[0-9]+.[0-9]+` tag filter. actionlint checks for script injection on every pull request |
+| OSPS-BR-01.03 Untrusted code gets no privileged credentials | Met | Pull requests run under `pull_request` (not `pull_request_target`) with `contents: read`; the repository has 0 Actions secrets; first-time contributors need approval to run workflows; signing permissions exist only in the tag-triggered release jobs |
+| OSPS-BR-03.01 Encrypted official channels | Met | GitHub repository, issues and releases over HTTPS |
+| OSPS-BR-03.02 Authenticated distribution channels | Met | `ghcr.io` and GitHub releases over HTTPS; signed artifacts from the next release on |
+| OSPS-BR-07.01 No unencrypted secrets in version control | Met | `.env` is ignored by Git; secret scanning and push protection are on with 0 alerts; gitleaks over the full history found only test fixtures |
+| OSPS-DO-01.01 User guides | Met | [docs/user](../user/), [docs/admin](../admin/) |
+| OSPS-DO-02.01 Defect reporting guide | Met | [Report a problem](../../CONTRIBUTING.md#report-a-problem-or-suggest-a-change) |
+| OSPS-GV-02.01 Public discussion | Met | GitHub issues and pull requests |
+| OSPS-GV-03.01 Contribution process | Met | [CONTRIBUTING](../../CONTRIBUTING.md) |
+| OSPS-LE-02.01 Source license is OSI or FSF approved | Met | Apache-2.0 |
+| OSPS-LE-02.02 Release license is OSI or FSF approved | Met | Apache-2.0; image label `org.opencontainers.image.licenses=Apache-2.0` |
+| OSPS-LE-03.01 License file in the repository | Met | [`LICENSE`](../../LICENSE) |
+| OSPS-LE-03.02 License with released assets | Met | `LICENSE` is in the released source of every tag |
+| OSPS-QA-01.01 Public repository at a static URL | Met | <https://github.com/bigtcze/tendo> |
+| OSPS-QA-01.02 Public change history | Met | Git history; pull requests |
+| OSPS-QA-02.01 Dependency list | Met | `go.mod`, `package.json` and lock files |
+| OSPS-QA-04.01 List of codebases | N/A | One repository |
+| OSPS-QA-05.01 No generated executables | Met | No tracked executables or archives; the built frontend is ignored by Git |
+| OSPS-QA-05.02 No unreviewable binaries | Met | The tracked binary files are not code: PNG screenshots and visual baselines, `favicon.ico`, and 12 Liberation TTF fonts for visual tests, which are byte-identical to Debian `fonts-liberation` 1:2.1.5-3 (checked with `cmp`) and come with their [license](../../frontend/e2e/visual/fonts/OFL-LICENSE.txt). `ci/e2e-artifact-recipient.asc` is an ASCII-armored public key |
+| OSPS-VM-02.01 Security contacts | Met | [Security policy](../../.github/SECURITY.md): info@veselarodina.cz and GitHub private reporting |
+
+Not part of level 1, recorded for completeness: GitHub code scanning is not set up. Static analysis runs in required CI instead.
+
+## Maintainer-only steps
+
+None of these is required by the project ([governance](../../GOVERNANCE.md#continuity)). Each one closes an external gap above if the maintainer chooses to take it:
+
+1. **Register the project** on [bestpractices.dev](https://www.bestpractices.dev/) while signed in as the repository owner, and answer the criteria from this page. Passing is the prerequisite for silver (`achieve_passing`).
+2. **Link a granted badge** from the README within 48 hours (`documentation_achievements`).
+3. **Confirm two-factor authentication** on the `bigtcze` account in GitHub settings (OSPS-AC-01.01).
+4. **Arrange continuity** with one of the options in [governance](../../GOVERNANCE.md#continuity) (`access_continuity`, `bus_factor`).
+5. **Decide on a contributor sign-off** (DCO) before accepting outside contributions (`dco`).
+6. **Optionally sign release tags** with a key the maintainer controls (`version_tags_signed`).
+
+The next release ships the signed artifacts and the static runtime image without any maintainer step, through the normal release process.
