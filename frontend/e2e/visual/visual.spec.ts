@@ -510,12 +510,20 @@ async function allItemsSettled(page: Page) {
   await waitForAllItemsSummary(page);
 }
 
-/** Item detail with its subject name and its history read; both load after the item and its heading. */
+/** Item detail with its subject name and its history read; both load after the item and its heading. The responsible
+ * line is the viewer's own "You", which needs no members read; pinned so a fixture change cannot make it a login that
+ * the later members read paints over "Unknown member". */
 async function detailSettled(page: Page, item: { title: string }) {
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: item.title })).toBeVisible();
+  await expect(main.locator('[data-item-fact="responsible"] dd')).toHaveText(en['itemDetail.fact.responsibleYou']);
   await expect(main.getByText(en['items.subject.unknown'], { exact: true })).toHaveCount(0);
   await expect(main.getByText(en['itemDetail.historyEmpty'], { exact: true })).toBeVisible();
+}
+
+/** The household (/admin) and installation (/admin/accounts) account lists with the reference member's row read. */
+async function adminAccountsSettled(page: Page) {
+  await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
 }
 
 /** People with each member's person named by its login, which needs the members read after the subjects. */
@@ -1057,9 +1065,7 @@ test('Admin center and the member refusal', async ({ browser }) => {
   await expect(referenceAccountRow).toContainText(en['members.role.member']);
   await expect(visualMemberAccountRow).toContainText(en['members.role.member']);
   expect(await accounts.getByRole('listitem').count()).toBeGreaterThanOrEqual(3);
-  await darkScreen(browser, statePath, '/admin', 'admin', async (page) => {
-    await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
-  });
+  await darkScreen(browser, statePath, '/admin', 'admin', adminAccountsSettled);
 
   // Czech phone width after the shared dark pass restored the light theme.
   await page.goto('/admin');
@@ -1223,9 +1229,7 @@ test('Installation accounts and the delete dialog', async ({ browser }) => {
   await expect(referenceRow).toBeVisible();
 
   // The directory in the saved light theme at both widths, then the same in the saved dark theme.
-  await darkScreen(browser, statePath, '/admin/accounts', 'admin-accounts', async (page) => {
-    await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
-  });
+  await darkScreen(browser, statePath, '/admin/accounts', 'admin-accounts', adminAccountsSettled);
 
   // Czech phone width after the dark pass restored the light theme.
   await page.goto('/admin/accounts');
@@ -1589,7 +1593,9 @@ test('Admin reset-link dialog', async ({ browser }) => {
   const { context, page } = await authenticated(browser);
   await pinPasswordResetIssuing(context);
   await page.goto('/admin');
-  await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
+  // The dialog opens over the page, so the household bar and the account rows behind it must have read first.
+  await shellSettled(page, true);
+  await adminAccountsSettled(page);
 
   visualResetLink = await issueVisualReset(page);
   expect(visualResetLink.startsWith(`${BASE_URL}/reset-password#`)).toBe(true);
@@ -1600,7 +1606,8 @@ test('Admin reset-link dialog', async ({ browser }) => {
   await page.evaluate(() => localStorage.setItem('tendo.theme', 'dark'));
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
+  await shellSettled(page, true);
+  await adminAccountsSettled(page);
   visualResetLink = await issueVisualReset(page);
   await capture(page, 'admin-reset-link-dark-390', 390, 900, false);
 
@@ -1827,7 +1834,7 @@ test('MCP consent and Connected apps', async ({ browser }) => {
     await apps.page.setViewportSize({ width, height: 900 });
     await apps.page.reload();
     await expect(apps.page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(apps.page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
+    await assertAccountSettled(apps.page, 'en', 'en', 'dark');
     await expect(row).toHaveCount(1);
     await capture(apps.page, `account-apps-dark-${width}`, width, 900, true);
   }
