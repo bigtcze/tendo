@@ -511,8 +511,8 @@ async function allItemsSettled(page: Page) {
 }
 
 /** Item detail with its subject name and its history read; both load after the item and its heading. The responsible
- * line is the viewer's own "You", which needs no members read; pinned so a fixture change cannot make it a login that
- * the later members read paints over "Unknown member". */
+ * line is the viewer's own "You", which needs no members read. A non-viewer assignee would show "Unknown member" until
+ * the later members read lands, so pinning "You" makes such a fixture change fail here instead. */
 async function detailSettled(page: Page, item: { title: string }) {
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: item.title })).toBeVisible();
