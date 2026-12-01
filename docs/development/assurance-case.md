@@ -4,7 +4,7 @@ This document argues why Tendo meets its security requirements and points to the
 
 The requirements themselves are defined in [`.autonomous/SECURITY.md`](../../.autonomous/SECURITY.md) and [`.autonomous/ARCHITECTURE.md`](../../.autonomous/ARCHITECTURE.md). The decisions behind them are in the [ADRs](../adr/). This document does not restate them. To report a vulnerability, follow the [security policy](../../.github/SECURITY.md).
 
-Test paths are relative to `backend/` unless shown otherwise. Layers: **unit** runs in `go test`; **PG** runs against real PostgreSQL in `scripts/setup-integration.sh`; **E2E** is the Playwright suite run by `scripts/e2e-smoke.sh`; **smoke** is a deployment script that runs in the `deployment` job of required CI or in release qualification ([CI job map](testing.md)).
+Test paths are relative to `backend/` unless shown otherwise. Layers: **unit** runs in `go test`; **PG** runs against real PostgreSQL in `scripts/setup-integration.sh`; **E2E** is the Playwright suite run by `scripts/e2e-smoke.sh`; **smoke** is a deployment script that runs in the `deployment` job of required CI or in release qualification ([CI job map](testing.md)); **release** is a check in the release workflow that blocks publication.
 
 ## Threat model
 
@@ -29,6 +29,7 @@ Attackers considered:
 | Malicious or compromised OIDC provider response | Send forged or replayed ID tokens | State, nonce and PKCE, issuer and audience checks, issuer-scoped email trust |
 | Malicious MCP client | Request more scope than granted, replay codes | PKCE S256, exact redirect and resource, scope intersection, refresh rotation |
 | Untrusted client claiming to be the proxy | Forge `Forwarded` or `X-Forwarded-*` | Forwarded headers trusted only from `TENDO_TRUSTED_PROXY_CIDRS` |
+| Attacker who substitutes a release image or file | Serve a tampered image or `compose.yaml` from a mirror, cache or modified download | Keyless Sigstore build provenance on the image and release files, verified by the release workflow before publishing and by self-hosters on request ([release signing](#release-signing)) |
 
 Out of scope, as in the [security policy](../../.github/SECURITY.md#scope): an attacker who already controls the host, the Docker daemon, the app container or the database, and weaknesses in a reverse proxy or identity provider that the operator runs.
 
@@ -198,6 +199,16 @@ Enforcement: the `Dockerfile` builds a static binary on a distroless `nonroot` b
 | Claim | Test | Layer |
 |---|---|---|
 | Non-root user, read-only root filesystem, no capabilities, `no-new-privileges`, PostgreSQL without a host port | `scripts/setup-smoke.sh` (`docker inspect` checks) | smoke |
+
+### Release signing
+
+Enforcement: `.github/workflows/release.yml` signs the published multi-platform image digest and the `compose.yaml` and `example.env` release files with SLSA build provenance through `actions/attest` (keyless Sigstore; the certificate names the repository, the workflow file and the tag). Before it creates the GitHub release, the workflow runs `gh attestation verify` for the image (from GitHub's attestation API and from the registry) and for both files, pinned to this repository, `.github/workflows/release.yml`, the tag and GitHub-hosted runners. Self-hosters run the same commands ([check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)).
+
+| Claim | Test | Layer |
+|---|---|---|
+| A release is published only when the image and both files carry valid signatures from this workflow and tag | `release.yml` job `release`, step `Verify signatures before publishing` | release |
+
+Releases up to 4.0.0 were published before signing and carry no signatures. The release workflow runs only for a pushed tag; pull requests cannot run it. Residual risk: the third-party build actions in the `image` job run in a job that may request a signing certificate, so a compromised build action could have its own output signed; the actions are pinned to exact release tags and updated through reviewed pull requests ([dependencies](dependencies.md)).
 
 ### Frontend
 
