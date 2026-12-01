@@ -197,9 +197,6 @@ async function openAccountMenu(page: Page) {
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 }
 
-/** One account's AI apps; the screen is settled once what apps may do now is shown. */
-const ACCOUNT_AI_APPS = /^\/admin\/accounts\/[^/]+\/ai-apps$/;
-
 /** The Account groups must be settled and every choice must be either on one row or fully stacked, never partly wrapped. */
 async function assertSegmentedLayout(group: Locator, count: number) {
   const geometry = await group.evaluate((element) => {
@@ -220,16 +217,19 @@ async function assertSegmentedLayout(group: Locator, count: number) {
   expect(geometry.box.right).toBeLessThanOrEqual(geometry.innerWidth);
 }
 
-async function assertAccountSettled(page: Page, locale: 'en' | 'cs', activeLanguage: 'en' | 'cs') {
+async function assertAccountSettled(page: Page, locale: 'en' | 'cs', activeLanguage: 'en' | 'cs', theme: 'light' | 'dark' = 'light') {
   const catalog = locale === 'cs' ? cs : en;
   await expect(page.getByRole('heading', { level: 1, name: catalog['account.title'] })).toBeVisible();
   const main = page.getByRole('main');
   const appearance = main.getByRole('group', { name: catalog['account.appearance.title'] });
-  await expect(appearance.getByRole('button', { name: catalog['account.appearance.light'] })).toHaveAttribute('aria-pressed', 'true');
+  await expect(appearance.getByRole('button', { name: catalog[`account.appearance.${theme}`] })).toHaveAttribute('aria-pressed', 'true');
   await assertSegmentedLayout(appearance, 3);
   const language = main.getByRole('group', { name: catalog['language.label'] });
   await expect(language.getByRole('button', { name: activeLanguage === 'cs' ? 'Čeština' : 'English' })).toHaveAttribute('aria-pressed', 'true');
   await assertSegmentedLayout(language, 2);
+  // The admin entry and the household section wait for the household read, which lands after the heading.
+  await expect(main.getByRole('link', { name: catalog['admin.account.link'] })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: catalog['account.household.title'], exact: true })).toBeVisible();
   // MCP is on in the visual run, so the own AI apps section reads and shows before the page is settled.
   await expect(main.locator('[data-own-ai-apps-now]')).toHaveText(catalog['accountAiApps.now.both']);
 }
@@ -446,8 +446,15 @@ async function accountAiAppsSettled(page: Page, words: Record<keyof typeof en, s
   await expect(page.getByText(words['accountApps.empty'], { exact: true })).toBeVisible();
 }
 
-// Captures one route in saved light then saved dark theme. Snapshot names must stay unique across the suite.
-async function darkScreen(browser: Browser, storageState: string | undefined, path: string, name: string) {
+/** What a route shows once every request it makes has painted, checked again after the dark reload. */
+type Settled = (page: Page, theme: 'light' | 'dark') => Promise<void>;
+
+// Captures one route in saved light then saved dark theme. Snapshot names must stay unique across the suite. A
+// route's heading paints before its later reads (members, history, the household), so each capture waits for the
+// route's own `settled`, never for a heading alone. A signed-in shell also reads the household after the heading: its
+// switch in the bar, the admin tabs and the membership actions wait for it on every signed-in route.
+async function darkScreen(browser: Browser, storageState: string | undefined, path: string, name: string, settled: Settled) {
+  const signedIn = storageState !== undefined;
   const context = await browser.newContext({ ...CONTEXT, ...(storageState ? { storageState } : {}), viewport: { width: 390, height: 900 } });
   await pinInvitationDates(context);
   await pinHouseholdCreatedDates(context);
@@ -458,50 +465,64 @@ async function darkScreen(browser: Browser, storageState: string | undefined, pa
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(path);
-    await expect(page.locator('main')).toBeVisible();
-    if (name === 'home-add') {
-      await openAdd(page, en['items.add']);
-    } else if (path === '/') {
-      await expect(page.locator('main li[data-item-id]')).toHaveCount(requiredFixture().items.length);
-    } else if (path === '/items') {
-      await expect(page.locator('main li[data-item-id]').first()).toBeVisible();
-      await waitForAllItemsSummary(page);
-    } else if (path === '/admin') {
-      await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
-    } else if (path === '/admin/households') {
-      await expect(page.getByRole('main').getByRole('list', { name: en['install.title'] }).getByRole('listitem').filter({ hasText: HOUSEHOLD })).toBeVisible();
-    } else if (path === '/admin/accounts') {
-      await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
-    } else if (path === '/admin/ai-apps') {
-      await aiAppsSettled(page, en);
-    } else if (ACCOUNT_AI_APPS.test(path)) {
-      await accountAiAppsSettled(page, en);
-    } else if (path === '/members') {
-      // Members and invitations load separately; a heading alone captured the invitations still loading.
-      await assertMembersSettled(page, 'en');
-    } else {
-      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    }
+    await shellSettled(page, signedIn);
+    await settled(page, 'light');
     const rows = await page.locator('main li[data-item-id] a[aria-label]').allTextContents();
     await capture(page, `${name}-light-${width}`, width, 900, false);
     await page.evaluate(() => localStorage.setItem('tendo.theme', 'dark'));
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.locator('main')).toBeVisible();
-    if (name === 'home-add') await openAdd(page, en['items.add']);
-    else if (path === '/admin') await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
-    else if (path === '/admin/households') await expect(page.getByRole('main').getByRole('list', { name: en['install.title'] }).getByRole('listitem').filter({ hasText: HOUSEHOLD })).toBeVisible();
-    else if (path === '/admin/accounts') await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
-    else if (path === '/admin/ai-apps') await aiAppsSettled(page, en);
-    else if (ACCOUNT_AI_APPS.test(path)) await accountAiAppsSettled(page, en);
-    else if (path === '/members') await assertMembersSettled(page, 'en');
-    else await expect(page.locator('main li[data-item-id] a[aria-label]')).toHaveText(rows);
-    if (path === '/items') await waitForAllItemsSummary(page);
+    await shellSettled(page, signedIn);
+    await settled(page, 'dark');
+    await expect(page.locator('main li[data-item-id] a[aria-label]')).toHaveText(rows);
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, `${name}-dark-${width}`, width, 900, false);
     await page.evaluate(() => localStorage.setItem('tendo.theme', 'light'));
   }
   await context.close();
+}
+
+/** The signed-in bar names the household only once the household read has landed; signed-out routes have no such read. */
+async function shellSettled(page: Page, signedIn: boolean) {
+  if (!signedIn) return;
+  await expect(page.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{name}', HOUSEHOLD), exact: true })).toBeVisible();
+}
+
+/** The seeded rows' responsible lines, in row order: they need the members read, which lands after the rows. */
+function seededResponsible() {
+  return [en['items.responsible.you'], en['items.responsible.read'].replace('{name}', 'visual_member')];
+}
+
+/** Home with every seeded row, its subject names and its responsible lines read. */
+async function homeSettled(page: Page) {
+  const main = page.getByRole('main');
+  await expect(main.locator('li[data-item-id]')).toHaveCount(requiredFixture().items.length);
+  await expect(main.getByText(en['items.subjectLabels.loading'], { exact: true })).toHaveCount(0);
+  await expect(main.locator('[data-item-fact="responsible"]')).toHaveText(seededResponsible());
+}
+
+/** All items with its rows, their subjects and responsible lines (separate facet reads) and the counted status. */
+async function allItemsSettled(page: Page) {
+  const main = page.getByRole('main');
+  await expect(main.locator('li[data-item-id]')).toHaveCount(requiredFixture().items.length);
+  await expect(main.locator('[data-subject-pill]').filter({ hasText: en['items.subject.unknown'] })).toHaveCount(0);
+  await expect(main.locator('[data-item-responsible]')).toHaveText(seededResponsible());
+  await waitForAllItemsSummary(page);
+}
+
+/** Item detail with its subject name and its history read; both load after the item and its heading. */
+async function detailSettled(page: Page, item: { title: string }) {
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 1, name: item.title })).toBeVisible();
+  await expect(main.getByText(en['items.subject.unknown'], { exact: true })).toHaveCount(0);
+  await expect(main.getByText(en['itemDetail.historyEmpty'], { exact: true })).toBeVisible();
+}
+
+/** People with each member's person named by its login, which needs the members read after the subjects. */
+async function peopleSettled(page: Page) {
+  await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
+  await expect(page.getByRole('main').locator('[data-subject-member]'))
+    .toHaveText([OWNER_LOGIN, REFERENCE_MEMBER_LOGIN, 'visual_member'].map((login) => en['subjects.member.row'].replace('{login}', login)));
 }
 
 // First run intentionally precedes fixture creation to capture authentic onboarding and empty Home.
@@ -660,7 +681,7 @@ test('Home populated and dark', async ({ browser }) => {
     await capture(page, `home-populated-${width}`, width, width === 320 ? 640 : 900, false);
   }
   await context.close();
-  await darkScreen(browser, statePath, '/', 'home');
+  await darkScreen(browser, statePath, '/', 'home', homeSettled);
 });
 
 test('Add form and Repeat cadence', async ({ browser }) => {
@@ -679,7 +700,12 @@ test('Add form and Repeat cadence', async ({ browser }) => {
     await dialog.getByRole('form', { name: en['items.add.formLabel'] }).getByRole('button', { name: en['items.cancel'], exact: true }).click();
   }
   await context.close();
-  await darkScreen(browser, statePath, '/', 'home-add');
+  // The form reads members on open and shows who looks after the item only once more than one has loaded.
+  await darkScreen(browser, statePath, '/', 'home-add', async (page) => {
+    await homeSettled(page);
+    const dialog = await openAdd(page, en['items.add']);
+    await expect(dialog.getByLabel(en['items.responsible.label'], { exact: true })).toBeVisible();
+  });
 });
 
 test('All items populated, no-match and dark', async ({ browser }) => {
@@ -804,7 +830,7 @@ test('All items populated, no-match and dark', async ({ browser }) => {
   expect(responsibleLabelHeight - responsibleSelectHeight, 'the responsible filter label stays on one line at 1024').toBeLessThanOrEqual(30);
   await capture(page, 'all-items-1024-clear', 1024, 900, false);
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'en'));
-  await darkScreen(browser, statePath, '/items', 'all-items');
+  await darkScreen(browser, statePath, '/items', 'all-items', allItemsSettled);
   await context.close();
 });
 
@@ -815,7 +841,7 @@ test('Detail open, done and archived', async ({ browser }) => {
   await expect(page.getByRole('heading', { level: 1, name: item.title })).toBeVisible();
   await assertDetailArchiveRow(page, 'en', 'detail-open');
   await captureScreen(page, 'detail-open', true);
-  await darkScreen(browser, statePath, `/items/${item.id}`, 'detail');
+  await darkScreen(browser, statePath, `/items/${item.id}`, 'detail', (page) => detailSettled(page, item));
   await page.goto(`/items/${item.id}`);
   const current = await api(page, 'get', `${requiredFixture().apiRoot}/items/${item.id}`);
   const etag = current.headers()['etag'];
@@ -949,7 +975,7 @@ test('People current and archived', async ({ browser }) => {
   await page.getByRole('button', { name: en['subjects.showArchived'], exact: true }).click();
   await expect(page.getByRole('main').getByText(subject.name, { exact: true })).toBeVisible();
   await captureScreen(page, 'people-archived', true);
-  await darkScreen(browser, statePath, '/people', 'people');
+  await darkScreen(browser, statePath, '/people', 'people', peopleSettled);
   await context.close();
 });
 
@@ -990,7 +1016,7 @@ test('Members owner and non-owner', async ({ browser }) => {
   const confirmingEn = await openRevokeConfirmation(page, 'en', 320, 'below');
   await confirmingEn.getByRole('button', { name: en['members.invitation.cancel'], exact: true }).click();
   await context.close();
-  await darkScreen(browser, statePath, '/members', 'members');
+  await darkScreen(browser, statePath, '/members', 'members', (page) => assertMembersSettled(page, 'en'));
   // The same pending token renders the real acceptance screen for a signed-out visitor.
   const inviteContext = await browser.newContext({ ...CONTEXT, viewport: { width: 390, height: 844 } });
   const invitePage = await inviteContext.newPage();
@@ -1031,7 +1057,9 @@ test('Admin center and the member refusal', async ({ browser }) => {
   await expect(referenceAccountRow).toContainText(en['members.role.member']);
   await expect(visualMemberAccountRow).toContainText(en['members.role.member']);
   expect(await accounts.getByRole('listitem').count()).toBeGreaterThanOrEqual(3);
-  await darkScreen(browser, statePath, '/admin', 'admin');
+  await darkScreen(browser, statePath, '/admin', 'admin', async (page) => {
+    await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
+  });
 
   // Czech phone width after the shared dark pass restored the light theme.
   await page.goto('/admin');
@@ -1094,7 +1122,9 @@ test('Installation households and one household’s accounts with their actions'
   await capture(page, 'admin-households-create-1440', 1440, 900, false);
   await createDialog.getByRole('button', { name: en['admin.action.cancel'], exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await darkScreen(browser, statePath, '/admin/households', 'admin-households');
+  await darkScreen(browser, statePath, '/admin/households', 'admin-households', async (page) => {
+    await expect(page.getByRole('main').getByRole('list', { name: en['install.title'] }).getByRole('listitem').filter({ hasText: HOUSEHOLD })).toBeVisible();
+  });
 
   // The drill-down: opening a row is a plain navigation, so the heading carries the household's name.
   await page.goto('/admin/households');
@@ -1193,7 +1223,9 @@ test('Installation accounts and the delete dialog', async ({ browser }) => {
   await expect(referenceRow).toBeVisible();
 
   // The directory in the saved light theme at both widths, then the same in the saved dark theme.
-  await darkScreen(browser, statePath, '/admin/accounts', 'admin-accounts');
+  await darkScreen(browser, statePath, '/admin/accounts', 'admin-accounts', async (page) => {
+    await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
+  });
 
   // Czech phone width after the dark pass restored the light theme.
   await page.goto('/admin/accounts');
@@ -1259,7 +1291,7 @@ test('Installation AI apps', async ({ browser }) => {
   await expect(page.getByRole('checkbox', { name: new RegExp(`^${en['aiApps.access.read']}`) })).toBeChecked();
   await aiAppsSettled(page, en);
 
-  await darkScreen(browser, statePath, '/admin/ai-apps', 'admin-ai-apps');
+  await darkScreen(browser, statePath, '/admin/ai-apps', 'admin-ai-apps', (page) => aiAppsSettled(page, en));
 
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));
   await page.reload();
@@ -1292,7 +1324,7 @@ test('Installation account AI apps', async ({ browser }) => {
   await capture(page, 'admin-account-ai-apps-320', 320, 640, true);
 
   // A direct visit carries no login, so the dark pass and Czech show the generic heading.
-  await darkScreen(browser, statePath, href!, 'admin-account-ai-apps');
+  await darkScreen(browser, statePath, href!, 'admin-account-ai-apps', (page) => accountAiAppsSettled(page, en));
 
   await page.setViewportSize({ width: 390, height: 900 });
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));
@@ -1330,7 +1362,7 @@ test('Account', async ({ browser }) => {
     await page.keyboard.press('Escape');
   }
   await context.close();
-  await darkScreen(browser, statePath, '/account', 'account');
+  await darkScreen(browser, statePath, '/account', 'account', (page, theme) => assertAccountSettled(page, 'en', 'en', theme));
 });
 
 /**
@@ -1463,7 +1495,11 @@ test('Signed-out login and login error', async ({ browser }) => {
   await page.getByLabel(en['login.password'], { exact: true }).fill('invalid-visual-password');
   await page.getByRole('button', { name: en['login.submit'], exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible(); await captureScreen(page, 'login-error', true);
-  await darkScreen(browser, undefined, '/login', 'login');
+  // OIDC is off in the visual run; its status read draws nothing while loading or when off, so the form is the page.
+  await darkScreen(browser, undefined, '/login', 'login', async (page) => {
+    await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
+    await expect(page.getByRole('button', { name: en['login.submit'], exact: true })).toBeEnabled();
+  });
   await context.close();
 });
 
