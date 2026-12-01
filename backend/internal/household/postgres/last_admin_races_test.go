@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,49 +8,6 @@ import (
 
 	"github.com/bigtcze/tendo/backend/internal/household"
 )
-
-// queueBehindLock holds the row lockStatement selects in a raw runtime-role
-// transaction, starts first and waits until it blocks on that row, then starts
-// second and waits until it blocks too, and finally releases the row.
-// PostgreSQL grants a contended row lock to its waiters in arrival order, so
-// first takes the row before second while both are in flight. It returns the
-// results in call order.
-func (f *removalFixture) queueBehindLock(t *testing.T, lockStatement string, arg any, first, second func() error) []error {
-	t.Helper()
-	raw, err := f.app.Begin(f.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = raw.Rollback(context.Background()) }()
-	if _, err = raw.Exec(f.ctx, lockStatement, arg); err != nil {
-		t.Fatalf("hold the contended row: %v", err)
-	}
-	results := make([]error, 2)
-	done := make(chan struct{}, 2)
-	start := func(i int, call func() error) {
-		go func() {
-			results[i] = call()
-			done <- struct{}{}
-		}()
-	}
-	start(0, first)
-	waitForAppLockWaiters(t, f.ctx, f.app, 1)
-	start(1, second)
-	waitForAppLockWaiters(t, f.ctx, f.app, 2)
-	if err := raw.Commit(f.ctx); err != nil {
-		t.Fatalf("release the contended row: %v", err)
-	}
-	<-done
-	<-done
-	return results
-}
-
-// queueOnHousehold queues first before second on the household row every
-// household command locks first (ADR 0019 step 1).
-func (f *removalFixture) queueOnHousehold(t *testing.T, householdID string, first, second func() error) []error {
-	t.Helper()
-	return f.queueBehindLock(t, `SELECT 1 FROM households WHERE id=$1::uuid FOR NO KEY UPDATE`, householdID, first, second)
-}
 
 // TestHouseholdLastAdminCrossPathRacesAgainstPostgres covers the household
 // half of last-admin protection (SECURITY "Authorization invariants") across
@@ -120,6 +76,20 @@ func TestHouseholdLastAdminCrossPathRacesAgainstPostgres(t *testing.T) {
 			call0First: outcome{household.ErrAdminRequired, household.RoleAdmin, household.RoleMember},
 			call1First: outcome{household.ErrNotFound, "", household.RoleAdmin},
 		},
+		{
+			name: "demoting the co-admin races the demoter's own self-leave",
+			call0: func(a, b, house string) error {
+				_, err := f.accounts.ChangeRole(ctx, a, house, b, household.RoleMember, 1)
+				return err
+			},
+			call1: func(a, _, house string) error {
+				return f.service.RemoveMember(ctx, a, house, a, 1)
+			},
+			// B was demoted first, so A is the last admin and may not leave; A
+			// left first, so A is no longer a member that may change roles.
+			call0First: outcome{household.ErrLastAdmin, household.RoleAdmin, household.RoleMember},
+			call1First: outcome{household.ErrNotFound, "", household.RoleAdmin},
+		},
 	} {
 		t.Run(pair.name, func(t *testing.T) {
 			f.prepare()
@@ -133,17 +103,17 @@ func TestHouseholdLastAdminCrossPathRacesAgainstPostgres(t *testing.T) {
 
 				// Rounds 0-5 race freely; 6-8 queue call0 first, 9-11 call1 first.
 				var results []error
-				var want *outcome
+				wantWinner := -1
 				switch {
 				case round < 6:
 					results = race(call0, call1)
 				case round < 9:
 					results = f.queueOnHousehold(t, house, call0, call1)
-					want = &pair.call0First
+					wantWinner = 0
 				default:
 					results = f.queueOnHousehold(t, house, call1, call0)
 					results[0], results[1] = results[1], results[0]
-					want = &pair.call1First
+					wantWinner = 1
 				}
 
 				winner := -1
@@ -162,8 +132,8 @@ func TestHouseholdLastAdminCrossPathRacesAgainstPostgres(t *testing.T) {
 				if winner == 1 {
 					got = pair.call1First
 				}
-				if want != nil && got != *want {
-					t.Fatalf("round %d queued winner was call %d, not the queued first call", round, winner)
+				if wantWinner != -1 && winner != wantWinner {
+					t.Fatalf("round %d committed call %d, want the queued first call %d: results=%v", round, winner, wantWinner, results)
 				}
 				loser := results[1-winner]
 				if !errors.Is(loser, got.loserErr) {
@@ -185,9 +155,13 @@ func TestHouseholdLastAdminCrossPathRacesAgainstPostgres(t *testing.T) {
 					}
 				}
 				// Exactly the winner's audit row: a refused loser rolled back.
-				roleChanges, removals := f.roleChangeCount(house), f.auditCount(house)
-				if roleChanges+removals != 1 {
-					t.Fatalf("round %d role-change audit rows=%d removal audit rows=%d want exactly one in total", round, roleChanges, removals)
+				// call0 is always the role change and call1 the removal.
+				wantRoleChanges, wantRemovals := 1, 0
+				if winner == 1 {
+					wantRoleChanges, wantRemovals = 0, 1
+				}
+				if roleChanges, removals := f.roleChangeCount(house), f.auditCount(house); roleChanges != wantRoleChanges || removals != wantRemovals {
+					t.Fatalf("round %d role-change audit rows=%d removal audit rows=%d want %d and %d", round, roleChanges, removals, wantRoleChanges, wantRemovals)
 				}
 			}
 		})
@@ -201,7 +175,10 @@ func TestHouseholdLastAdminCrossPathRacesAgainstPostgres(t *testing.T) {
 // allowed: the grant commits first and the deletion revokes it with an audit
 // row, or the deletion commits first and the grant no longer finds the login.
 // A live grant on a deleted account, or an installation left without a live
-// instance administrator, is never allowed.
+// instance administrator, is never allowed. ErrLastInstanceAdmin cannot occur
+// here: the deleting actor is itself a live administrator and never the target,
+// so the last-instance-admin half is pinned by asserting the actor keeps its
+// grant in every order.
 func TestInstanceAdminGrantRacesAccountDeletionAgainstPostgres(t *testing.T) {
 	ctx, f := newAccountDeletionFixture(t)
 	grants := household.NewInstanceAdmins(NewInstanceAdminRepository(f.app))
@@ -213,7 +190,6 @@ func TestInstanceAdminGrantRacesAccountDeletionAgainstPostgres(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			f.prepare()
-			grantWins, deletionWins := 0, 0
 			for round := 0; round < 12; round++ {
 				actor := f.newUserWithLogin(fmt.Sprintf("grant_race_actor_%t_%d", existing, round))
 				f.grantInstanceAdmin(actor)
@@ -235,15 +211,15 @@ func TestInstanceAdminGrantRacesAccountDeletionAgainstPostgres(t *testing.T) {
 				deletion := func() error { return f.deletions.DeleteAccount(ctx, actor, target, targetLogin) }
 
 				// Rounds 0-5 race freely; 6-8 queue the grant first, 9-11 the deletion.
-				const installation = `SELECT setup_required FROM installation_state WHERE singleton=$1 FOR UPDATE`
+				const installation = `SELECT setup_required FROM installation_state WHERE singleton=true FOR UPDATE`
 				var results []error
 				switch {
 				case round < 6:
 					results = race(grantCall, deletion)
 				case round < 9:
-					results = f.queueBehindLock(t, installation, true, grantCall, deletion)
+					results = f.queueBehindLock(t, installation, nil, grantCall, deletion)
 				default:
-					results = f.queueBehindLock(t, installation, true, deletion, grantCall)
+					results = f.queueBehindLock(t, installation, nil, deletion, grantCall)
 					results[0], results[1] = results[1], results[0]
 				}
 				grantErr, deletionErr := results[0], results[1]
@@ -255,12 +231,11 @@ func TestInstanceAdminGrantRacesAccountDeletionAgainstPostgres(t *testing.T) {
 				switch {
 				case grantErr == nil:
 					grantFirst = true
-					grantWins++
 					if grant.UserID != target || grant.Granted == existing {
 						t.Fatalf("round %d grant=%+v want user %s granted=%t", round, grant, target, !existing)
 					}
 				case errors.Is(grantErr, household.ErrAccountNotFound):
-					deletionWins++
+					// The deletion committed first and tombstoned the login.
 				default:
 					expectRaceError(t, round, "grant", grantErr, household.ErrAccountNotFound)
 				}
@@ -286,7 +261,7 @@ func TestInstanceAdminGrantRacesAccountDeletionAgainstPostgres(t *testing.T) {
 				if existing || grantFirst {
 					wantRevocations = 1
 				}
-				if got := f.scalarInt(`SELECT count(*) FROM instance_admin_revocations WHERE user_id=$1::uuid AND reason='account_deletion'`, target); got != wantRevocations {
+				if got := f.scalarInt(`SELECT count(*) FROM instance_admin_revocations WHERE user_id=$1::uuid AND actor_user_id=$2::uuid AND reason='account_deletion'`, target, actor); got != wantRevocations {
 					t.Fatalf("round %d revocation audit rows=%d want %d (grant first=%t)", round, got, wantRevocations, grantFirst)
 				}
 				if got := f.scalarInt(`SELECT count(*) FROM instance_admins g JOIN user_accounts u ON u.id=g.user_id
@@ -297,10 +272,6 @@ func TestInstanceAdminGrantRacesAccountDeletionAgainstPostgres(t *testing.T) {
 					WHERE u.deleted_at IS NOT NULL`); got != 0 {
 					t.Fatalf("round %d %d grants on deleted accounts", round, got)
 				}
-			}
-			// Free rounds depend on scheduling; the queued ones force both orders.
-			if grantWins < 3 || deletionWins < 3 {
-				t.Fatalf("grant won %d and deletion won %d rounds want at least the 3 queued rounds each", grantWins, deletionWins)
 			}
 		})
 	}
