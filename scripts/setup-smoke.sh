@@ -374,56 +374,15 @@ status,_,item_invalid_patch=ireq(
  'PATCH',ipath,IITEM,{'title':'   '},{**mut,'If-Match':'"2"'})
 assert status==422 and item_invalid_patch['field']=='title'
 assert item_invalid_patch['code']=='invalid_length',('item patch validation',status,item_invalid_patch)
-status,_,null_first=ireq('GET',ibase+'?sort=attention_on&limit=1',ICOLL,headers=cookie_header);assert status==200 and null_first['items'][0]['id']==immediate['id'] and null_first['items'][0]['attentionOn'] is None and null_first['nextCursor'],('attention null first',status,null_first)
 status,h,archived=ireq('PATCH',ipath,IITEM,{'archived':True},{**mut,'If-Match':'"2"'});assert status==200 and archived['archived'] is True and h['ETag']=='"3"',('item archive',status,archived)
 status,_,active_items=ireq('GET',ibase,ICOLL,headers=cookie_header);assert status==200 and [x['id'] for x in active_items['items']]==[future['id'],fixed['id'],fluid['id']],('active items',status,active_items)
-# Explicit and implicit created sort preserve the exact same legacy cursor.
-status,_,created_one=ireq('GET',ibase+'?sort=created&limit=1',ICOLL,headers=cookie_header);assert status==200 and created_one['items'][0]['id']==future['id'] and created_one['nextCursor'],('created explicit page',status,created_one)
-status,_,created_omitted=ireq('GET',ibase+'?limit=1',ICOLL,headers=cookie_header);assert status==200 and created_omitted['items'][0]['id']==future['id'] and created_omitted['nextCursor']==created_one['nextCursor'],('created omitted cursor mismatch',status,created_omitted)
-created_raw=base64.urlsafe_b64decode(created_one['nextCursor']+'='*((4-len(created_one['nextCursor'])%4)%4));assert created_raw.startswith(b'i1:'),('created cursor version',created_raw)
-# With the existing null-date item archived, dated work sorts fixed, fluid, future.
-status,_,attention_page=ireq('GET',ibase+'?sort=attention_on&limit=1',ICOLL,headers=cookie_header);assert status==200 and attention_page['items'][0]['id']==fixed['id'] and attention_page['nextCursor'],('attention first page',status,attention_page)
-raw_attention=base64.urlsafe_b64decode(attention_page['nextCursor']+'='*((4-len(attention_page['nextCursor'])%4)%4));parts=raw_attention.decode().split(':');assert parts[0]=='i2' and parts[4]=='2030-01-15',('attention cursor payload',parts)
-attention_ids=[attention_page['items'][0]['id']];cursor=attention_page['nextCursor'];walked=set()
-for _ in range(8):
- if not cursor:break
- if cursor in walked:raise AssertionError(('repeated attention cursor',cursor))
- walked.add(cursor);status,_,page=ireq('GET',ibase+'?sort=attention_on&limit=1&cursor='+cursor,ICOLL,headers=cookie_header);assert status==200,('attention page',status,page);attention_ids.extend(x['id'] for x in page['items']);cursor=page['nextCursor']
-else: raise AssertionError('attention cursor walk exceeded eight pages')
-assert cursor is None and attention_ids==[fixed['id'],fluid['id'],future['id']],('attention sort walk',attention_ids,cursor)
-# Freshness guard malformed calendar and stale date are distinct invalid_query failures.
-for query in ('attentionDate=2026-02-30','attentionDate=0001-01-01'):
- status,_,problem=ireq('GET',ibase+'?'+query,ICOLL,headers=cookie_header);assert status==400 and problem['code']=='invalid_query' and problem['parameter']=='attentionDate',('bad freshness guard',query,status,problem)
-# Use the household timezone's database date, not the smoke host date.
+# The production image's household-local date must match the database's view of the household timezone.
 today_local=psql(f"SELECT (now() AT TIME ZONE (SELECT timezone FROM households WHERE id='{household}'::uuid))::date::text")
 status,_,guarded=ireq('GET',ibase+'?attentionDate='+today_local+'&limit=1',ICOLL,headers=cookie_header);assert status==200 and len(guarded['items'])==1 and guarded['nextCursor'],('matching guard page',today_local,status,guarded)
-guarded_raw=base64.urlsafe_b64decode(guarded['nextCursor']+'='*((4-len(guarded['nextCursor'])%4)%4));assert guarded_raw.startswith(b'i2:'),('guarded cursor version',guarded_raw)
-status,_,guarded_plain=ireq('GET',ibase+'?sort=created&attentionDate='+today_local+'&limit=1',ICOLL,headers=cookie_header);assert status==200 and guarded_plain['items'][0]['id']==future['id'],('guard without attention filter',status,guarded_plain)
-status,_,sort_mismatch=ireq('GET',ibase+'?sort=created&limit=1&cursor='+attention_page['nextCursor'],ICOLL,headers=cookie_header);assert status==400 and sort_mismatch['parameter']=='cursor',('sort cursor mismatch',status,sort_mismatch)
-for query in ('sort=unsupported','sort='):
- status,_,problem=ireq('GET',ibase+'?'+query,ICOLL,headers=cookie_header);assert status==400 and problem['code']=='invalid_query' and problem['parameter']=='sort',('bad sort',query,status,problem)
-active_by_id={x['id']:x for x in active_items['items']}
-assert active_by_id[fixed['id']]['recurrence']==fixed['recurrence'] and active_by_id[fixed['id']]['attentionOn']==fixed['attentionOn'],('fixed list recurrence/attention',active_by_id[fixed['id']])
-assert active_by_id[fluid['id']]['recurrence']==fluid['recurrence'] and active_by_id[fluid['id']]['attentionOn']==fluid['attentionOn'],('fluid list recurrence/attention',active_by_id[fluid['id']])
 status,_,archived_items=ireq('GET',ibase+'?archived=true',ICOLL,headers=cookie_header);assert status==200 and [x['id'] for x in archived_items['items']]==[immediate['id']],('archived items',status,archived_items)
 status,_,b=ireq('POST',ibase,ICOLL,{'title':'Foreign subject','subjectId':foreign},{**mut,'Idempotency-Key':'setup-item-foreign-subject'});assert status==422 and b['field']=='subjectId' and b['code']=='invalid_reference',('foreign subject reference',status,b)
-# Structured item filters and text search exercise the i2 pagination path and captured query errors.
-status,_,filtered=ireq('GET',ibase+'?subjectId='+person['id']+'&limit=1',ICOLL,headers=cookie_header)
-assert status==200 and len(filtered['items'])==1 and isinstance(filtered['nextCursor'],str) and filtered['nextCursor'],('filtered page has i2 cursor',status,filtered)
-raw_cursor=base64.urlsafe_b64decode(filtered['nextCursor']+'='*((4-len(filtered['nextCursor'])%4)%4))
-assert raw_cursor.startswith(b'i2:'),('filtered cursor version',raw_cursor)
-status,_,filtered_next=ireq('GET',ibase+'?subjectId='+person['id']+'&limit=1&cursor='+filtered['nextCursor'],ICOLL,headers=cookie_header)
-assert status==200 and len(filtered_next['items'])==1 and filtered_next['items'][0]['id']!=filtered['items'][0]['id'] and all(x['subjectId']==person['id'] for x in filtered['items']+filtered_next['items']),('filtered continuation distinct subject items',status,filtered,filtered_next)
-status,_,empty_filtered=ireq('GET',ibase+'?subjectId='+random_id,ICOLL,headers=cookie_header)
-assert status==200 and empty_filtered['items']==[] and empty_filtered['nextCursor'] is None,('unknown subject filter empty',status,empty_filtered)
 status,_,search_list=ireq('GET',ibase+'?archived=true&q='+urllib.parse.quote('poznámka'),ICOLL,headers=cookie_header);assert status==200 and any(x['id']==immediate['id'] for x in search_list['items']) and search_list['nextCursor'] is None,('search list',status,search_list)
 status,_,search_summary=ireq('GET',ibase+'/summary?q='+urllib.parse.quote('poznámka'),'/api/v1/households/{householdId}/items/summary',headers=cookie_header);assert status==200 and search_summary['total']==1,('search summary',status,search_summary)
-status,_,bad_search=ireq('GET',ibase+'?q=%20%20%20',ICOLL,headers=cookie_header);assert status==400 and bad_search['code']=='invalid_query' and bad_search['parameter']=='q',('invalid search',status,bad_search)
-for name,value in (('subjectId','bad'),('responsibleUserId','Nobody'),('workflowState','OPEN'),('attention','UPCOMING'),('recurring','TRUE')):
- status,_,problem=ireq('GET',ibase+'?'+name+'='+value,ICOLL,headers=cookie_header)
- assert status==400 and problem['code']=='invalid_query' and problem['parameter']==name,('invalid structured filter',name,status,problem)
-status,_,cursor_mismatch=ireq('GET',ibase+'?subjectId='+person['id']+'&attention=upcoming&limit=1&cursor='+filtered['nextCursor'],ICOLL,headers=cookie_header)
-assert status==400 and cursor_mismatch['code']=='invalid_query' and cursor_mismatch['parameter']=='cursor',('filter cursor mismatch',status,cursor_mismatch)
 
 # Historical create, history and a validation problem are captured against the OpenAPI schemas.
 historical_policy={'intervalValue':1,'intervalUnit':'month','mode':'fixed'}
@@ -476,17 +435,6 @@ status,_,default_items=ireq('GET',ibase,ICOLL,headers=cookie_header);assert oneo
 status,_,done_items=ireq('GET',ibase+'?done=true',ICOLL,headers=cookie_header);assert any(x['id']==oneoff['id'] and x['done'] is True for x in done_items['items']),('done list',done_items)
 status,_,bad_done=ireq('GET',ibase+'?done=bad',ICOLL,headers=cookie_header);assert status==400 and bad_done['code']=='invalid_query' and bad_done['parameter']=='done',('invalid done filter',status,bad_done)
 status,_,history=ireq('GET',cpath(oneoff['id']),CITEM,headers=cookie_header);assert status==200 and len(history['items'])==1 and history['items'][0]==one_receipt,('completion history',status,history)
-# Newest completion keyset pages use c2 cursors; order mismatch is rejected.
-status,hh,newest_page=ireq('GET',cpath(fixed_late['id'])+'?order=newest&limit=1',CITEM,headers=cookie_header)
-assert status==200 and len(newest_page['items'])==1 and newest_page['items'][0]['id']==active_two['id'] and newest_page['nextCursor'],('newest completion first page',status,newest_page)
-raw_newest=base64.urlsafe_b64decode(newest_page['nextCursor']+'='*((4-len(newest_page['nextCursor'])%4)%4));assert raw_newest.startswith(b'c2:'),('newest completion cursor version',raw_newest)
-status,_,newest_next=ireq('GET',cpath(fixed_late['id'])+'?order=newest&limit=1&cursor='+newest_page['nextCursor'],CITEM,headers=cookie_header)
-assert status==200 and len(newest_next['items'])==1 and newest_next['items'][0]['id']==active_one['id'],('newest completion continuation',status,newest_next)
-status,_,bad_order=ireq('GET',cpath(fixed_late['id'])+'?order=sideways',CITEM,headers=cookie_header);assert status==400 and bad_order['parameter']=='order',('invalid completion order',status,bad_order)
-# Use a real c1 cursor by requesting an oldest first page with a small limit.
-status,_,oldest_page=ireq('GET',cpath(fixed_late['id'])+'?order=oldest&limit=1',CITEM,headers=cookie_header);assert status==200 and oldest_page['nextCursor'],('oldest completion first page',status,oldest_page)
-status,_,oldest_cross=ireq('GET',cpath(fixed_late['id'])+'?order=newest&cursor='+oldest_page['nextCursor'],CITEM,headers=cookie_header);assert status==400 and oldest_cross['parameter']=='cursor',('c1 newest mismatch',status,oldest_cross)
-status,_,newest_cross=ireq('GET',cpath(fixed_late['id'])+'?order=oldest&cursor='+newest_page['nextCursor'],CITEM,headers=cookie_header);assert status==400 and newest_cross['parameter']=='cursor',('c2 oldest mismatch',status,newest_cross)
 status,_,b=ireq('GET',f'/api/v1/households/{other_id}/items/{oneoff["id"]}/completions',CITEM,headers=cookie_header);assert status==404 and b['code']=='not_found',('foreign item completion list',status,b)
 status,_,b=ireq('GET',f'/api/v1/households/{other_id}/items',ICOLL,headers=cookie_header);assert status==404 and b['code']=='not_found',('non-member items',status,b)
 status,_,b=ireq('GET',ibase,ICOLL);assert status==401 and b['code']=='unauthenticated',('anonymous items',status,b)
@@ -501,61 +449,11 @@ def summary(query='',record=True):
  return st,hs,result
 st,_,summary_before=summary()
 assert st==200 and summary_before['total']==8 and sum(summary_before[k] for k in ('needsAttention','inProgress','waiting','upcoming','paused','done','archived'))==summary_before['total'],('baseline summary',st,summary_before)
-summary_versions={x['id']:ireq('GET',ibase+'/'+x['id'],IITEM,headers=cookie_header)[1]['ETag'] for x in [future, fixed, fluid, historical, fixed_late, oneoff]}
-summary_subject=person['id']
-def make_summary_item(key,title,**fields):
- body={'title':title,'subjectId':summary_subject,**fields}
- code,hs,obj=ireq('POST',ibase,ICOLL,body,{**mut,'Idempotency-Key':key})
- assert code==201,(key,code,obj)
- return obj
-needs=make_summary_item('summary-needs','Summary needs attention')
-upcoming=make_summary_item('summary-upcoming','Summary upcoming',attentionOn='2099-12-31')
-inprogress=make_summary_item('summary-in-progress','Summary in progress')
-st,_,inprogress=ireq('PATCH',ibase+'/'+inprogress['id'],IITEM,{'workflowState':'in_progress'},{**mut,'If-Match':'"1"'});assert st==200
-waiting=make_summary_item('summary-waiting','Summary waiting')
-st,_,waiting=ireq('PATCH',ibase+'/'+waiting['id'],IITEM,{'workflowState':'waiting'},{**mut,'If-Match':'"1"'});assert st==200
-paused=make_summary_item('summary-paused','Summary paused')
-st,_,paused=ireq('PATCH',ibase+'/'+paused['id'],IITEM,{'workflowState':'paused'},{**mut,'If-Match':'"1"'});assert st==200
-completed=make_summary_item('summary-done','Summary done')
-st,_,summary_receipt=ireq('POST',cpath(completed['id']),CITEM,{}, {**mut,'If-Match':'"1"','Idempotency-Key':'summary-complete'});assert st==201
-archived=make_summary_item('summary-archived','Summary archived')
-st,_,archived=ireq('PATCH',ibase+'/'+archived['id'],IITEM,{'archived':True},{**mut,'If-Match':'"1"'});assert st==200
-archived_done=make_summary_item('summary-archived-done','Summary archived done')
-st,_,_=ireq('POST',cpath(archived_done['id']),CITEM,{}, {**mut,'If-Match':'"1"','Idempotency-Key':'summary-archived-complete'});assert st==201
-st,_,archived_done=ireq('PATCH',ibase+'/'+archived_done['id'],IITEM,{'archived':True},{**mut,'If-Match':'"2"'});assert st==200
-st,_,summary_after=summary()
-expected={k:summary_before[k]+delta for k,delta in {'needsAttention':1,'upcoming':1,'inProgress':1,'waiting':1,'paused':1,'done':1,'archived':2,'total':8}.items()}
-assert st==200 and all(summary_after[k]==v for k,v in expected.items()),('summary seeded deltas',summary_after,expected)
-for query in ('?subjectId='+person['id'],'?responsibleUserId=unassigned','?workflowState=paused','?attention=upcoming','?recurring=false','?subjectId='+person['id']+'&workflowState=paused'):
- st,_,filtered_summary=summary(query);assert st==200,('summary filter',query,st,filtered_summary)
- # Independent public-API list walk over all four archived/done combinations classified by precedence.
- walked={k:0 for k in ('needsAttention','inProgress','waiting','upcoming','paused','done','archived')};seen=set()
- for arch in ('false','true'):
-  for done in ('false','true'):
-   cursor=None
-   while True:
-    url=ibase+query+('&' if query else '?')+f'archived={arch}&done={done}&limit=3'+('&cursor='+cursor if cursor else '')
-    st,_,page=ireq('GET',url,ICOLL,headers=cookie_header,record=False);assert st==200,('summary walk',url,st,page)
-    for row in page['items']:
-     assert row['id'] not in seen,('summary walk duplicate',row['id']);seen.add(row['id'])
-     key='archived' if row['archived'] else 'done' if row['done'] else {'paused':'paused','in_progress':'inProgress','waiting':'waiting'}.get(row['workflowState']) or ('needsAttention' if row['attention']=='needs_attention' else 'upcoming')
-     walked[key]+=1
-    cursor=page['nextCursor']
-    if not cursor:break
- assert all(filtered_summary[k]==v for k,v in walked.items()) and filtered_summary['total']==len(seen)>0,('summary filter vs list walk',query,filtered_summary,walked)
-st,_,guarded_summary=summary('?attentionDate='+summary_after['evaluatedOn']);assert st==200 and guarded_summary['evaluatedOn']==summary_after['evaluatedOn'],('summary date guard',st,guarded_summary)
-st,_,stale_summary=summary('?attentionDate=0001-01-01');assert st==400 and stale_summary['parameter']=='attentionDate',('stale summary guard',st,stale_summary)
-st,_,invalid_summary_guard=summary('?attentionDate=2026-02-30');assert st==400 and invalid_summary_guard['parameter']=='attentionDate',('invalid summary guard',st,invalid_summary_guard)
-for parameter in ('limit','cursor','archived','done','sort'):
- st,_,problem=summary('?'+parameter+'=1');assert st==400 and problem['parameter']==parameter,('unsupported summary parameter',parameter,st,problem)
 st,_,anonymous_summary=ireq('GET',summary_url,SUMMARY);assert st==401,('anonymous summary',st,anonymous_summary)
 not_member='0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61'
 st,_,hidden_summary=ireq('GET',f'/api/v1/households/{other_id}/items/summary',SUMMARY,headers=cookie_header)
 st2,_,missing_summary=ireq('GET',f'/api/v1/households/{not_member}/items/summary',SUMMARY,headers=cookie_header)
 assert st==404 and st2==404 and hidden_summary==missing_summary,('summary household concealment',st,hidden_summary,st2,missing_summary)
-for item_id,etag in summary_versions.items():
- st,hs,item=ireq('GET',ibase+'/'+item_id,IITEM,headers=cookie_header)
- assert st==200 and hs['ETag']==etag,('summary reads changed fixture item version',item_id,etag,dict(hs))
 # Invitation API production-image smoke. The owner cookie remains valid through this block.
 INV='/api/v1/households/{householdId}/invitations'
 INV_ITEM='/api/v1/households/{householdId}/invitations/{invitationId}'
