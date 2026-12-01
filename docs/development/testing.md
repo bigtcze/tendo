@@ -65,7 +65,7 @@ Run the complete local gate with the pinned tools:
 bash scripts/dev-exec.sh -- bash scripts/verify-local.sh
 ```
 
-The gate runs gofmt, golangci-lint (vet, static analysis, structure), Go unit-race/integration/coverage/sqlc/build, API and frontend checks, then production E2E. A local pass never replaces required GitHub checks.
+The gate runs actionlint (with ShellCheck on workflow `run:` scripts), gofmt, golangci-lint (vet, static analysis, structure), Go unit-race/integration/coverage/sqlc/build, API and frontend checks, then production E2E. A local pass never replaces required GitHub checks.
 
 ## Test coverage
 
@@ -105,11 +105,11 @@ History: until #359 these checks used a Python ratchet with JSON baselines, a fr
 
 ## CI job map
 
-The required workflow retains one stable branch-protection aggregate check named `required`. Backend, API, frontend, PostgreSQL, browser E2E, visual regression and an eleven-entry deployment-smoke matrix run independently. The aggregate requires all seven job results to succeed. Every job installs Go, Node.js, sqlc and golangci-lint through `.github/actions/toolchain` (`mise install --locked`), so CI and `dev-exec.sh` use the same verified archives.
+The required workflow retains one stable branch-protection aggregate check named `required`. Backend, API, frontend, PostgreSQL, browser E2E, visual regression and an eleven-entry deployment-smoke matrix run independently. The aggregate requires all seven job results to succeed. Every job installs Go, Node.js, sqlc, golangci-lint, actionlint and ShellCheck through `.github/actions/toolchain` (`mise install --locked`), so CI and `dev-exec.sh` use the same verified archives.
 
 | Job | Commands and prerequisites |
 |---|---|
-| `backend` | Go 1.27.4 from `mise.lock`; gofmt, `golangci-lint run ./...` (go vet, staticcheck, gosec, structure), unit race tests excluding four PostgreSQL adapters, and `go build ./...` |
+| `backend` | Go 1.27.4 from `mise.lock`; actionlint over `.github/workflows`, which is the only pre-tag check of the tag-only release workflow; gofmt, `golangci-lint run ./...` (go vet, staticcheck, gosec, structure), unit race tests excluding four PostgreSQL adapters, and `go build ./...` |
 | `api` | Go 1.27.4, Node 26.13.0, API npm cache; `npm ci`, moderate audit, `npm run check` |
 | `frontend` | Node 26.13.0/frontend npm cache; `npm ci`, moderate audit, full `npm run check` (unit tests with the 80% statement coverage floor) |
 | `postgres` | PostgreSQL 18.6 service, native psql 18 and sqlc 1.31.1; `tendo` NOLOGIN role bootstrap, race-enabled integration suite, Go statement coverage with the 80% floor ([test coverage](#test-coverage)) and sqlc drift check |
