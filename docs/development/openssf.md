@@ -23,7 +23,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 
 | Gap | Criteria | Kind |
 |---|---|---|
-| Project not registered on bestpractices.dev; no badge | `achieve_passing`, `documentation_achievements` | External, maintainer only |
+| Project not registered on bestpractices.dev; no badge | `achieve_passing` (MUST, not met) | External, maintainer only |
 | One maintainer; nobody else can administer the repository or the image | `access_continuity` (MUST), `bus_factor` (SHOULD) | External, maintainer only ([governance](../../GOVERNANCE.md#continuity)) |
 | Two-factor authentication on the account that owns the repository cannot be read through the API | Baseline OSPS-AC-01.01 | Unverifiable |
 | No published release is signed yet; release tags are not signed | `signed_releases` (MUST, not met; fixed on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
@@ -33,6 +33,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | Database passwords and the setup code cannot come from separate secret files | `crypto_credential_agility` (MUST, partly met) | Product change, not part of this assessment |
 | No minimum size for identity-provider signing keys; RSA keys from 1024 bits are accepted | `crypto_keylength` (MUST, partly met) | Product change, not part of this assessment |
 | Plain HTTP by default on loopback; PostgreSQL on the private Compose network without TLS | `crypto_used_network` (SHOULD, partly met) | Design choice for local installations |
+| Knowledge of secure design and common errors, and whether any vulnerability report arrived by email | `know_secure_design`, `know_common_errors` (MUST, owner attestation), `vulnerability_report_response` (MUST, N/A pending owner attestation) | Maintainer statement |
 | Token digests fixed to SHA-256 | `crypto_algorithm_agility` (SHOULD, partly met) | Design choice |
 | The image build strips debug information | `build_preserve_debug` (SHOULD, not met) | Build change, not part of this assessment |
 | A personal-account repository has one collaborator permission level | Baseline OSPS-AC-02.01 (partly met) | GitHub account type |
@@ -98,7 +99,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage, plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
 | `test_continuous_integration` | SUGGESTED | Met | [`required.yml`](../../.github/workflows/required.yml) on every pull request and push to `main` |
 | `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.autonomous/TESTING.md) |
-| `tests_are_added` | MUST | Met | 58 of 61 bug fixes in the last six months included test changes ([#512 evidence](https://github.com/bigtcze/tendo/issues/512#issuecomment-7230195312)) |
+| `tests_are_added` | MUST | Met | Major features add tests: test files grew from 143 at v3.0.0 to 180 at v4.0.0 and 336 on `main`, including 68 MCP test files for the 5.0 MCP feature; the bug-fix ratio is under `regression_tests_added50` |
 | `tests_documented_added` | SUGGESTED | Met | CONTRIBUTING item 2 |
 | `warnings` | MUST | Met | `go vet` (all analyzers), staticcheck, gosec, ESLint, `tsc --strict` |
 | `warnings_fixed` | MUST | Met | Each tool fails the build; there are no open findings |
@@ -134,7 +135,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `static_analysis_fixed` | MUST | Met | Findings fail the build; accepted exceptions are listed with reasons |
 | `static_analysis_often` | SUGGESTED | Met | Every pull request and every push to `main` |
 | `dynamic_analysis` | SUGGESTED | Met | Go race detector on every unit test run; fuzz targets `FuzzCanonicalEmail` and `FuzzNextCycle`, whose seed corpus runs as unit tests (no continuous fuzzing); Playwright E2E with axe accessibility checks; deployment smokes against real proxies |
-| `dynamic_analysis_unsafe` | SUGGESTED | N/A | Go without cgo or `unsafe`, and TypeScript: no memory-unsafe code |
+| `dynamic_analysis_unsafe` | SUGGESTED | N/A | Go built with `CGO_ENABLED=0`, and TypeScript: no memory-unsafe language. Tendo's own code does not import `unsafe`; some dependencies do (`golang.org/x/sys`, `segmentio/encoding` through the MCP SDK) |
 | `dynamic_analysis_enable_assertions` | SUGGESTED | Met | The race detector, and tests that assert stored state |
 | `dynamic_analysis_fixed` | MUST | Met | No open findings |
 
@@ -184,16 +185,16 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `warnings_strict` | MUST | Met | See `warnings_strict` above |
 | `implement_secure_design` | MUST | Met | [Secure design principles](assurance-case.md#secure-design-principles) |
 | `crypto_weaknesses` | MUST | Met | See passing `crypto_weaknesses` |
-| `crypto_algorithm_agility` | SHOULD | Partly met | Password hashes are self-describing PHC strings, so parameters or the algorithm can change without breaking old hashes; ID tokens accept several RS and ES algorithms. Token digests are fixed to SHA-256 |
+| `crypto_algorithm_agility` | SHOULD | Partly met | Password hashes are self-describing PHC strings, so parameters or the algorithm can change without breaking old hashes; ID tokens accept several RS, PS, ES and EdDSA algorithms. Token digests are fixed to SHA-256 |
 | `crypto_credential_agility` | MUST | Partly met | All secrets live in `.env`, outside `compose.yaml`, the image and the database, and are replaced without recompiling; the OIDC client secret can also come from its own file (`TENDO_OIDC_CLIENT_SECRET_FILE`). Database passwords and the setup code have no separate-file option, and changing a database password after first start is not documented ([update](../admin/update.md#things-an-update-does-not-change)) |
-| `crypto_used_network` | SHOULD | Partly met | HTTPS is required for MCP and OIDC on any non-loopback origin. The app serves plain HTTP, by default only on `127.0.0.1`, and HTTPS comes from the operator's reverse proxy. PostgreSQL is reached with `sslmode=disable`, only on the private Compose network |
+| `crypto_used_network` | SHOULD | Partly met | HTTPS is required for MCP on any non-loopback origin, and for the OIDC issuer whenever `TENDO_PUBLIC_URL` is HTTPS; a plain-HTTP public URL also allows a plain-HTTP issuer. The app serves plain HTTP, by default only on `127.0.0.1`, and HTTPS comes from the operator's reverse proxy. PostgreSQL is reached with `sslmode=disable`, only on the private Compose network |
 | `crypto_tls12` | SHOULD | Met | Go's TLS client (minimum TLS 1.2) for OIDC; inbound TLS is the reverse proxy's |
 | `crypto_certificate_verification` | MUST | Met | Default Go certificate verification; no `InsecureSkipVerify` in production code; proxy smoke checks real TLS to the identity provider |
 | `crypto_verification_private` | MUST | Met | The only outbound TLS is to the identity provider, and certificates are verified before any request is sent |
 | `signed_releases` | MUST | Not met (fixed on `main`) | Keyless Sigstore build provenance for the image, `compose.yaml` and `example.env`, verified before publishing; no long-lived private key exists ([release signing](assurance-case.md#release-signing), [check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)). No release is signed yet: v1.0.0 to v4.0.0 carry no signatures, and their source is identified only by unsigned tags. The next release is the first with signed artifacts |
 | `version_tags_signed` | SUGGESTED | Not met | Tags are annotated but unsigned |
 | `input_validation` | MUST | Met | [Input validation with allowlists](assurance-case.md#secure-design-principles) |
-| `hardening` | SHOULD | Met | CSP, `X-Frame-Options`, `nosniff`, timeouts and size limits ([HTTP hardening](assurance-case.md#http-hardening)); read-only, non-root container on distroless static ([container](assurance-case.md#container)) |
+| `hardening` | SHOULD | Met | CSP, `X-Frame-Options`, `nosniff`, timeouts and size limits ([HTTP hardening](assurance-case.md#http-hardening)); read-only, non-root container, on distroless static from the next release (`v4.0.0` runs on `base-debian13`) ([container](assurance-case.md#container)) |
 | `assurance_case` | MUST | Met | [Assurance case](assurance-case.md): threat model, trust boundaries, secure design principles, common weaknesses |
 | `static_analysis_common_vulnerabilities` | MUST | Met | gosec in required CI |
 | `dynamic_analysis_unsafe` | MUST | N/A | No memory-unsafe language |
@@ -250,5 +251,6 @@ None of these is required by the project ([governance](../../GOVERNANCE.md#conti
 4. **Arrange continuity** with one of the options in [governance](../../GOVERNANCE.md#continuity) (`access_continuity`, `bus_factor`).
 5. **Decide on a contributor sign-off** (DCO) before accepting outside contributions (`dco`).
 6. **Optionally sign release tags** with a key the maintainer controls (`version_tags_signed`).
+7. **State on bestpractices.dev** that the maintainer knows secure design principles and common errors (`know_secure_design`, `know_common_errors`), and whether any vulnerability report arrived by email in the last six months (`vulnerability_report_response`).
 
 The next release ships the signed artifacts and the static runtime image without any maintainer step, through the normal release process.
