@@ -19,7 +19,7 @@ COPY backend/ ./
 COPY --from=web /src/backend/internal/platform/webui/dist/ ./internal/platform/webui/dist/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/tendo ./cmd/tendo
 
-# The binary is static (CGO_ENABLED=0), so the runtime needs no C library or OpenSSL: static-debian13 carries only
+# The binary is static (CGO_ENABLED=0), so the runtime needs no C library or OpenSSL: static-debian13 carries base files,
 # CA certificates, /etc/passwd for the nonroot user and tzdata, which keeps OS-package vulnerabilities out of the image.
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/tendo /tendo
