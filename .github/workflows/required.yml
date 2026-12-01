@@ -23,11 +23,17 @@ jobs:
       - name: Autonomy controller behavior
         run: bash scripts/autonomy-test.sh
       - uses: ./.github/actions/toolchain
+      # release.yml runs only for a pushed tag; this is the only check of its syntax, expressions and scripts before a
+      # tag runs it. actionlint silently skips ShellCheck when it is not on PATH, so fail first if it is missing.
+      - name: Workflow lint (actionlint with shellcheck)
+        run: |
+          shellcheck --version
+          actionlint
       - name: Check Go formatting
         shell: bash
         run: |
           set -euo pipefail
-          files="$(gofmt -l $(find backend -name '*.go' -type f))"
+          files="$(find backend -name '*.go' -type f -exec gofmt -l {} +)"
           if [[ -n "$files" ]]; then
             printf 'Go files need formatting:\n%s\n' "$files"
             exit 1
@@ -42,7 +48,8 @@ jobs:
           set -euo pipefail
           packages="$(go list ./... | grep -v -e '/internal/identity/postgres$' -e '/internal/household/postgres$' -e '/internal/subject/postgres$' -e '/internal/item/postgres$')"
           [[ -n "$packages" ]]
-          go test -race $packages
+          mapfile -t package_list <<< "$packages"
+          go test -race "${package_list[@]}"
       - name: Go build
         working-directory: backend
         run: go build ./...

@@ -208,7 +208,7 @@ Enforcement: `.github/workflows/release.yml` signs the published multi-platform 
 |---|---|---|
 | A release is published only when the image and both files carry valid signatures from this workflow and tag | `release.yml` job `release`, step `Verify signatures before publishing` | release |
 
-Releases up to 4.0.0 were published before signing and carry no signatures. The release workflow runs only for a pushed tag; pull requests cannot run it. Residual risk: the third-party build actions in the `image` job run in a job that may request a signing certificate, so a compromised build action could have its own output signed; the actions are pinned to exact release tags and updated through reviewed pull requests ([dependencies](dependencies.md)).
+Releases up to 4.0.0 were published before signing and carry no signatures. The release workflow runs only for a pushed tag; pull requests cannot run it, but they lint it with actionlint ([static analysis](#static-analysis)). Residual risk: the third-party build actions in the `image` job run in a job that may request a signing certificate, so a compromised build action could have its own output signed; the actions are pinned to exact release tags and updated through reviewed pull requests ([dependencies](dependencies.md)).
 
 ### Frontend
 
@@ -225,6 +225,7 @@ Every pull request and the local gate run these checks; a finding fails the buil
 
 - `golangci-lint` with `go vet`, `staticcheck`, `errcheck` and [gosec](https://github.com/securego/gosec) for security-oriented analysis of production Go code (`backend/.golangci.yml`);
 - ESLint and TypeScript strict type checking for the frontend;
+- [actionlint](https://github.com/rhysd/actionlint) with ShellCheck for every GitHub Actions workflow, including the tag-only release workflow;
 - `npm audit --audit-level=moderate` for the API tooling and the frontend.
 
 Outside the build, Dependabot alerts and Renovate updates track vulnerable and outdated dependencies ([dependencies](dependencies.md)).

@@ -58,4 +58,7 @@ check go "go$(current go)" go env GOVERSION
 check node "v$(current node)" node --version
 check npm ""
 check sqlc "v$(current aqua:sqlc-dev/sqlc)" sqlc version
+# actionlint silently skips ShellCheck when it is not on PATH; both must resolve to the pinned installs.
+check actionlint ""
+check shellcheck ""
 exec "$@"
