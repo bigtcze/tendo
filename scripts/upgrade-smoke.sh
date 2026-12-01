@@ -8,22 +8,25 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 suffix="${GITHUB_RUN_ID:-local}-$$-${RANDOM}"
 project="tendo-upgrade-${suffix}"
 temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/tendo-upgrade.XXXXXX")
-export POSTGRES_PASSWORD TENDO_DATABASE_PASSWORD TENDO_HOST_PORT TENDO_RESTART_POLICY TENDO_DB_TIMEOUT TENDO_SHUTDOWN_TIMEOUT TENDO_PUBLIC_URL TENDO_TRUSTED_PROXY_CIDRS TENDO_SETUP_TOKEN TENDO_OIDC_ISSUER TENDO_OIDC_CLIENT_ID TENDO_OIDC_CLIENT_SECRET TENDO_OIDC_CLIENT_SECRET_FILE TENDO_OIDC_DISPLAY_NAME TENDO_VERSION
+export OIDC_SMOKE_BACKEND="$root/backend" TENDO_OIDC_HOST_PORT POSTGRES_PASSWORD TENDO_DATABASE_PASSWORD TENDO_HOST_PORT TENDO_RESTART_POLICY TENDO_DB_TIMEOUT TENDO_SHUTDOWN_TIMEOUT TENDO_PUBLIC_URL TENDO_TRUSTED_PROXY_CIDRS TENDO_SETUP_TOKEN TENDO_OIDC_ISSUER TENDO_OIDC_CLIENT_ID TENDO_OIDC_CLIENT_SECRET TENDO_OIDC_CLIENT_SECRET_FILE TENDO_OIDC_DISPLAY_NAME TENDO_VERSION
 TENDO_OIDC_ISSUER= TENDO_OIDC_CLIENT_ID= TENDO_OIDC_CLIENT_SECRET= TENDO_OIDC_CLIENT_SECRET_FILE= TENDO_OIDC_DISPLAY_NAME= TENDO_TRUSTED_PROXY_CIDRS=
 TENDO_RESTART_POLICY=no TENDO_DB_TIMEOUT=2 TENDO_SHUTDOWN_TIMEOUT=10
 # Settings of a release that predates TENDO_HOST_IP: the upgrade must not widen the bind.
 unset TENDO_HOST_IP
 TENDO_HOST_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 TENDO_PUBLIC_URL="http://localhost:${TENDO_HOST_PORT}"
+# Both the source release and the upgrade run with the isolated test OIDC provider overlay, so an
+# identity linked on the source release must still sign in after the upgrade.
+TENDO_OIDC_HOST_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
+oidc_overlay="$root/deploy/compose.oidc-test.yaml"
 origin=$TENDO_PUBLIC_URL
 # --env-file /dev/null: a developer's $root/.env must not mask the unset-TENDO_HOST_IP upgrade.
-compose=(docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml")
-compose_build=(docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml")
+compose_build=(docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$oidc_overlay")
 
 cleanup() {
   local result=$?
   trap - EXIT
-  if ! docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" down --volumes --remove-orphans --rmi local; then
+  if ! docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$oidc_overlay" down --volumes --remove-orphans --rmi local; then
     printf 'Compose cleanup failed for project %s\n' "$project" >&2
     (( result != 0 )) || result=1
   fi
@@ -63,7 +66,7 @@ esac
 source_compose="$temp_dir/source-compose.yaml"
 curl -fsSL -o "$source_compose" "https://github.com/bigtcze/tendo/releases/download/${TENDO_VERSION}/compose.yaml"
 grep -qx 'services:' "$source_compose" || { printf 'Published %s compose.yaml is not a Compose file\n' "$TENDO_VERSION" >&2; exit 1; }
-compose_source=(docker compose --project-name "$project" -f "$source_compose")
+compose_source=(docker compose --project-name "$project" -f "$source_compose" -f "$oidc_overlay")
 expected_current=$(migration_max)
 (( 10#$expected_current >= expected_source )) || { printf 'Checkout migrations (%s) are older than %s (%s)\n' "$expected_current" "$TENDO_VERSION" "$expected_source" >&2; exit 1; }
 
@@ -89,11 +92,15 @@ item_column() {
   "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT $1 FROM items WHERE id='${recurrence_item[$2]}'"
 }
 api() {
-  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" python3 "$temp_dir/api.py" "$1"
+  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
 }
 cat >"$temp_dir/api.py" <<'PY'
-import json, os, sys, urllib.error, urllib.parse, urllib.request
+import http.client, json, os, sys, urllib.error, urllib.parse, urllib.request
 origin=os.environ['UPGRADE_SMOKE_ORIGIN']; state_path=os.environ['UPGRADE_SMOKE_STATE']; phase=sys.argv[1]
+source=os.environ['UPGRADE_SMOKE_SOURCE']
+# A subject the shared OIDC test overlay accepts; here it is linked to the invited member.
+oidc_subject='owner-subject'
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 opener=urllib.request.build_opener(NoRedirect)
@@ -113,6 +120,29 @@ def ok(expected,method,path,body=None,cookie=None,headers=None):
     status,hs,b=req(method,path,body,cookie,headers); assert status==expected,(method,path,status,b); return hs,b
 def login(name,password):
     hs,b=ok(201,'POST','/api/v1/session',{'login':name,'password':password}); token=hs['Set-Cookie'].split(';',1)[0].partition('=')[2]; assert len(token)==43; return token,b
+def session_cookie(hs):
+    for value in hs.get_all('Set-Cookie') or []:
+        name,_,token=value.split(';',1)[0].partition('=')
+        if name=='tendo_session' and token: return token
+    # Failure messages name cookies and paths only, never their secret values.
+    raise AssertionError(('missing session cookie',[v.split('=',1)[0] for v in hs.get_all('Set-Cookie') or []]))
+def oidc(purpose,session=None,password=None):
+    # Drives the published browser flow: start, provider authorization for the fixed
+    # subject, then the callback with the flow cookie (and the session when linking).
+    body={'purpose':purpose}
+    if password is not None: body['currentPassword']=password
+    hs,b=ok(200,'POST','/api/v1/auth/oidc/start',body,cookie=session)
+    flow=next(v.split(';',1)[0] for v in hs.get_all('Set-Cookie') if v.startswith('tendo_oidc='))
+    authorization=urllib.parse.urlsplit(b['authorizationUrl']); assert (authorization.scheme,authorization.netloc)==('http','oidc.test:8089'),('authorization endpoint',authorization.scheme,authorization.netloc,authorization.path)
+    query=urllib.parse.parse_qs(authorization.query,strict_parsing=True); query['sub']=[oidc_subject]
+    conn=http.client.HTTPConnection('127.0.0.1',int(os.environ['UPGRADE_SMOKE_OIDC_PORT']),timeout=10)
+    conn.request('GET',authorization.path+'?'+urllib.parse.urlencode(query,doseq=True),headers={'Host':authorization.netloc})
+    response=conn.getresponse(); location=response.getheader('Location'); response.read(); conn.close()
+    assert response.status==302 and location,('provider authorize',response.status)
+    callback=urllib.parse.urlsplit(location); assert callback.netloc==urllib.parse.urlsplit(origin).netloc,('callback authority',callback.netloc,callback.path)
+    cookies=flow+('; tendo_session='+session if session else '')
+    status,hs,b=req('GET',callback.path+'?'+callback.query,headers={'Cookie':cookies})
+    return status,hs
 def pages(path,cookie):
     out=[]; cursor=None
     while True:
@@ -145,6 +175,21 @@ def populate():
     _,invite=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-member'})
     ok(201,'POST','/api/v1/auth/invitations/accept',{'token':invite['token'],'login':'member_upgrade','password':mp})
     _,members=ok(200,'GET',base+'/members',cookie=owner); member=next(m['userId'] for m in members['items'] if m['login']=='member_upgrade')
+    # An OIDC-linked account: every published source links an identity to the signed-in
+    # account through the link purpose with the current password and rotates its session.
+    member_session,_=login('member_upgrade',mp)
+    status,hs=oidc('link',session=member_session,password=mp)
+    assert status==303 and hs['Location']=='/account#oidc=connected',('source OIDC link',status,hs.get('Location'))
+    _,linked=ok(200,'GET','/api/v1/auth/oidc/identity',cookie=session_cookie(hs)); assert linked=={'linked':True},linked
+    coadmin=None; cp=os.urandom(18).hex()
+    if source=='v4.0.0':
+        # A second household administrator, promoted through the v4.0.0 account role API.
+        _,coinvite=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-coadmin'})
+        ok(201,'POST','/api/v1/auth/invitations/accept',{'token':coinvite['token'],'login':'coadmin_upgrade','password':cp})
+        _,members=ok(200,'GET',base+'/members',cookie=owner); coadmin=next(m['userId'] for m in members['items'] if m['login']=='coadmin_upgrade')
+        account_hs,_=ok(200,'GET',f'{base}/accounts/{coadmin}',cookie=owner)
+        _,promoted=ok(200,'PATCH',f'{base}/accounts/{coadmin}',{'role':'admin'},owner,{'If-Match':account_hs['ETag']})
+        assert promoted['role']=='admin',promoted
     # V1-V3 only describe the person-to-member link, so link the fixture person after
     # admission. V4 provisions a canonical person for every member at setup and at
     # invitation acceptance and rejects a second link with 409 member_person_exists,
@@ -202,7 +247,11 @@ def populate():
     # A revoked invitation: migration 031 must clear its token digest and keep the row.
     _,revoked=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-revoked'})
     ok(204,'DELETE',f"{base}/invitations/{revoked['id']}",cookie=owner)
-    s={'ownerSession':owner,'ownerPassword':op,'memberPassword':mp,'householdId':hid,'personId':person['id'],'memberId':member,'items':items,'itemKeys':keys,'fluidReceipt':receipt,'pendingToken':pending['token'],'v1Session':owner}
+    # Issued pending; the shell backdates it past expiry on the source database, since no
+    # public API shortens the seven-day lifetime.
+    _,expired=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-expired'})
+    invitations={'accepted':invite['id'],'pending':pending['id'],'revoked':revoked['id'],'expired':expired['id']}
+    s={'coadminId':coadmin,'coadminPassword':cp,'invitations':invitations,'expiredToken':expired['token'],'ownerSession':owner,'ownerPassword':op,'memberPassword':mp,'householdId':hid,'personId':person['id'],'memberId':member,'items':items,'itemKeys':keys,'fluidReceipt':receipt,'pendingToken':pending['token'],'v1Session':owner}
     s['before']=capture(s)
     with open(state_path,'w',encoding='utf-8') as f: json.dump(s,f,ensure_ascii=False)
     with open(os.environ['UPGRADE_SMOKE_RECURRENCE'],'w',encoding='utf-8') as f:
@@ -223,7 +272,7 @@ def verify():
     # so it must report exactly the value the upgrade keeps. Only the missing field is
     # normalized; an unexpected source value is a failure, not something to overwrite.
     if 'household' in expected:
-        source=os.environ['UPGRADE_SMOKE_SOURCE']; household=expected['household']['body']
+        household=expected['household']['body']
         if source=='v4.0.0':
             assert household.get('viewerRole')=='admin',('v4.0.0 household viewerRole',household.get('viewerRole'))
         else:
@@ -267,6 +316,26 @@ def exercise():
     assert member_session.get('instanceAdmin') is False,('invited member instanceAdmin after upgrade',member_session)
     _,carried=ok(200,'GET','/api/v1/session',cookie=s['v1Session'])
     assert carried.get('instanceAdmin') is True,('source-release session instanceAdmin after upgrade',carried)
+    # Migration 023 classifies every carried session as legacy, which fails closed for the
+    # local password change; fresh password sign-ins are classified as password.
+    assert carried.get('signInMethod')=='legacy',('source-release session signInMethod after upgrade',carried)
+    assert owner_session.get('signInMethod')=='password' and member_session.get('signInMethod')=='password',(owner_session,member_session)
+    def refused_password_change(cookie,current):
+        status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':current,'newPassword':os.urandom(18).hex()},cookie=cookie)
+        assert status==403 and b.get('code')=='local_session_required',('password change refusal',status,b)
+    refused_password_change(s['v1Session'],s['ownerPassword'])
+    # The identity linked on the source release signs the member in after the upgrade as an
+    # OIDC session, which must not change the local password.
+    status,hs=oidc('login')
+    assert status==303 and hs['Location']=='/',('upgraded OIDC sign-in',status,hs.get('Location'))
+    oidc_session=session_cookie(hs)
+    _,oidc_info=ok(200,'GET','/api/v1/session',cookie=oidc_session)
+    assert (oidc_info['userId'],oidc_info['login'],oidc_info['signInMethod'],oidc_info['instanceAdmin'],oidc_info.get('defaultHouseholdId'))==(s['memberId'],'member_upgrade','oidc',False,s['householdId']),oidc_info
+    assert ok(200,'GET','/api/v1/auth/oidc/identity',cookie=oidc_session)[1]=={'linked':True}
+    refused_password_change(oidc_session,s['memberPassword'])
+    assert login('member_upgrade',s['memberPassword'])[0],'member password changed by a refused OIDC-session password change'
+    methods={a['login']:a['signInMethods'] for page in pages(base+'/accounts',owner) for a in page['body']['items']}
+    assert methods.get('member_upgrade')=={'password':True,'oidc':True} and methods.get('owner_upgrade')=={'password':True,'oidc':False},methods
     partitions={}
     for done in ('false','true'):
       for archived in ('false','true'):
@@ -331,10 +400,32 @@ def exercise():
         _,yearly_receipt=done('anchor_yearly',completed_on,f'upgrade-anchor-yearly-next-{index}')
         assert yearly_receipt['nextAttentionOn']==next_on,(completed_on,next_on,yearly_receipt)
     print('Anchor recovery passed: exact monthly -> 2025-03-31, ambiguous monthly -> 2025-03-28, yearly leap day -> 2028-02-29.')
+    # Every invitation state survives: the expired one is reported, omitted on request,
+    # and unusable; the others keep their status.
+    listed={i['id']:i['status'] for page in pages(base+'/invitations',owner) for i in page['body']['items']}
+    assert {state:listed.get(iid) for state,iid in s['invitations'].items()}=={state:state for state in s['invitations']},listed
+    current={i['id'] for page in pages(base+'/invitations?includeExpired=false',owner) for i in page['body']['items']}
+    assert s['invitations']['expired'] not in current and {s['invitations'][k] for k in ('accepted','pending','revoked')}<=current,current
+    status,_,refused=req('POST','/api/v1/auth/invitations/accept',{'token':s['expiredToken'],'login':'expired_upgrade','password':os.urandom(18).hex()})
+    assert status==404 and refused.get('code')=='invalid_invitation',('expired invitation acceptance',status,refused)
     _,oldmembers=ok(200,'GET',base+'/members',cookie=owner)
     ok(201,'POST','/api/v1/auth/invitations/accept',{'token':s['pendingToken'],'login':'late_upgrade','password':os.urandom(18).hex()})
     _,newmembers=ok(200,'GET',base+'/members',cookie=owner); assert len(newmembers['items'])==len(oldmembers['items'])+1
-    print('Summaries, search, attention pagination, source-release session, password login, completion replay/undo, anchor recovery, create/search, and pending invitation passed.')
+    if s['coadminId']:
+        # The promoted co-admin keeps household administration without gaining the
+        # installation authority; the last-admin invariant holds on the upgraded roles.
+        coadmin,coadmin_session=login('coadmin_upgrade',s['coadminPassword'])
+        assert coadmin_session.get('instanceAdmin') is False,coadmin_session
+        roles={a['login']:a['role'] for page in pages(base+'/accounts',coadmin) for a in page['body']['items']}
+        assert roles.get('owner_upgrade')=='admin' and roles.get('coadmin_upgrade')=='admin',roles
+        hs,_=ok(200,'GET',f'{base}/accounts/{s["coadminId"]}',cookie=coadmin)
+        _,demoted=ok(200,'PATCH',f'{base}/accounts/{s["coadminId"]}',{'role':'member'},coadmin,{'If-Match':hs['ETag']})
+        assert demoted['role']=='member',demoted
+        owner_id=owner_session['userId']; hs,_=ok(200,'GET',f'{base}/accounts/{owner_id}',cookie=owner)
+        status,_,refused=req('PATCH',f'{base}/accounts/{owner_id}',{'role':'member'},cookie=owner,headers={'If-Match':hs['ETag']})
+        assert status==409 and refused.get('code')=='last_admin',('last admin self-demotion',status,refused)
+        print('Upgraded co-admin administered the household, demoted itself, and the last admin was kept.')
+    print('Summaries, search, attention pagination, legacy and OIDC session refusals, linked OIDC sign-in, password login, completion replay/undo, anchor recovery, create/search, and every invitation state passed.')
 {'populate':populate,'verify':verify,'exercise':exercise}[phase]()
 PY
 
@@ -344,6 +435,7 @@ TENDO_SETUP_TOKEN=$(openssl rand -base64 32)
 source_image="ghcr.io/bigtcze/tendo:${TENDO_VERSION}"
 docker pull "$source_image"
 pulled_image_id=$(docker image inspect "$source_image" --format '{{.Id}}')
+"${compose_source[@]}" build oidc-provider
 "${compose_source[@]}" up -d --wait --wait-timeout 120
 wait_ready
 app_container=$("${compose_source[@]}" ps -q app)
@@ -355,6 +447,8 @@ running_image_id=$(docker inspect "$app_container" --format '{{.Image}}')
 ledger=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT max(version)::text || ':' || bool_or(dirty)::text FROM tendo_schema_migrations")
 [[ "$ledger" == "${expected_source}:false" ]] || { printf 'Published %s schema unexpected: %s\n' "$TENDO_VERSION" "$ledger" >&2; exit 1; }
 api populate
+backdated=$("${compose_source[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "UPDATE household_invitations SET created_at=created_at - interval '8 days', expires_at=now() - interval '1 day' WHERE creation_key='upgrade-expired' AND accepted_at IS NULL AND revoked_at IS NULL RETURNING (expires_at < now())::text")
+[[ "$backdated" == true ]] || { printf 'Could not backdate the expired invitation fixture: %s\n' "$backdated" >&2; exit 1; }
 # Migration 018 provisions one canonical person for every membership without a
 # linked person and unlinks non-canonical duplicates. Compute the exact
 # expected deltas from the source schema before upgrading.
@@ -415,11 +509,16 @@ printf 'Migration 021 recovered anchor 31 and 29 from continuous receipt chains,
 instance_admins=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(u.login || ':' || a.grant_source, ',' ORDER BY u.login) FROM instance_admins a JOIN user_accounts u ON u.id = a.user_id")
 [[ "$instance_admins" == "owner_upgrade:v4_bootstrap_migration" ]] || { printf 'Migration 022 instance administrators unexpected: %s\n' "$instance_admins" >&2; exit 1; }
 printf 'Migration 022 granted instance administrator to the setup account only.\n'
-# Migration 031 (ADR 0024): accepted and revoked invitations keep their row but no
-# token digest; the pending invitation keeps its digest and still works (verify).
+# ADR 0024: accepted, revoked and expired invitations keep their row but no token digest;
+# the pending invitation keeps its digest and still works (exercise). Migration 031 clears
+# the accepted and revoked digests; the expired one is cleared by migration 031 or by the
+# startup retention sweep, which this end state cannot tell apart (031's expiry clause has
+# its own migration test).
 invitation_digests=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(creation_key || ':' || (token_hash IS NOT NULL)::text, ',' ORDER BY creation_key) FROM household_invitations")
-[[ "$invitation_digests" == "upgrade-member:false,upgrade-pending:true,upgrade-revoked:false" ]] || { printf 'Migration 031 invitation digests unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
-printf 'Migration 031 cleared the token digests of accepted and revoked invitations and kept the pending one.\n'
+expected_digests="upgrade-expired:false,upgrade-member:false,upgrade-pending:true,upgrade-revoked:false"
+[[ "$source_version" != v4.0.0 ]] || expected_digests="upgrade-coadmin:false,$expected_digests"
+[[ "$invitation_digests" == "$expected_digests" ]] || { printf 'Invitation digests after upgrade unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
+printf 'Accepted, revoked and expired invitations hold no token digest after the upgrade (migration 031 / startup retention sweep); the pending one kept its digest.\n'
 # Migration 032 (ADR 0023 "Slice B1a"): the installation policy row holds the
 # permissive defaults and every account has exactly one default account row, so the
 # upgrade changes no account's effective MCP scopes.
