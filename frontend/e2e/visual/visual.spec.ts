@@ -476,6 +476,9 @@ async function darkScreen(browser: Browser, storageState: string | undefined, pa
       await aiAppsSettled(page, en);
     } else if (ACCOUNT_AI_APPS.test(path)) {
       await accountAiAppsSettled(page, en);
+    } else if (path === '/members') {
+      // Members and invitations load separately; a heading alone captured the invitations still loading.
+      await assertMembersSettled(page, 'en');
     } else {
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
     }
@@ -491,6 +494,7 @@ async function darkScreen(browser: Browser, storageState: string | undefined, pa
     else if (path === '/admin/accounts') await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
     else if (path === '/admin/ai-apps') await aiAppsSettled(page, en);
     else if (ACCOUNT_AI_APPS.test(path)) await accountAiAppsSettled(page, en);
+    else if (path === '/members') await assertMembersSettled(page, 'en');
     else await expect(page.locator('main li[data-item-id] a[aria-label]')).toHaveText(rows);
     if (path === '/items') await waitForAllItemsSummary(page);
     await page.evaluate(() => window.scrollTo(0, 0));
