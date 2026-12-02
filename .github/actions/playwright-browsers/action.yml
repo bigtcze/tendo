@@ -1,0 +1,122 @@
+name: Pinned Playwright browsers
+description: >-
+  Install the locked @playwright/test browsers and their system packages. The .deb archives are cached per job, OS
+  release, architecture, Playwright version and ISO week, so a slow Ubuntu mirror cannot stall a warm install. apt
+  reuses a cached .deb whose size matches the index without hashing it, so every restored .deb is first checked against
+  the SHA-256 in the signed package index and discarded (then downloaded again) unless it matches. The install has its
+  own bound, so a cold-cache stall fails clearly in this step instead of eating the browser suite's time budget. Run
+  after `npm ci` and after a step that ran `apt-get update` (an older index only discards more archives).
+inputs:
+  browsers:
+    description: Space-separated Playwright browser names, passed unchanged to `playwright install --with-deps`.
+    required: true
+  timeout-seconds:
+    description: Bound on the whole install (apt packages and browser downloads).
+    required: false
+    default: '180'
+runs:
+  using: composite
+  steps:
+    - name: Prepare the Playwright apt archive cache
+      id: key
+      shell: bash
+      working-directory: frontend
+      run: |
+        set -euo pipefail
+        version=$(node -p "require('playwright-core/package.json').version")
+        week=$(date -u +%G-W%V)
+        . /etc/os-release
+        base="playwright-apt-${GITHUB_JOB}-${ID}-${VERSION_ID}-$(dpkg --print-architecture)-"
+        # Outside $HOME so apt's sandboxed _apt download user can reach it.
+        archives=/var/cache/tendo-playwright-apt
+        sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" "$archives"
+        # apt downloads as the unprivileged _apt user into partial/, as it does under /var/cache/apt/archives.
+        sudo install -d -m 0700 -o _apt -g root "$archives/partial"
+        # Every later apt-get in this job, including the one Playwright runs, reads and keeps .debs here.
+        printf 'Dir::Cache::Archives "%s/";\n' "$archives" | sudo tee /etc/apt/apt.conf.d/99tendo-playwright-archives >/dev/null
+        {
+          echo "archives=$archives"
+          echo "key=${base}pw${version}-${week}"
+          # Newest archives for this Playwright first, then any earlier Playwright's: most packages carry over.
+          echo "restore-keys<<EOF"
+          echo "${base}pw${version}-"
+          echo "${base}"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+    - name: Restore cached Playwright apt archives
+      id: restore
+      uses: actions/cache/restore@v6.1.0
+      env:
+        # A stalled cache download gives up after one minute per segment and leaves a cold install, never a hang.
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+      with:
+        path: /var/cache/tendo-playwright-apt/*.deb
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.restore-keys }}
+    - name: Discard restored apt archives that the signed index does not vouch for
+      shell: bash
+      env:
+        ARCHIVES: ${{ steps.key.outputs.archives }}
+      run: |
+        set -euo pipefail
+        : "${ARCHIVES:?the archive directory output is empty}"
+        kept=0 discarded=0
+        for deb in "$ARCHIVES"/*.deb; do
+          [[ -e "$deb" ]] || continue
+          # dpkg-deb expands these ${Field} names itself.
+          # shellcheck disable=SC2016
+          if fields=$(dpkg-deb --showformat='${Package} ${Version} ${Architecture}' --show "$deb" 2>/dev/null); then
+            read -r pkg ver arch <<<"$fields"
+            actual=$(sha256sum "$deb" | cut -d' ' -f1)
+            # apt picks a cached archive by file name, so the name must also be the one apt gives these contents. On
+            # runners with an architecture variant apt adds it to the name (libfoo_1.0_amd64v3.deb) while the package
+            # itself still says amd64.
+            name=${deb##*/}
+            if [[ "$name" =~ ^"${pkg}_${ver//:/%3a}_${arch}"(v[0-9]+)?\.deb$ ]] && apt-cache show "$pkg=$ver" 2>/dev/null | awk -v a="$arch" -v h="$actual" '
+                /^Architecture: /{arch=$2} /^SHA256: /{if (arch == a && $2 == h) found=1} END{exit !found}'; then
+              kept=$((kept + 1))
+              continue
+            fi
+          fi
+          printf 'discarding %s: not in the signed package index with this SHA-256\n' "${deb##*/}"
+          rm -f -- "$deb"
+          discarded=$((discarded + 1))
+        done
+        printf 'restored apt archives verified: kept=%s discarded=%s\n' "$kept" "$discarded"
+    - name: Install pinned Playwright browsers and system packages
+      shell: bash
+      working-directory: frontend
+      env:
+        ARCHIVES: ${{ steps.key.outputs.archives }}
+        BROWSERS: ${{ inputs.browsers }}
+        BOUND: ${{ inputs.timeout-seconds }}
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+        CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+      run: |
+        set -euo pipefail
+        cached=$(find "$ARCHIVES" -maxdepth 1 -name '*.deb' | wc -l)
+        printf 'apt archive cache: exact=%s matched=%s restored_debs=%s\n' "${CACHE_HIT:-false}" "${CACHE_KEY:-none}" "$cached"
+        start=$SECONDS
+        # BROWSERS is a space-separated list of fixed browser names; word splitting is intended.
+        # shellcheck disable=SC2086
+        if timeout --kill-after=30s "${BOUND}s" npx --no-install playwright install --with-deps $BROWSERS; then
+          printf 'Playwright install finished in %ss (bound %ss)\n' "$((SECONDS - start))" "$BOUND"
+          # Drop .debs the mirror no longer offers, so a carried-forward cache does not grow without bound.
+          sudo apt-get autoclean -qq || { echo '::error::apt-get autoclean failed; the apt archive cache was not pruned'; exit 1; }
+          printf '%s .debs cached for the next run\n' "$(find "$ARCHIVES" -maxdepth 1 -name '*.deb' | wc -l)"
+        else
+          status=$?
+          if (( status == 124 || status == 137 )); then
+            printf '::error::Playwright browser install exceeded its %ss bound after %ss (restored_debs=%s); the apt mirror or browser CDN is stalling, the browser suite never started\n' \
+              "$BOUND" "$((SECONDS - start))" "$cached"
+          else
+            printf '::error::Playwright browser install failed with exit %s after %ss\n' "$status" "$((SECONDS - start))"
+          fi
+          exit "$status"
+        fi
+    - name: Save Playwright apt archives
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: /var/cache/tendo-playwright-apt/*.deb
+        key: ${{ steps.key.outputs.key }}
