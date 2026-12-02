@@ -61,7 +61,7 @@ wait_ready() {
 # Exact row count and a content digest of every base table in schema public (every
 # column of every row, in a stable order), plus the migration ledger. A restore that
 # keeps the row count but changes, swaps or drops a value fails the comparison.
-snapshot_counts() {
+snapshot_tables() {
   "$@" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tendo -At <<'SQL'
 SET TimeZone = 'UTC';
 SELECT format('SELECT %L || ''='' || count(*) || '' md5='' || md5(coalesce(string_agg(snapshot_row::text, E''\n'' ORDER BY snapshot_row::text), '''')) FROM %I.%I snapshot_row', table_name, table_schema, table_name)
@@ -182,7 +182,7 @@ def mcp_connect(client_id, session):
     status, hs, _ = req('GET', '/oauth/authorize?' + query)
     location = hs.get('Location', '')
     assert status == 303 and location.startswith('/connect#request='), (status, location)
-    binding = next(c.split(';', 1)[0] for c in hs.get_all('Set-Cookie') if c.startswith('tendo_mcp_consent='))
+    binding = next(c.split(';', 1)[0] for c in hs.get_all('Set-Cookie') or [] if c.startswith('tendo_mcp_consent='))
     _, decision = ok(200, 'POST', f'/api/v1/mcp/authorization-requests/{location.split("=", 1)[1]}/decision', {'decision': 'approve'}, session, {'Cookie': binding})
     code = urllib.parse.parse_qs(urllib.parse.urlsplit(decision['redirectTo']).query)['code'][0]
     return ok(200, 'POST', '/oauth/token', form={'grant_type': 'authorization_code', 'code': code, 'redirect_uri': MCP_REDIRECT,
@@ -193,11 +193,18 @@ def mcp_refresh(client_id, refresh_token, expected=200):
     assert status == expected, ('refresh', status, b)
     return b
 
-def mcp_households(access, expected=200):
-    status, _, b = req('POST', '/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'list_households', 'arguments': {}}},
-                       headers={'Authorization': 'Bearer ' + access, 'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25'})
-    assert status == expected, ('mcp', status, b)
-    return status == 200 and {(h['id'], h['name'], h['role']) for h in b['result']['structuredContent']['households']}
+def mcp_call(access):
+    return req('POST', '/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'list_households', 'arguments': {}}},
+               headers={'Authorization': 'Bearer ' + access, 'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25'})
+
+def mcp_households(access):
+    status, _, b = mcp_call(access)
+    assert status == 200, ('mcp', status, b)
+    return {(h['id'], h['name'], h['role']) for h in b['result']['structuredContent']['households']}
+
+def mcp_refused(access):
+    status, _, b = mcp_call(access)
+    assert status == 401 and b['error'] == 'invalid_token', ('mcp after revocation', status, b)
 
 def own_grant_ids(session):
     return {g['id'] for page in all_pages('/api/v1/mcp/grants?limit=100', session) for g in page['body']['items']}
@@ -217,7 +224,8 @@ def populate():
     _, invitation = ok(201, 'POST', f'{base}/invitations', {}, owner, {'Idempotency-Key': 'backup-member'})
     ok(201, 'POST', '/api/v1/auth/invitations/accept', {'token': invitation['token'], 'login': 'member_backup', 'password': member_password})
     login('member_backup', member_password)
-    # Two more accounts: one leaves through member removal, one is deleted (v5).
+    # Two more accounts: one leaves through member removal, one is deleted (v5). Accepting
+    # with a new account allows 5 requests per minute per IP; installation A makes 3.
     extra_passwords = {}
     for name in ('leaver_backup', 'gone_backup'):
         extra_passwords[name] = os.urandom(18).hex()
@@ -290,11 +298,11 @@ def populate_v5():
     user_revoked, = own_grant_ids(owner) - {live_id}
     ok(204, 'DELETE', f'/api/v1/mcp/grants/{user_revoked}', cookie=owner)
     gone, _ = login('gone_backup', state['extraPasswords']['gone_backup'])
-    mcp_connect(cid, gone)
+    gone_tokens = mcp_connect(cid, gone)
     hs, _ = ok(200, 'GET', f'/api/v1/admin/accounts/{state["memberId"]}/mcp-policy', cookie=owner)
     ok(200, 'PUT', f'/api/v1/admin/accounts/{state["memberId"]}/mcp-policy', {'enabled': False, 'maxScopes': ['tendo:read']}, owner, {'If-Match': hs['ETag']})
     ok(204, 'POST', '/api/v1/admin/account-deletions', {'userId': state['goneId'], 'confirmLogin': 'gone_backup'}, owner)
-    state.update(mcpClientId=cid, liveGrantId=live_id, consumedRefresh=first['refresh_token'], liveRefresh=rotated['refresh_token'], revokedToken=revoked['token'])
+    state.update(mcpClientId=cid, liveGrantId=live_id, consumedRefresh=first['refresh_token'], liveRefresh=rotated['refresh_token'], revokedToken=revoked['token'], goneRefresh=gone_tokens['refresh_token'])
     state['before'] = capture(state)
     attention = {i['attention'] for p in state['before']['items done=false archived=false'] for i in p['body']['items']}
     assert 'needs_attention' in attention, attention
@@ -328,8 +336,15 @@ def exercise_v5(state, member):
     assert mcp_households(tokens['access_token']) == {(state['householdId'], 'Novákovi 家族', 'admin')}
     replay = mcp_refresh(cid, state['consumedRefresh'], 400)
     assert replay['error'] == 'invalid_grant', replay
-    mcp_households(tokens['access_token'], 401)
+    mcp_refused(tokens['access_token'])
     mcp_refresh(cid, tokens['refresh_token'], 400)
+    # The grant revoked by the account deletion stays revoked.
+    assert mcp_refresh(cid, state['goneRefresh'], 400)['error'] == 'invalid_grant'
+    # The administrator's override still switches the member's AI apps off.
+    _, policy = ok(200, 'GET', f'/api/v1/admin/accounts/{state["memberId"]}/mcp-policy', cookie=member)
+    assert policy['enabled'] is False and policy['maxScopes'] == ['tendo:read'] and policy['effectiveScopes'] == [], policy
+    _, settings = ok(200, 'GET', '/api/v1/mcp/settings', cookie=member)
+    assert settings['effectiveScopes'] == [], ('restored override no longer applies', settings)
 
 def exercise():
     state = load()
@@ -404,12 +419,12 @@ for login in member_backup gone_backup; do
 done
 api populate_v5
 "${compose_a[@]}" stop app
-snapshot_counts "${compose_a[@]}" >"$temp_dir/counts-before.txt"
-grep -q '^items=7 md5=' "$temp_dir/counts-before.txt"
+snapshot_tables "${compose_a[@]}" >"$temp_dir/tables-before.txt"
+grep -q '^items=7 md5=' "$temp_dir/tables-before.txt"
 # The v5 data classes are really in the backup, as content rather than just tables.
 "${compose_a[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tendo <<'SQL'
 DO $$ BEGIN
-  IF (SELECT string_agg(u.login || ':' || g.grant_source, ',' ORDER BY u.login) FROM instance_admins g JOIN user_accounts u ON u.id = g.user_id) <> 'member_backup:cli,owner_backup:setup'
+  IF (SELECT string_agg(u.login || ':' || g.grant_source, ',' ORDER BY u.login) FROM instance_admins g JOIN user_accounts u ON u.id = g.user_id) IS DISTINCT FROM 'member_backup:cli,owner_backup:setup'
     THEN RAISE EXCEPTION 'unexpected instance administrators'; END IF;
   IF (SELECT count(*) FROM instance_admin_revocations WHERE grant_source = 'cli' AND reason = 'account_deletion') <> 1
     OR (SELECT count(*) FROM account_deletions) <> 1
@@ -421,7 +436,7 @@ DO $$ BEGIN
   IF (SELECT count(*) FROM household_invitations WHERE revoked_at IS NOT NULL AND token_hash IS NULL) <> 1
     OR (SELECT count(*) FROM household_invitations WHERE revoked_at IS NULL AND accepted_at IS NULL AND token_hash IS NOT NULL) <> 1
     THEN RAISE EXCEPTION 'invitation digest state missing'; END IF;
-  IF (SELECT string_agg(coalesce(revoke_reason, 'live'), ',' ORDER BY revoke_reason NULLS FIRST) FROM mcp_grants) <> 'live,account_deletion,user'
+  IF (SELECT string_agg(coalesce(revoke_reason, 'live'), ',' ORDER BY revoke_reason NULLS FIRST) FROM mcp_grants) IS DISTINCT FROM 'live,account_deletion,user'
     THEN RAISE EXCEPTION 'MCP grant states missing'; END IF;
   IF (SELECT count(*) FILTER (WHERE consumed_at IS NOT NULL) || '/' || count(*) FROM mcp_refresh_tokens) <> '1/2'
     OR NOT EXISTS (SELECT 1 FROM mcp_access_tokens a JOIN mcp_grants g ON g.id = a.grant_id WHERE g.revoked_at IS NULL)
@@ -451,8 +466,8 @@ if [[ "$tables" != 0 ]]; then printf 'Restore target is not empty: %s tables\n' 
 "${compose_b[@]}" exec -T postgres pg_restore --exit-on-error --single-transaction -U postgres -d tendo <"$temp_dir/tendo-backup.dump"
 # Compared before the app starts: its startup retention sweeps may legitimately delete
 # expired MCP token digests, which is app behavior, not restore fidelity.
-snapshot_counts "${compose_b[@]}" >"$temp_dir/counts-after.txt"
-if ! diff -u "$temp_dir/counts-before.txt" "$temp_dir/counts-after.txt"; then
+snapshot_tables "${compose_b[@]}" >"$temp_dir/tables-after.txt"
+if ! diff -u "$temp_dir/tables-before.txt" "$temp_dir/tables-after.txt"; then
   printf 'Restored table contents differ from the backed-up installation\n' >&2
   exit 1
 fi
