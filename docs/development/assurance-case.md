@@ -224,6 +224,7 @@ Enforcement: `cmd/tendo/startup.go` bootstraps the runtime role and migrates wit
 |---|---|---|
 | The serving role must not be elevated or hold memberships | `internal/platform/database/serving_role_test.go` `TestValidateServingRoleAcceptsRuntimeAndRejectsMigrator` | PG |
 | Bootstrap is idempotent, serialized, and refuses other roles | `internal/platform/database/bootstrap_test.go` `TestBootstrapRoleIsIdempotentAndAppliesGrants`, `TestBootstrapRoleSerializesConcurrentInstances`, `TestBootstrapRoleRefusesOtherRolesAndMissingPassword` | PG |
+| Role creation sends a SCRAM-SHA-256 verifier, never the password | `internal/platform/database/bootstrap_internal_test.go` `TestCreateRuntimeRoleNeverSendsThePassword`, `TestScramSHA256VerifierMatchesPostgreSQL`, `TestRuntimeRoleVerifierRefusesNonASCIIAndSaltsFreshly` | unit |
 | Dirty, newer, older or missing migration state is refused | `internal/identity/postgres/setup_test.go` `TestSetupPostgresAtomicAndSingleWinner` | PG |
 | No listener opens when the privileged phase or the role check fails | `cmd/tendo/startup_test.go` `TestStartupDoesNotListenWhenPrivilegedPhaseFails`, `TestStartupDoesNotListenWhenRuntimeRoleViolatesRestriction` | unit |
 

@@ -14,7 +14,7 @@ The 4.0 design simplifies the deployment to exactly two services, PostgreSQL and
 - Compose builds `TENDO_DATABASE_ADMIN_URL` from the existing `POSTGRES_PASSWORD` and passes it, plus the existing restricted `DATABASE_URL`, to the app. No new `.env` key exists.
 - When `TENDO_DATABASE_ADMIN_URL` is set, normal app startup runs before any HTTP listener exists:
   1. open a single privileged connection and ping it;
-  2. idempotently create role `tendo` with `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS` and the password taken from `DATABASE_URL` when absent; when present, validate its attributes and reject any role membership, never rewrite its password;
+  2. idempotently create role `tendo` with `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS` and the password taken from `DATABASE_URL` when absent, sent only as a SCRAM-SHA-256 verifier computed by the app so the password never reaches the server log (an ASCII password is required, because PostgreSQL and pgx normalize non-ASCII passwords differently); when present, validate its attributes and reject any role membership, never rewrite its password;
   3. grant `CONNECT`/`USAGE` and revoke `CREATE` on schema `public` from `PUBLIC`;
   4. apply the existing embedded migrations with their advisory lock, ledger, transaction and dirty/newer refusal semantics;
   5. close the privileged connection;
