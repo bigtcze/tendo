@@ -151,7 +151,10 @@ jobs:
 
   e2e:
     name: e2e
-    timeout-minutes: 20
+    # Covers every step bound (PostgreSQL client 3 min, cache restore 2 min, browser install 3.5 min, browser suite
+    # 15 min) plus setup, so a slow but successful install can never cut into the suite: docs/development/testing.md
+    # "CI browser install".
+    timeout-minutes: 26
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -171,6 +174,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Install native PostgreSQL 18 client
+        timeout-minutes: 3
         shell: bash
         run: |
           set -euo pipefail
@@ -231,7 +235,10 @@ jobs:
 
   visual:
     name: visual
-    timeout-minutes: 20
+    # Covers every step bound (PostgreSQL client 3 min, cache restore 2 min, browser install 3.5 min, browser suite
+    # 15 min) plus setup, so a slow but successful install can never cut into the suite: docs/development/testing.md
+    # "CI browser install".
+    timeout-minutes: 26
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -252,6 +259,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Install native PostgreSQL 18 client
+        timeout-minutes: 3
         shell: bash
         run: |
           set -euo pipefail

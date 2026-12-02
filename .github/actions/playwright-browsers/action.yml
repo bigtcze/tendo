@@ -1,10 +1,11 @@
 name: Pinned Playwright browsers
 description: >-
   Install the locked @playwright/test browsers and their system packages. The .deb archives are cached per job, OS
-  release, architecture, Playwright version and ISO week, so a slow Ubuntu mirror cannot stall a warm install; apt still
-  checks every cached .deb against the signed package index and downloads any it rejects. The install has its own
-  bound, so a cold-cache stall fails clearly in this step instead of eating the browser suite's time budget. Run after
-  `npm ci`.
+  release, architecture, Playwright version and ISO week, so a slow Ubuntu mirror cannot stall a warm install. apt
+  reuses a cached .deb whose size matches the index without hashing it, so every restored .deb is first checked against
+  the SHA-256 in the signed package index and discarded (then downloaded again) unless it matches. The install has its
+  own bound, so a cold-cache stall fails clearly in this step instead of eating the browser suite's time budget. Run
+  after `npm ci` and after a step that ran `apt-get update` (an older index only discards more archives).
 inputs:
   browsers:
     description: Space-separated Playwright browser names, passed unchanged to `playwright install --with-deps`.
@@ -12,7 +13,7 @@ inputs:
   timeout-seconds:
     description: Bound on the whole install (apt packages and browser downloads).
     required: false
-    default: '300'
+    default: '180'
 runs:
   using: composite
   steps:
@@ -45,10 +46,38 @@ runs:
     - name: Restore cached Playwright apt archives
       id: restore
       uses: actions/cache/restore@v6.1.0
+      env:
+        # A stalled cache download gives up after one minute per segment and leaves a cold install, never a hang.
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
       with:
         path: /var/cache/tendo-playwright-apt/*.deb
         key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ steps.key.outputs.restore-keys }}
+    - name: Discard restored apt archives that the signed index does not vouch for
+      shell: bash
+      env:
+        ARCHIVES: ${{ steps.key.outputs.archives }}
+      run: |
+        set -euo pipefail
+        kept=0 discarded=0
+        for deb in "$ARCHIVES"/*.deb; do
+          [[ -e "$deb" ]] || continue
+          # dpkg-deb expands these ${Field} names itself.
+          # shellcheck disable=SC2016
+          if fields=$(dpkg-deb --showformat='${Package} ${Version} ${Architecture}' --show "$deb" 2>/dev/null); then
+            read -r pkg ver arch <<<"$fields"
+            actual=$(sha256sum "$deb" | cut -d' ' -f1)
+            if apt-cache show "$pkg=$ver" 2>/dev/null | awk -v a="$arch" -v h="$actual" '
+                /^Architecture: /{arch=$2} /^SHA256: /{if (arch == a && $2 == h) found=1} END{exit !found}'; then
+              kept=$((kept + 1))
+              continue
+            fi
+          fi
+          printf 'discarding %s: not in the signed package index with this SHA-256\n' "${deb##*/}"
+          rm -f -- "$deb"
+          discarded=$((discarded + 1))
+        done
+        printf 'restored apt archives verified: kept=%s discarded=%s\n' "$kept" "$discarded"
     - name: Install pinned Playwright browsers and system packages
       shell: bash
       working-directory: frontend
@@ -68,7 +97,7 @@ runs:
         if timeout --kill-after=30s "${BOUND}s" npx --no-install playwright install --with-deps $BROWSERS; then
           printf 'Playwright install finished in %ss (bound %ss)\n' "$((SECONDS - start))" "$BOUND"
           # Drop .debs the mirror no longer offers, so a carried-forward cache does not grow without bound.
-          sudo apt-get autoclean -qq
+          sudo apt-get autoclean -qq || { echo '::error::apt-get autoclean failed; the apt archive cache was not pruned'; exit 1; }
           printf '%s .debs cached for the next run\n' "$(find "$ARCHIVES" -maxdepth 1 -name '*.deb' | wc -l)"
         else
           status=$?
