@@ -121,6 +121,17 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 		}
 	}
 
+	// The account DELETE the OIDC discard path keeps cannot reach history
+	// either: completions and audits reference accounts without ON DELETE.
+	err = asRuntimeRole(t, ctx, admin, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM user_accounts WHERE id=$1::uuid`, owner)
+		return err
+	})
+	requireSQLState(t, "23503", err)
+	if got := householdCascadeCounts(t, ctx, admin, house); got["household_memberships"] != before["household_memberships"] || got["item_completions"] != before["item_completions"] {
+		t.Fatalf("rows after refused account delete=%v want %v", got, before)
+	}
+
 	// Down gives back exactly the v32 grant; Up takes it away again.
 	if _, err := admin.Exec(ctx, testpostgres.RevertVersion33SQL); err != nil {
 		t.Fatalf("reverse 033: %v", err)

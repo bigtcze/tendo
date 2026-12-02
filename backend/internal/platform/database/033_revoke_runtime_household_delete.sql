@@ -13,7 +13,10 @@
 --
 -- Privileges only: no table, column or row changes, so an upgrade keeps every
 -- row byte for byte. The other 001 grants stay: the app deletes memberships,
--- and the OIDC sign-in flow discards a just-created account.
+-- and the OIDC sign-in flow discards a just-created account, so the runtime
+-- role keeps DELETE on user_accounts. That delete cannot reach history: item
+-- completions, invitations and every audit table reference user_accounts
+-- without ON DELETE, so an account with history is refused (23503).
 REVOKE DELETE ON households FROM tendo;
 
 -- +goose Down
