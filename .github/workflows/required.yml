@@ -151,9 +151,9 @@ jobs:
 
   e2e:
     name: e2e
-    # Covers every step bound (PostgreSQL client 3 min, cache restore 2 min, browser install 3.5 min, browser suite
-    # 15 min) plus setup, so a slow but successful install can never cut into the suite: docs/development/testing.md
-    # "CI browser install".
+    # Step bounds (PostgreSQL client 3, cache restore 2, browser install 3.5, browser suite 15 min) plus measured
+    # unbounded setup and a one-minute margin, so a slow but successful install never cuts into the suite:
+    # docs/development/testing.md "CI browser install".
     timeout-minutes: 26
     runs-on: ubuntu-latest
     services:
@@ -235,9 +235,9 @@ jobs:
 
   visual:
     name: visual
-    # Covers every step bound (PostgreSQL client 3 min, cache restore 2 min, browser install 3.5 min, browser suite
-    # 15 min) plus setup, so a slow but successful install can never cut into the suite: docs/development/testing.md
-    # "CI browser install".
+    # Step bounds (PostgreSQL client 3, cache restore 2, browser install 3.5, browser suite 15 min) plus measured
+    # unbounded setup and a one-minute margin, so a slow but successful install never cuts into the suite:
+    # docs/development/testing.md "CI browser install".
     timeout-minutes: 26
     runs-on: ubuntu-latest
     services:
