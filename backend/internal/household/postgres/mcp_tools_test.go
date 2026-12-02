@@ -176,6 +176,34 @@ func newMCPToolsWorld(t *testing.T, f *mcpEndpointFixture) mcpToolsWorld {
 	return w
 }
 
+// forEachMCPAttacker runs a foreign-reference test twice: with userA a plain
+// household admin, and with userA also a live instance administrator who is not
+// a member of household B. ADR 0020 gives instance authority on the admin
+// routes only, so MCP must refuse the same references for both (#458 D1).
+func forEachMCPAttacker(t *testing.T, run func(t *testing.T, f *mcpEndpointFixture, w mcpToolsWorld)) {
+	t.Helper()
+	for _, attacker := range []struct {
+		name          string
+		instanceAdmin bool
+	}{{"household admin", false}, {"instance admin non-member", true}} {
+		t.Run(attacker.name, func(t *testing.T) {
+			f := newMCPToolsFixture(t)
+			w := newMCPToolsWorld(t, f)
+			if attacker.instanceAdmin {
+				f.grantInstanceAdmin(w.userA)
+				// The production admin center honours the grant for household
+				// B, so a refusal below cannot come from an ignored grant.
+				if house, _, err := f.center.GetHousehold(f.ctx, w.userA, w.houseB); err != nil || house.Name != "beta flat" {
+					t.Fatalf("instance admin reads household B in the admin center: %+v %v", house, err)
+				}
+				// Re-mint after the grant, so a token cannot carry a stale view.
+				w.tokenA = f.mint(t, w.userA, identityapp.MCPScopeRead).AccessToken
+			}
+			run(t, f, w)
+		})
+	}
+}
+
 // mcpToolsAddCompletion records one more completion receipt of an item. Each
 // receipt needs its own item version before it.
 func mcpToolsAddCompletion(t *testing.T, f *mcpEndpointFixture, householdID, itemID, userID string, versionBefore int64) {
@@ -220,8 +248,13 @@ func TestMCPReadToolsServeOnlyTheCallersHouseholdAgainstPostgres(t *testing.T) {
 // foreign item or subject under the caller's own household id, history of a
 // foreign item, unknown and malformed ids. Every refusal is the same result.
 func TestMCPReadToolsRefuseEveryForeignReferenceIdenticallyAgainstPostgres(t *testing.T) {
-	f := newMCPToolsFixture(t)
-	w := newMCPToolsWorld(t, f)
+	forEachMCPAttacker(t, testMCPReadToolsRefuseEveryForeignReference)
+}
+
+func testMCPReadToolsRefuseEveryForeignReference(t *testing.T, f *mcpEndpointFixture, w mcpToolsWorld) {
+	if rows, err := mcpEndpointParseList(f.post(w.tokenA, mcpEndpointListCall(3))); err != nil || len(rows) != 1 || rows[0]["id"] != w.houseA {
+		t.Fatalf("list_households=%v err=%v; want only the caller's own household", rows, err)
+	}
 
 	cases := map[string]struct {
 		tool string

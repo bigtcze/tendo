@@ -95,3 +95,36 @@ func TestMCPEndpointRejectsRevokedAndEndedGrantsOnTheNextRequest(t *testing.T) {
 		}
 	})
 }
+
+// TestMCPRevocationByAnotherClientIsSilentAndWritesNothingAgainstPostgres: a
+// second registered client presenting the first client's access or refresh
+// token at RFC 7009 revocation gets silent success, revokes nothing and writes
+// nothing; the token keeps working. The owning client then revokes it (#458 D3).
+func TestMCPRevocationByAnotherClientIsSilentAndWritesNothingAgainstPostgres(t *testing.T) {
+	f := newMCPEndpointFixture(t)
+	user := f.newUser()
+	f.password(user)
+	f.join(user, f.newHousehold("foreign client home"), household.RoleAdmin)
+	tokens := f.mint(t, user, identityapp.MCPScopeRead)
+	name := "Foreign revocation client"
+	other, err := f.mcp.RegisterClient(f.ctx, identityapp.MCPClientRegistration{Name: &name, RedirectURIs: []string{mcpEndpointRedirect}})
+	if err != nil || other.ID == f.clientID {
+		t.Fatalf("RegisterClient: %+v %v", other, err)
+	}
+	before := f.tableDigest(t, mcpCredentialTables...)
+	for kind, token := range map[string]string{"access": tokens.AccessToken, "refresh": tokens.RefreshToken} {
+		if err := f.mcp.RevokeToken(f.ctx, identityapp.MCPTokenRevocation{Token: token, ClientID: other.ID}); err != nil {
+			t.Fatalf("foreign client revoking the %s token: %v; want silent success", kind, err)
+		}
+	}
+	if after := f.tableDigest(t, mcpCredentialTables...); after != before {
+		t.Fatalf("foreign client revocation wrote:\nbefore %s\nafter  %s", before, after)
+	}
+	if _, err := mcpEndpointParseList(f.post(tokens.AccessToken, mcpEndpointListCall(1))); err != nil {
+		t.Fatalf("token after a foreign client's revocation: %v; want it still accepted", err)
+	}
+	if err := f.mcp.RevokeToken(f.ctx, identityapp.MCPTokenRevocation{Token: tokens.AccessToken, ClientID: f.clientID}); err != nil {
+		t.Fatalf("owning client RevokeToken: %v", err)
+	}
+	f.requireListRejected(t, tokens.AccessToken, "after the owning client's revocation")
+}

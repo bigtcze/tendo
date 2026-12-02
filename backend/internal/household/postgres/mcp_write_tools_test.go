@@ -277,8 +277,10 @@ func TestMCPIdempotencyKeysAreIsolatedPerGrantAgainstPostgres(t *testing.T) {
 // another item and unknown ids all give the not-found result, and nothing is
 // written.
 func TestMCPWriteToolsRefuseEveryForeignReferenceIdenticallyAgainstPostgres(t *testing.T) {
-	f := newMCPToolsFixture(t)
-	w := newMCPToolsWorld(t, f)
+	forEachMCPAttacker(t, testMCPWriteToolsRefuseEveryForeignReference)
+}
+
+func testMCPWriteToolsRefuseEveryForeignReference(t *testing.T, f *mcpEndpointFixture, w mcpToolsWorld) {
 	token := f.writeToken(t, w.userA)
 	otherItem := f.addItem(w.houseA, w.subjectA, "Other own item", "", false, false)
 	otherCompletion := f.addCompletion(w.houseA, otherItem, w.userA, "other-key")
