@@ -102,7 +102,9 @@ func newForeignMatrix(t *testing.T) *foreignMatrix {
 	for i, actor := range []string{"mallory", "alice", "victor", "bob"} {
 		m.tokens[actor] = base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{byte(i + 1)}, 32))
 	}
-	t.Cleanup(func() { m.exec(`TRUNCATE user_accounts, households, household_member_removals CASCADE; UPDATE installation_state SET setup_required=true`) })
+	t.Cleanup(func() {
+		m.exec(`TRUNCATE user_accounts, households, household_member_removals CASCADE; UPDATE installation_state SET setup_required=true`)
+	})
 	return m
 }
 
@@ -261,7 +263,9 @@ func (m *foreignMatrix) digest() string {
 
 func foreignCases(s foreignSeed) []foreignCase {
 	a, b := func(rest string) string { return householdPath(s.householdA, rest) }, func(rest string) string { return householdPath(s.householdB, rest) }
-	get := func(actor, path string) *foreignRequest { return &foreignRequest{actor: actor, method: http.MethodGet, path: path} }
+	get := func(actor, path string) *foreignRequest {
+		return &foreignRequest{actor: actor, method: http.MethodGet, path: path}
+	}
 	notFound := func(name string, attack foreignRequest, control *foreignRequest, controlStatus int) foreignCase {
 		return foreignCase{name: name, attack: attack, status: http.StatusNotFound, code: "not_found", control: control, controlStatus: controlStatus}
 	}
