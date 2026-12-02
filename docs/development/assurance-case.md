@@ -96,6 +96,7 @@ Enforcement: every household-scoped repository query filters by household and by
 | A user in two households sees each household's items, summary and subjects separately | `internal/item/postgres/item_test.go` `TestItemServiceHouseholdIsolationForDualMembers`; `internal/item/postgres/summary_test.go` `TestSummaryIsolatesDualMemberHouseholds`; `internal/subject/postgres/subject_test.go` `TestSubjectDualAdminHouseholdIsolation`; `internal/household/postgres/accounts_dual_member_test.go` `TestAccountsDualMemberHouseholdIsolation` | PG |
 | Invitations of another household cannot be listed or revoked | `internal/identity/postgres/invitations_test.go` `TestInvitationPostgresNonOwnerAndForeignHouseholdIsolation` | PG |
 | A foreign household looks like a missing one in the browser | `frontend/e2e/journey.spec.ts` `n10` | E2E |
+| Through the production HTTP composition, every household-scoped read and write by a household admin against another household's path, IDs or body references answers the identical 404 or `invalid_reference` without leaking it or writing any row, while the same request by its owner succeeds | `cmd/tendo/foreign_id_matrix_test.go` `TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres` | PG |
 
 ### Roles and administration
 
