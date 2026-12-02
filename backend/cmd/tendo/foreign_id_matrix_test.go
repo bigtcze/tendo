@@ -29,7 +29,10 @@ import (
 // problem, leak nothing about B, and leave every public table byte-identical.
 // Each refused request is then replayed by its legitimate owner against a
 // fresh seed, so a refusal that only came from a malformed request, or a
-// digest that cannot see the write, fails the test.
+// digest that cannot see the write, fails the test. The attacks run twice: as a
+// plain household admin, and as an instance administrator who is not a member
+// of household B. ADR 0020 keeps instance authority on /api/v1/admin/... only,
+// so the grant must not open a single household route.
 
 const foreignPublicURL = "http://127.0.0.1"
 
@@ -112,7 +115,7 @@ func newForeignMatrix(t *testing.T) *foreignMatrix {
 		m.tokens[actor] = base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{byte(i + 1)}, 32))
 	}
 	t.Cleanup(func() {
-		m.exec(`TRUNCATE user_accounts, households, household_member_removals CASCADE; UPDATE installation_state SET setup_required=true`)
+		m.exec(`TRUNCATE user_accounts, households, household_member_removals, mcp_clients CASCADE; UPDATE installation_state SET setup_required=true`)
 	})
 	return m
 }
@@ -186,7 +189,7 @@ func (m *foreignMatrix) item(householdID, subjectID, title, responsible string) 
 // password reset in B.
 func (m *foreignMatrix) seed(app http.Handler) foreignSeed {
 	m.t.Helper()
-	m.exec(`TRUNCATE user_accounts, households, household_member_removals CASCADE; UPDATE installation_state SET setup_required=false`)
+	m.exec(`TRUNCATE user_accounts, households, household_member_removals, mcp_clients CASCADE; UPDATE installation_state SET setup_required=false`)
 	s := foreignSeed{
 		householdA: m.id(`INSERT INTO households(name, timezone) VALUES ('Alpha home', 'UTC') RETURNING id::text`),
 		householdB: m.id(`INSERT INTO households(name, timezone) VALUES ('Bravo secret home', 'UTC') RETURNING id::text`),
@@ -408,36 +411,54 @@ func foreignCases(s foreignSeed) []foreignCase {
 
 func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T) {
 	m := newForeignMatrix(t)
-	app := m.newApp()
-	s := m.seed(app)
-	cases := foreignCases(s)
-	for _, tc := range cases {
-		t.Run("attack/"+tc.name, func(t *testing.T) {
+	for _, attacker := range []struct {
+		name          string
+		instanceAdmin bool
+	}{{"household admin", false}, {"instance admin non-member", true}} {
+		t.Run(attacker.name, func(t *testing.T) {
 			m := m.with(t)
-			before := m.digest()
-			w := m.do(app, tc.attack)
-			after := m.digest()
-			checkForeignRefusal(t, tc, w, s.secrets())
-			if after != before {
-				t.Fatalf("refused request changed the database:\nbefore %s\nafter  %s", before, after)
+			app := m.newApp()
+			s := m.seed(app)
+			if attacker.instanceAdmin {
+				m.grantInstanceAdmin(app, s)
 			}
-			if tc.unknown == nil {
-				return
+			// The household list shows only the attacker's own household.
+			list := m.do(app, foreignRequest{actor: "mallory", method: http.MethodGet, path: "/api/v1/households"})
+			var page struct{ Items []struct{ ID string } }
+			if err := json.Unmarshal(list.Body.Bytes(), &page); list.Code != http.StatusOK || err != nil || len(page.Items) != 1 || page.Items[0].ID != s.householdA {
+				t.Fatalf("household list status=%d body=%s err=%v; want only household A", list.Code, list.Body, err)
 			}
-			missing := m.do(app, *tc.unknown)
-			if missing.Code != w.Code || !bytes.Equal(missing.Body.Bytes(), w.Body.Bytes()) {
-				t.Fatalf("foreign reference answered %d %s but an unknown one %d %s; want identical", w.Code, w.Body, missing.Code, missing.Body)
-			}
-			if m.digest() != before {
-				t.Fatal("refused unknown reference changed the database")
+			for _, tc := range foreignCases(s) {
+				t.Run("attack/"+tc.name, func(t *testing.T) {
+					m := m.with(t)
+					before := m.digest()
+					w := m.do(app, tc.attack)
+					after := m.digest()
+					checkForeignRefusal(t, tc, w, s.secrets())
+					if after != before {
+						t.Fatalf("refused request changed the database:\nbefore %s\nafter  %s", before, after)
+					}
+					if tc.unknown == nil {
+						return
+					}
+					missing := m.do(app, *tc.unknown)
+					if missing.Code != w.Code || !bytes.Equal(missing.Body.Bytes(), w.Body.Bytes()) {
+						t.Fatalf("foreign reference answered %d %s but an unknown one %d %s; want identical", w.Code, w.Body, missing.Code, missing.Body)
+					}
+					if m.digest() != before {
+						t.Fatal("refused unknown reference changed the database")
+					}
+				})
 			}
 		})
 	}
-	for i := range cases {
-		if cases[i].control == nil {
+	// Case names and controls do not depend on the seed, so the control list is
+	// built here and each control rebuilds its case against a fresh seed.
+	for i, tc := range foreignCases(foreignSeed{}) {
+		if tc.control == nil {
 			continue
 		}
-		t.Run("control/"+cases[i].name, func(t *testing.T) {
+		t.Run("control/"+tc.name, func(t *testing.T) {
 			m := m.with(t)
 			app := m.newApp()
 			tc := foreignCases(m.seed(app))[i]
@@ -454,6 +475,82 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 				t.Fatalf("legitimate %s %s changed the database=%v; want %v", tc.control.method, tc.control.path, changed, writes)
 			}
 		})
+	}
+}
+
+// TestForeignMCPGrantRevocationIsRefusedWithoutWritesAgainstPostgres: through
+// the production composition, another account's connected app cannot be
+// listed on GET /api/v1/mcp/grants or disconnected on DELETE
+// /api/v1/mcp/grants/{grantId}, by a household admin or by an instance
+// administrator. The refusal equals the one for an unknown grant and writes
+// nothing; the owner's own request then revokes the same grant.
+func TestForeignMCPGrantRevocationIsRefusedWithoutWritesAgainstPostgres(t *testing.T) {
+	m := newForeignMatrix(t)
+	for _, attacker := range []struct {
+		name          string
+		instanceAdmin bool
+	}{{"household admin", false}, {"instance admin non-member", true}} {
+		t.Run(attacker.name, func(t *testing.T) {
+			m := m.with(t)
+			app := m.newApp()
+			s := m.seed(app)
+			if attacker.instanceAdmin {
+				m.grantInstanceAdmin(app, s)
+			}
+			m.exec(`INSERT INTO mcp_clients(client_id, client_name, redirect_uris, created_at)
+				VALUES ('matrix-client-0001', 'Matrix client', ARRAY['https://client.test/callback'], now()-interval '1 hour')`)
+			grant := m.id(`INSERT INTO mcp_grants(user_id, client_id, scopes, resource, created_at, expires_at)
+				VALUES ($1::uuid, 'matrix-client-0001', ARRAY['tendo:read'], $2, now()-interval '1 hour', now()+interval '1 day') RETURNING id::text`,
+				s.bob, foreignPublicURL+"/mcp")
+			revoke := func(actor, grantID string) *httptest.ResponseRecorder {
+				return m.do(app, foreignRequest{actor: actor, method: http.MethodDelete, path: "/api/v1/mcp/grants/" + grantID})
+			}
+			list := m.do(app, foreignRequest{actor: "mallory", method: http.MethodGet, path: "/api/v1/mcp/grants"})
+			if list.Code != http.StatusOK || strings.Contains(list.Body.String(), grant) || !strings.Contains(list.Body.String(), `"items":[]`) {
+				t.Fatalf("connected apps of the attacker status=%d body=%s; want an empty list", list.Code, list.Body)
+			}
+			if own := m.do(app, foreignRequest{actor: "bob", method: http.MethodGet, path: "/api/v1/mcp/grants"}); own.Code != http.StatusOK || !strings.Contains(own.Body.String(), grant) {
+				t.Fatalf("connected apps of the owner status=%d body=%s; want the grant", own.Code, own.Body)
+			}
+			before := m.digest()
+			w := revoke("mallory", grant)
+			if m.digest() != before {
+				t.Fatal("refused grant revocation changed the database")
+			}
+			want := map[string]any{"type": "about:blank", "title": "Not Found", "status": float64(404), "code": "mcp_grant_not_found"}
+			var problem map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &problem); w.Code != http.StatusNotFound || err != nil || !reflect.DeepEqual(problem, want) {
+				t.Fatalf("foreign grant revocation status=%d body=%s; want 404 %v", w.Code, w.Body, want)
+			}
+			if missing := revoke("mallory", unknownID); missing.Code != w.Code || !bytes.Equal(missing.Body.Bytes(), w.Body.Bytes()) {
+				t.Fatalf("foreign grant answered %d %s but an unknown one %d %s; want identical", w.Code, w.Body, missing.Code, missing.Body)
+			}
+			if m.digest() != before {
+				t.Fatal("refused unknown grant revocation changed the database")
+			}
+			if own := revoke("bob", grant); own.Code != http.StatusNoContent {
+				t.Fatalf("owner revocation status=%d body=%s; want 204", own.Code, own.Body)
+			}
+			if got := m.id(`SELECT coalesce(revoke_reason, 'live') FROM mcp_grants WHERE id=$1::uuid`, grant); got != "user" {
+				t.Fatalf("grant after the owner's revocation=%s; want revoked by the user", got)
+			}
+		})
+	}
+}
+
+// grantInstanceAdmin makes mallory a live instance administrator and proves
+// the grant works: the admin center shows household B to her. So a refusal in
+// the matrix cannot come from a grant the server does not honour.
+func (m *foreignMatrix) grantInstanceAdmin(app http.Handler, s foreignSeed) {
+	m.t.Helper()
+	m.exec(`INSERT INTO instance_admins(user_id, granted_at, grant_source) VALUES ($1::uuid, now()-interval '1 hour', 'cli')`, s.mallory)
+	w := m.do(app, foreignRequest{actor: "mallory", method: http.MethodGet, path: "/api/v1/admin/households/" + s.householdB})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Bravo secret home") {
+		m.t.Fatalf("instance admin reads household B in the admin center: status=%d body=%s; want 200 with its name", w.Code, w.Body)
+	}
+	w = m.do(app, foreignRequest{actor: "mallory", method: http.MethodGet, path: "/api/v1/session"})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"instanceAdmin":true`) {
+		m.t.Fatalf("session of the instance admin: status=%d body=%s; want instanceAdmin true", w.Code, w.Body)
 	}
 }
 
