@@ -287,6 +287,11 @@ stopped and awaited after the HTTP server drains and before the pool closes.
   is refused for its media type.
 - **Disabled mount keeps the routes.** A disabled mount keeps the routes mounted,
   so 405 for other methods is accepted, as described under Disabled above.
+- **Scope wire values.** The scopes `tendo:read` and `tendo:write` are enum
+  values that are not lowercase `snake_case` (`.autonomous/API.md` "Naming").
+  They are OAuth scope tokens (RFC 6749 section 3.3) that MCP clients send and
+  compare verbatim, so they keep the colon form, also in the space-separated
+  `scope` strings. `api/check-structure.test.mjs` names this exception.
 
 ### Cap and residual risk
 
