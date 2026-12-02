@@ -68,7 +68,7 @@ Read the [4.0 release notes](https://github.com/bigtcze/tendo/releases/tag/v4.0.
    `--remove-orphans` removes the old `migrate` container. The app migrates the existing volume in place before it reports healthy.
 4. Check `/health/ready` and sign in.
 
-Going back to 3.0.0 after the 4.0 schema has been applied requires [restoring the backup you took before updating](backup-restore.md#restore-onto-a-fresh-installation) into a fresh 3.0.0 installation. Changes made after that backup are lost.
+Going back to 3.0.0 after the 4.0 schema has been applied requires restoring the backup you took before updating into a fresh 3.0.0 installation, with the [3.0.0 restore steps](https://github.com/bigtcze/tendo/blob/v3.0.0/docs/admin/backup-restore.md#restore-onto-a-fresh-installation); see [Go back to an earlier version](#go-back-to-an-earlier-version). Changes made after that backup are lost.
 
 ## Updating from 2.x to 3.0
 
@@ -138,9 +138,9 @@ If a check of an older release fails with `expected SourceRepositoryRef to be re
 
 ## Go back to an earlier version
 
-An older Tendo cannot use a database whose schema version is newer than it supports. If an update advanced the schema, the older app stops with `database schema validation failed`, and the newer app's startup refuses with `database schema is newer than this application`.
+An older Tendo cannot use a database whose schema version is newer than it supports. If an update advanced the schema and you start an older release on the same data volume, its startup stops with `database schema is newer than this application` (before 4.0, the separate `migrate` container stops with that message) and the app never reports ready. The data is not changed; starting the newer release again works.
 
-To go back, set `TENDO_VERSION` to the earlier release, download that release's `compose.yaml`, and [restore the backup you took before updating](backup-restore.md#restore-onto-a-fresh-installation) into a fresh installation. Changes made after that backup are lost.
+To go back, set `TENDO_VERSION` to the earlier release, download that release's `compose.yaml`, and restore the backup you took before updating into a fresh installation, following the restore steps **of that earlier release**: open `https://github.com/bigtcze/tendo/blob/<tag>/docs/admin/backup-restore.md`, with the release tag such as `v3.0.0` in place of `<tag>`. Releases before 4.0 restore differently: they have no `ensure-role` command, and PostgreSQL creates the database role with the `postgres-init` script from that release's `compose.yaml` when the new data volume is first created. Changes made after that backup are lost, and the restore also undoes later security changes such as disconnected apps, removed members and deleted accounts; see [what a restore undoes](backup-restore.md#what-a-restore-undoes).
 
 ## Things an update does not change
 
