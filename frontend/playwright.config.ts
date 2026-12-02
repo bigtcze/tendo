@@ -6,7 +6,16 @@ const baseURL = process.env.E2E_BASE_URL;
 if (!baseURL) throw new Error('E2E_BASE_URL is required; run scripts/e2e-smoke.sh');
 
 const projects: Project[] = [
-  { name: 'e2e', testMatch: ['journey.spec.ts', 'large-collections.spec.ts', 'primitives-browser.spec.ts', 'theme.spec.ts'] },
+  // Onboarding is the one genuine global precondition: setup is single-shot, so it runs first, alone, and only then
+  // do the signed-in specs (which seed their own households) start.
+  { name: 'onboarding', testMatch: ['onboarding.spec.ts'] },
+  // testMatch lists this project's files; the order of the list is not the order they run in. The config sets no
+  // ordering between files, and `dependencies` is the only ordering it sets between projects.
+  {
+    name: 'e2e',
+    testMatch: ['create-recovery.spec.ts', 'journey.spec.ts', 'large-collections.spec.ts', 'native-zoom.spec.ts', 'primitives-browser.spec.ts', 'tenancy.spec.ts', 'theme.spec.ts'],
+    dependencies: ['onboarding'],
+  },
   { name: 'cross-browser-firefox', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'firefox' } },
   { name: 'cross-browser-webkit', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'webkit' } },
   { name: 'clock', testMatch: ['attention-clock.spec.ts'] },

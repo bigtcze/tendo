@@ -1,8 +1,5 @@
-import { chromium, expect, request, test, type BrowserContext, type ConsoleMessage, type Frame, type Locator, type Page, type Request } from '@playwright/test';
+import { expect, request, test, type BrowserContext, type ConsoleMessage, type Frame, type Locator, type Page, type Request } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { designTokens } from '../src/designTokens';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
@@ -14,24 +11,17 @@ import { colorString, composite, contrastRatio, parseColor, passesContrastThresh
 import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './contrastAudit';
 import { effectiveThemeColor } from './themeColor';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
-
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is required; run scripts/e2e-smoke.sh`);
-  return value;
-}
+import { addDays, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerCompletion, type ServerItem } from './itemsApi';
+import { applyReadDelay, chooseLocale, escapeRegExp, homeHeadings, householdSelector, required, row as sharedRow, signIn, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
-const setupToken = required('E2E_SETUP_TOKEN');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
 const e2eClockNow = required('E2E_CLOCK_NOW');
 const foreignHouseholdId = required('E2E_FOREIGN_HOUSEHOLD_ID');
-const foreignSubjectId = required('E2E_FOREIGN_SUBJECT_ID');
-const foreignItemId = required('E2E_FOREIGN_ITEM_ID');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
-const conflictHouseholdId = required('E2E_CONFLICT_HOUSEHOLD_ID');
 const largeOwnerLogin = required('E2E_LARGE_OWNER_LOGIN');
-const expectedCompletionDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(new Date(e2eClockNow));
+const conflictHouseholdId = required('E2E_CONFLICT_HOUSEHOLD_ID');
+const expectedCompletionDate = pragueDate(e2eClockNow);
 const ownerLogin = 'owner_e2e';
 const householdName = 'Veselí';
 // V5-10 C2: the throwaway account the account-deletion step creates and removes, and the password it sets when
@@ -40,19 +30,6 @@ const householdName = 'Veselí';
 // so the 320 px checks in that step cover a login that has to wrap rather than fit.
 const deletionProbeLogin = `deletion_probe_e2e_${'x'.repeat(45)}`;
 const deletionProbePassword = `${ownerPassword}-deletion-probe`;
-
-/**
- * Signed-in language choice lives on Account; the signed-in shell has no footer switch. Navigates to Account,
- * selects the locale and verifies the document language, leaving the page on Account.
- */
-async function chooseLocale(page: Page, locale: 'en' | 'cs') {
-  const label = locale === 'cs' ? 'Čeština' : 'English';
-  await page.goto('/account');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.getByRole('main').getByRole('button', { name: label, exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', locale);
-  await expect(page.getByRole('heading', { level: 1, name: locale === 'cs' ? cs['account.title'] : en['account.title'] })).toBeVisible();
-}
 
 const problems: string[] = [];
 const problem503 = { type: 'about:blank', title: 'Unavailable', status: 503, code: 'unavailable' };
@@ -70,46 +47,12 @@ const n17OfflineExpectedResources: RegExp[] = [];
 const n17ExpectedFailurePaths = new Set<string>();
 // Browser-initiated expected failures: anonymous session/setup/login attempts, deliberate stale save,
 // and the foreign detail deep-link lookup. page.request calls are not reported.
-const allowedFailedResponses = ['GET /api/v1/session 401', 'PUT /api/v1/auth/setup 401', 'POST /api/v1/session 401'];
-const expectedFailedPaths = new Set(['/api/v1/session', '/api/v1/auth/setup']);
+const allowedFailedResponses = ['GET /api/v1/session 401', 'POST /api/v1/session 401'];
+const expectedFailedPaths = new Set(['/api/v1/session']);
 // Expected console failures that must not be widened to every status of a path: `path status`, e.g.
 // `/api/v1/households/x/accounts 403`. A path in `expectedFailedPaths` would excuse any status on it.
 const expectedFailedStatuses = new Set<string>();
-const expectedForeignDetailPath = new RegExp(`^/api/v1/households/[0-9a-f-]{36}/items/${foreignItemId}$`);
 let expectedSessionEndedPaths: Array<(path: string) => boolean> = [];
-const wrongSetupCode = 'A'.repeat(43) + '=';
-
-// Counts the current document's in-flight API fetches. The counter lives in the page, so a full navigation,
-// which abandons the previous document's fetches without a Playwright requestfinished/requestfailed event,
-// starts again from zero. The app resolves globalThis.fetch at call time (src/lib/api.ts).
-const trackedPages = new WeakSet<Page>();
-
-async function trackInFlightApiFetches(page: Page) {
-  if (trackedPages.has(page)) return;
-  trackedPages.add(page);
-  await page.addInitScript(() => {
-    const state = window as unknown as { __tendoInFlightApi: number };
-    state.__tendoInFlightApi = 0;
-    const originalFetch = window.fetch.bind(window);
-    window.fetch = async (...args: Parameters<typeof fetch>) => {
-      const input = args[0];
-      const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
-      if (!url.pathname.startsWith('/api/')) return originalFetch(...args);
-      state.__tendoInFlightApi += 1;
-      let response: Response;
-      try {
-        response = await originalFetch(...args);
-      } catch (error) {
-        state.__tendoInFlightApi -= 1;
-        throw error;
-      }
-      // fetch resolves at response headers; stay in flight until a clone's body has fully arrived so the
-      // caller's body read (and any request it chains) is not mistaken for idleness. The caller's body is untouched.
-      void response.clone().arrayBuffer().catch(() => undefined).finally(() => { state.__tendoInFlightApi -= 1; });
-      return response;
-    };
-  });
-}
 
 function watch(page: Page) {
   page.on('console', (message: ConsoleMessage) => {
@@ -127,7 +70,6 @@ function watch(page: Page) {
     if (expectedFailedPaths.has(path)) return;
     const expectedStatus = message.text().match(/status of (\d{3})/)?.[1];
     if (expectedStatus && expectedFailedStatuses.has(`${path} ${expectedStatus}`)) return;
-    if (expectedForeignDetailPath.test(path) && /status of 404/.test(message.text())) return;
     if (n19PhaseActive && expectedSessionEndedPaths.some((expected) => expected(path)) && message.text().includes('status of 401')) return;
     if (n20OidcFailureActive && path === '/api/v1/auth/oidc' && message.text().includes('status of 503')) return;
     problems.push(`console: ${message.text()}`);
@@ -153,28 +95,6 @@ function watch(page: Page) {
   });
 }
 
-async function waitForSettledHouseholdRequests(page: Page) {
-  // Waits until the app has no API fetch in flight for three consecutive polls; networkidle misses later SPA reads.
-  if (!trackedPages.has(page)) throw new Error('trackInFlightApiFetches(page) must run before waiting for API reads');
-  let consecutiveIdlePolls = 0;
-  await expect.poll(async () => {
-    const inFlight = await page.evaluate(() => (window as unknown as { __tendoInFlightApi?: number }).__tendoInFlightApi);
-    if (inFlight === undefined) throw new Error('in-flight API counter missing: trackInFlightApiFetches(page) must run before the first navigation');
-    consecutiveIdlePolls = inFlight === 0 ? consecutiveIdlePolls + 1 : 0;
-    return consecutiveIdlePolls;
-  }).toBe(3);
-}
-
-// Home's loading statuses in both locales: the item list, the add-form catalogue and the deferred subject labels.
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const homeLoadingTexts = [...new Set([en, cs].flatMap((messages) => [messages['items.loading'], messages['items.subjects.loading'], messages['items.subjectLabels.loading']]))];
-const homeLoadingStatus = new RegExp(`^(?:${homeLoadingTexts.map(escapeRegExp).join('|')})$`);
-
-// The Home screen is named by its own headline in either language; the household name lives in the top bar.
-const homeHeadings = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['home.overview'])).join('|')})$`);
-const householdSelector = (name: string) => new RegExp(`^(?:${[en, cs]
-  .map((messages) => escapeRegExp(messages['household.menu.label'].replace('{name}', name))).join('|')})$`);
-
 /** The top bar's one account control; Sign out lives in the menu it opens. */
 const accountMenuName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.menu'].replace('{login}', ''))).join('|')})`);
 const accountSignOutName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.signOut'])).join('|')})$`);
@@ -185,24 +105,39 @@ async function signOutFromMenu(page: Page) {
   await page.getByRole('banner').getByRole('button', { name: accountSignOutName }).click();
 }
 
-async function waitForSettledHome(page: Page, name: string) {
-  await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-  // The household name moved from the old headline into the top-bar selector; requiring it here keeps the same
-  // "the household is loaded and correctly named" evidence the headline used to give.
-  await expect(page.getByRole('banner').getByRole('button', { name: householdSelector(name) })).toBeVisible();
-  // Only loading statuses mean unsettled; a completion notice from an earlier step is legitimate settled state.
-  // Home chains reads (summary, then groups, then subject labels), so settle the network after the UI is ready
-  // and confirm no later stage started loading meanwhile.
-  const loading = page.getByRole('main').getByRole('status').filter({ hasText: homeLoadingStatus });
-  await expect(loading).toHaveCount(0);
-  await waitForSettledHouseholdRequests(page);
-  await expect(loading).toHaveCount(0);
-}
-
-async function signIn(page: Page, password: string) {
-  await page.getByLabel(en['login.login'], { exact: true }).fill(ownerLogin);
-  await page.getByLabel(en['login.password']).fill(password);
-  await page.getByRole('button', { name: en['login.submit'], exact: true }).click();
+/**
+ * Puts the owner's local password back after n31 changed it. `changedPassword` is the one the server last accepted:
+ * the restore runs only when that differs from `ownerPassword`, so a happy run that already restored sends nothing.
+ * The caller's session may be gone (the change ends other sessions and rotates this one), so a refused restore signs
+ * in with the changed password through a fresh context and restores from there.
+ */
+async function restoreOwnerPassword(
+  page: Page,
+  browser: import('@playwright/test').Browser,
+  baseURL: string,
+  login: string,
+  changedPassword: string,
+  ownerPassword: string,
+) {
+  const restore = await page.request.post('/api/v1/auth/password', {
+    headers: { Origin: baseURL },
+    data: { currentPassword: changedPassword, newPassword: ownerPassword },
+  });
+  if (restore.status() === 200) return;
+  if (restore.status() !== 401 && restore.status() !== 403) {
+    throw new Error(`restoring ${login}'s password answered ${restore.status()}`);
+  }
+  const fresh = await browser.newContext({ baseURL });
+  try {
+    await signInSession(fresh.request, baseURL, login, changedPassword);
+    const again = await fresh.request.post('/api/v1/auth/password', {
+      headers: { Origin: baseURL },
+      data: { currentPassword: changedPassword, newPassword: ownerPassword },
+    });
+    if (again.status() !== 200) throw new Error(`restoring ${login}'s password from a fresh session answered ${again.status()}`);
+  } finally {
+    await fresh.close();
+  }
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -221,115 +156,24 @@ test.describe('Tendo production journey', () => {
   let n32FailedResponses: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
+    // Onboarding (the `onboarding` project) has already created the owner and the household; this journey signs the
+    // owner in through the context's request client, so its cookie belongs to this browser.
     const context = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'America/New_York' });
-    const delayValue = process.env.TENDO_E2E_READ_DELAY_MS;
-    if (delayValue !== undefined) {
-      if (!/^[1-9]\d*$/.test(delayValue)) throw new Error('TENDO_E2E_READ_DELAY_MS must be a positive integer');
-      const delayMs = Number(delayValue);
-      if (!Number.isSafeInteger(delayMs)) throw new Error('TENDO_E2E_READ_DELAY_MS must be a positive integer');
-      await context.route('**/api/v1/households/**', async (route) => {
-        if (route.request().method() === 'GET') await new Promise((resolve) => setTimeout(resolve, delayMs));
-        await route.continue();
-      });
-    }
+    await applyReadDelay(context);
     page = await context.newPage();
     await trackInFlightApiFetches(page);
     watch(page);
+    await signInSession(page.request, baseURL, ownerLogin, ownerPassword);
+    const session = await page.request.get('/api/v1/session');
+    expect(session.status()).toBe(200);
+    householdId = ((await session.json()) as { defaultHouseholdId: string }).defaultHouseholdId;
+    expect(householdId).toMatch(/^[0-9a-f-]{36}$/);
+    const household = await page.request.get(`/api/v1/households/${householdId}`);
+    expect(((await household.json()) as { name: string }).name).toBe(householdName);
   });
 
   test.afterAll(async () => {
     await page.context().close();
-  });
-
-  test('a. before setup the onboarding form proposes the browser time zone', async () => {
-    const response = await page.goto('/');
-    expect(response?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1, name: en['onboarding.title'] })).toBeVisible();
-    await expect(page.locator('#onboarding-timezone')).toHaveValue('America/New_York');
-    await expect(page.getByRole('combobox')).toHaveCount(1); // only the time zone select
-    await expect(page.getByText(/switch household/i)).toHaveCount(0);
-
-    await page.setViewportSize({ width: 360, height: 740 });
-    try {
-      await expect(page.getByRole('button', { name: en['onboarding.submit'] })).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(overflow, '360px horizontal overflow on onboarding').toBeLessThanOrEqual(0);
-    } finally {
-      await page.setViewportSize({ width: 1280, height: 720 });
-    }
-  });
-
-  test('b. a wrong setup code shows an alert and keeps the entered fields', async () => {
-    await page.getByLabel(en['onboarding.setupCode'], { exact: true }).fill(wrongSetupCode);
-    await page.getByLabel(en['onboarding.householdName']).fill(householdName);
-    await page.locator('#onboarding-login').fill(ownerLogin);
-    await page.locator('#onboarding-password').fill(ownerPassword);
-    await page.getByRole('button', { name: en['onboarding.submit'] }).click();
-    await expect(page.getByRole('alert').filter({ hasText: en['onboarding.error.setupCode'] })).toBeVisible();
-    await expect(page.getByLabel(en['onboarding.householdName'])).toHaveValue(householdName);
-    await expect(page.locator('#onboarding-login')).toHaveValue(ownerLogin);
-    await expect(page.locator('#onboarding-timezone')).toHaveValue('America/New_York');
-    await expectNoAxeViolations(page, 'onboarding-error');
-    const contrastRows = await auditContrast(page, 'onboarding-error');
-    expect(contrastRows.some((row) => (row.kind === 'text' || row.kind === 'placeholder') && !row.exempt && row.ratio !== null), 'onboarding-error has measured non-exempt text').toBe(true);
-    expect(contrastRows.some((row) => row.kind === 'boundary' && row.ratio !== null), 'onboarding-error has a measured control boundary').toBe(true);
-    // describe() names elements tag#id plus up to two classes, so match the id prefix and the [value] suffix.
-    const measuredValue = (prefix: string) => contrastRows.some((row) => row.kind === 'text' && !row.exempt && row.ratio !== null && row.name.startsWith(prefix) && row.name.endsWith('[value]'));
-    expect(measuredValue('input#household-name'), 'household name value is measured').toBe(true);
-    expect(measuredValue('select#onboarding-timezone'), 'time zone selected value is measured').toBe(true);
-    expect(contrastShortfalls(contrastRows), 'onboarding-error contrast failures').toEqual([]);
-    console.log(`contrast-summary onboarding-error ${JSON.stringify({ measured: contrastRows.length, shortfalls: contrastShortfalls(contrastRows).length })}`);
-    await test.info().attach('contrast-evidence-onboarding.json', { body: JSON.stringify(contrastRows, null, 2), contentType: 'application/json' });
-  });
-
-  test('c. correcting the time zone and onboarding lands on the empty home, skipping login', async () => {
-    await page.locator('#onboarding-timezone').selectOption('Europe/Prague');
-    await page.getByLabel(en['onboarding.setupCode'], { exact: true }).fill(setupToken);
-    await page.getByRole('button', { name: en['onboarding.submit'] }).click();
-
-    await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-    await expect(page.getByText(en['home.empty.title'])).toBeVisible();
-    await expect(page.getByRole('heading', { name: en['login.title'] })).toHaveCount(0);
-    await expect(page.getByRole('combobox')).toHaveCount(0);
-    await expect(page.getByRole('listbox')).toHaveCount(0);
-    await expect(page.getByText(/switch household/i)).toHaveCount(0);
-    await expectNoAxeViolations(page, 'home-empty');
-
-    const session = await page.request.get('/api/v1/session');
-    expect(session.status()).toBe(200);
-    const body = (await session.json()) as { defaultHouseholdId: string };
-    householdId = body.defaultHouseholdId;
-    expect(householdId).toMatch(/^[0-9a-f-]{36}$/);
-
-    const household = await page.request.get(`/api/v1/households/${householdId}`);
-    expect(household.status()).toBe(200);
-    const details = (await household.json()) as { name: string; timezone: string };
-    expect(details.timezone).toBe('Europe/Prague');
-    expect(details.name).toBe(householdName);
-
-    expect(await page.locator('body').innerText()).not.toContain(householdId);
-    expect(await page.content()).not.toContain(householdId);
-
-    const cookies = await page.context().cookies();
-    const sessionCookie = cookies.find((cookie) => cookie.name === 'tendo_session');
-    expect(sessionCookie?.httpOnly).toBe(true);
-    expect(sessionCookie?.sameSite).toBe('Lax');
-    sessionToken = sessionCookie?.value ?? '';
-    expect(sessionToken).not.toBe('');
-  });
-
-  test('d. reload keeps the session and setup is closed afterwards', async () => {
-    await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-    await expect(page.getByText(en['home.empty.title'])).toBeVisible();
-
-    const again = await page.request.put('/api/v1/auth/setup', {
-      headers: { Origin: baseURL, 'X-Tendo-Setup-Token': setupToken },
-      data: { login: 'second_owner', password: ownerPassword, householdName: 'Second', timezone: 'Europe/Prague' },
-    });
-    expect(again.status()).toBe(409);
   });
 
   test('e. deep link reload is served by Go, and unrecognized app paths offer home recovery', async () => {
@@ -435,8 +279,9 @@ test.describe('Tendo production journey', () => {
     return ((await response.json()) as { items: ServerSubject[] }).items;
   }
 
+  // Rows come from the shared People-list locator in appPage.ts, so every spec finds them the same way.
   function row(name: string) {
-    return page.getByRole('listitem').filter({ hasText: name });
+    return sharedRow(page, name);
   }
 
   /**
@@ -667,30 +512,12 @@ test.describe('Tendo production journey', () => {
     expect(new URL(page.url()).pathname).toBe('/');
   });
 
-  type ServerItem = {
-    id: string; title: string; attentionOn: string | null; attention: string; done: boolean; lastCompletedOn: string | null; responsibleUserId: string | null;
-    recurrence: { intervalValue: number; intervalUnit: string; mode: string } | null;
-  };
-  type ServerCompletion = { id: string; completedOn: string; cycleAttentionOn: string | null; nextAttentionOn: string | null; undoneAt: string | null; recurrence: unknown };
-
-  async function serverItem(title: string, done = false): Promise<ServerItem> {
-    const response = await page.request.get(`/api/v1/households/${householdId}/items?done=${done}`);
-    expect(response.status()).toBe(200);
-    const found = ((await response.json()) as { items: ServerItem[] }).items.find((i) => i.title === title);
-    expect(found, `${title} on the server (done=${done})`).toBeDefined();
-    return found!;
-  }
-
-  async function serverCompletions(itemId: string): Promise<ServerCompletion[]> {
-    const response = await page.request.get(`/api/v1/households/${householdId}/items/${itemId}/completions`);
-    expect(response.status()).toBe(200);
-    return ((await response.json()) as { items: ServerCompletion[] }).items;
-  }
+  // Thin closures over the shared item API helpers, bound to this journey's page and household.
+  const serverItem = (title: string, done = false) => serverItemFor(page.request, householdId, title, done);
+  const serverCompletions = (itemId: string) => serverCompletionsFor(page.request, householdId, itemId);
 
   // Household today in Europe/Prague derived from the server's deterministic test business clock.
-  function pragueToday(): string {
-    return expectedCompletionDate;
-  }
+  const pragueToday = () => expectedCompletionDate;
 
   // Anchors are chosen relative to the deterministic test date so fixed and fluid outcomes always differ.
   // Both anchors are well over a year/week in the past, so the completion is late. Date.UTC rolls invalid
@@ -710,13 +537,6 @@ test.describe('Tendo production journey', () => {
     return `${y + years}-${String(m).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
   }
 
-  function addDays(isoDate: string, days: number): string {
-    const date = new Date(`${isoDate}T00:00:00Z`);
-    date.setUTCDate(date.getUTCDate() + days);
-    return date.toISOString().slice(0, 10);
-  }
-
-  function escapeRegExp(value: string) { return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function group(name: string) {
     const matches = page.getByRole('heading', { level: 2, name: new RegExp(`^${escapeRegExp(name)}(\\s|$)`) });
     return matches.first().locator('xpath=ancestor::section[1]');
@@ -2991,15 +2811,24 @@ test.describe('Tendo production journey', () => {
     const sessionCookie = async (target: Page) => (await target.context().cookies())
       .find((cookie) => cookie.name === 'tendo_session' || cookie.name === '__Host-tendo_session')?.value ?? '';
     let changeRequests = 0;
+    // The password the server last accepted, from real 200 responses only. A refused or failed change leaves it alone,
+    // so the restore in `finally` runs only when a change was really accepted and not put back.
+    let acceptedPassword = ownerPassword;
     const recordChangeRequest = (request: Request) => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/auth/password') changeRequests += 1;
     };
+    const recordChangeResponse = (response: import('@playwright/test').Response) => {
+      if (response.request().method() !== 'POST' || new URL(response.url()).pathname !== '/api/v1/auth/password') return;
+      if (response.status() !== 200) return;
+      acceptedPassword = (response.request().postDataJSON() as { newPassword: string }).newPassword;
+    };
 
-    // The local sign-in throttle admits ten attempts per client IP and minute, and the steps just before this one
-    // spend seven of that budget, so this step signs in exactly three times: the local session that makes the change,
-    // then the rejected and the accepted old and new password. Every other session used here is one this journey
-    // already holds or a provider sign-in, which the throttle does not count (provider sign-ins spend the separate
-    // OIDC start limiter instead, ten per client IP and minute).
+    // The local sign-in throttle admits ten attempts per client IP and minute, and a 429 refusal is not counted. This
+    // step makes three local form sign-ins: the owner signs in to make the change, then the other browser tries the old
+    // password (refused) and the new one (accepted). Form sign-ins do not wait out a 429 the way signInSession does, so
+    // they rely on the budget having room for all three when they run; an exhausted budget fails this step rather than
+    // waiting. Every other session here is one this journey already holds or a provider sign-in, which the throttle does
+    // not count (provider sign-ins spend the separate OIDC start limiter instead, ten per client IP and minute).
 
     // n9 left this browser signed in through the provider, and the owner account holds a linked identity as well as
     // a local password, so the refusal below needs no new session and no sign-in attempt.
@@ -3031,6 +2860,7 @@ test.describe('Tendo production journey', () => {
     // A second browser holds its own session for the same account: one provider click, no sign-in attempt. The
     // change below must end it.
     const otherContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
+    let primaryFailure: unknown;
     const otherPage = await otherContext.newPage();
     await trackInFlightApiFetches(otherPage);
     watch(otherPage);
@@ -3047,7 +2877,7 @@ test.describe('Tendo production journey', () => {
       // it is about to replace.
       await signOutFromMenu(page);
       await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-      await signIn(page, ownerPassword);
+      await signIn(page, ownerLogin, ownerPassword);
       await waitForSettledHome(page, householdName);
       await page.goto('/account');
       await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
@@ -3068,6 +2898,7 @@ test.describe('Tendo production journey', () => {
       // Console filter keys are `<path> <status>`; step r asserts the method-qualified record.
       expectedFailedStatuses.add('/api/v1/auth/password 422');
       page.on('request', recordChangeRequest);
+      page.on('response', recordChangeResponse);
       try {
         // A wrong current password is a field answer: the session stays and nothing is written.
         await changePassword(`${ownerPassword}-wrong`, changedPassword, changedPassword);
@@ -3108,7 +2939,7 @@ test.describe('Tendo production journey', () => {
         await otherPage.getByLabel(en['login.password'], { exact: true }).fill(ownerPassword);
         await otherPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
         await expect(otherPage.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
-        await signIn(otherPage, changedPassword);
+        await signIn(otherPage, ownerLogin, changedPassword);
         await waitForSettledHome(otherPage, householdName);
 
         // Changing back restores the password every later step signs in with, and ends the session that just proved
@@ -3120,80 +2951,33 @@ test.describe('Tendo production journey', () => {
         expect((await otherPage.request.get('/api/v1/session')).status(), 'the second change ended the other session too').toBe(401);
         expect((await page.request.get('/api/v1/session')).status(), 'the caller keeps its rotated session').toBe(200);
         expect(changeRequests, 'two accepted changes and one refused current password').toBe(3);
+      } catch (error) {
+        primaryFailure = error;
       } finally {
         page.off('request', recordChangeRequest);
+        page.off('response', recordChangeResponse);
       }
+    } catch (error) {
+      primaryFailure ??= error;
+    }
+    // The restore runs on success and on failure, and only when the server accepted a change that is not yet undone
+    // (acceptedPassword differs from ownerPassword). It keeps owner_e2e on its known password for any sign-in outside
+    // this serial chain: the later #618 slices move n31 and other owner specs into their own files, and those sign in
+    // as the owner with ownerPassword. The primary failure is kept first; a restore failure surfaces only when the
+    // step otherwise passed.
+    let cleanupFailure: unknown;
+    try {
+      if (acceptedPassword !== ownerPassword) {
+        await restoreOwnerPassword(page, browser, baseURL, ownerLogin, acceptedPassword, ownerPassword);
+      }
+    } catch (error) {
+      cleanupFailure = error;
     } finally {
       await otherContext.close();
     }
+    if (primaryFailure) throw primaryFailure;
+    if (cleanupFailure) throw cleanupFailure;
     passwordChangeFailures = [`GET ${membersPath} 401`, 'POST /api/v1/auth/password 422'];
-  });
-
-  test('n10. foreign household and resource access is indistinguishable from missing data', async () => {
-    await page.goto('/');
-    const deepLink = await page.goto(`/items/${foreignItemId}`);
-    expect(deepLink?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1, name: en['itemDetail.gone'], exact: true })).toBeVisible();
-    await expect(page.getByText(en['itemDetail.goneBody'], { exact: true })).toBeVisible();
-    const browserText = await page.locator('body').innerText();
-    expect(browserText).not.toContain('Foreign gutter check');
-    expect(browserText).not.toContain('Foreign cottage');
-
-    await page.goto('/');
-    const activeItems = (await (await page.request.get(`/api/v1/households/${householdId}/items`)).json()).items as Array<{ title: string }>;
-    expect(activeItems.length).toBeGreaterThan(0);
-    await expect(page.getByRole('listitem').filter({ hasText: activeItems[0].title }).first()).toBeVisible();
-    await expect(page.locator('body')).not.toContainText('Foreign gutter check');
-    await expect(page.locator('body')).not.toContainText('Foreign cottage');
-    await page.goto('/people');
-    await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-    await expect(row('Anička')).toBeVisible();
-    await expect(page.locator('body')).not.toContainText('Foreign gutter check');
-    await expect(page.locator('body')).not.toContainText('Foreign cottage');
-
-    const missingId = '01890000-0000-7000-8000-000000000000';
-    const missing = await page.request.get(`/api/v1/households/${missingId}`);
-    expect(missing.status()).toBe(404);
-    expect(missing.headers()['content-type']).toBe('application/problem+json');
-    const baseline = await missing.json() as Record<string, unknown>;
-    expect(baseline).toEqual({ type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found' });
-    const mutationHeaders = { Origin: baseURL, 'If-Match': '"1"' };
-    const attempts = [
-      await page.request.get(`/api/v1/households/${foreignHouseholdId}`),
-      await page.request.get(`/api/v1/households/${foreignHouseholdId}/subjects`),
-      await page.request.get(`/api/v1/households/${foreignHouseholdId}/items`),
-      await page.request.get(`/api/v1/households/${foreignHouseholdId}/members`),
-      await page.request.get(`/api/v1/households/${foreignHouseholdId}/items/${foreignItemId}`),
-      await page.request.get(`/api/v1/households/${foreignHouseholdId}/items/${foreignItemId}/completions`),
-      await page.request.get(`/api/v1/households/${householdId}/items/${foreignItemId}`),
-      await page.request.get(`/api/v1/households/${householdId}/subjects/${foreignSubjectId}`),
-      await page.request.patch(`/api/v1/households/${householdId}/items/${foreignItemId}`, { headers: mutationHeaders, data: { title: 'Hijack' } }),
-      await page.request.patch(`/api/v1/households/${foreignHouseholdId}/items/${foreignItemId}`, { headers: mutationHeaders, data: { title: 'Hijack' } }),
-      await page.request.post(`/api/v1/households/${foreignHouseholdId}/items/${foreignItemId}/completions`, { headers: { ...mutationHeaders, 'Idempotency-Key': 'e2e-foreign-completion' }, data: {} }),
-      await page.request.post(`/api/v1/households/${foreignHouseholdId}/subjects`, { headers: { Origin: baseURL, 'Idempotency-Key': 'e2e-foreign-subject' }, data: { name: 'Hijack subject', type: 'home' } }),
-      await page.request.patch(`/api/v1/households/${foreignHouseholdId}/subjects/${foreignSubjectId}`, { headers: mutationHeaders, data: { archived: true } }),
-    ];
-    for (const response of attempts) {
-      expect(response.status(), response.url()).toBe(404);
-      expect(response.headers()['etag'], response.url()).toBeUndefined();
-      expect(response.headers()['content-type'], response.url()).toBe('application/problem+json');
-      expect(await response.json(), response.url()).toEqual(baseline);
-    }
-
-    const listPaths = [
-      `/api/v1/households/${householdId}/items?archived=false`,
-      `/api/v1/households/${householdId}/items?archived=true`,
-      `/api/v1/households/${householdId}/items?done=true`,
-      `/api/v1/households/${householdId}/subjects?archived=false`,
-      `/api/v1/households/${householdId}/subjects?archived=true`,
-    ];
-    for (const path of listPaths) {
-      const response = await page.request.get(path);
-      expect(response.status(), path).toBe(200);
-      const body = JSON.stringify(await response.json());
-      expect(body).not.toContain(foreignItemId);
-      expect(body).not.toContain(foreignSubjectId);
-    }
   });
 
   test('n11. home groups use complete server counts and per-group pagination', async () => {
@@ -5030,7 +4814,7 @@ test.describe('Tendo production journey', () => {
       }
       await loginZoom.send('Emulation.clearDeviceMetricsOverride');
       await loginZoom.detach();
-      await signIn(page, ownerPassword);
+      await signIn(page, ownerLogin, ownerPassword);
       await waitForSettledHome(page, householdName);
     } finally {
       n19PhaseActive = false;
@@ -5062,7 +4846,7 @@ test.describe('Tendo production journey', () => {
   test('p. wrong password shows an alert and clears the password field', async () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: en['login.title'] })).toBeVisible();
-    await signIn(page, 'definitely the wrong password');
+    await signIn(page, ownerLogin, 'definitely the wrong password');
     await expect(page.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
     await expect(page.getByLabel(en['login.password'])).toHaveValue('');
     await expectNoAxeViolations(page, 'login-error');
@@ -5705,627 +5489,6 @@ test.describe('Tendo production journey', () => {
       await context.close();
       await page.setViewportSize({ width: 1280, height: 720 });
     }
-  });
-
-  // Seeds 130 subjects and 55 invitations; the two-member household exercises only the Members
-  // page shell, while member paging itself is covered by MembersScreen component tests.
-  test('n22. People and things and Members page large collections one page at a time', async () => {
-    test.setTimeout(180_000);
-    const subjectsPath = `/api/v1/households/${householdId}/subjects`;
-    const invitationsPath = `/api/v1/households/${householdId}/invitations`;
-    const seededSubjects: Array<{ id: string; name: string }> = [];
-    const createdInvitations: string[] = [];
-    let primaryFailure: unknown;
-    let cleanupFailure: unknown;
-    let subjectListGets = 0;
-    const onRequest = (request: import('@playwright/test').Request) => {
-      const url = new URL(request.url());
-      if (request.method() === 'GET' && url.pathname === subjectsPath && !url.searchParams.has('id')) subjectListGets += 1;
-    };
-    const walkSubjects = async () => {
-      const result: Array<{ id: string; name: string }> = [];
-      let cursor: string | undefined;
-      do {
-        const response = await page.request.get(subjectsPath, { params: { archived: 'false', limit: '100', ...(cursor ? { cursor } : {}) } });
-        expect(response.status()).toBe(200);
-        const body = await response.json() as { items: Array<{ id: string; name: string }>; nextCursor: string | null };
-        result.push(...body.items);
-        cursor = body.nextCursor ?? undefined;
-      } while (cursor);
-      return result;
-    };
-    const walkInvitations = async () => {
-      const result: Array<{ id: string; status: string }> = []; 
-      let cursor: string | undefined;
-      do {
-        // Same filter as the Members UI, so API and UI page counts compare like for like.
-        const response = await page.request.get(invitationsPath, { params: { limit: '100', includeExpired: 'false', ...(cursor ? { cursor } : {}) } });
-        expect(response.status()).toBe(200);
-        const body = await response.json() as { items: Array<{ id: string; status: string }>; nextCursor: string | null };
-        result.push(...body.items);
-        cursor = body.nextCursor ?? undefined;
-      } while (cursor);
-      return result;
-    };
-    try {
-      await page.goto('/');
-      await waitForSettledHome(page, householdName);
-      const preexistingCount = (await walkSubjects()).length;
-      for (let start = 0; start < 130; start += 25) {
-        const batch = Array.from({ length: Math.min(25, 130 - start) }, (_, offset) => start + offset);
-        const responses = await Promise.all(batch.map((index) => page.request.post(subjectsPath, {
-          headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n22-subject-${index}` },
-          data: { name: `N22 subject ${String(index).padStart(3, '0')}`, type: 'custom' },
-        })));
-        for (let index = 0; index < responses.length; index += 1) {
-          expect(responses[index]!.status(), `seed subject ${start + index}`).toBe(201);
-          const created = await responses[index]!.json() as { id: string; name: string };
-          seededSubjects.push({ id: created.id, name: created.name });
-        }
-      }
-      const serverPageWalk = await walkSubjects();
-      expect(serverPageWalk).toHaveLength(preexistingCount + 130);
-      const serverIds = serverPageWalk.map((subject) => subject.id);
-      const expectedIds = new Set(serverIds);
-      expect(expectedIds.size).toBe(serverIds.length);
-
-      page.on('request', onRequest);
-      subjectListGets = 0;
-      await page.getByRole('link', { name: en['home.people'], exact: true }).click();
-      const main = page.getByRole('main');
-      await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-      const subjectRows = main.locator('[data-focus^="row:"]');
-      const pageOneIds = await subjectRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-focus')!.slice('row:'.length)));
-      expect(pageOneIds.length).toBeLessThanOrEqual(50);
-      await expect(main.getByText(en['subjects.page.number'].replace('{n}', '1'), { exact: true })).toBeVisible();
-      await expect(main.getByRole('button', { name: en['subjects.page.next'], exact: true })).toBeVisible();
-      await expect(main.getByRole('button', { name: en['subjects.page.first'], exact: true })).toHaveCount(0);
-      expect(subjectListGets).toBe(1);
-
-      const apiPages: Array<{ ids: string[]; nextCursor: string | null }> = [];
-      let apiCursor: string | undefined;
-      do {
-        const response = await page.request.get(subjectsPath, { params: { archived: 'false', limit: '50', ...(apiCursor ? { cursor: apiCursor } : {}) } });
-        expect(response.status()).toBe(200);
-        const body = await response.json() as { items: Array<{ id: string }>; nextCursor: string | null };
-        apiPages.push({ ids: body.items.map((subject) => subject.id), nextCursor: body.nextCursor });
-        apiCursor = body.nextCursor ?? undefined;
-      } while (apiCursor);
-      const seenIds = new Set<string>();
-      let walkedCount = 0;
-      let pageNumber = 1;
-      let lastPageIds = pageOneIds;
-      while (true) {
-        const ids = await subjectRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-focus')!.slice('row:'.length)));
-        const expectedPageIds = apiPages[pageNumber - 1]?.ids ?? [];
-        expect(ids.length).toBe(apiPages[pageNumber - 1]?.ids.length ?? 0);
-        expect(ids).toEqual(expectedPageIds);
-        expect(ids.length).toBeLessThanOrEqual(50);
-        for (const id of ids) { expect(seenIds.has(id), `subject ${id} is not repeated`).toBe(false); seenIds.add(id); }
-        walkedCount += ids.length;
-        lastPageIds = ids;
-        const next = main.getByRole('button', { name: en['subjects.page.next'], exact: true });
-        if (!(await next.isVisible().catch(() => false))) {
-          expect(apiPages[pageNumber - 1]?.nextCursor).toBeNull();
-          break;
-        }
-        expect(apiPages[pageNumber - 1]?.nextCursor).not.toBeNull();
-        pageNumber += 1;
-        const before = subjectListGets;
-        await next.click();
-        await expect(main.getByText(en['subjects.page.number'].replace('{n}', String(pageNumber)), { exact: true })).toBeVisible();
-        await expect.poll(() => subjectListGets).toBe(before + 1);
-        expect(subjectListGets).toBe(pageNumber);
-      }
-      expect(walkedCount).toBe(serverPageWalk.length);
-      expect(seenIds).toEqual(expectedIds);
-      const domCount = await page.locator('*').count();
-      console.log(`n22 last-page DOM elements=${domCount} subjects=${lastPageIds.length}`);
-      expect(domCount).toBeLessThan(1500);
-
-      if (pageNumber > 1) {
-        while (pageNumber > 1) {
-          const previousLabel = pageNumber === 2 ? en['subjects.page.first'] : en['subjects.page.previous'];
-          await main.getByRole('button', { name: previousLabel, exact: true }).click();
-          pageNumber -= 1;
-          const expectedPreviousIds = apiPages[pageNumber - 1]?.ids ?? [];
-          await expect.poll(async () => subjectRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-focus')!.slice('row:'.length)))).toEqual(expectedPreviousIds);
-          if (pageNumber > 1) await expect(main.getByText(en['subjects.page.number'].replace('{n}', String(pageNumber)), { exact: true })).toBeVisible();
-        }
-        const restoredIds = await subjectRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-focus')!.slice('row:'.length)));
-        expect(restoredIds).toEqual(apiPages[0]!.ids);
-      }
-
-      if (serverPageWalk.length > 50) {
-        const next = main.getByRole('button', { name: en['subjects.page.next'], exact: true });
-        await next.focus();
-        await page.keyboard.press('Enter');
-        const secondRows = main.locator('[data-focus^="row:"]');
-        await expect.poll(async () => secondRows.first().evaluate((element) => document.activeElement === element)).toBe(true);
-      }
-
-      const invitationIdsBefore = new Set((await walkInvitations()).map((invitation) => invitation.id));
-      for (let start = 0; start < 55; start += 25) {
-        const batch = Array.from({ length: Math.min(25, 55 - start) }, (_, offset) => start + offset);
-        const responses = await Promise.all(batch.map((index) => page.request.post(invitationsPath, {
-          headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n22-invite-${index}` }, data: {},
-        })));
-        for (let offset = 0; offset < responses.length; offset += 1) {
-          expect(responses[offset]!.status(), `seed invitation ${start + offset}`).toBe(201);
-          const invitation = await responses[offset]!.json() as { id: string };
-          createdInvitations.push(invitation.id);
-        }
-      }
-      const invitationWalk = await walkInvitations();
-      const newInvitationIds = invitationWalk.map((invitation) => invitation.id).filter((id) => !invitationIdsBefore.has(id));
-      expect(newInvitationIds).toHaveLength(55);
-      expect(new Set(newInvitationIds).size).toBe(55);
-      expect(invitationWalk.filter((invitation) => newInvitationIds.includes(invitation.id)).every((invitation) => invitation.status === 'pending')).toBe(true);
-      const expectedInvitationPageTwoSize = invitationWalk.length - 50;
-
-      await page.getByRole('link', { name: en['home.members'], exact: true }).click();
-      const memberSection = page.getByRole('heading', { name: en['members.list.title'] }).locator('..');
-      const memberRows = memberSection.locator('ul').first().getByRole('listitem');
-      await expect.poll(async () => memberRows.count()).toBe(2);
-      const memberPageOne = await memberRows.allTextContents();
-      const invitationHeading = page.getByRole('heading', { name: en['members.invitations.title'] });
-      const invitationSection = invitationHeading.locator('..');
-      const invitationRows = invitationSection.getByRole('list', { name: en['members.invitations.title'] }).getByRole('listitem');
-      await expect.poll(async () => invitationRows.count()).toBe(50);
-      const firstInvitationRows = await invitationRows.allTextContents();
-      expect(firstInvitationRows.length).toBe(50);
-      await page.getByRole('button', { name: en['members.page.next'], exact: true }).click();
-      await expect.poll(async () => invitationRows.count()).toBe(expectedInvitationPageTwoSize);
-      const secondInvitationPage = await invitationRows.allTextContents();
-      expect(secondInvitationPage).toHaveLength(expectedInvitationPageTwoSize);
-      expect(await memberRows.allTextContents()).toEqual(memberPageOne);
-      expect(firstInvitationRows.length + secondInvitationPage.length).toBe(invitationWalk.length);
-      const secondStatuses = secondInvitationPage.map((row) => row.slice(0, row.indexOf('Created')));
-      const statusText: Record<string, string> = { pending: en['members.invitation.status.pending'], accepted: en['members.invitation.status.accepted'], revoked: en['members.invitation.status.revoked'], expired: en['members.invitation.status.expired'] };
-      expect(secondStatuses).toEqual(invitationWalk.slice(50).map((invitation) => statusText[invitation.status]));
-
-      await page.getByRole('link', { name: en['home.people'], exact: true }).click();
-      const peopleMain = page.getByRole('main');
-      await peopleMain.getByRole('button', { name: en['subjects.page.next'], exact: true }).click();
-      await expect(peopleMain.getByRole('button', { name: en['subjects.page.first'], exact: true })).toBeVisible();
-      // Locale now lives on Account, and visiting it remounts People; an in-place switch is not user-reachable here.
-      // SubjectsScreen.test.tsx covers the same page-two/request-count invariant through the real i18n setter.
-      await chooseLocale(page, 'cs');
-      await page.goto('/people');
-      await peopleMain.getByRole('button', { name: cs['subjects.page.next'], exact: true }).click();
-      await expect(peopleMain.getByText(cs['subjects.page.number'].replace('{n}', '2'), { exact: true })).toBeVisible();
-      await expect(peopleMain.getByRole('button', { name: cs['subjects.page.first'], exact: true })).toBeVisible();
-      await chooseLocale(page, 'en');
-      await page.goto('/people');
-      await peopleMain.getByRole('button', { name: en['subjects.page.next'], exact: true }).click();
-      await expect(peopleMain.getByRole('button', { name: en['subjects.page.first'], exact: true })).toBeVisible();
-      await page.setViewportSize({ width: 320, height: 740 });
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow, '320px People and things overflow on page two').toBeLessThanOrEqual(0);
-      const pagingButtons = peopleMain.locator('[data-subject-page]');
-      for (const button of await pagingButtons.all()) {
-        await button.scrollIntoViewIfNeeded();
-        const box = await button.boundingBox();
-        expect(box).not.toBeNull();
-        expect(box!.x).toBeGreaterThanOrEqual(0);
-        expect(box!.x + box!.width).toBeLessThanOrEqual(320);
-        expect(box!.y).toBeGreaterThanOrEqual(0);
-        expect(box!.y + box!.height).toBeLessThanOrEqual(740);
-      }
-    } catch (error) {
-      primaryFailure = error;
-    } finally {
-      page.off('request', onRequest);
-      for (const subject of seededSubjects) {
-        try {
-          const current = await page.request.get(`${subjectsPath}/${subject.id}`, { headers: { Origin: baseURL } });
-          if (current.status() !== 200) { cleanupFailure ??= new Error(`Could not read n22 subject ${subject.id}: ${current.status()}`); continue; }
-          const etag = current.headers()['etag'];
-          const archived = await page.request.patch(`${subjectsPath}/${subject.id}`, { headers: { Origin: baseURL, 'If-Match': etag }, data: { archived: true } });
-          if (archived.status() !== 200) cleanupFailure ??= new Error(`Could not archive n22 subject ${subject.id}: ${archived.status()}`);
-        } catch (error) { cleanupFailure ??= error; }
-      }
-      for (const invitationId of createdInvitations) {
-        try {
-          const revoked = await page.request.delete(`${invitationsPath}/${invitationId}`, { headers: { Origin: baseURL } });
-          if (revoked.status() !== 204) cleanupFailure ??= new Error(`Could not revoke n22 invitation ${invitationId}: ${revoked.status()}`);
-        } catch (error) { cleanupFailure ??= error; }
-      }
-      await page.setViewportSize({ width: 1280, height: 800 }).catch((error) => { cleanupFailure ??= error; });
-    }
-    if (primaryFailure) throw primaryFailure;
-    if (cleanupFailure) throw cleanupFailure;
-  });
-
-  // n14/n21 emulate zoom with CDP device metrics. This test uses Chromium's own page zoom instead: the
-  // full Chromium build (channel "chromium", not the headless shell) launched with the profile preference
-  // that chrome://settings "Page zoom" writes (partition.default_zoom_level, log base 1.2 of the factor),
-  // with no viewport emulation. The browser itself then lays out a 1280 px window at 640 CSS px and
-  // DPR 2 (200 %) or 320 CSS px and DPR 4 (400 %), as when a user picks that zoom level.
-  test('n23. real browser page zoom: sign in and manage an item at 200 %, every household route at 400 %', async () => {
-    test.setTimeout(180_000);
-    const title = 'Native zoom: clean the cooker hood';
-    const renamed = 'Native zoom: clean the cooker hood filter';
-    const anchor = addDays(pragueToday(), -3);
-    const measured: Array<{ zoom: number; state: string; cssWidth: number; dpr: number; outerWidth: number; bodyFont: number; overflow: number }> = [];
-    const profiles: string[] = [];
-    const contexts: BrowserContext[] = [];
-    const launchAtZoom = async (percent: 200 | 400) => {
-      const profile = mkdtempSync(join(tmpdir(), `tendo-zoom-${percent}-`));
-      profiles.push(profile);
-      mkdirSync(join(profile, 'Default'));
-      writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({ partition: { default_zoom_level: { x: Math.log(percent / 100) / Math.log(1.2) } } }));
-      const context = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true, viewport: null, locale: 'en-US', baseURL, args: ['--window-size=1280,900'] });
-      contexts.push(context);
-      const zoomed = context.pages()[0] ?? await context.newPage();
-      await trackInFlightApiFetches(zoomed);
-      // The full Chromium build also fetches /favicon.ico on its own; Tendo serves it, so no 404 is tolerated.
-      watch(zoomed);
-      return { context, zoomed };
-    };
-    const measure = async (target: Page, percent: 200 | 400, state: string) => {
-      const metrics = await target.evaluate(() => ({ cssWidth: window.innerWidth, dpr: window.devicePixelRatio, outerWidth: window.outerWidth, bodyFont: parseFloat(getComputedStyle(document.body).fontSize), overflow: document.documentElement.scrollWidth - window.innerWidth }));
-      measured.push({ zoom: percent, state, ...metrics });
-      // The window stays 1280 px wide; only the browser's zoom shrinks the CSS layout width.
-      expect(metrics.outerWidth, `${state} window width`).toBe(1280);
-      expect(metrics.cssWidth, `${state} layout width at ${percent}%`).toBe(1280 / (percent / 100));
-      expect(metrics.dpr, `${state} device pixel ratio at ${percent}%`).toBe(percent / 100);
-      expect(metrics.bodyFont, `${state} body text`).toBe(16);
-      expect(metrics.overflow, `${state} horizontal overflow at ${percent}%`).toBeLessThanOrEqual(0);
-    };
-    const inView = async (control: Locator, label: string) => {
-      await control.scrollIntoViewIfNeeded();
-      // ratio 1: the whole control must lie inside the viewport, not merely touch it.
-      await expect(control, label).toBeInViewport({ ratio: 1 });
-      const box = await control.boundingBox();
-      expect(box, `${label} has a box`).not.toBeNull();
-      expect(box!.x, `${label} left edge`).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width, `${label} right edge`).toBeLessThanOrEqual(await control.page().evaluate(() => window.innerWidth));
-    };
-    const currentItem = async (id: string) => {
-      const response = await page.request.get(`/api/v1/households/${householdId}/items/${id}`);
-      expect(response.status()).toBe(200);
-      return (await response.json()) as ServerItem & { workflowState: string; archived: boolean };
-    };
-    let itemId = '';
-    let primaryFailure: unknown;
-    try {
-      // 200 %: sign in, then add, complete, undo, pause, resume, edit, archive and restore one item.
-      const { context, zoomed } = await launchAtZoom(200);
-      const main = zoomed.getByRole('main');
-      await zoomed.goto('/');
-      await expect(zoomed.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-      await measure(zoomed, 200, 'login');
-      await inView(zoomed.getByRole('button', { name: en['login.submit'], exact: true }), 'Sign in at 200%');
-      await signIn(zoomed, ownerPassword);
-      await waitForSettledHome(zoomed, householdName);
-      await measure(zoomed, 200, 'home');
-
-      await main.getByRole('button', { name: en['items.add'], exact: true }).click();
-      const addForm = main.getByRole('form', { name: en['items.add.formLabel'] });
-      await expect(addForm.getByLabel(en['items.title'])).toBeFocused();
-      await addForm.getByLabel(en['items.title']).fill(title);
-      await addForm.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: 'Anička' });
-      await addForm.getByLabel(en['items.attentionDate']).fill(anchor);
-      await addForm.getByRole('switch', { name: en['items.repeat'], exact: true }).check();
-      await addForm.getByRole('spinbutton').fill('3');
-      await addForm.getByRole('combobox', { name: en['items.intervalUnit'] }).selectOption('week');
-      await addForm.getByRole('switch', { name: en['items.repeat.afterCompletion'] }).check();
-      await measure(zoomed, 200, 'home add form with Repeat and Fluid on');
-      await inView(addForm.getByRole('button', { name: en['items.add.submit'], exact: true }), 'Add item submit at 200%');
-      await inView(addForm.getByRole('button', { name: en['items.cancel'], exact: true }), 'Cancel at 200%');
-      await addForm.getByRole('button', { name: en['items.add.submit'], exact: true }).click();
-      await expect(addForm).toHaveCount(0);
-      const created = await serverItem(title);
-      itemId = created.id;
-      expect(created).toMatchObject({ attentionOn: anchor, attention: 'needs_attention', recurrence: { intervalValue: 3, intervalUnit: 'week', mode: 'after_completion' } });
-
-      const homeRow = main.getByRole('listitem').filter({ hasText: title });
-      await expect(homeRow).toBeVisible();
-      await measure(zoomed, 200, 'home with the new row');
-      const done = homeRow.getByRole('button', { name: en['items.done.label'].replace('{title}', title), exact: true });
-      await inView(done, 'Done at 200%');
-      await done.click();
-      await expect(zoomed.getByRole('status').filter({ hasText: title })).toContainText('Next time:');
-      await measure(zoomed, 200, 'home with the completion notice');
-      await expect.poll(async () => (await serverCompletions(itemId)).length).toBe(1);
-      const [receipt] = await serverCompletions(itemId);
-      expect(receipt).toMatchObject({ cycleAttentionOn: anchor, nextAttentionOn: addDays(receipt.completedOn, 21), undoneAt: null });
-      const undo = zoomed.getByRole('button', { name: en['items.undo'], exact: true });
-      await inView(undo, 'Undo at 200%');
-      await undo.click();
-      await expect.poll(async () => (await serverCompletions(itemId))[0]?.undoneAt ?? null).not.toBeNull();
-      expect(await currentItem(itemId)).toMatchObject({ attentionOn: anchor, lastCompletedOn: null, done: false });
-      await expect(homeRow).toBeVisible();
-
-      await zoomed.getByRole('link', { name: en['itemDetail.open'].replace('{title}', title) }).click();
-      await expect(zoomed.getByRole('heading', { level: 1, name: title })).toBeVisible();
-      await waitForSettledHouseholdRequests(zoomed);
-      await measure(zoomed, 200, 'item detail');
-      for (const [action, state] of [[en['itemDetail.pause'], 'paused'], [en['itemDetail.resume'], 'open']] as const) {
-        const button = main.getByRole('button', { name: action, exact: true });
-        await inView(button, `${action} at 200%`);
-        await button.click();
-        await expect.poll(async () => (await currentItem(itemId)).workflowState).toBe(state);
-        await waitForSettledHouseholdRequests(zoomed);
-        await measure(zoomed, 200, `item detail ${state}`);
-      }
-      const edit = main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true });
-      await inView(edit, 'Edit at 200%');
-      await edit.click();
-      const editForm = main.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
-      await expect(editForm.getByLabel(en['items.title'])).toHaveValue(title);
-      await editForm.getByLabel(en['items.title']).fill(renamed);
-      await measure(zoomed, 200, 'item edit form');
-      const save = editForm.getByRole('button', { name: en['itemDetail.save'], exact: true });
-      await inView(save, 'Save changes at 200%');
-      await save.click();
-      await expect(editForm).toHaveCount(0);
-      await expect(zoomed.getByRole('heading', { level: 1, name: renamed })).toBeVisible();
-      expect(await currentItem(itemId)).toMatchObject({ title: renamed, attentionOn: anchor, recurrence: { intervalValue: 3, intervalUnit: 'week', mode: 'after_completion' } });
-      const archive = main.getByRole('button', { name: en['subjects.archive'], exact: true });
-      await inView(archive, 'Archive at 200%');
-      await archive.click();
-      await expect.poll(async () => (await currentItem(itemId)).archived).toBe(true);
-      const restore = main.getByRole('button', { name: en['subjects.restore'], exact: true });
-      await expect(restore).toBeVisible();
-      await waitForSettledHouseholdRequests(zoomed);
-      await measure(zoomed, 200, 'item detail archived');
-      await inView(restore, 'Restore at 200%');
-      await restore.click();
-      await expect.poll(async () => (await currentItem(itemId)).archived).toBe(false);
-      await measure(zoomed, 200, 'item detail after restore');
-
-      // All items finds the renamed item by search, in English and then Czech.
-      await zoomed.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.allItems'], exact: true }).click();
-      await expect(zoomed.getByRole('heading', { level: 1, name: en['allItems.title'] })).toBeVisible();
-      await main.getByRole('searchbox').fill('cooker hood filter');
-      await main.getByRole('button', { name: en['allItems.searchButton'], exact: true }).click();
-      const result = zoomed.getByRole('region', { name: en['allItems.results'] }).getByRole('link', { name: renamed, exact: true });
-      await expect(result).toBeVisible();
-      await measure(zoomed, 200, 'All items with a search');
-      await inView(result, 'search result at 200%');
-      // Search state cannot survive a real navigation to Account; AllItemsScreen.test.tsx covers the in-place
-      // locale change with the actual i18n setter (search value, result and request count preserved).
-      await zoomed.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.account'], exact: true }).click();
-      await expect(zoomed.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
-      const czech = zoomed.getByRole('main').getByRole('button', { name: 'Čeština', exact: true });
-      await inView(czech, 'language switch at 200%');
-      await czech.click();
-      await expect(zoomed.locator('html')).toHaveAttribute('lang', 'cs');
-      await zoomed.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['home.allItems'], exact: true }).click();
-      await expect(zoomed.getByRole('heading', { level: 1, name: cs['allItems.title'] })).toBeVisible();
-      await main.getByRole('searchbox').fill('cooker hood filter');
-      await main.getByRole('button', { name: cs['allItems.searchButton'], exact: true }).click();
-      await expect(zoomed.getByRole('region', { name: cs['allItems.results'] }).getByRole('link', { name: renamed, exact: true })).toBeVisible();
-      await measure(zoomed, 200, 'All items with a search in Czech');
-      await zoomed.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['home.account'], exact: true }).click();
-      await expect(zoomed.getByRole('heading', { level: 1, name: cs['account.title'] })).toBeVisible();
-      await zoomed.getByRole('main').getByRole('button', { name: 'English', exact: true }).click();
-      await expect(zoomed.locator('html')).toHaveAttribute('lang', 'en');
-      const cookies = await context.cookies();
-
-      // 400 %: every household route and the item detail in a 320 CSS px layout, with its primary action reachable.
-      const { zoomed: deep } = await launchAtZoom(400);
-      await deep.context().addCookies(cookies);
-      const deepMain = deep.getByRole('main');
-      const routes: Array<{ path: string; name: string; heading: string; ready: Locator; action?: Locator }> = [
-        { path: '/', name: 'home', heading: en['home.overview'], ready: deepMain.getByRole('listitem').first(), action: deepMain.getByRole('button', { name: en['items.add'], exact: true }) },
-        { path: '/items', name: 'All items', heading: en['allItems.title'], ready: deep.getByRole('region', { name: en['allItems.results'] }).getByRole('listitem').first(), action: deepMain.getByRole('button', { name: en['allItems.searchButton'], exact: true }) },
-        { path: `/items/${itemId}`, name: 'item detail', heading: renamed, ready: deepMain.getByRole('heading', { level: 2, name: en['itemDetail.history'] }), action: deepMain.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }) },
-        { path: '/people', name: 'People and things', heading: en['subjects.title'], ready: deepMain.getByRole('listitem').first(), action: deepMain.getByRole('button', { name: en['subjects.add'], exact: true }) },
-        { path: '/members', name: 'Members', heading: en['members.title'], ready: deepMain.getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').filter({ hasText: ownerLogin }).first(), action: deepMain.getByRole('button', { name: en['members.invite.action'], exact: true }) },
-        { path: '/account', name: 'Account', heading: en['account.title'], ready: deepMain.getByRole('heading', { level: 2, name: en['account.preferences.title'] }) },
-      ];
-      for (const route of routes) {
-        await deep.goto(route.path);
-        await expect(deep.getByRole('heading', { level: 1, name: route.heading }), `${route.name} heading at 400%`).toBeVisible();
-        await expect(route.ready, `${route.name} content at 400%`).toBeVisible();
-        await waitForSettledHouseholdRequests(deep);
-        await measure(deep, 400, route.name);
-        if (route.action) await inView(route.action, `${route.name} primary action at 400%`);
-        await inView(deep.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['nav.home'], exact: true }), `${route.name} navigation at 400%`);
-        await measure(deep, 400, `${route.name} after scrolling to its controls`);
-      }
-    } catch (error) {
-      primaryFailure = error;
-    }
-    // Every cleanup step runs even if an earlier one fails; the journey's own failure is reported first.
-    let cleanupFailure: unknown;
-    console.log(`native-zoom-measurements ${JSON.stringify(measured)}`);
-    await test.info().attach('native-zoom-measurements.json', { body: JSON.stringify(measured, null, 2), contentType: 'application/json' }).catch((error) => { cleanupFailure ??= error; });
-    for (const context of contexts) await context.close().catch((error) => { cleanupFailure ??= error; });
-    for (const profile of profiles) {
-      try { rmSync(profile, { recursive: true, force: true }); } catch (error) { cleanupFailure ??= error; }
-    }
-    if (primaryFailure) throw primaryFailure;
-    if (cleanupFailure) throw cleanupFailure;
-  });
-
-  test('n24. a lost create response survives reload and Check again stores exactly one item and one person', async () => {
-    const main = page.getByRole('main');
-    const ownedRoutes: Array<{ url: string; handler: (route: import('@playwright/test').Route) => void | Promise<void> }> = [];
-    const failedCreatePaths = new Set<string>();
-    let primaryFailure: unknown;
-    let cleanupFailure: unknown;
-    const ownRoute = async (url: string, handler: (route: import('@playwright/test').Route) => void | Promise<void>) => {
-      ownedRoutes.push({ url, handler });
-      await page.route(url, handler);
-    };
-    const removeRoute = async (url: string, handler: (route: import('@playwright/test').Route) => void | Promise<void>) => {
-      await page.unroute(url, handler);
-      const index = ownedRoutes.findIndex((entry) => entry.url === url && entry.handler === handler);
-      if (index >= 0) ownedRoutes.splice(index, 1);
-    };
-    const walkAll = async <T,>(path: string, query: Record<string, string>): Promise<T[]> => {
-      const results: T[] = [];
-      let cursor: string | undefined;
-      do {
-        const params = new URLSearchParams({ limit: '100', ...query, ...(cursor ? { cursor } : {}) });
-        const response = await page.request.get(`/api/v1/households/${householdId}/${path}?${params}`);
-        expect(response.status()).toBe(200);
-        const body = await response.json() as { items: T[]; nextCursor: string | null };
-        results.push(...body.items);
-        cursor = body.nextCursor ?? undefined;
-      } while (cursor);
-      return results;
-    };
-    const archiveCreated = async (path: 'items' | 'subjects', id: string) => {
-      const detail = await page.request.get(`/api/v1/households/${householdId}/${path}/${id}`);
-      expect(detail.status()).toBe(200);
-      const archive = await page.request.patch(`/api/v1/households/${householdId}/${path}/${id}`, {
-        headers: { Origin: baseURL, 'If-Match': detail.headers()['etag']! }, data: { archived: true },
-      });
-      expect(archive.status()).toBe(200);
-      expect(((await archive.json()) as { archived: boolean }).archived).toBe(true);
-    };
-    let createdItemId: string | undefined;
-    let createdSubjectId: string | undefined;
-    try {
-      const itemTitle = 'N24 lost create item unique';
-      const itemPath = `/api/v1/households/${householdId}/items`;
-      const itemRequests: Array<{ key: string; body: string }> = [];
-      let itemFirst = true;
-      const loseItemResponse = async (route: import('@playwright/test').Route) => {
-        const request = route.request();
-        itemRequests.push({ key: (await request.allHeaders())['idempotency-key'] ?? '', body: request.postData() ?? '' });
-        if (itemFirst) {
-          itemFirst = false;
-          await route.fetch();
-          await route.abort();
-        } else {
-          await route.continue();
-        }
-      };
-      await page.goto('/');
-      await waitForSettledHome(page, householdName);
-      await main.getByRole('button', { name: en['items.add'], exact: true }).click();
-      const itemForm = main.getByRole('form', { name: en['items.add.formLabel'] });
-      await itemForm.getByLabel(en['items.title']).fill(itemTitle);
-      await itemForm.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: 'Anička' });
-      await itemForm.getByRole('switch', { name: en['items.repeat'], exact: true }).check();
-      await itemForm.getByRole('spinbutton').fill('1');
-      await itemForm.getByRole('combobox', { name: en['items.intervalUnit'] }).selectOption('month');
-      const historicalDate = addDays(pragueToday(), -10);
-      await itemForm.getByRole('button', { name: en['items.historical.show'] }).click();
-      await itemForm.getByLabel(en['items.historical.label']).fill(historicalDate);
-      await ownRoute(`**${itemPath}`, loseItemResponse);
-      n17ExpectedFailurePaths.add(itemPath);
-      failedCreatePaths.add(itemPath);
-      n17FailurePhaseActive = true;
-      await itemForm.getByRole('button', { name: en['items.add.submit'], exact: true }).click();
-      await expect(itemForm.getByRole('status').getByText(en['items.create.uncertain'], { exact: true })).toBeVisible();
-      await expect(itemForm.getByRole('button', { name: en['items.create.checkAgain'], exact: true })).toBeVisible();
-      expect(itemRequests).toHaveLength(1);
-      const itemBeforeReload = await serverItem(itemTitle);
-      createdItemId = itemBeforeReload.id;
-      expect((await walkAll<ServerItem>('items', { done: 'false' })).filter((item) => item.title === itemTitle)).toHaveLength(1);
-      const initialItemCompletions = await walkAll<ServerCompletion>(`items/${itemBeforeReload.id}/completions`, {});
-      expect(initialItemCompletions).toHaveLength(1);
-      expect(initialItemCompletions[0]!.completedOn).toBe(historicalDate);
-      await removeRoute(`**${itemPath}`, loseItemResponse);
-      n17ExpectedFailurePaths.delete(itemPath);
-      n17FailurePhaseActive = false;
-      await page.reload();
-      const recoveredItemForm = main.getByRole('form', { name: en['items.add.formLabel'] });
-      await expect(recoveredItemForm).toBeVisible();
-      await expect(recoveredItemForm.getByLabel(en['items.title'])).toHaveValue(itemTitle);
-      await expect(recoveredItemForm.getByLabel(en['items.title'])).toBeDisabled();
-      await expect(recoveredItemForm.getByRole('status').getByText(en['items.create.uncertain'], { exact: true })).toBeVisible();
-      await expect(recoveredItemForm.getByRole('button', { name: en['items.create.checkAgain'], exact: true })).toBeVisible();
-      const itemPendingBeforeRetry = await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('tendo.pendingItemCreate.v1:')).map((key) => JSON.parse(sessionStorage.getItem(key) ?? 'null')));
-      expect(itemPendingBeforeRetry).toContainEqual({ version: 1, key: itemRequests[0]!.key, body: JSON.parse(itemRequests[0]!.body) });
-      const itemRetryRequest = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === itemPath);
-      await recoveredItemForm.getByRole('button', { name: en['items.create.checkAgain'], exact: true }).click();
-      const itemRetry = await itemRetryRequest;
-      expect(itemRetry.headers()['idempotency-key']).toBe(itemRequests[0]!.key);
-      expect(itemRetry.postData()).toBe(itemRequests[0]!.body);
-      await expect(main.getByRole('form', { name: en['items.add.formLabel'] })).toHaveCount(0);
-      await expect(main.getByRole('listitem').filter({ hasText: itemTitle })).toBeVisible();
-      const itemsAfterRetry = (await walkAll<ServerItem>('items', { done: 'false' })).filter((item) => item.title === itemTitle);
-      expect(itemsAfterRetry).toHaveLength(1);
-      expect(itemsAfterRetry[0]!.id).toBe(itemBeforeReload.id);
-      const completionsAfterRetry = await walkAll<ServerCompletion>(`items/${itemBeforeReload.id}/completions`, {});
-      expect(completionsAfterRetry).toHaveLength(1);
-      expect(completionsAfterRetry[0]).toMatchObject({ id: initialItemCompletions[0]!.id, completedOn: historicalDate });
-      expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('tendo.pendingItemCreate.v1:')))).toEqual([]);
-
-      const subjectName = 'N24 lost create person unique';
-      const subjectPath = `/api/v1/households/${householdId}/subjects`;
-      const subjectRequests: Array<{ key: string; body: string }> = [];
-      let subjectFirst = true;
-      const loseSubjectResponse = async (route: import('@playwright/test').Route) => {
-        const request = route.request();
-        subjectRequests.push({ key: (await request.allHeaders())['idempotency-key'] ?? '', body: request.postData() ?? '' });
-        if (subjectFirst) {
-          subjectFirst = false;
-          await route.fetch();
-          await route.abort();
-        } else {
-          await route.continue();
-        }
-      };
-      await page.goto('/people');
-      await expect(main.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-      await main.getByRole('button', { name: en['subjects.add'], exact: true }).click();
-      const subjectForm = main.getByRole('form', { name: en['subjects.add.formLabel'] });
-      await subjectForm.getByLabel(en['subjects.name']).fill(subjectName);
-      await subjectForm.getByRole('radio', { name: en['subjects.type.person'], exact: true }).check();
-      await ownRoute(`**${subjectPath}`, loseSubjectResponse);
-      n17ExpectedFailurePaths.add(subjectPath);
-      failedCreatePaths.add(subjectPath);
-      n17FailurePhaseActive = true;
-      await subjectForm.getByRole('button', { name: en['subjects.add.submit'], exact: true }).click();
-      await expect(subjectForm.getByText(en['subjects.notice.uncertain'], { exact: true })).toBeVisible();
-      await expect(subjectForm.getByRole('button', { name: en['subjects.create.checkAgain'], exact: true })).toBeVisible();
-      expect(subjectRequests).toHaveLength(1);
-      const subjectsBeforeReload = await walkAll<ServerSubject>('subjects', { archived: 'false' });
-      const subjectBeforeReload = subjectsBeforeReload.find((subject) => subject.name === subjectName);
-      expect(subjectBeforeReload).toBeDefined();
-      createdSubjectId = subjectBeforeReload!.id;
-      expect(subjectsBeforeReload.filter((subject) => subject.name === subjectName)).toHaveLength(1);
-      await removeRoute(`**${subjectPath}`, loseSubjectResponse);
-      n17ExpectedFailurePaths.delete(subjectPath);
-      n17FailurePhaseActive = false;
-      await page.reload();
-      const recoveredSubjectForm = main.getByRole('form', { name: en['subjects.add.formLabel'] });
-      await expect(recoveredSubjectForm).toBeVisible();
-      await expect(recoveredSubjectForm.getByLabel(en['subjects.name'])).toHaveValue(subjectName);
-      await expect(recoveredSubjectForm.getByLabel(en['subjects.name'])).toBeDisabled();
-      await expect(recoveredSubjectForm.getByText(en['subjects.notice.uncertain'], { exact: true })).toBeVisible();
-      await expect(recoveredSubjectForm.getByRole('button', { name: en['subjects.create.checkAgain'], exact: true })).toBeVisible();
-      const subjectPendingBeforeRetry = await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('tendo.pendingSubjectCreate.v1:')).map((key) => JSON.parse(sessionStorage.getItem(key) ?? 'null')));
-      expect(subjectPendingBeforeRetry).toContainEqual({ version: 1, key: subjectRequests[0]!.key, body: JSON.parse(subjectRequests[0]!.body) });
-      const subjectRetryRequest = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === subjectPath);
-      await recoveredSubjectForm.getByRole('button', { name: en['subjects.create.checkAgain'], exact: true }).click();
-      const subjectRetry = await subjectRetryRequest;
-      expect(subjectRetry.headers()['idempotency-key']).toBe(subjectRequests[0]!.key);
-      expect(subjectRetry.postData()).toBe(subjectRequests[0]!.body);
-      await expect(main.getByRole('form', { name: en['subjects.add.formLabel'] })).toHaveCount(0);
-      await expect(main.getByRole('listitem').filter({ hasText: subjectName })).toBeVisible();
-      const subjectsAfterRetry = await walkAll<ServerSubject>('subjects', { archived: 'false' });
-      expect(subjectsAfterRetry.filter((subject) => subject.name === subjectName)).toHaveLength(1);
-      expect(subjectsAfterRetry.find((subject) => subject.name === subjectName)!.id).toBe(subjectBeforeReload!.id);
-      expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('tendo.pendingSubjectCreate.v1:')))).toEqual([]);
-    } catch (error) {
-      primaryFailure = error;
-    } finally {
-      n17FailurePhaseActive = false;
-      for (const path of failedCreatePaths) n17ExpectedFailurePaths.delete(path);
-      failedCreatePaths.clear();
-      for (const route of ownedRoutes) {
-        try { await page.unroute(route.url, route.handler); } catch (error) { cleanupFailure ??= error; }
-      }
-      ownedRoutes.length = 0;
-      if (createdItemId) {
-        try { await archiveCreated('items', createdItemId); } catch (error) { cleanupFailure ??= error; }
-      }
-      if (createdSubjectId) {
-        try { await archiveCreated('subjects', createdSubjectId); } catch (error) { cleanupFailure ??= error; }
-      }
-    }
-    if (primaryFailure) throw primaryFailure;
-    if (cleanupFailure) throw cleanupFailure;
   });
 
   test('n25. existing accounts accept invitations, join a second household, and invite tokens are shown once', async ({ browser }) => {
@@ -7120,8 +6283,9 @@ test.describe('Tendo production journey', () => {
   // invitations gave the owner household, unlinked. This is the last household step, so nothing after it reads them.
   //
   // It spends two local sign-in attempts, one per throwaway session; the owner keeps the session it has. The sign-in
-  // throttle admits ten per client IP and minute, and n23, n25, n27 and n7h spend eight within the minute before this
-  // step, so the budget is not assumed: each throwaway sign-in waits while the throttle answers 429, which the server
+  // throttle admits ten per client IP and minute, and n25, n27 and n7h spend their local sign-ins within the minute
+  // before this step (native-zoom.spec.ts and create-recovery.spec.ts are separate files in the same e2e project: they run in the same serial worker and draw on this same throttle budget, each with its own owner),
+  // so the budget is not assumed: each throwaway sign-in waits while the throttle answers 429, which the server
   // does not count, and then must succeed. The two new accounts also spend two of the five new-account invitation
   // acceptances the same throttle shape admits per minute (n25 spends one shortly before).
   test('n7i. admin and member refusals hold in their own sessions, removals end access on the next request, and the Admin center works in Czech', async ({ browser }) => {
@@ -8252,12 +7416,11 @@ test.describe('Tendo production journey', () => {
     const assetResponse = await page.request.get(asset);
     expect(assetResponse.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
     const subjectConflict = `PATCH /api/v1/households/${householdId}/subjects/${vehicleId} 412`;
-    const foreignDetailNotFound = `GET /api/v1/households/${householdId}/items/${foreignItemId} 404`;
     const n17FailedResponses = [`GET /api/v1/households/${householdId}/items/summary 503`, `GET /api/v1/households/${householdId}/members 403`];
     // The two refusals are only ledgered by the tests that proved them, so a skipped proof cannot pass here.
     // The ledger is a set, so two independent proofs of the same refusal (a reset and a password change each end a
     // session, and both prove it with the same refused household read) collapse into one expected entry.
-    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, ...n17FailedResponses, subjectConflict, foreignDetailNotFound, lastAdminRefusal, memberAdminRefusal, connectGoneRefusal, ...instanceAdminRefusals, ...passwordResetFailures, ...passwordChangeFailures, ...n32FailedResponses])].sort());
+    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, ...n17FailedResponses, subjectConflict, lastAdminRefusal, memberAdminRefusal, connectGoneRefusal, ...instanceAdminRefusals, ...passwordResetFailures, ...passwordChangeFailures, ...n32FailedResponses])].sort());
     expect(problems).toEqual([]);
   });
 });

@@ -201,6 +201,38 @@ def seed_large_paging_household(
     return identifiers[0], login
 
 
+def seed_isolated_owner_household(
+    inherited: dict[str, str], register: Callable[[str], None], login: str
+) -> str:
+    """Create one isolated household owned by `login` with its linked person subject.
+
+    Each self-contained browser spec gets its own household so it never depends on journey state. The seed
+    inserts the linked person itself (name = login, linked to the owner's membership). Migration 018 allows at
+    most one linked person per membership, and the application creates that person with the membership; the seed
+    writes that one row directly so specs can file items under it."""
+    register(EXISTING_ACCOUNT_PASSWORD)
+    seed = psql_admin(inherited, f"""WITH h AS (
+      INSERT INTO households(name, timezone) VALUES ('{login} household', 'Europe/Prague') RETURNING id
+    ), owner AS (
+      INSERT INTO user_accounts(login, default_household_id)
+      SELECT '{login}', id FROM h RETURNING id, default_household_id
+    ), membership AS (
+      INSERT INTO household_memberships(user_id, household_id, role)
+      SELECT id, default_household_id, 'admin' FROM owner RETURNING user_id, household_id
+    ), credential AS (
+      INSERT INTO local_credentials(user_id, password_hash)
+      SELECT id, '{EXISTING_ACCOUNT_PASSWORD_HASH}' FROM owner
+    ), person AS (
+      INSERT INTO subjects(household_id, type, name, linked_user_id)
+      SELECT household_id, 'person', '{login}', user_id FROM membership RETURNING household_id
+    )
+    SELECT membership.household_id::text || '|' || membership.user_id::text FROM membership""")
+    identifiers = seed.split("|")
+    if len(identifiers) != 2 or any(not UUID_PATTERN.fullmatch(value) for value in identifiers):
+        raise RuntimeError(f"isolated owner seed for {login} did not return household and user UUIDs")
+    return identifiers[0]
+
+
 def assert_large_paging_household(
     inherited: dict[str, str], household_id: str, owner_login: str
 ) -> None:
@@ -352,7 +384,7 @@ def seed_suite_fixtures(
     conflict_household_id = seed_existing_invitation_accounts(inherited, register)
     large_household_id, large_owner_login = seed_large_paging_household(inherited, register)
     register(large_owner_login)
-    return {
+    env = {
         "E2E_FOREIGN_HOUSEHOLD_ID": foreign_household_id,
         "E2E_FOREIGN_SUBJECT_ID": foreign_subject_id,
         "E2E_FOREIGN_ITEM_ID": foreign_item_id,
@@ -361,6 +393,13 @@ def seed_suite_fixtures(
         "E2E_LARGE_HOUSEHOLD_ID": large_household_id,
         "E2E_LARGE_OWNER_LOGIN": large_owner_login,
     }
+    # Dedicated households for the self-contained specs; each one's owner is registered like the large owner.
+    for name in ("tenancy", "collections", "zoom", "recovery"):
+        owner_login = f"{name}_owner_e2e"
+        env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
+        env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
+        register(owner_login)
+    return env
 
 
 def verify_suite_fixtures(inherited: dict[str, str], fixture_env: dict[str, str]) -> None:
