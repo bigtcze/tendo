@@ -123,6 +123,14 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 
 	// The account DELETE the OIDC discard path keeps cannot reach history
 	// either: completions and audits reference accounts without ON DELETE.
+	// Only these non-history references follow an account delete; a history
+	// table added here would let the runtime role erase it.
+	accountCascades := migrationString(t, ctx, admin, `SELECT string_agg(c.conrelid::regclass::text || '.' || a.attname, ',' ORDER BY c.conrelid::regclass::text, a.attname)
+		FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+		WHERE c.contype='f' AND c.confrelid='user_accounts'::regclass AND c.confdeltype IN ('c','n','d')`)
+	if want := "household_memberships.user_id,local_credentials.user_id,mcp_account_policies.user_id,oidc_flows.user_id,oidc_identities.user_id,password_reset_tokens.target_user_id,user_sessions.user_id"; accountCascades != want {
+		t.Fatalf("user_accounts delete-following references=%s want %s", accountCascades, want)
+	}
 	err = asRuntimeRole(t, ctx, admin, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `DELETE FROM user_accounts WHERE id=$1::uuid`, owner)
 		return err
