@@ -33,6 +33,9 @@ import (
 
 const foreignPublicURL = "http://127.0.0.1"
 
+// unknownID is a well-formed UUID that names nothing in any household.
+const unknownID = "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b99"
+
 var notFoundProblem = map[string]any{"type": "about:blank", "title": "Not Found", "status": float64(404), "code": "not_found"}
 
 type foreignMatrix struct {
@@ -62,6 +65,12 @@ type foreignCase struct {
 	status int
 	code   string // problem code of a refusal; empty for a 200 filtered read
 	field  string
+	// unknown is the attack with the foreign reference replaced by unknownID;
+	// its refusal must be byte-identical, so nothing distinguishes a foreign
+	// reference from a missing one.
+	unknown *foreignRequest
+	// summary marks a filtered summary read whose counters must all be zero.
+	summary bool
 	// control is the same operation by its legitimate owner. A control that
 	// writes must change the digest; a read or refused control must not.
 	control         *foreignRequest
@@ -106,6 +115,14 @@ func newForeignMatrix(t *testing.T) *foreignMatrix {
 		m.exec(`TRUNCATE user_accounts, households, household_member_removals CASCADE; UPDATE installation_state SET setup_required=true`)
 	})
 	return m
+}
+
+// with returns the matrix bound to a subtest, so helper failures are reported
+// by the subtest that hit them.
+func (m *foreignMatrix) with(t *testing.T) *foreignMatrix {
+	bound := *m
+	bound.t = t
+	return &bound
 }
 
 func (m *foreignMatrix) exec(sql string, args ...any) {
@@ -269,8 +286,15 @@ func foreignCases(s foreignSeed) []foreignCase {
 	notFound := func(name string, attack foreignRequest, control *foreignRequest, controlStatus int) foreignCase {
 		return foreignCase{name: name, attack: attack, status: http.StatusNotFound, code: "not_found", control: control, controlStatus: controlStatus}
 	}
-	invalidRef := func(name string, attack foreignRequest, field string, control *foreignRequest, controlStatus int) foreignCase {
-		return foreignCase{name: name, attack: attack, status: http.StatusUnprocessableEntity, code: "invalid_reference", field: field, control: control, controlStatus: controlStatus}
+	invalidRef := func(name string, attack foreignRequest, foreignID, field string, control *foreignRequest, controlStatus int) foreignCase {
+		unknown := attack
+		unknown.body = strings.ReplaceAll(attack.body, foreignID, unknownID)
+		return foreignCase{name: name, attack: attack, status: http.StatusUnprocessableEntity, code: "invalid_reference", field: field,
+			unknown: &unknown, control: control, controlStatus: controlStatus}
+	}
+	zeroSummary := func(name, filter, foreignID, ownID string) foreignCase {
+		return foreignCase{name: name, attack: *get("mallory", a("/items/summary?"+filter+"="+foreignID)), status: http.StatusOK, summary: true,
+			control: get("mallory", a("/items/summary?"+filter+"="+ownID)), controlStatus: http.StatusOK, controlContains: `"total":1`}
 	}
 	emptyRead := func(name, attackPath, controlPath, contains string) foreignCase {
 		return foreignCase{name: name, attack: *get("mallory", attackPath), status: http.StatusOK, control: get("mallory", controlPath), controlStatus: http.StatusOK, controlContains: contains}
@@ -333,6 +357,8 @@ func foreignCases(s foreignSeed) []foreignCase {
 		{"get foreign member person", foreignRequest{method: http.MethodGet, path: a("/members/" + s.bob + "/person")}, get("victor", b("/members/"+s.bob+"/person")), http.StatusOK},
 		{"transfer foreign member", foreignRequest{method: http.MethodPut, path: a("/members/" + s.bob + "/person"), body: transfer(s.spareB, s.personBob)},
 			&foreignRequest{"victor", http.MethodPut, b("/members/" + s.bob + "/person"), transfer(s.spareB, s.personBob), "", ""}, http.StatusOK},
+		{"transfer own member from foreign current subject", foreignRequest{method: http.MethodPut, path: a("/members/" + s.mallory + "/person"), body: transfer(s.spareA, s.personBob)},
+			&foreignRequest{"mallory", http.MethodPut, a("/members/" + s.mallory + "/person"), transfer(s.spareA, s.personMallory), "", ""}, http.StatusOK},
 		{"transfer own member to foreign subject", foreignRequest{method: http.MethodPut, path: a("/members/" + s.mallory + "/person"), body: transfer(s.spareB, s.personMallory)},
 			&foreignRequest{"mallory", http.MethodPut, a("/members/" + s.mallory + "/person"), transfer(s.spareA, s.personMallory), "", ""}, http.StatusOK},
 		{"get foreign account", foreignRequest{method: http.MethodGet, path: a("/accounts/" + s.bob)}, get("victor", b("/accounts/"+s.bob)), http.StatusOK},
@@ -353,27 +379,29 @@ func foreignCases(s foreignSeed) []foreignCase {
 	}
 	// Own household bodies referencing household B: 422 invalid_reference.
 	cases = append(cases,
-		invalidRef("create item with foreign subject", foreignRequest{"mallory", http.MethodPost, a("/items"), `{"title":"Planted","subjectId":"` + s.subjectB + `"}`, "", "matrix-ref-1"}, "subjectId",
+		invalidRef("create item with foreign subject", foreignRequest{"mallory", http.MethodPost, a("/items"), `{"title":"Planted","subjectId":"` + s.subjectB + `"}`, "", "matrix-ref-1"}, s.subjectB, "subjectId",
 			&foreignRequest{"mallory", http.MethodPost, a("/items"), `{"title":"Planted","subjectId":"` + s.subjectA + `"}`, "", "matrix-ref-1"}, http.StatusCreated),
-		invalidRef("create item with foreign responsible", foreignRequest{"mallory", http.MethodPost, a("/items"), `{"title":"Planted","subjectId":"` + s.subjectA + `","responsibleUserId":"` + s.bob + `"}`, "", "matrix-ref-2"}, "responsibleUserId",
+		invalidRef("create item with foreign responsible", foreignRequest{"mallory", http.MethodPost, a("/items"), `{"title":"Planted","subjectId":"` + s.subjectA + `","responsibleUserId":"` + s.bob + `"}`, "", "matrix-ref-2"}, s.bob, "responsibleUserId",
 			&foreignRequest{"mallory", http.MethodPost, a("/items"), `{"title":"Planted","subjectId":"` + s.subjectA + `","responsibleUserId":"` + s.alice + `"}`, "", "matrix-ref-2"}, http.StatusCreated),
-		invalidRef("update item to foreign subject", foreignRequest{"mallory", http.MethodPatch, a("/items/" + s.itemA), `{"subjectId":"` + s.subjectB + `"}`, "1", ""}, "subjectId",
+		invalidRef("update item to foreign subject", foreignRequest{"mallory", http.MethodPatch, a("/items/" + s.itemA), `{"subjectId":"` + s.subjectB + `"}`, "1", ""}, s.subjectB, "subjectId",
 			&foreignRequest{"mallory", http.MethodPatch, a("/items/" + s.itemA), `{"subjectId":"` + s.personMallory + `"}`, "1", ""}, http.StatusOK),
-		invalidRef("update item to foreign responsible", foreignRequest{"mallory", http.MethodPatch, a("/items/" + s.itemA), `{"responsibleUserId":"` + s.bob + `"}`, "1", ""}, "responsibleUserId",
+		invalidRef("update item to foreign responsible", foreignRequest{"mallory", http.MethodPatch, a("/items/" + s.itemA), `{"responsibleUserId":"` + s.bob + `"}`, "1", ""}, s.bob, "responsibleUserId",
 			&foreignRequest{"mallory", http.MethodPatch, a("/items/" + s.itemA), `{"responsibleUserId":"` + s.alice + `"}`, "1", ""}, http.StatusOK),
-		// A valid member reference is 409 member_person_exists on create and on
-		// an ordinary subject (use transfer); the controls prove the foreign
-		// reference is refused as invalid_reference before that check.
-		invalidRef("create person linked to foreign account", foreignRequest{"mallory", http.MethodPost, a("/subjects"), `{"name":"Spy","type":"person","linkedUserId":"` + s.bob + `"}`, "", "matrix-ref-3"}, "linkedUserId",
+		// With a valid household A member the same body reaches 409
+		// member_person_exists (links go through transfer), which proves the
+		// 422 came from the reference check.
+		invalidRef("create person linked to foreign account", foreignRequest{"mallory", http.MethodPost, a("/subjects"), `{"name":"Spy","type":"person","linkedUserId":"` + s.bob + `"}`, "", "matrix-ref-3"}, s.bob, "linkedUserId",
 			&foreignRequest{"mallory", http.MethodPost, a("/subjects"), `{"name":"Spy","type":"person","linkedUserId":"` + s.alice + `"}`, "", "matrix-ref-3"}, http.StatusConflict),
-		invalidRef("link subject to foreign account", foreignRequest{"mallory", http.MethodPatch, a("/subjects/" + s.spareA), `{"linkedUserId":"` + s.bob + `"}`, "1", ""}, "linkedUserId",
+		invalidRef("link subject to foreign account", foreignRequest{"mallory", http.MethodPatch, a("/subjects/" + s.spareA), `{"linkedUserId":"` + s.bob + `"}`, "1", ""}, s.bob, "linkedUserId",
 			&foreignRequest{"mallory", http.MethodPatch, a("/subjects/" + s.spareA), `{"linkedUserId":"` + s.alice + `"}`, "1", ""}, http.StatusConflict),
-		invalidRef("default household to foreign household", foreignRequest{"mallory", http.MethodPatch, "/api/v1/session", `{"defaultHouseholdId":"` + s.householdB + `"}`, "", ""}, "defaultHouseholdId",
+		invalidRef("default household to foreign household", foreignRequest{"mallory", http.MethodPatch, "/api/v1/session", `{"defaultHouseholdId":"` + s.householdB + `"}`, "", ""}, s.householdB, "defaultHouseholdId",
 			&foreignRequest{"mallory", http.MethodPatch, "/api/v1/session", `{"defaultHouseholdId":"` + s.householdA + `"}`, "", ""}, http.StatusOK),
 		// Foreign filter values select nothing in the caller's household.
 		emptyRead("filter items by foreign subject", a("/items?subjectId="+s.subjectB), a("/items?subjectId="+s.subjectA), s.itemA),
 		emptyRead("filter items by foreign responsible", a("/items?responsibleUserId="+s.bob), a("/items?responsibleUserId="+s.mallory), s.itemA),
 		emptyRead("filter subjects by foreign id", a("/subjects?id="+s.subjectB), a("/subjects?id="+s.subjectA), s.subjectA),
+		zeroSummary("summarize items by foreign subject", "subjectId", s.subjectB, s.subjectA),
+		zeroSummary("summarize items by foreign responsible", "responsibleUserId", s.bob, s.mallory),
 	)
 	return cases
 }
@@ -385,12 +413,23 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 	cases := foreignCases(s)
 	for _, tc := range cases {
 		t.Run("attack/"+tc.name, func(t *testing.T) {
+			m := m.with(t)
 			before := m.digest()
 			w := m.do(app, tc.attack)
 			after := m.digest()
 			checkForeignRefusal(t, tc, w, s.secrets())
 			if after != before {
 				t.Fatalf("refused request changed the database:\nbefore %s\nafter  %s", before, after)
+			}
+			if tc.unknown == nil {
+				return
+			}
+			missing := m.do(app, *tc.unknown)
+			if missing.Code != w.Code || !bytes.Equal(missing.Body.Bytes(), w.Body.Bytes()) {
+				t.Fatalf("foreign reference answered %d %s but an unknown one %d %s; want identical", w.Code, w.Body, missing.Code, missing.Body)
+			}
+			if m.digest() != before {
+				t.Fatal("refused unknown reference changed the database")
 			}
 		})
 	}
@@ -399,6 +438,7 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 			continue
 		}
 		t.Run("control/"+cases[i].name, func(t *testing.T) {
+			m := m.with(t)
 			app := m.newApp()
 			tc := foreignCases(m.seed(app))[i]
 			before := m.digest()
@@ -427,6 +467,18 @@ func checkForeignRefusal(t *testing.T, tc foreignCase, w *httptest.ResponseRecor
 			t.Fatalf("response leaks household B fact %q: %s", secret, w.Body)
 		}
 	}
+	if tc.summary {
+		var counts map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &counts); err != nil || len(counts) < 2 {
+			t.Fatalf("summary body=%s err=%v", w.Body, err)
+		}
+		for key, value := range counts {
+			if key != "evaluatedOn" && value != float64(0) {
+				t.Fatalf("summary %s=%v for a foreign filter; want every counter zero: %s", key, value, w.Body)
+			}
+		}
+		return
+	}
 	if tc.code == "" {
 		var page struct{ Items []json.RawMessage }
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.Items == nil || len(page.Items) != 0 {
@@ -434,8 +486,8 @@ func checkForeignRefusal(t *testing.T, tc foreignCase, w *httptest.ResponseRecor
 		}
 		return
 	}
-	if w.Header().Get("Content-Type") != "application/problem+json" || w.Header().Get("ETag") != "" || w.Header().Get("Location") != "" {
-		t.Fatalf("refusal headers=%v; want problem+json without ETag or Location", w.Header())
+	if w.Header().Get("Content-Type") != "application/problem+json" || w.Header().Get("ETag") != "" || w.Header().Get("Location") != "" || len(w.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("refusal headers=%v; want problem+json without ETag, Location or Set-Cookie", w.Header())
 	}
 	var problem map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &problem); err != nil {
