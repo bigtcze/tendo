@@ -12,20 +12,27 @@ Store the archive privately. It contains every household record, plus:
 - digests of login sessions;
 - digests of pending invitation links (accepted, revoked and expired invitations keep no digest; an unfinished single sign-on started from an invitation link keeps a copy until the first cleanup after that sign-on expires, about half an hour while the app runs, and a backup taken with the app stopped can still hold such a copy, which no longer matches a usable invitation once that invitation is accepted, revoked or expired);
 - digests of outstanding password reset links;
-- digests of the access and refresh tokens and unused authorization codes of connected AI apps (MCP).
+- digests of the access and refresh tokens, unused authorization codes and pending connection requests of connected AI apps (MCP).
 
-Digests are not the original secrets, but they still let a restored copy accept them. Login sessions that had not expired when you took the backup work again after a restore. An invitation link that was still pending also works again until it expires. A password reset link that had not been used or cancelled is usable again after a restore until its 24-hour lifetime ends, so treat every outstanding link as a live credential: cancel links that should not survive, or warn the people who hold them. An AI app token that was valid when you took the backup is accepted again after a restore until it would have expired: a refresh token after 30 days without use, and every connection 90 days after it was approved. Anyone holding such a token, not only the app, can use it. An app that renewed its tokens after the backup holds tokens the restored copy does not know, so it has to be connected again. Keep backups off the server in encrypted, access-controlled storage.
+Digests are not the original secrets, but they still let a restored copy accept them. Login sessions that had not expired when you took the backup work again after a restore. An invitation link that was still pending also works again until it expires. A password reset link that had not been used or cancelled is usable again after a restore until its 24-hour lifetime ends, so treat every outstanding link as a live credential: cancel links that should not survive, or warn the people who hold them.
+
+An AI app token that was valid when you took the backup is accepted again after a restore until it would have expired: a refresh token after 30 days without use, and every connection 90 days after it was approved. Anyone holding such a token, not only the app, can use it. An app that renewed its tokens after the backup holds tokens the restored copy does not know, so it has to be connected again; disconnect its old entry under **Connected apps** as well.
+
+Keep backups off the server in encrypted, access-controlled storage.
+
+The archive does **not** contain your `.env` file, PostgreSQL role passwords, or the OIDC client secret. Keep a private copy of your configuration separately.
+
+### What a restore undoes
 
 A restore returns the installation to the moment of the backup and undoes everything that happened after it, including security changes:
 
 - AI apps disconnected later are connected again, and sessions that were signed out are valid again;
-- a member removed later is a member again, with their role at the time of the backup;
+- a member removed later, or who left, is a member again, with their role at the time of the backup;
+- an administrator who was demoted later, or whose installation administrator rights were removed, has them again;
 - an account deleted later exists again, with the personal details that the deletion removed, and so do its sessions, sign-in methods and connected apps. Older backups keep those details until you delete the backups themselves;
 - password changes, password resets and AI app settings changed later are back at their earlier values.
 
-After a restore, repeat each of these changes that you still want: disconnect the apps again, remove the members again, delete the accounts again and change the passwords again. Ask everyone to check their **Connected apps** in **Your account**.
-
-The archive does **not** contain your `.env` file, PostgreSQL role passwords, or the OIDC client secret. Keep a private copy of your configuration separately.
+After a restore, repeat each of these changes that you still want: disconnect the apps again, remove the members again, delete the accounts again and change the passwords again. Ask everyone to check their **Connected apps** in **Your account**; installation administrators can also disconnect an account's apps in the Admin center under **Accounts**, **AI apps**.
 
 ## Back up
 
