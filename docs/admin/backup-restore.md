@@ -1,6 +1,6 @@
 # Back up and restore Tendo
 
-All Tendo data lives in PostgreSQL: accounts, the household, members, invitations, people and things, items, and completion history. A standard PostgreSQL dump is a complete backup. There is no Tendo-specific backup format.
+All Tendo data lives in PostgreSQL: accounts, households, members, invitations, people and things, items, completion history, installation administrators, connected AI apps with their settings, and the records of administrative changes. A standard PostgreSQL dump is a complete backup. There is no Tendo-specific backup format.
 
 Run every command from the directory that holds Tendo's `compose.yaml` and `.env`.
 
@@ -11,9 +11,19 @@ Store the archive privately. It contains every household record, plus:
 - password hashes;
 - digests of login sessions;
 - digests of pending invitation links (accepted, revoked and expired invitations keep no digest; an unfinished single sign-on started from an invitation link keeps a copy until the first cleanup after that sign-on expires, about half an hour while the app runs, and a backup taken with the app stopped can still hold such a copy, which no longer matches a usable invitation once that invitation is accepted, revoked or expired);
-- digests of outstanding password reset links.
+- digests of outstanding password reset links;
+- digests of the access and refresh tokens and unused authorization codes of connected AI apps (MCP).
 
-Digests are not the original secrets, but they still let a restored copy accept them. Login sessions that had not expired when you took the backup work again after a restore. An invitation link that was still pending also works again until it expires. A password reset link that had not been used or cancelled is usable again after a restore until its 24-hour lifetime ends, so treat every outstanding link as a live credential: cancel links that should not survive, or warn the people who hold them. Keep backups off the server in encrypted, access-controlled storage.
+Digests are not the original secrets, but they still let a restored copy accept them. Login sessions that had not expired when you took the backup work again after a restore. An invitation link that was still pending also works again until it expires. A password reset link that had not been used or cancelled is usable again after a restore until its 24-hour lifetime ends, so treat every outstanding link as a live credential: cancel links that should not survive, or warn the people who hold them. An AI app token that was valid when you took the backup is accepted again after a restore until it would have expired: a refresh token after 30 days without use, and every connection 90 days after it was approved. Anyone holding such a token, not only the app, can use it. An app that renewed its tokens after the backup holds tokens the restored copy does not know, so it has to be connected again. Keep backups off the server in encrypted, access-controlled storage.
+
+A restore returns the installation to the moment of the backup and undoes everything that happened after it, including security changes:
+
+- AI apps disconnected later are connected again, and sessions that were signed out are valid again;
+- a member removed later is a member again, with their role at the time of the backup;
+- an account deleted later exists again, with the personal details that the deletion removed, and so do its sessions, sign-in methods and connected apps. Older backups keep those details until you delete the backups themselves;
+- password changes, password resets and AI app settings changed later are back at their earlier values.
+
+After a restore, repeat each of these changes that you still want: disconnect the apps again, remove the members again, delete the accounts again and change the passwords again. Ask everyone to check their **Connected apps** in **Your account**.
 
 The archive does **not** contain your `.env` file, PostgreSQL role passwords, or the OIDC client secret. Keep a private copy of your configuration separately.
 
@@ -44,7 +54,7 @@ Do not publish PostgreSQL on a host or network port to make a backup.
 
 Use this after losing a server, or when moving Tendo to another one. The target must be a **new, empty** installation, with a new data volume. Never restore over a database that already holds Tendo data.
 
-1. Prepare the new installation as in [install](install.md) steps 1–2, but **do not start it yet**. Use the same Tendo version (`TENDO_VERSION` and that release's `compose.yaml`), and a `.env` with the same `TENDO_PUBLIC_URL` and OIDC settings you had before. You can generate new database passwords; the backup does not depend on them. Leave `TENDO_SETUP_TOKEN` empty, because the restored data already has an administrator.
+1. Prepare the new installation as in [install](install.md) steps 1–2, but **do not start it yet**. Use the same Tendo version (`TENDO_VERSION` and that release's `compose.yaml`), and a `.env` with the same `TENDO_PUBLIC_URL`, OIDC settings and `TENDO_MCP_ENABLED` you had before. Connected AI apps are bound to `TENDO_PUBLIC_URL`, and with `TENDO_MCP_ENABLED` unset they cannot connect at all. You can generate new database passwords; the backup does not depend on them. Leave `TENDO_SETUP_TOKEN` empty, because the restored data already has an administrator.
 
 2. Start only PostgreSQL. This creates the empty `tendo` database:
 
