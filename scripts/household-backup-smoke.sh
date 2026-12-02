@@ -324,6 +324,12 @@ DO $$ BEGIN
     RAISE EXCEPTION 'restored runtime role unexpectedly truncated completions';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  -- Migration 033: a household delete would cascade into its history and audits.
+  BEGIN
+    DELETE FROM households;
+    RAISE EXCEPTION 'restored runtime role unexpectedly deleted households';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END $$;
 -- Restored CHECK and foreign-key constraints still reject invalid runtime writes, and rejected rows do not persist.
 DO $$

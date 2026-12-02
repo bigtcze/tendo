@@ -525,6 +525,15 @@ printf 'Accepted, revoked and expired invitations hold no token digest after the
 mcp_policy=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT (SELECT count(*) FROM mcp_installation_policy WHERE enabled AND default_account_enabled AND default_max_scopes @> ARRAY['tendo:read','tendo:write'])::text || ':' || (SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1)::text || ':' || (SELECT count(*) FROM mcp_policy_events)::text")
 [[ "$mcp_policy" == "1:0:0" ]] || { printf 'Migration 032 MCP policy unexpected (installation:accounts-without-default-row:events): %s\n' "$mcp_policy" >&2; exit 1; }
 printf 'Migration 032 inserted the default installation policy and one default account policy per account.\n'
+# Migration 033 (#458 A1): the upgraded restricted role cannot delete a household,
+# whose ON DELETE CASCADE would otherwise remove its history and audit rows. The
+# refused statement runs as the role itself and must leave every household in place.
+households_before_delete=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
+household_delete=$("${compose_build[@]}" exec -T -e "TENDO_DATABASE_PASSWORD=$TENDO_DATABASE_PASSWORD" postgres sh -c 'PGPASSWORD=$TENDO_DATABASE_PASSWORD psql -X -h 127.0.0.1 -U tendo -d tendo -At -c "DELETE FROM households" 2>&1' || true)
+[[ "$household_delete" == *"permission denied for table households"* ]] || { printf 'Upgraded restricted role was not refused DELETE on households: %s\n' "$household_delete" >&2; exit 1; }
+households_after_delete=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
+[[ "$households_after_delete" == "$households_before_delete" && "$households_after_delete" -gt 0 ]] || { printf 'Households changed by the refused delete: %s -> %s\n' "$households_before_delete" "$households_after_delete" >&2; exit 1; }
+printf 'Migration 033 removed the restricted role DELETE on households; the refused delete left all %s households.\n' "$households_after_delete"
 subjects_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM subjects")
 unlinks_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM member_person_migration_unlinks")
 memberships_without_single=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships m WHERE (SELECT count(*) FROM subjects s WHERE s.household_id=m.household_id AND s.linked_user_id=m.user_id AND s.type='person') <> 1")
