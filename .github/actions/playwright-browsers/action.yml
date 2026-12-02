@@ -68,8 +68,11 @@ runs:
           if fields=$(dpkg-deb --showformat='${Package} ${Version} ${Architecture}' --show "$deb" 2>/dev/null); then
             read -r pkg ver arch <<<"$fields"
             actual=$(sha256sum "$deb" | cut -d' ' -f1)
-            # apt picks a cached archive by file name, so the name must also be the one apt gives these contents.
-            if [[ "${deb##*/}" == "${pkg}_${ver//:/%3a}_${arch}.deb" ]] && apt-cache show "$pkg=$ver" 2>/dev/null | awk -v a="$arch" -v h="$actual" '
+            # apt picks a cached archive by file name, so the name must also be the one apt gives these contents. On
+            # runners with an architecture variant apt adds it to the name (libfoo_1.0_amd64v3.deb) while the package
+            # itself still says amd64.
+            name=${deb##*/}
+            if [[ "$name" =~ ^"${pkg}_${ver//:/%3a}_${arch}"(v[0-9]+)?\.deb$ ]] && apt-cache show "$pkg=$ver" 2>/dev/null | awk -v a="$arch" -v h="$actual" '
                 /^Architecture: /{arch=$2} /^SHA256: /{if (arch == a && $2 == h) found=1} END{exit !found}'; then
               kept=$((kept + 1))
               continue
