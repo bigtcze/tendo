@@ -16,7 +16,7 @@ cd "$root/backend"
 module=$(go list -m)
 packages=$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./cmd/tendo | grep "^${module}/")
 coverpkg=$(paste -sd, - <<<"$packages")
-integration=(./internal/identity/postgres ./internal/household/postgres ./internal/subject/postgres ./internal/item/postgres ./internal/platform/database)
+integration=(./internal/identity/postgres ./internal/household/postgres ./internal/subject/postgres ./internal/item/postgres ./internal/platform/database ./cmd/tendo)
 unit=$(go list ./... | grep -v -e '/internal/identity/postgres$' -e '/internal/household/postgres$' -e '/internal/subject/postgres$' -e '/internal/item/postgres$')
 [[ -n "$unit" ]]
 
