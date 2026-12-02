@@ -216,6 +216,7 @@ jobs:
         uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium firefox webkit
+          timeout-seconds: '5'
       - name: Browser E2E against native production build and PostgreSQL
         id: e2e
         timeout-minutes: 15
