@@ -69,6 +69,10 @@ export const homeHeadings = new RegExp(`^(?:${[en, cs].map((messages) => escapeR
 export const householdSelector = (name: string) => new RegExp(`^(?:${[en, cs]
   .map((messages) => escapeRegExp(messages['household.menu.label'].replace('{name}', name))).join('|')})$`);
 
+/** The top bar's one account control; Sign out lives in the menu it opens. */
+export const accountMenuName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.menu'].replace('{login}', ''))).join('|')})`);
+export const accountMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: accountMenuName });
+
 export async function waitForSettledHome(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
   // The household name moved from the old headline into the top-bar selector; requiring it here keeps the same
