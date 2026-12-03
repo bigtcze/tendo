@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { pageLedger, type PageLedger } from './pageLedger';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
@@ -72,6 +72,22 @@ export const householdSelector = (name: string) => new RegExp(`^(?:${[en, cs]
 /** The top bar's one account control; Sign out lives in the menu it opens. */
 export const accountMenuName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.menu'].replace('{login}', ''))).join('|')})`);
 export const accountMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: accountMenuName });
+/** Sign out inside the open account menu, in either language. */
+export const accountSignOutName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.signOut'])).join('|')})$`);
+
+/**
+ * Proves two page boxes never share a pixel: the floating notice must clear the bar it hovers over, and a
+ * focused row control must stay clear of the notice. Both boxes come from the live layout, not from classes.
+ */
+export async function expectNoOverlap(first: Locator, second: Locator, label: string) {
+  const one = await first.boundingBox();
+  const two = await second.boundingBox();
+  expect(one, `${label}: first box`).not.toBeNull();
+  expect(two, `${label}: second box`).not.toBeNull();
+  const across = Math.min(one!.x + one!.width, two!.x + two!.width) - Math.max(one!.x, two!.x);
+  const down = Math.min(one!.y + one!.height, two!.y + two!.height) - Math.max(one!.y, two!.y);
+  expect(across > 0 && down > 0, `${label}: boxes overlap by ${across} x ${down} px`).toBe(false);
+}
 
 export async function waitForSettledHome(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
