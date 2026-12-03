@@ -1,13 +1,15 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
-import { addItem, group, homeHeadings, ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
-import { addDays, addYearsClamped, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
+import { accountMenu, addItem, group, homeHeadings, ownedHouseholdTest, required, row, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { addDays, addYearsClamped, linkedPersonId, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 
 // n4 and n5: the item detail screen. n4 walks the workflow states, a Done from Home, history, pause/resume and
 // archive/restore on a fixed monthly item; n5 edits Repeat and Fluid and turns Repeat off without touching the
-// attention date or the completion history. This spec owns a runner-seeded household and owner
-// (scripts/e2e_db_fixtures.py); each test adds its own item through the visible add form, files it under the seeded
-// owner's linked person (name = login) and reads it back through that owner's API session.
+// attention date or the completion history. n27: two separately signed-in sessions edit the same item on its detail
+// screen; the stale save and a stale undo are refused without overwriting the persisted state. This spec owns a
+// runner-seeded household and owner (scripts/e2e_db_fixtures.py); each test adds its own item (n4/n5 through the
+// visible add form, n27 through the API), files it under the seeded owner's linked person (name = login) and reads it
+// back through that owner's API session.
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
 const e2eClockNow = required('E2E_CLOCK_NOW');
@@ -158,4 +160,99 @@ test('n5. editing Repeat and Fluid on the detail screen keeps the attention date
   expect(after[0]).toEqual(history[0]);
   expect(after[1]).toMatchObject({ cycleAttentionOn: next, nextAttentionOn: null, recurrence: null, completedOn: today });
   expect(await current()).toMatchObject({ done: true });
+});
+
+test('n27. two signed-in sessions reject stale item edits and undo without overwriting persisted state', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await waitForSettledHome(page, detailHouseholdName);
+  const subjectId = await linkedPersonId(page.request, householdId, detailLogin);
+  const title = 'Two-session concurrency E2E';
+  const create = await page.request.post(`/api/v1/households/${householdId}/items`, {
+    headers: { Origin: baseURL, 'Idempotency-Key': `e2e-two-session-${crypto.randomUUID()}` },
+    data: { title, subjectId },
+  });
+  expect(create.status()).toBe(201);
+  const created = await create.json() as { id: string };
+  const itemPath = `/api/v1/households/${householdId}/items/${created.id}`;
+  const completionsPath = `${itemPath}/completions`;
+  const contexts: BrowserContext[] = [];
+  // Each actor is its own browser context with its own session cookie, never the fixture page's. Sign-in is setup
+  // here, not the behaviour under test, so it goes through the context's request client and waits only while the
+  // shared per-IP sign-in throttle answers 429 (a refused form sign-in would fail the test for an unrelated reason).
+  const actorContext = async () => {
+    const context = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
+    contexts.push(context); // owned by the cleanup below before any step can fail
+    const actor = await context.newPage();
+    await trackInFlightApiFetches(actor);
+    await signInSession(context.request, baseURL, detailLogin, existingAccountPassword);
+    await actor.goto('/');
+    await expect(accountMenu(actor)).toBeVisible();
+    await actor.goto(`/items/${created.id}`);
+    await expect(actor.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    return { context, actor };
+  };
+  let primaryFailure: unknown;
+  try {
+    const first = await actorContext();
+    const second = await actorContext();
+    // Both item detail forms load version 1 (asynchronous GET + choices) before session A commits.
+    await first.actor.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await second.actor.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    const formA = first.actor.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
+    const formB = second.actor.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
+    await expect(formA.getByLabel(en['items.title'])).toHaveValue(title);
+    await expect(formB.getByLabel(en['items.title'])).toHaveValue(title);
+    await formA.getByLabel(en['items.title']).fill('Two-session winner');
+    await formA.getByRole('button', { name: en['itemDetail.save'] }).click();
+    await expect(first.actor.getByRole('status')).toContainText(en['itemDetail.updated']);
+    await formB.getByLabel(en['items.title']).fill('Two-session stale draft');
+    await formB.getByRole('button', { name: en['itemDetail.save'] }).click();
+    await expect(second.actor.getByText(en['itemDetail.edit.conflict'], { exact: true })).toBeVisible();
+    await expect(second.actor.getByText(en['itemDetail.edit.conflictHint'], { exact: true })).toBeVisible();
+    await expect(formB.getByLabel(en['items.title'])).toHaveValue('Two-session stale draft');
+    await expect(second.actor.getByText('Two-session winner', { exact: true })).toBeVisible();
+
+    // The documented recovery is an explicit second save against the rebased ETag.
+    await formB.getByRole('button', { name: en['itemDetail.save'] }).click();
+    await expect(second.actor.getByRole('status')).toContainText(en['itemDetail.updated']);
+    let current = await second.actor.request.get(itemPath);
+    expect(current.status()).toBe(200);
+    expect(current.headers()['etag']).toBe('"3"');
+    expect(await current.json()).toMatchObject({ id: created.id, title: 'Two-session stale draft', done: false });
+    const staleETag = current.headers()['etag']!;
+
+    // Session A completes with the current ETag; session B tries to undo using its captured stale version.
+    const completion = await first.actor.request.post(completionsPath, {
+      headers: { Origin: baseURL, 'If-Match': staleETag, 'Idempotency-Key': `e2e-two-session-complete-${crypto.randomUUID()}` },
+      data: { completedOn: today },
+    });
+    expect(completion.status()).toBe(201);
+    const receipt = await completion.json() as { id: string; undoneAt: string | null };
+    expect(receipt.undoneAt).toBeNull();
+    const completedItem = await first.actor.request.get(itemPath);
+    expect(completedItem.status()).toBe(200);
+    const completionETag = completedItem.headers()['etag']!;
+    expect(completionETag).toBe('"4"');
+    const staleUndo = await second.actor.request.patch(`${completionsPath}/${receipt.id}`, {
+      headers: { Origin: baseURL, 'If-Match': staleETag }, data: { undone: true },
+    });
+    expect(staleUndo.status(), 'stale completion undo must be rejected with 412').toBe(412);
+    current = await second.actor.request.get(itemPath);
+    expect(current.status()).toBe(200);
+    expect(current.headers()['etag']).toBe(completionETag);
+    expect(await current.json()).toMatchObject({ id: created.id, title: 'Two-session stale draft', done: true, lastCompletedOn: today });
+    const history = await second.actor.request.get(completionsPath);
+    expect(history.status()).toBe(200);
+    const receipts = ((await history.json()) as { items: Array<{ id: string; undoneAt: string | null }> }).items;
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]).toMatchObject({ id: receipt.id, undoneAt: null });
+  } catch (error) {
+    primaryFailure = error;
+  }
+  // Close every actor context; a cleanup failure is reported only when the test body passed.
+  const cleanupFailures: unknown[] = [];
+  for (const context of contexts) await context.close().catch((error: unknown) => cleanupFailures.push(error));
+  if (primaryFailure) throw primaryFailure;
+  if (cleanupFailures.length) throw cleanupFailures[0];
 });
