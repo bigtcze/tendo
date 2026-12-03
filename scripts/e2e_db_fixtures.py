@@ -394,7 +394,7 @@ def seed_suite_fixtures(
         "E2E_LARGE_OWNER_LOGIN": large_owner_login,
     }
     # Dedicated households for the self-contained specs; each one's owner is registered like the large owner.
-    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history"):
+    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail"):
         owner_login = f"{name}_owner_e2e"
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
