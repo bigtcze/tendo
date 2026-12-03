@@ -13,7 +13,7 @@ const projects: Project[] = [
   // ordering between files, and `dependencies` is the only ordering it sets between projects.
   {
     name: 'e2e',
-    testMatch: ['create-recovery.spec.ts', 'journey.spec.ts', 'large-collections.spec.ts', 'native-zoom.spec.ts', 'primitives-browser.spec.ts', 'tenancy.spec.ts', 'theme.spec.ts'],
+    testMatch: ['create-recovery.spec.ts', 'journey.spec.ts', 'large-collections.spec.ts', 'native-zoom.spec.ts', 'primitives-browser.spec.ts', 'recurrence-cadence.spec.ts', 'tenancy.spec.ts', 'theme.spec.ts'],
     dependencies: ['onboarding'],
   },
   { name: 'cross-browser-firefox', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'firefox' } },

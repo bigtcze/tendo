@@ -1,4 +1,5 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { pageLedger, type PageLedger } from './pageLedger';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
 
@@ -127,4 +128,83 @@ export async function applyReadDelay(context: import('@playwright/test').Browser
     if (route.request().method() === 'GET') await new Promise((resolve) => setTimeout(resolve, delayMs));
     await route.continue();
   });
+}
+
+/** A Home status group: the section that owns the level-2 heading starting with `name`. */
+export function group(page: Page, name: string) {
+  const matches = page.getByRole('heading', { level: 2, name: new RegExp(`^${escapeRegExp(name)}(\\s|$)`) });
+  return matches.first().locator('xpath=ancestor::section[1]');
+}
+
+export type NewItem = { title: string; subject: string; attentionOn?: string; historicalCompletedOn?: string; repeat?: { value: string; unit: string; fluid: boolean } };
+
+/** Adds an item through Home's real add form, as a user does; `subject` is the chooser's visible label. */
+export async function addItem(page: Page, options: NewItem) {
+  await page.getByRole('button', { name: en['items.add'], exact: true }).click();
+  const form = page.getByRole('form', { name: en['items.add.formLabel'] });
+  await expect(form.getByLabel(en['items.title'])).toBeFocused();
+  const repeat = form.getByRole('switch', { name: en['items.repeat'], exact: true });
+  await expect(repeat).not.toBeChecked();
+  await expect(form.getByRole('switch', { name: /Count the next/ })).toHaveCount(0);
+  await form.getByLabel(en['items.title']).fill(options.title);
+  await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: options.subject });
+  if (options.attentionOn) await form.getByLabel(en['items.attentionDate']).fill(options.attentionOn);
+  if (options.repeat) {
+    await repeat.check();
+    const fluid = form.getByRole('switch', { name: /Count the next/ });
+    await expect(fluid).not.toBeChecked();
+    await form.getByRole('spinbutton').fill(options.repeat.value);
+    await form.getByRole('combobox', { name: en['items.intervalUnit'] }).selectOption(options.repeat.unit);
+    if (options.repeat.fluid) await fluid.check();
+    if (options.historicalCompletedOn) {
+      await form.getByRole('button', { name: en['items.historical.show'] }).click();
+      await form.getByLabel(en['items.historical.label']).fill(options.historicalCompletedOn);
+    }
+  }
+  await form.getByRole('button', { name: en['items.add.submit'] }).click();
+  await expect(page.getByRole('form', { name: en['items.add.formLabel'] })).toHaveCount(0);
+}
+
+export type SessionState = Awaited<ReturnType<BrowserContext['storageState']>>;
+
+/**
+ * Signs a runner-seeded owner in once and returns the session cookie, so every test of a self-contained spec can
+ * open its own fresh browser context (and page) without spending another sign-in against the shared throttle.
+ */
+export async function ownerSessionState(browser: Browser, baseURL: string, login: string, password: string): Promise<SessionState> {
+  const context = await browser.newContext({ baseURL });
+  try {
+    await signInSession(context.request, baseURL, login, password);
+    return await context.storageState();
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * The `test` of a self-contained spec that owns one runner-seeded household (scripts/e2e_db_fixtures.py). The owner
+ * signs in once per worker; every test then gets a fresh context and page carrying that session, so no test inherits
+ * another's page, route, viewport, locale or notice. Each page is judged by its own exact ledger: a passing test fails
+ * unless its page logged no console or page error and no response of 400 or more, so it fits only specs that expect
+ * no failed response; a spec that provokes one keeps its own ledger. Call it at the top level of the spec file: it sets
+ * that file's locale and time zone.
+ */
+export function ownedHouseholdTest(baseURL: string, login: string, password: string) {
+  const ownedTest = base.extend<{ ownerLedger: PageLedger }, { ownerState: SessionState }>({
+    // The sign-in poll waits up to 75 s for the throttle, so the worker fixture gets its own longer budget.
+    ownerState: [async ({ browser }, provide) => { await provide(await ownerSessionState(browser, baseURL, login, password)); }, { scope: 'worker', timeout: 90_000 }],
+    storageState: async ({ ownerState }, provide) => { await provide(ownerState); },
+    context: async ({ context }, provide) => {
+      await applyReadDelay(context);
+      await provide(context);
+    },
+    ownerLedger: [async ({ page }, provide, testInfo) => {
+      await trackInFlightApiFetches(page);
+      const ledger = pageLedger(page, testInfo.title);
+      await provide(ledger);
+      if (testInfo.status === 'passed') ledger.assertClean([]);
+    }, { auto: true }],
+  });
+  ownedTest.use({ locale: 'en-US', timezoneId: 'America/New_York' });
+  return ownedTest;
 }

@@ -45,3 +45,18 @@ export function addDays(isoDate: string, days: number): string {
 export function pragueDate(clockNow: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(new Date(clockNow));
 }
+
+// A yearly anchor relative to the deterministic household date (`today`), well over a year in the past so the
+// completion is late and fixed and fluid outcomes differ. Date.UTC rolls invalid days over, and 29 February is
+// skipped so the anchor's month-day exists in every year.
+export function yearlyAnchor(today: string): string {
+  const [y, m, d] = today.split('-').map(Number);
+  const anchor = new Date(Date.UTC(y - 2, m - 1, d + 15)).toISOString().slice(0, 10);
+  return anchor.endsWith('-02-29') ? addDays(anchor, 1) : anchor;
+}
+
+export function addYearsClamped(isoDate: string, years: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const last = new Date(Date.UTC(y + years, m, 0)).getUTCDate();
+  return `${y + years}-${String(m).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}

@@ -11,8 +11,8 @@ import { colorString, composite, contrastRatio, parseColor, passesContrastThresh
 import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './contrastAudit';
 import { effectiveThemeColor } from './themeColor';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
-import { addDays, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerCompletion, type ServerItem } from './itemsApi';
-import { applyReadDelay, chooseLocale, escapeRegExp, homeHeadings, householdSelector, required, row as sharedRow, signIn, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { addDays, addYearsClamped, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerCompletion, type ServerItem } from './itemsApi';
+import { addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, signIn, type NewItem, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
@@ -519,54 +519,15 @@ test.describe('Tendo production journey', () => {
   // Household today in Europe/Prague derived from the server's deterministic test business clock.
   const pragueToday = () => expectedCompletionDate;
 
-  // Anchors are chosen relative to the deterministic test date so fixed and fluid outcomes always differ.
-  // Both anchors are well over a year/week in the past, so the completion is late. Date.UTC rolls invalid
-  // days over, and 29 February is skipped so the yearly anchor's month-day exists in every year.
-  function yearlyAnchor(): string {
-    const [y, m, d] = pragueToday().split('-').map(Number);
-    const anchor = new Date(Date.UTC(y - 2, m - 1, d + 15)).toISOString().slice(0, 10);
-    return anchor.endsWith('-02-29') ? addDays(anchor, 1) : anchor;
-  }
+  // A weekly anchor well over a week in the past (relative to the deterministic test date), so the completion is late
+  // and the fluid next date never falls on the anchor's weekday.
   function weeklyAnchor(): string {
     return addDays(pragueToday(), -(7 * 60 + 3));
   }
 
-  function addYearsClamped(isoDate: string, years: number): string {
-    const [y, m, d] = isoDate.split('-').map(Number);
-    const last = new Date(Date.UTC(y + years, m, 0)).getUTCDate();
-    return `${y + years}-${String(m).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
-  }
-
-  function group(name: string) {
-    const matches = page.getByRole('heading', { level: 2, name: new RegExp(`^${escapeRegExp(name)}(\\s|$)`) });
-    return matches.first().locator('xpath=ancestor::section[1]');
-  }
-
-  async function addItem(options: { title: string; subject: string; attentionOn?: string; historicalCompletedOn?: string; repeat?: { value: string; unit: string; fluid: boolean } }) {
-    await page.getByRole('button', { name: en['items.add'], exact: true }).click();
-    const form = page.getByRole('form', { name: en['items.add.formLabel'] });
-    await expect(form.getByLabel(en['items.title'])).toBeFocused();
-    const repeat = form.getByRole('switch', { name: en['items.repeat'], exact: true });
-    await expect(repeat).not.toBeChecked();
-    await expect(form.getByRole('switch', { name: /Count the next/ })).toHaveCount(0);
-    await form.getByLabel(en['items.title']).fill(options.title);
-    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: options.subject });
-    if (options.attentionOn) await form.getByLabel(en['items.attentionDate']).fill(options.attentionOn);
-    if (options.repeat) {
-      await repeat.check();
-      const fluid = form.getByRole('switch', { name: /Count the next/ });
-      await expect(fluid).not.toBeChecked();
-      await form.getByRole('spinbutton').fill(options.repeat.value);
-      await form.getByRole('combobox', { name: en['items.intervalUnit'] }).selectOption(options.repeat.unit);
-      if (options.repeat.fluid) await fluid.check();
-      if (options.historicalCompletedOn) {
-        await form.getByRole('button', { name: en['items.historical.show'] }).click();
-        await form.getByLabel(en['items.historical.label']).fill(options.historicalCompletedOn);
-      }
-    }
-    await form.getByRole('button', { name: en['items.add.submit'] }).click();
-    await expect(page.getByRole('form', { name: en['items.add.formLabel'] })).toHaveCount(0);
-  }
+  // Thin closures over the shared Home helpers, bound to this journey's page.
+  const group = (name: string) => sharedGroup(page, name);
+  const addItem = (options: NewItem) => sharedAddItem(page, options);
 
   test('n0. item history pages 20 receipts at a time, newest first, and every receipt stays reachable', async () => {
     // Dates render as one non-breaking unit (V4-17); RegExp matchers see the raw U+00A0, so expect it explicitly.
@@ -829,27 +790,6 @@ test.describe('Tendo production journey', () => {
     expect(secondHistory[1]).toMatchObject({ completedOn: expectedCompletionDate });
   });
 
-  test('n2. a fixed yearly item (Repeat on, Fluid off) completed late keeps its planned date', async () => {
-    const anchor = yearlyAnchor();
-    await addItem({ title: 'Service the boiler', subject: 'Anička', attentionOn: anchor, repeat: { value: '1', unit: 'year', fluid: false } });
-    await expect(group(en['items.group.needs']).getByRole('listitem').filter({ hasText: 'Service the boiler' })).toBeVisible();
-    const before = await serverItem('Service the boiler');
-    expect(before).toMatchObject({ attentionOn: anchor, recurrence: { intervalValue: 1, intervalUnit: 'year', mode: 'fixed' } });
-
-    await row('Service the boiler').getByRole('button', { name: en['items.done'] }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Service the boiler' })).toContainText('Next time:');
-    const [receipt] = await serverCompletions(before.id);
-    // First anchor-aligned date strictly after the completion day, never completion + 1 year.
-    let expected = anchor;
-    while (expected <= receipt.completedOn) expected = addYearsClamped(anchor, Number(expected.slice(0, 4)) - Number(anchor.slice(0, 4)) + 1);
-    expect(expected.slice(5)).toBe(anchor.slice(5));
-    expect(expected).not.toBe(addYearsClamped(receipt.completedOn, 1));
-    expect(receipt).toMatchObject({ cycleAttentionOn: anchor, nextAttentionOn: expected, completedOn: expectedCompletionDate });
-    const after = await serverItem('Service the boiler');
-    expect(after).toMatchObject({ attentionOn: expected, attention: 'upcoming', done: false, lastCompletedOn: expectedCompletionDate });
-    await expect(group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: 'Service the boiler' })).toBeVisible();
-  });
-
   test('n3. a fluid weekly item (Repeat on, Fluid on) completed late counts from the completion day; undo restores it', async () => {
     const anchor = weeklyAnchor();
     await addItem({ title: 'Water the plants', subject: 'Octavia RS', attentionOn: anchor, repeat: { value: '1', unit: 'week', fluid: true } });
@@ -873,54 +813,6 @@ test.describe('Tendo production journey', () => {
     const history = await serverCompletions(before.id);
     expect(history).toHaveLength(1);
     expect(history[0].undoneAt).not.toBeNull();
-  });
-
-  test('n3b. early completion preserves fixed cadence and shifts fluid cadence; undo restores the fluid anchor', async () => {
-    // Three days ahead (not one full interval) so fixed next, fluid next and the undone anchor are all distinct dates.
-    const anchor = addDays(pragueToday(), 3);
-    const fixedTitle = 'Check the emergency kit';
-    const fluidTitle = 'Water the seedlings early';
-
-    await addItem({ title: fixedTitle, subject: 'Anička', attentionOn: anchor, repeat: { value: '1', unit: 'week', fluid: false } });
-    await expect(group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: fixedTitle })).toBeVisible();
-    const fixedBefore = await serverItem(fixedTitle);
-    expect(fixedBefore).toMatchObject({ attentionOn: anchor, attention: 'upcoming', recurrence: { intervalValue: 1, intervalUnit: 'week', mode: 'fixed' } });
-
-    // Upcoming rows expose the same Done action, allowing an explicitly early completion.
-    const fixedRow = group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: fixedTitle });
-    await expect(fixedRow.getByRole('button', { name: en['items.done'] })).toBeVisible();
-    await fixedRow.getByRole('button', { name: en['items.done'] }).click();
-    await expect(page.getByRole('status').filter({ hasText: fixedTitle })).toContainText('Next time:');
-    const fixedReceipt = (await serverCompletions(fixedBefore.id))[0]!;
-    const fixedNext = addDays(anchor, 7);
-    expect(fixedReceipt).toMatchObject({ cycleAttentionOn: anchor, nextAttentionOn: fixedNext, completedOn: expectedCompletionDate, undoneAt: null });
-    expect(fixedNext > expectedCompletionDate).toBe(true);
-    expect(await serverItem(fixedTitle)).toMatchObject({ attentionOn: fixedNext, attention: 'upcoming', lastCompletedOn: expectedCompletionDate });
-    await expect(group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: fixedTitle })).toBeVisible();
-
-    await addItem({ title: fluidTitle, subject: 'Anička', attentionOn: anchor, repeat: { value: '1', unit: 'week', fluid: true } });
-    await expect(group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: fluidTitle })).toBeVisible();
-    const fluidBefore = await serverItem(fluidTitle);
-    expect(fluidBefore).toMatchObject({ attentionOn: anchor, attention: 'upcoming', recurrence: { intervalValue: 1, intervalUnit: 'week', mode: 'after_completion' } });
-    const fluidRow = group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: fluidTitle });
-    await expect(fluidRow.getByRole('button', { name: en['items.done'] })).toBeVisible();
-    await fluidRow.getByRole('button', { name: en['items.done'] }).click();
-    await expect(page.getByRole('status').filter({ hasText: fluidTitle })).toContainText('Next time:');
-
-    const fluidReceipt = (await serverCompletions(fluidBefore.id))[0]!;
-    const fluidNext = addDays(expectedCompletionDate, 7);
-    expect(fluidNext < fixedNext && fluidNext !== anchor).toBe(true);
-    expect(fluidReceipt).toMatchObject({ cycleAttentionOn: anchor, nextAttentionOn: fluidNext, completedOn: expectedCompletionDate, undoneAt: null });
-    expect(await serverItem(fluidTitle)).toMatchObject({ attentionOn: fluidNext, attention: 'upcoming', lastCompletedOn: expectedCompletionDate });
-    await expect(group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: fluidTitle })).toBeVisible();
-
-    await page.getByRole('button', { name: en['items.undo'] }).click();
-    await expect.poll(async () => (await serverCompletions(fluidBefore.id))[0]?.undoneAt ?? null).not.toBeNull();
-    expect(await serverItem(fluidTitle)).toMatchObject({ attentionOn: anchor, attention: 'upcoming', lastCompletedOn: null, done: false });
-    await expect(group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: fluidTitle })).toBeVisible();
-    const fluidHistory = await serverCompletions(fluidBefore.id);
-    expect(fluidHistory).toHaveLength(1);
-    expect(fluidHistory[0]).toMatchObject({ cycleAttentionOn: anchor, nextAttentionOn: fluidNext, undoneAt: expect.any(String) });
   });
 
   test('n4. item detail workflow preserves a fixed monthly schedule and history through archive/restore', async () => {
