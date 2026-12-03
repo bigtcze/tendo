@@ -11,7 +11,7 @@ import { colorString, composite, contrastRatio, parseColor, passesContrastThresh
 import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './contrastAudit';
 import { effectiveThemeColor } from './themeColor';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
-import { addDays, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerItem } from './itemsApi';
+import { addDays, linkedPersonId, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerItem } from './itemsApi';
 import { addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, signIn, type NewItem, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
@@ -3372,7 +3372,18 @@ test.describe('Tendo production journey', () => {
   // Desktop keeps content-first keyboard order while the rail remains visually beside main.
   test('n15b. app shell: bottom bar never covers keyboard focus, short viewports keep DOM order, desktop rail sits beside main', async () => {
     test.setTimeout(120_000);
+    // The focus sweep needs Home to run below the fold at 390x640, so this test files its own needs-attention rows
+    // (each a Done button and a link) instead of relying on whatever earlier steps left on Home, and archives them after.
+    const seededIds: string[] = [];
+    let primaryFailure: unknown;
+    let cleanupFailure: unknown;
     try {
+      const subjectId = await linkedPersonId(page.request, householdId, ownerLogin);
+      for (let index = 0; index < 6; index++) {
+        const response = await page.request.post(`/api/v1/households/${householdId}/items`, { headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n15b-row-${index}` }, data: { title: `Focus sweep row ${index}`, subjectId, recurrence: null } });
+        expect(response.status()).toBe(201);
+        seededIds.push((await response.json() as { id: string }).id);
+      }
       const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
       const navSelector = `nav[aria-label="${en['nav.label']}"]`;
       for (const [width, height] of [[390, 640], [768, 640]] as const) {
@@ -3464,9 +3475,20 @@ test.describe('Tendo production journey', () => {
         await expect(allItemsLink.getByText(en['nav.compact.allItems'], { exact: true }), `compact label shown=${compact} at ${width}`).toBeVisible({ visible: compact });
         await expect(allItemsLink.getByText(en['nav.allItems'], { exact: true }), `full label shown=${!compact} at ${width}`).toBeVisible({ visible: !compact });
       }
-    } finally {
+    } catch (error) { primaryFailure = error; }
+    finally {
       await page.setViewportSize({ width: 1280, height: 720 });
+      for (const itemId of seededIds) {
+        try {
+          const response = await page.request.get(`/api/v1/households/${householdId}/items/${itemId}`);
+          if (response.status() !== 200) { cleanupFailure ??= new Error(`Could not read seeded item ${itemId}: ${response.status()}`); continue; }
+          const archived = await page.request.patch(`/api/v1/households/${householdId}/items/${itemId}`, { headers: { Origin: baseURL, 'If-Match': response.headers()['etag']! }, data: { archived: true } });
+          if (archived.status() !== 200) cleanupFailure ??= new Error(`Could not archive seeded item ${itemId}: ${archived.status()}`);
+        } catch (error) { cleanupFailure ??= error; }
+      }
     }
+    if (primaryFailure) throw primaryFailure;
+    if (cleanupFailure) throw cleanupFailure;
   });
 
   test('n16. keyboard only: add, complete, undo, open, edit and save an item', async () => {
