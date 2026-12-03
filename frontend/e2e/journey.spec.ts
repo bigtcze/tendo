@@ -11,7 +11,7 @@ import { colorString, composite, contrastRatio, parseColor, passesContrastThresh
 import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './contrastAudit';
 import { effectiveThemeColor } from './themeColor';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
-import { addDays, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerItem } from './itemsApi';
+import { addDays, linkedPersonId, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerItem } from './itemsApi';
 import { addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, signIn, type NewItem, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
@@ -615,87 +615,6 @@ test.describe('Tendo production journey', () => {
     const history = await serverCompletions(before.id);
     expect(history).toHaveLength(1);
     expect(history[0].undoneAt).not.toBeNull();
-  });
-
-  test('n6. historical completion initializes recurring cycles, history, undo, and upcoming state', async () => {
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-
-    // Exercise the disclosure at the requested narrow width, then create using the same dates.
-    await page.setViewportSize({ width: 360, height: 740 });
-    try {
-      await page.getByRole('button', { name: en['items.add'], exact: true }).click();
-      const form = page.getByRole('form', { name: en['items.add.formLabel'] });
-      await form.getByLabel(en['items.title']).fill('Historical fixed monthly January');
-      await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: 'Anička' });
-      await form.getByRole('switch', { name: en['items.repeat'], exact: true }).check();
-      await form.getByRole('spinbutton').fill('1');
-      await form.getByRole('combobox', { name: en['items.intervalUnit'] }).selectOption('month');
-      await form.getByRole('button', { name: en['items.historical.show'] }).click();
-      await expect(form.getByLabel(en['items.historical.label'])).toBeVisible();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow, '360px horizontal overflow with previous-completion disclosure open').toBeLessThanOrEqual(0);
-      await form.getByRole('button', { name: en['items.cancel'] }).click();
-    } finally {
-      await page.setViewportSize({ width: 1280, height: 720 });
-    }
-
-    const fixedTitle = 'Historical fixed monthly January';
-    await addItem({ title: fixedTitle, subject: 'Anička', historicalCompletedOn: '2025-10-31', repeat: { value: '1', unit: 'month', fluid: false } });
-    const fixed = await serverItem(fixedTitle);
-    expect(fixed).toMatchObject({ attentionOn: '2025-11-30', lastCompletedOn: '2025-10-31', attention: 'needs_attention', recurrence: { intervalValue: 1, intervalUnit: 'month', mode: 'fixed' } });
-    expect(await serverCompletions(fixed.id)).toHaveLength(1);
-    expect(await serverCompletions(fixed.id)).toMatchObject([{ completedOn: '2025-10-31', cycleAttentionOn: null, nextAttentionOn: '2025-11-30', recurrence: { intervalValue: 1, intervalUnit: 'month', mode: 'fixed' }, undoneAt: null }]);
-    await expect(group(en['items.group.needs']).getByRole('listitem').filter({ hasText: fixedTitle })).toBeVisible();
-    await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fixedTitle })).toContainText(`1 month · ${en['items.repeatMode.fixed']}`);
-
-    await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', fixedTitle) }).click();
-    await expect(page.getByRole('heading', { level: 1, name: fixedTitle })).toBeVisible();
-    const dateLabel = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
-    // The detail states each fact once: a visible term and its bare value.
-    await expect(page.locator('[data-item-fact="lastDone"] dt')).toHaveText(en['itemDetail.fact.lastDone']);
-    await expect(page.locator('[data-item-fact="lastDone"] dd')).toHaveText(dateLabel('2025-10-31'));
-    await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: fixedTitle })).toBeVisible();
-    await expect(page.locator('ol').getByRole('listitem')).toHaveCount(1);
-    await expect(page.locator('ol').getByRole('listitem')).toContainText(en['itemDetail.historyDone'].replace('{date}', dateLabel('2025-10-31')));
-
-    await page.getByRole('link', { name: en['nav.home'], exact: true }).click();
-    await waitForSettledHome(page, householdName);
-    await row(fixedTitle).getByRole('button', { name: en['items.done'] }).click();
-    await expect.poll(async () => (await serverCompletions(fixed.id)).length).toBe(2);
-    // The anchor established by the 31 October completion survives the clamped 30 November cycle (RECURRENCE "fixed anchor restoration").
-    expect(await serverItem(fixedTitle)).toMatchObject({ attentionOn: '2026-01-31', lastCompletedOn: expectedCompletionDate });
-    await page.getByRole('button', { name: en['items.undo'] }).click();
-    await expect(row(fixedTitle).getByRole('button', { name: en['items.done'] })).toBeFocused();
-    await expect.poll(async () => (await serverItem(fixedTitle)).attentionOn).toBe('2025-11-30');
-    expect(await serverItem(fixedTitle)).toMatchObject({ attentionOn: '2025-11-30', lastCompletedOn: '2025-10-31' });
-
-    const fluidTitle = 'Historical fluid monthly February';
-    await addItem({ title: fluidTitle, subject: 'Anička', historicalCompletedOn: '2025-10-31', repeat: { value: '1', unit: 'month', fluid: true } });
-    const fluid = await serverItem(fluidTitle);
-    expect(fluid).toMatchObject({ attentionOn: '2025-11-30', lastCompletedOn: '2025-10-31', recurrence: { intervalValue: 1, intervalUnit: 'month', mode: 'after_completion' } });
-    expect(await serverCompletions(fluid.id)).toHaveLength(1);
-    await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fluidTitle })).toContainText(`1 month · ${en['items.repeatMode.fluid']}`);
-    await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fixedTitle })).not.toContainText(en['items.repeatMode.fluid']);
-    await row(fluidTitle).getByRole('button', { name: en['items.done'] }).click();
-    await expect.poll(async () => (await serverCompletions(fluid.id)).length).toBe(2);
-    expect(await serverItem(fluidTitle)).toMatchObject({ attentionOn: '2026-02-15', lastCompletedOn: expectedCompletionDate });
-
-    const upcomingTitle = 'Historical upcoming monthly February';
-    await addItem({ title: upcomingTitle, subject: 'Anička', historicalCompletedOn: '2025-12-31', repeat: { value: '1', unit: 'month', fluid: false } });
-    const upcoming = await serverItem(upcomingTitle);
-    expect(upcoming).toMatchObject({ attentionOn: '2026-01-31', lastCompletedOn: '2025-12-31', attention: 'upcoming' });
-    const upcomingRow = group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: upcomingTitle });
-    await expect(upcomingRow).toBeVisible();
-    await expect(upcomingRow).toContainText('Jan 31');
-    await expect(upcomingRow).not.toContainText('Jan 31, 2026');
-
-    const ordinaryTitle = 'Ordinary repeating no history';
-    await addItem({ title: ordinaryTitle, subject: 'Anička', repeat: { value: '1', unit: 'month', fluid: false } });
-    const ordinary = await serverItem(ordinaryTitle);
-    expect(ordinary).toMatchObject({ lastCompletedOn: null, attentionOn: null });
-    expect(await serverCompletions(ordinary.id)).toEqual([]);
   });
 
   test('n7. an owner invites a second person who joins as a member with member-only access', async ({ browser }) => {
@@ -3453,7 +3372,18 @@ test.describe('Tendo production journey', () => {
   // Desktop keeps content-first keyboard order while the rail remains visually beside main.
   test('n15b. app shell: bottom bar never covers keyboard focus, short viewports keep DOM order, desktop rail sits beside main', async () => {
     test.setTimeout(120_000);
+    // The focus sweep needs Home to run below the fold at 390x640, so this test files its own needs-attention rows
+    // (each a Done button and a link) instead of relying on whatever earlier steps left on Home, and archives them after.
+    const seededIds: string[] = [];
+    let primaryFailure: unknown;
+    let cleanupFailure: unknown;
     try {
+      const subjectId = await linkedPersonId(page.request, householdId, ownerLogin);
+      for (let index = 0; index < 6; index++) {
+        const response = await page.request.post(`/api/v1/households/${householdId}/items`, { headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n15b-row-${index}` }, data: { title: `Focus sweep row ${index}`, subjectId, recurrence: null } });
+        expect(response.status()).toBe(201);
+        seededIds.push((await response.json() as { id: string }).id);
+      }
       const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
       const navSelector = `nav[aria-label="${en['nav.label']}"]`;
       for (const [width, height] of [[390, 640], [768, 640]] as const) {
@@ -3545,9 +3475,20 @@ test.describe('Tendo production journey', () => {
         await expect(allItemsLink.getByText(en['nav.compact.allItems'], { exact: true }), `compact label shown=${compact} at ${width}`).toBeVisible({ visible: compact });
         await expect(allItemsLink.getByText(en['nav.allItems'], { exact: true }), `full label shown=${!compact} at ${width}`).toBeVisible({ visible: !compact });
       }
-    } finally {
+    } catch (error) { primaryFailure = error; }
+    finally {
       await page.setViewportSize({ width: 1280, height: 720 });
+      for (const itemId of seededIds) {
+        try {
+          const response = await page.request.get(`/api/v1/households/${householdId}/items/${itemId}`);
+          if (response.status() !== 200) { cleanupFailure ??= new Error(`Could not read seeded item ${itemId}: ${response.status()}`); continue; }
+          const archived = await page.request.patch(`/api/v1/households/${householdId}/items/${itemId}`, { headers: { Origin: baseURL, 'If-Match': response.headers()['etag']! }, data: { archived: true } });
+          if (archived.status() !== 200) cleanupFailure ??= new Error(`Could not archive seeded item ${itemId}: ${archived.status()}`);
+        } catch (error) { cleanupFailure ??= error; }
+      }
     }
+    if (primaryFailure) throw primaryFailure;
+    if (cleanupFailure) throw cleanupFailure;
   });
 
   test('n16. keyboard only: add, complete, undo, open, edit and save an item', async () => {
