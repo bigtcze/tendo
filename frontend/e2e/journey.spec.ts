@@ -6787,7 +6787,7 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n33f. 13. an MCP client completes and undoes a repeating item, and item detail shows the same dates and history as a Done in the app', async () => {
-    // V5-13 B5, TESTING journey 13. The item is n30's fixed monthly case anchored on the 31st, completed early today:
+    // V5-13 B5, TESTING journey 13. The item is n30's fixed monthly case (recurrence-cadence.spec.ts) anchored on the 31st, completed early today:
     // MCP Done gives the clamped 28 February, a Done in the app then restores the 31st, an MCP Undo of that app
     // completion returns to February, and an MCP Done again gives 31 March. Both paths write the same receipts and the
     // detail screen draws them the same way. The golden table at every layer, the tool refusals and the
