@@ -55,7 +55,7 @@ searches an unaccented Czech phrase and checks the range heading against the ser
 matches), then searches one item title, gets exactly one row (76–78 ms in two runs, one summary and one list request, no
 paging), opens it, pauses it, returns with the search restored and the row marked Paused, reopens it and
 resumes it; both changes are confirmed through the API. Screenshot `audit-500-find-manage-detail-en-390.png`.
-The 1000+ case is the required journey n12 (1,050 items).
+The 1000+ case is the required browser test n12 (1,050 items, `frontend/e2e/all-items.spec.ts`).
 
 Route captures: 164 production-build screenshots (124 full-page plus 40 viewport-fold captures of home), all
 taken through one helper that records horizontal overflow (the run fails on any overflow; none of the 40
