@@ -1,8 +1,9 @@
 import { expect } from '@playwright/test';
 import { en } from '../src/i18n/en';
-import { addItem, escapeRegExp, group, homeHeadings, ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
+import { addItem, escapeRegExp, expectNoOverlap, group, homeHeadings, ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
 import { addDays, addYearsClamped, pragueDate, serverCompletions, serverItem, yearlyAnchor } from './itemsApi';
 
+// n1: a one-off item (Repeat off) through Done, Undo and Done again on Home, with its notice clear of the bottom bar.
 // n2 and n3b: fixed versus fluid cadence after a late and an early Done on Home. n30: month-end and leap-day fixed
 // cadence through Done and Undo on Home and item detail. n6: a previous completion entered on the add form
 // initializes fixed and fluid cycles, their history and Undo, and an upcoming cycle. This spec owns a runner-seeded
@@ -18,6 +19,71 @@ const cadenceHouseholdName = `${cadenceLogin} household`;
 const today = pragueDate(e2eClockNow);
 
 const test = ownedHouseholdTest(baseURL, cadenceLogin, existingAccountPassword);
+
+test('n1. a one-off item with Repeat off completes, leaves the active list, keeps history, and undo brings it back', async ({ page }) => {
+  const title = 'Book dental check';
+  await page.goto('/');
+  await waitForSettledHome(page, cadenceHouseholdName);
+  try {
+    for (const viewport of [
+      { width: 360, height: 740 },
+      { width: 768, height: 1024 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.getByRole('button', { name: en['items.add'], exact: true }).click();
+      await expect(page.getByRole('form', { name: en['items.add.formLabel'] })).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${viewport.width}px horizontal overflow with the item form open`).toBeLessThanOrEqual(0);
+      await page.getByRole('dialog').locator('header button[aria-label="Close"]').click();
+    }
+  } finally {
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+
+  await addItem(page, { title, subject: cadenceLogin });
+  await expect(group(page, en['items.group.needs']).getByRole('listitem').filter({ hasText: title })).toBeVisible();
+  const created = await serverItem(page.request, householdId, title);
+  expect(created).toMatchObject({ recurrence: null, attentionOn: null, attention: 'needs_attention', done: false });
+
+  await row(page, title).getByRole('button', { name: en['items.done'] }).click();
+  await expect(page.getByRole('status').filter({ hasText: en['items.notice.done'].replace('{title}', title) })).toBeVisible();
+  await expect(row(page, title)).toHaveCount(0);
+  // B1: below lg the bottom bar is fixed, so the notice must sit above it instead of painting over tabs the user
+  // cannot see (and clicking through to them).
+  const noticeCard = page.locator('[data-items-notice]');
+  const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
+  for (const [width, height] of [[768, 1024], [390, 740]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(noticeCard).toBeVisible();
+    await expectNoOverlap(noticeCard, householdNav, `completion notice and bottom bar at ${width}px`);
+    // It stays out of the page flow: only the positioning wrapper is fixed, the card is measured inside it.
+    expect(await noticeCard.evaluate((node) => getComputedStyle(node.parentElement!).position)).toBe('fixed');
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const done = await serverItem(page.request, householdId, title, true);
+  expect(done.done).toBe(true);
+  const history = await serverCompletions(page.request, householdId, done.id);
+  expect(history).toHaveLength(1);
+  expect(history[0]).toMatchObject({ nextAttentionOn: null, recurrence: null, undoneAt: null, completedOn: today });
+  expect(done.lastCompletedOn).toBe(today);
+
+  await page.getByRole('button', { name: en['items.undo'] }).click();
+  await expect(row(page, title)).toBeVisible();
+  const restored = await serverItem(page.request, householdId, title);
+  expect(restored).toMatchObject({ done: false, lastCompletedOn: null, attentionOn: null });
+  const afterUndo = await serverCompletions(page.request, householdId, done.id);
+  expect(afterUndo).toHaveLength(1);
+  expect(afterUndo[0].undoneAt).not.toBeNull();
+
+  await row(page, title).getByRole('button', { name: en['items.done'] }).click();
+  await expect(row(page, title)).toHaveCount(0);
+  const completedAgain = await serverItem(page.request, householdId, title, true);
+  expect(completedAgain).toMatchObject({ done: true, lastCompletedOn: today });
+  const secondHistory = await serverCompletions(page.request, householdId, done.id);
+  expect(secondHistory).toHaveLength(2);
+  expect(secondHistory[1]).toMatchObject({ completedOn: today });
+});
 
 test('n2. a fixed yearly item (Repeat on, Fluid off) completed late keeps its planned date', async ({ page }) => {
   const title = 'Service the boiler';
