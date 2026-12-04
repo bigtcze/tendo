@@ -122,11 +122,11 @@ test('n12. all items finds and manages items among 1000+ seeded items with bound
   const beforeNavigation = requests.length;
   await page.getByRole('link', { name: en['home.allItems'], exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: en['allItems.title'] })).toBeVisible();
-  const summaryResponse = await page.request.get(`/api/v1/households/${householdId}/items/summary`);
-  const summary = await summaryResponse.json() as Summary;
+  const summary = await getSummary();
   const activeCount = summary.needsAttention + summary.inProgress + summary.waiting + summary.upcoming + summary.paused;
-  // The household is this test's own, so its counts are exactly what it seeded: 1,050 items less 10 done and 10 archived.
-  expect(summary).toMatchObject({ total: seeded.length, done: 10, archived: 10 });
+  // The household is this test's own, so its counts are exactly what it seeded: 1,050 items less 10 done and 10 archived,
+  // with 6 paused and 6 in progress. needsAttention/upcoming are left unpinned: they depend on the evaluation date.
+  expect(summary).toMatchObject({ total: seeded.length, done: 10, archived: 10, paused: 6, inProgress: 6, waiting: 0 });
   expect(activeCount).toBe(seeded.length - 20);
   const statusSelect = page.getByLabel(en['allItems.status.label']);
   await expect(statusSelect.locator('option').filter({ hasText: `Active (${activeCount})` })).toHaveCount(1);
@@ -171,6 +171,8 @@ test('n12. all items finds and manages items among 1000+ seeded items with bound
   const filteredSummary = await getSummary(filterQuery);
   const expectedWalk = await apiWalk({ subjectId: subjects[0]!.id, recurring: 'false', archived: 'false', done: 'false', sort: 'attention_on', attentionDate: (await getSummary(filterQuery)).evaluatedOn });
   const filterTotal = filteredSummary.needsAttention + filteredSummary.inProgress + filteredSummary.waiting + filteredSummary.upcoming + filteredSummary.paused;
+  // Active one-off items of subjects[0] (index % 6 === 0, not under the archived subject): 171, less 5 done and 1 archived.
+  expect(filterTotal).toBe(165);
   expect(expectedWalk.length).toBe(filterTotal);
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(Math.min(25, filterTotal));
   const walkIds: string[] = [];
