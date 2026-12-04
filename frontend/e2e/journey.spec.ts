@@ -2028,10 +2028,32 @@ test.describe('Tendo production journey', () => {
 
     // The local sign-in throttle admits ten attempts per client IP and minute, and a 429 refusal is not counted. This
     // step makes three local form sign-ins: the owner signs in to make the change, then the other browser tries the old
-    // password (refused) and the new one (accepted). Form sign-ins do not wait out a 429 the way signInSession does, so
-    // they rely on the budget having room for all three when they run; an exhausted budget fails this step rather than
-    // waiting. Every other session here is one this journey already holds or a provider sign-in, which the throttle does
-    // not count (provider sign-ins spend the separate OIDC start limiter instead, ten per client IP and minute).
+    // password (refused) and the new one (accepted). The self-contained specs of this project sign in from the same IP
+    // within the same minute, so the budget is not assumed: like signInSession, each form sign-in waits while the
+    // throttle answers 429 (the form shows the throttle alert), and the admitted attempt must give the expected answer.
+    // Each throttle refusal is ledgered exactly for step r. Every other session here is one this journey already holds
+    // or a provider sign-in, which the throttle does not count (provider sign-ins spend the separate OIDC start limiter
+    // instead, ten per client IP and minute).
+    const throttleRefusals: string[] = [];
+    const formSignIn = async (target: Page, password: string, expected: 201 | 401) => {
+      let status = 0;
+      expectedFailedStatuses.add('/api/v1/session 429');
+      try {
+        await expect.poll(async () => {
+          const answer = target.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session');
+          await signIn(target, ownerLogin, password);
+          status = (await answer).status();
+          if (status === 429) {
+            await expect(target.getByRole('alert').filter({ hasText: en['login.error.rateLimited'] })).toBeVisible();
+            throttleRefusals.push('POST /api/v1/session 429');
+          }
+          return status;
+        }, { message: `${ownerLogin} form sign-in waits only for the sign-in throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
+      } finally {
+        expectedFailedStatuses.delete('/api/v1/session 429');
+      }
+      expect(status, `${ownerLogin} form sign-in answer`).toBe(expected);
+    };
 
     // n9 left this browser signed in through the provider, and the owner account holds a linked identity as well as
     // a local password, so the refusal below needs no new session and no sign-in attempt.
@@ -2080,7 +2102,7 @@ test.describe('Tendo production journey', () => {
       // it is about to replace.
       await signOutFromMenu(page);
       await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-      await signIn(page, ownerLogin, ownerPassword);
+      await formSignIn(page, ownerPassword, 201);
       await waitForSettledHome(page, householdName);
       await page.goto('/account');
       await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
@@ -2138,11 +2160,9 @@ test.describe('Tendo production journey', () => {
         expect((await otherPage.request.get('/api/v1/session')).status(), 'the other session was deleted').toBe(401);
 
         // The old password is gone and the new one works from that second browser.
-        await otherPage.getByLabel(en['login.login'], { exact: true }).fill(ownerLogin);
-        await otherPage.getByLabel(en['login.password'], { exact: true }).fill(ownerPassword);
-        await otherPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
+        await formSignIn(otherPage, ownerPassword, 401);
         await expect(otherPage.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
-        await signIn(otherPage, ownerLogin, changedPassword);
+        await formSignIn(otherPage, changedPassword, 201);
         await waitForSettledHome(otherPage, householdName);
 
         // Changing back restores the password every later step signs in with, and ends the session that just proved
@@ -2180,7 +2200,7 @@ test.describe('Tendo production journey', () => {
     }
     if (primaryFailure) throw primaryFailure;
     if (cleanupFailure) throw cleanupFailure;
-    passwordChangeFailures = [`GET ${membersPath} 401`, 'POST /api/v1/auth/password 422'];
+    passwordChangeFailures = [`GET ${membersPath} 401`, 'POST /api/v1/auth/password 422', ...throttleRefusals];
   });
 
   test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across household screens', async ({ browser }) => {
