@@ -2002,7 +2002,8 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n31. Account changes the local password, ends other sessions, and refuses an OIDC session', async ({ browser }) => {
-    test.setTimeout(120_000);
+    // Up to three form sign-ins may each wait out the sign-in throttle's one-minute window, as n7i's may.
+    test.setTimeout(180_000);
     const provider = 'OIDC Smoke Provider';
     const changedPassword = `${ownerPassword}-changed`;
     const membersPath = `/api/v1/households/${householdId}/members`;
@@ -2031,27 +2032,25 @@ test.describe('Tendo production journey', () => {
     // password (refused) and the new one (accepted). The self-contained specs of this project sign in from the same IP
     // within the same minute, so the budget is not assumed: like signInSession, each form sign-in waits while the
     // throttle answers 429 (the form shows the throttle alert), and the admitted attempt must give the expected answer.
-    // Each throttle refusal is ledgered exactly for step r. Every other session here is one this journey already holds
-    // or a provider sign-in, which the throttle does not count (provider sign-ins spend the separate OIDC start limiter
-    // instead, ten per client IP and minute).
+    // A refusal adds `POST /api/v1/session 429` to step r's exact set of failed responses (the console filter already
+    // passes every /api/v1/session status, which the response ledger judges). Every other session here is one this
+    // journey already holds or a provider sign-in, which the throttle does not count (provider sign-ins spend the
+    // separate OIDC start limiter instead, ten per client IP and minute).
     const throttleRefusals: string[] = [];
     const formSignIn = async (target: Page, password: string, expected: 201 | 401) => {
       let status = 0;
-      expectedFailedStatuses.add('/api/v1/session 429');
-      try {
-        await expect.poll(async () => {
-          const answer = target.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session');
-          await signIn(target, ownerLogin, password);
-          status = (await answer).status();
-          if (status === 429) {
-            await expect(target.getByRole('alert').filter({ hasText: en['login.error.rateLimited'] })).toBeVisible();
-            throttleRefusals.push('POST /api/v1/session 429');
-          }
-          return status;
-        }, { message: `${ownerLogin} form sign-in waits only for the sign-in throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
-      } finally {
-        expectedFailedStatuses.delete('/api/v1/session 429');
-      }
+      await expect.poll(async () => {
+        const [answer] = await Promise.all([
+          target.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session'),
+          signIn(target, ownerLogin, password),
+        ]);
+        status = answer.status();
+        if (status === 429) {
+          await expect(target.getByRole('alert').filter({ hasText: en['login.error.rateLimited'] })).toBeVisible();
+          throttleRefusals.push('POST /api/v1/session 429');
+        }
+        return status;
+      }, { message: `${ownerLogin} form sign-in waits only for the sign-in throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
       expect(status, `${ownerLogin} form sign-in answer`).toBe(expected);
     };
 
