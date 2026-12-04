@@ -4,7 +4,7 @@ import { addItem, escapeRegExp, expectNoOverlap, group, homeHeadings, ownedHouse
 import { addDays, addYearsClamped, pragueDate, serverCompletions, serverItem, yearlyAnchor } from './itemsApi';
 
 // n1: a one-off item (Repeat off) through Done, Undo and Done again on Home, with its notice clear of the bottom bar.
-// n2 and n3b: fixed versus fluid cadence after a late and an early Done on Home. n30: month-end and leap-day fixed
+// n2, n3 and n3b: fixed versus fluid cadence after a late and an early Done on Home, with Undo for n3 and n3b. n30: month-end and leap-day fixed
 // cadence through Done and Undo on Home and item detail. n6: a previous completion entered on the add form
 // initializes fixed and fluid cycles, their history and Undo, and an upcoming cycle. This spec owns a runner-seeded
 // household and owner (scripts/e2e_db_fixtures.py); each test adds its own items through the visible add form, files
@@ -107,6 +107,36 @@ test('n2. a fixed yearly item (Repeat on, Fluid off) completed late keeps its pl
   const after = await serverItem(page.request, householdId, title);
   expect(after).toMatchObject({ attentionOn: expected, attention: 'upcoming', done: false, lastCompletedOn: today });
   await expect(group(page, en['items.group.upcoming']).getByRole('listitem').filter({ hasText: title })).toBeVisible();
+});
+
+test('n3. a fluid weekly item (Repeat on, Fluid on) completed late counts from the completion day; undo restores it', async ({ page }) => {
+  const title = 'Water the plants';
+  // A weekly anchor well over a week in the past, so the completion is late and the fluid next date never falls on
+  // the anchor's weekday.
+  const anchor = addDays(today, -(7 * 60 + 3));
+  await page.goto('/');
+  await waitForSettledHome(page, cadenceHouseholdName);
+  await addItem(page, { title, subject: cadenceLogin, attentionOn: anchor, repeat: { value: '1', unit: 'week', fluid: true } });
+  const before = await serverItem(page.request, householdId, title);
+  expect(before.recurrence).toEqual({ intervalValue: 1, intervalUnit: 'week', mode: 'after_completion' });
+
+  await row(page, title).getByRole('button', { name: en['items.done'] }).click();
+  await expect(page.getByRole('status').filter({ hasText: title })).toContainText('Next time:');
+  const [receipt] = await serverCompletions(page.request, householdId, before.id);
+  const expected = addDays(receipt.completedOn, 7);
+  // A fixed weekly cadence would land on the anchor's weekday, which is never the completion's weekday here.
+  const fixedDays = (Date.parse(expected) - Date.parse(anchor)) / 86_400_000;
+  expect(fixedDays % 7).not.toBe(0);
+  expect(receipt).toMatchObject({ cycleAttentionOn: anchor, nextAttentionOn: expected, completedOn: today });
+  expect(await serverItem(page.request, householdId, title)).toMatchObject({ attentionOn: expected, attention: 'upcoming' });
+  await expect(group(page, en['items.group.upcoming']).getByRole('listitem').filter({ hasText: title })).toBeVisible();
+
+  await page.getByRole('button', { name: en['items.undo'] }).click();
+  await expect(group(page, en['items.group.needs']).getByRole('listitem').filter({ hasText: title })).toBeVisible();
+  expect(await serverItem(page.request, householdId, title)).toMatchObject({ attentionOn: anchor, attention: 'needs_attention', lastCompletedOn: null });
+  const history = await serverCompletions(page.request, householdId, before.id);
+  expect(history).toHaveLength(1);
+  expect(history[0].undoneAt).not.toBeNull();
 });
 
 test('n3b. early completion preserves fixed cadence and shifts fluid cadence; undo restores the fluid anchor', async ({ page }) => {

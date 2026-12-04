@@ -2,9 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { analyzeWcag, expectNoAxeViolations } from './a11y';
 import { focusIndicatorSignature, hasPaintedFocusIndicator } from './focusIndicator';
+import { linkedPersonId } from './itemsApi';
 
 const password = process.env.E2E_OWNER_PASSWORD;
 if (!password) throw new Error('E2E_OWNER_PASSWORD is required for cross-browser smoke');
+const baseURL = process.env.E2E_BASE_URL;
+if (!baseURL) throw new Error('E2E_BASE_URL is required for cross-browser smoke');
 
 async function ready(page: Page, heading: string, path: string) {
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -62,6 +65,18 @@ test('owner journeys stay accessible in Firefox and WebKit', async ({ page, brow
   await page.getByRole('button', { name: en['login.submit'], exact: true }).click();
   await expect(page.getByRole('navigation', { name: en['nav.label'] })).toBeVisible();
 
+  // The existing item this test searches for and opens on item detail. It files the item itself through the public
+  // API under the owner's linked person, so it does not rely on items another spec left in the household.
+  const ownerSession = await page.request.get('/api/v1/session');
+  expect(ownerSession.status()).toBe(200);
+  const ownerHouseholdId = ((await ownerSession.json()) as { defaultHouseholdId: string }).defaultHouseholdId;
+  const searchedTitle = `Water the ${browserName} ferns`;
+  const searchedCreate = await page.request.post(`/api/v1/households/${ownerHouseholdId}/items`, {
+    headers: { Origin: baseURL, 'Idempotency-Key': `e2e-cross-browser-${browserName}-${crypto.randomUUID()}` },
+    data: { title: searchedTitle, subjectId: await linkedPersonId(page.request, ownerHouseholdId, 'owner_e2e'), recurrence: null },
+  });
+  expect(searchedCreate.status()).toBe(201);
+
   const uniqueTitle = (width: number) => `Cross-browser ${browserName} ${width} ${Date.now()}`;
   const assertViewport = async (path: string, heading: string, width: number, theme: 'light' | 'dark') => {
     await page.setViewportSize({ width, height: 844 });
@@ -111,9 +126,10 @@ test('owner journeys stay accessible in Firefox and WebKit', async ({ page, brow
     const search = page.getByRole('searchbox', { name: en['allItems.search'], exact: true });
     await search.fill('Water');
     await page.getByRole('button', { name: en['allItems.searchButton'], exact: true }).click();
-    const link = page.getByRole('region', { name: en['allItems.results'] }).getByRole('link').first();
+    const link = page.getByRole('region', { name: en['allItems.results'] }).getByRole('link', { name: searchedTitle, exact: true });
     await expect(link).toBeVisible();
     const detailTitle = (await link.innerText()).trim();
+    expect(detailTitle).toBe(searchedTitle);
     const detailPath = await link.getAttribute('href');
     expect(detailPath).toMatch(/^\/items\//);
     await page.goto('/');

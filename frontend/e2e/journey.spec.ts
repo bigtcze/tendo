@@ -500,40 +500,23 @@ test.describe('Tendo production journey', () => {
   // Household today in Europe/Prague derived from the server's deterministic test business clock.
   const pragueToday = () => expectedCompletionDate;
 
-  // A weekly anchor well over a week in the past (relative to the deterministic test date), so the completion is late
-  // and the fluid next date never falls on the anchor's weekday.
-  function weeklyAnchor(): string {
-    return addDays(pragueToday(), -(7 * 60 + 3));
+  // Files an overdue fluid weekly item under the owner's linked person through the public API, for steps that need a
+  // known item on All items and item detail. The anchor is well in the past, so the item sorts ahead of later dates.
+  async function fileOverdueWeeklyItem(title: string): Promise<ServerItem> {
+    const created = await page.request.post(`/api/v1/households/${householdId}/items`, {
+      headers: { Origin: baseURL, 'Idempotency-Key': `e2e-overdue-weekly-${crypto.randomUUID()}` },
+      data: {
+        title, subjectId: await linkedPersonId(page.request, householdId, ownerLogin), attentionOn: addDays(pragueToday(), -(7 * 60 + 3)),
+        recurrence: { intervalValue: 1, intervalUnit: 'week', mode: 'after_completion' },
+      },
+    });
+    expect(created.status()).toBe(201);
+    return serverItem(title);
   }
 
   // Thin closures over the shared Home helpers, bound to this journey's page.
   const group = (name: string) => sharedGroup(page, name);
   const addItem = (options: NewItem) => sharedAddItem(page, options);
-
-  test('n3. a fluid weekly item (Repeat on, Fluid on) completed late counts from the completion day; undo restores it', async () => {
-    const anchor = weeklyAnchor();
-    await addItem({ title: 'Water the plants', subject: 'Octavia RS', attentionOn: anchor, repeat: { value: '1', unit: 'week', fluid: true } });
-    const before = await serverItem('Water the plants');
-    expect(before.recurrence).toEqual({ intervalValue: 1, intervalUnit: 'week', mode: 'after_completion' });
-
-    await row('Water the plants').getByRole('button', { name: en['items.done'] }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Water the plants' })).toContainText('Next time:');
-    const [receipt] = await serverCompletions(before.id);
-    const expected = addDays(receipt.completedOn, 7);
-    // A fixed weekly cadence would land on the anchor's weekday, which is never the completion's weekday here.
-    const fixedDays = (Date.parse(expected) - Date.parse(anchor)) / 86_400_000;
-    expect(fixedDays % 7).not.toBe(0);
-    expect(receipt).toMatchObject({ cycleAttentionOn: anchor, nextAttentionOn: expected, completedOn: expectedCompletionDate });
-    expect(await serverItem('Water the plants')).toMatchObject({ attentionOn: expected, attention: 'upcoming' });
-    await expect(group(en['items.group.upcoming']).getByRole('listitem').filter({ hasText: 'Water the plants' })).toBeVisible();
-
-    await page.getByRole('button', { name: en['items.undo'] }).click();
-    await expect(group(en['items.group.needs']).getByRole('listitem').filter({ hasText: 'Water the plants' })).toBeVisible();
-    expect(await serverItem('Water the plants')).toMatchObject({ attentionOn: anchor, attention: 'needs_attention', lastCompletedOn: null });
-    const history = await serverCompletions(before.id);
-    expect(history).toHaveLength(1);
-    expect(history[0].undoneAt).not.toBeNull();
-  });
 
   test('n7. an owner invites a second person who joins as a member with member-only access', async ({ browser }) => {
     test.setTimeout(60_000);
@@ -3113,6 +3096,9 @@ test.describe('Tendo production journey', () => {
       await page.setViewportSize({ width: 1280, height: 720 });
       await page.goto('/');
       await waitForSettledHome(page, householdName);
+      // The item each recovered All items list must show again; this step files it itself.
+      const recoveredTitle = 'N17 recovered list item';
+      await fileOverdueWeeklyItem(recoveredTitle);
 
     // Offline failures are induced by in-app navigation, keeping the production SPA shell loaded.
     n17OfflineExpectedResources.length = 0;
@@ -3140,7 +3126,7 @@ test.describe('Tendo production journey', () => {
     await main.getByRole('button', { name: en['app.error.retry'], exact: true }).click();
     await expect(main.getByText(en['app.error.body'], { exact: true })).toHaveCount(0);
     await expect(main.getByRole('button', { name: en['app.error.retry'], exact: true })).toHaveCount(0);
-    await expect(main.getByRole('link', { name: 'Water the plants', exact: true })).toBeVisible();
+    await expect(main.getByRole('link', { name: recoveredTitle, exact: true })).toBeVisible();
 
     // A real API problem response produces the same recoverable list state.
     await homeLink.click();
@@ -3160,7 +3146,7 @@ test.describe('Tendo production journey', () => {
     await main.getByRole('button', { name: en['app.error.retry'], exact: true }).click();
     await expect(main.getByText(en['app.error.body'], { exact: true })).toHaveCount(0);
     await expect(main.getByRole('button', { name: en['app.error.retry'], exact: true })).toHaveCount(0);
-    await expect(main.getByRole('link', { name: 'Water the plants', exact: true })).toBeVisible();
+    await expect(main.getByRole('link', { name: recoveredTitle, exact: true })).toBeVisible();
 
     // A lost completion response keeps the same completion key and does not advance the item until retry.
     const failureTitle = 'N17 recoverable completion unique';
@@ -3352,10 +3338,12 @@ test.describe('Tendo production journey', () => {
       await main.getByRole('button', { name: 'English', exact: true }).click();
       switchedToCzech = false;
 
-      const waterItem = await serverItem('Water the plants');
+      // The item this step opens on item detail and finds on All items; it files the item itself.
+      const waterTitle = 'N18 loading states item';
+      const waterItem = await fileOverdueWeeklyItem(waterTitle);
       const itemPath = `/api/v1/households/${householdId}/items/${waterItem.id}`;
       await page.goto(`/items/${waterItem.id}`);
-      await expect(main.getByRole('heading', { level: 1, name: 'Water the plants' })).toBeVisible();
+      await expect(main.getByRole('heading', { level: 1, name: waterTitle })).toBeVisible();
       await waitForSettledHouseholdRequests(page);
       const editHold = await holdRequest(`**${itemPath}`);
       await main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
@@ -3375,7 +3363,7 @@ test.describe('Tendo production journey', () => {
       await allItemsHold.hit;
       await expectLoading(en['items.loading']);
       allItemsHold.release();
-      await expect(main.getByRole('listitem').filter({ hasText: 'Water the plants' })).toBeVisible();
+      await expect(main.getByRole('listitem').filter({ hasText: waterTitle })).toBeVisible();
       await page.unroute(allItemsHold.url, allItemsHold.handler);
       ownedRoutes.splice(ownedRoutes.findIndex((entry) => entry.handler === allItemsHold.handler), 1);
 
@@ -3383,7 +3371,7 @@ test.describe('Tendo production journey', () => {
       await main.getByRole('button', { name: en['allItems.searchButton'], exact: true }).click();
       await expect(main.getByRole('heading', { name: en['allItems.noMatch'] })).toBeVisible();
       await main.getByRole('button', { name: en['allItems.clear'], exact: true }).click();
-      await expect(main.getByRole('listitem').filter({ hasText: 'Water the plants' })).toBeVisible();
+      await expect(main.getByRole('listitem').filter({ hasText: waterTitle })).toBeVisible();
 
       const peopleListUrl = new URL(`/api/v1/households/${householdId}/subjects`, baseURL).href;
       const peopleHold = await holdRequest(new RegExp(`^${escapeRegExp(peopleListUrl)}\\?[^#]*archived=false(?:&|$)`));
@@ -3418,7 +3406,7 @@ test.describe('Tendo production journey', () => {
       expect(inviteBox!.x + inviteBox!.width, 'Czech invite action stays inside the 320px viewport').toBeLessThanOrEqual(320);
       await page.goto('/items');
       await expect(main.getByRole('heading', { level: 1, name: cs['allItems.title'] })).toBeVisible();
-      await main.getByRole('link', { name: 'Water the plants', exact: true }).click();
+      await main.getByRole('link', { name: waterTitle, exact: true }).click();
       const itemDetailBack = main.getByRole('link', { name: cs['itemDetail.backAllItems'], exact: true });
       await expect(itemDetailBack).toBeVisible();
       await expectNoHorizontalOverflow('Czech item detail back link at 320px');
