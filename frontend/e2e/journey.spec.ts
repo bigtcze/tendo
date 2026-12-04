@@ -12,7 +12,7 @@ import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './cont
 import { effectiveThemeColor } from './themeColor';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
 import { addDays, linkedPersonId, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerItem } from './itemsApi';
-import { accountMenu, accountSignOutName, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, expectNoOverlap, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, signIn, type NewItem, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, accountSignOutName, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, signIn, type NewItem, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
@@ -509,69 +509,6 @@ test.describe('Tendo production journey', () => {
   // Thin closures over the shared Home helpers, bound to this journey's page.
   const group = (name: string) => sharedGroup(page, name);
   const addItem = (options: NewItem) => sharedAddItem(page, options);
-
-  test('n1. a one-off item with Repeat off completes, leaves the active list, keeps history, and undo brings it back', async () => {
-    await page.goto('/');
-    try {
-      for (const viewport of [
-        { width: 360, height: 740 },
-        { width: 768, height: 1024 },
-        { width: 1280, height: 800 },
-      ]) {
-        await page.setViewportSize(viewport);
-        await page.getByRole('button', { name: en['items.add'], exact: true }).click();
-        await expect(page.getByRole('form', { name: en['items.add.formLabel'] })).toBeVisible();
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        expect(overflow, `${viewport.width}px horizontal overflow with the item form open`).toBeLessThanOrEqual(0);
-        await page.getByRole('dialog').locator('header button[aria-label="Close"]').click();
-      }
-    } finally {
-      await page.setViewportSize({ width: 1280, height: 720 });
-    }
-
-    await addItem({ title: 'Book dental check', subject: 'Anička' });
-    await expect(group(en['items.group.needs']).getByRole('listitem').filter({ hasText: 'Book dental check' })).toBeVisible();
-    const created = await serverItem('Book dental check');
-    expect(created).toMatchObject({ recurrence: null, attentionOn: null, attention: 'needs_attention', done: false });
-
-    await row('Book dental check').getByRole('button', { name: en['items.done'] }).click();
-    await expect(page.getByRole('status').filter({ hasText: en['items.notice.done'].replace('{title}', 'Book dental check') })).toBeVisible();
-    await expect(row('Book dental check')).toHaveCount(0);
-    // B1: below lg the bottom bar is fixed, so the notice must sit above it instead of painting over tabs the user
-    // cannot see (and clicking through to them).
-    const noticeCard = page.locator('[data-items-notice]');
-    const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
-    for (const [width, height] of [[768, 1024], [390, 740]] as const) {
-      await page.setViewportSize({ width, height });
-      await expect(noticeCard).toBeVisible();
-      await expectNoOverlap(noticeCard, householdNav, `completion notice and bottom bar at ${width}px`);
-      // It stays out of the page flow: only the positioning wrapper is fixed, the card is measured inside it.
-      expect(await noticeCard.evaluate((node) => getComputedStyle(node.parentElement!).position)).toBe('fixed');
-    }
-    await page.setViewportSize({ width: 1280, height: 720 });
-    const done = await serverItem('Book dental check', true);
-    expect(done.done).toBe(true);
-    const history = await serverCompletions(done.id);
-    expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({ nextAttentionOn: null, recurrence: null, undoneAt: null, completedOn: expectedCompletionDate });
-    expect(done.lastCompletedOn).toBe(expectedCompletionDate);
-
-    await page.getByRole('button', { name: en['items.undo'] }).click();
-    await expect(row('Book dental check')).toBeVisible();
-    const restored = await serverItem('Book dental check');
-    expect(restored).toMatchObject({ done: false, lastCompletedOn: null, attentionOn: null });
-    const afterUndo = await serverCompletions(done.id);
-    expect(afterUndo).toHaveLength(1);
-    expect(afterUndo[0].undoneAt).not.toBeNull();
-
-    await row('Book dental check').getByRole('button', { name: en['items.done'] }).click();
-    await expect(row('Book dental check')).toHaveCount(0);
-    const completedAgain = await serverItem('Book dental check', true);
-    expect(completedAgain).toMatchObject({ done: true, lastCompletedOn: expectedCompletionDate });
-    const secondHistory = await serverCompletions(done.id);
-    expect(secondHistory).toHaveLength(2);
-    expect(secondHistory[1]).toMatchObject({ completedOn: expectedCompletionDate });
-  });
 
   test('n3. a fluid weekly item (Repeat on, Fluid on) completed late counts from the completion day; undo restores it', async () => {
     const anchor = weeklyAnchor();
@@ -4051,12 +3988,45 @@ test.describe('Tendo production journey', () => {
       await expect(lightEditForm).toHaveCount(0);
 
       // An undone receipt is readable history, not an inactive control: it must meet 1.4.3 like any text.
-      // n1 left "Book dental check" done with one undone and one active receipt.
-      const undoneHistoryItem = await serverItem('Book dental check', true);
-      const undoneReceipts = (await serverCompletions(undoneHistoryItem.id)).filter((completion) => completion.undoneAt !== null);
+      // This step files its own one-off item and leaves it done with one undone and one active receipt through the
+      // public item and completion API (complete, undo, complete); n1 (recurrence-cadence.spec.ts) proves the same
+      // sequence through Done and Undo on Home.
+      const undoneHistoryTitle = 'Book dental check';
+      const undoneHistoryItemsPath = `/api/v1/households/${householdId}/items`;
+      const undoneHistoryCreate = await page.request.post(undoneHistoryItemsPath, {
+        headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n21-undone-history-${crypto.randomUUID()}` },
+        data: { title: undoneHistoryTitle, subjectId: await linkedPersonId(page.request, householdId, ownerLogin), recurrence: null },
+      });
+      expect(undoneHistoryCreate.status()).toBe(201);
+      const undoneHistoryPath = `${undoneHistoryItemsPath}/${(await undoneHistoryCreate.json() as { id: string }).id}`;
+      const completeUndoneHistoryItem = async (key: string) => {
+        const current = await page.request.get(undoneHistoryPath);
+        expect(current.status()).toBe(200);
+        const completion = await page.request.post(`${undoneHistoryPath}/completions`, {
+          headers: { Origin: baseURL, 'If-Match': current.headers()['etag']!, 'Idempotency-Key': `e2e-n21-undone-history-${key}-${crypto.randomUUID()}` },
+          data: { completedOn: expectedCompletionDate },
+        });
+        expect(completion.status()).toBe(201);
+        return (await completion.json() as { id: string }).id;
+      };
+      const firstUndoneHistoryReceipt = await completeUndoneHistoryItem('first');
+      const beforeUndoneHistoryUndo = await page.request.get(undoneHistoryPath);
+      expect(beforeUndoneHistoryUndo.status()).toBe(200);
+      const undoneHistoryUndo = await page.request.patch(`${undoneHistoryPath}/completions/${firstUndoneHistoryReceipt}`, {
+        headers: { Origin: baseURL, 'If-Match': beforeUndoneHistoryUndo.headers()['etag']! }, data: { undone: true },
+      });
+      expect(undoneHistoryUndo.status()).toBe(200);
+      await completeUndoneHistoryItem('second');
+      const undoneHistoryItem = await serverItem(undoneHistoryTitle, true);
+      expect(undoneHistoryItem).toMatchObject({ done: true, lastCompletedOn: expectedCompletionDate });
+      const undoneHistoryReceipts = await serverCompletions(undoneHistoryItem.id);
+      expect(undoneHistoryReceipts, 'item detail fixture has two receipts').toHaveLength(2);
+      expect(undoneHistoryReceipts.filter((completion) => completion.undoneAt === null), 'item detail fixture has one active receipt').toHaveLength(1);
+      const undoneReceipts = undoneHistoryReceipts.filter((completion) => completion.undoneAt !== null);
+      expect(undoneReceipts.map((completion) => completion.id), 'item detail fixture has exactly the undone first receipt').toEqual([firstUndoneHistoryReceipt]);
       expect(undoneReceipts.length, 'item detail fixture has an undone receipt').toBeGreaterThan(0);
       await auditPage.goto(`/items/${undoneHistoryItem.id}`);
-      await expect(auditPage).toHaveTitle('Book dental check — Tendo');
+      await expect(auditPage).toHaveTitle(`${undoneHistoryTitle} — Tendo`);
       const historySection = auditPage.getByRole('main').getByRole('heading', { level: 2, name: en['itemDetail.history'], exact: true }).locator('xpath=ancestor::section[1]');
       const undoneDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${undoneReceipts[0]!.completedOn}T00:00:00Z`));
       const undoneText = en['itemDetail.historyUndone'].replace('{date}', undoneDate);
@@ -4065,7 +4035,7 @@ test.describe('Tendo production journey', () => {
       expect(historyRows.filter((row) => row.kind === 'text' && !row.exempt && row.ratio !== null).length, 'undone history text measured').toBeGreaterThan(0);
       await auditPage.evaluate(() => localStorage.setItem('tendo.theme', 'dark'));
       await auditPage.goto(`/items/${undoneHistoryItem.id}`);
-      await expect(auditPage.getByRole('heading', { level: 1, name: 'Book dental check' })).toBeVisible();
+      await expect(auditPage.getByRole('heading', { level: 1, name: undoneHistoryTitle })).toBeVisible();
       await expect(auditPage.locator('html'), 'undone history dark preference applied').toHaveAttribute('data-theme', 'dark');
       const darkHistoryRows = await measureContrast(auditPage, 'item-detail-undone-history-dark');
       expect(darkHistoryRows.filter((row) => row.kind === 'text' && !row.exempt && row.ratio !== null).length, 'dark undone history text measured').toBeGreaterThan(0);
@@ -4968,7 +4938,7 @@ test.describe('Tendo production journey', () => {
         if (failure !== 'GET /api/v1/session 401') failures.push(failure);
       });
       // The session is opened through the context's own request client, so its cookie is this browser's. The sign-in
-      // screen itself is n1's and n7h's subject; here only the session matters. An attempt the throttle refuses is not
+      // screen itself is the subject of the journey's sign-in steps and n7h; here only the session matters. An attempt the throttle refuses is not
       // counted by the server, so waiting one out spends nothing; the attempt that is admitted must be a real sign-in.
       let signedIn = 0;
       await expect.poll(async () => {
