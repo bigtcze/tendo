@@ -1,10 +1,11 @@
 import { expect, type Request } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { ownedHouseholdTest, required, waitForSettledHome } from './appPage';
+import { linkedPersonId } from './itemsApi';
 
 // n13: Home loads subject labels in id batches for the rows it renders only, an archived subject still resolves
 // through that batch, Show more fetches just the newly seen subjects, and the add form's chooser walks the complete
-// active catalogue without ever asking for archived subjects. This spec owns a runner-seeded household and owner
+// active catalogue; its catalogue requests never ask for archived subjects. This spec owns a runner-seeded household and owner
 // (scripts/e2e_db_fixtures.py); the test provisions its own subjects and 30 in-progress items through that owner's
 // API session, so every subject Home can render or offer is one the household itself holds.
 const baseURL = required('E2E_BASE_URL');
@@ -74,6 +75,8 @@ test('n13. home batch-loads labels only for rendered subjects, including archive
   }));
   const initialUniqueSubjects = new Set(renderedItems.map((item) => item.subjectId));
   expect(initialUniqueSubjects.size).toBe(4);
+  // The household is this test's own, so the first page renders exactly its archived subject and the three it cycles.
+  expect([...initialUniqueSubjects].sort()).toEqual([archivedSubjectId, ...subjects.map((subject) => subject.id)].sort());
   const archivedRowSubject = main.locator('li[data-item-id]').filter({ hasText: visibleTitles[0]! }).locator('[data-subject-pill]').first();
   await expect(archivedRowSubject).toBeVisible();
   // V4 shows the subject as its own pill; an archived subject still resolves through the label batch.
@@ -97,6 +100,7 @@ test('n13. home batch-loads labels only for rendered subjects, including archive
   }));
   const newlySeen = [...new Set(allRenderedItems.map((item) => item.subjectId))].filter((id) => !initialUniqueSubjects.has(id));
   expect(newlySeen).toContain(extraSubjectId);
+  expect(newlySeen).toEqual([extraSubjectId]);
   await expect.poll(() => subjectRequests.length).toBe(beforeMore + (newlySeen.length ? 2 : 0));
   for (const url of subjectRequests.slice(beforeMore)) {
     expect(url.searchParams.getAll('id').sort()).toEqual(newlySeen.sort());
@@ -115,6 +119,9 @@ test('n13. home batch-loads labels only for rendered subjects, including archive
   }
   expect(expectedActiveIDs).toContain(extraSubjectId);
   expect(expectedActiveIDs).not.toContain(archivedSubjectId);
+  // The active catalogue is exactly the owner's linked person, the three cycled subjects and the extra one.
+  const ownerPersonId = await linkedPersonId(page.request, householdId, labelsLogin);
+  expect([...expectedActiveIDs].sort()).toEqual([ownerPersonId, ...subjects.map((subject) => subject.id), extraSubjectId].sort());
   const expectedActiveCount = expectedActiveIDs.length;
   const beforeAdd = subjectRequests.length;
   await main.getByRole('button', { name: en['items.add'], exact: true }).click();
