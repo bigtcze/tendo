@@ -12,7 +12,7 @@ import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './cont
 import { effectiveThemeColor } from './themeColor';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
 import { addDays, linkedPersonId, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerItem } from './itemsApi';
-import { accountMenu, accountSignOutName, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, formSignIn, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, type NewItem, signInSession, throttledSignIn, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, formSignIn, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, type NewItem, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
@@ -36,13 +36,9 @@ const problem503 = { type: 'about:blank', title: 'Unavailable', status: 503, cod
 const failedResponses = new Set<string>();
 let n17OfflineActive = false;
 let n17FailurePhaseActive = false;
-let n19PhaseActive = false;
-let n20OidcFailureActive = false;
 type InjectedFailure = { key: string; url: string };
 type FailureWindow = { injected: InjectedFailure[]; declared: string[]; observed: string[] };
 const failureWindows = new WeakMap<Page, FailureWindow>();
-const n19FailedResponses: string[] = [];
-const n20FailedResponses: string[] = [];
 const n17OfflineExpectedResources: RegExp[] = [];
 const n17ExpectedFailurePaths = new Set<string>();
 // Browser-initiated expected failures: anonymous session/setup/login attempts, deliberate stale save,
@@ -52,7 +48,6 @@ const expectedFailedPaths = new Set(['/api/v1/session']);
 // Expected console failures that must not be widened to every status of a path: `path status`, e.g.
 // `/api/v1/households/x/accounts 403`. A path in `expectedFailedPaths` would excuse any status on it.
 const expectedFailedStatuses = new Set<string>();
-let expectedSessionEndedPaths: Array<(path: string) => boolean> = [];
 
 function watch(page: Page) {
   page.on('console', (message: ConsoleMessage) => {
@@ -70,8 +65,6 @@ function watch(page: Page) {
     if (expectedFailedPaths.has(path)) return;
     const expectedStatus = message.text().match(/status of (\d{3})/)?.[1];
     if (expectedStatus && expectedFailedStatuses.has(`${path} ${expectedStatus}`)) return;
-    if (n19PhaseActive && expectedSessionEndedPaths.some((expected) => expected(path)) && message.text().includes('status of 401')) return;
-    if (n20OidcFailureActive && path === '/api/v1/auth/oidc' && message.text().includes('status of 503')) return;
     problems.push(`console: ${message.text()}`);
   });
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
@@ -88,16 +81,9 @@ function watch(page: Page) {
       const failure = `${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`;
       const window = failureWindows.get(page);
       if (window) { window.observed.push(failure); return; }
-      if (n19PhaseActive) n19FailedResponses.push(failure);
-      else if (n20OidcFailureActive && failure === 'GET /api/v1/auth/oidc 503') n20FailedResponses.push(failure);
-      else failedResponses.add(failure);
+      failedResponses.add(failure);
     }
   });
-}
-
-async function signOutFromMenu(page: Page) {
-  await accountMenu(page).click();
-  await page.getByRole('banner').getByRole('button', { name: accountSignOutName }).click();
 }
 
 /**
@@ -140,7 +126,6 @@ test.describe.configure({ mode: 'serial' });
 test.describe('Tendo production journey', () => {
   let page: Page;
   let householdId = '';
-  let sessionToken = '';
   let vehicleId = '';
   let lastAdminRefusal = '';
   let memberAdminRefusal = '';
@@ -1854,8 +1839,7 @@ test.describe('Tendo production journey', () => {
     const signedIn = (await (await page.request.get('/api/v1/session')).json()) as { login: string; defaultHouseholdId: string };
     expect(signedIn.login).toBe(ownerLogin);
     expect(signedIn.defaultHouseholdId).toBe(householdId);
-    sessionToken = (await page.context().cookies()).find((cookie) => cookie.name === 'tendo_session')?.value ?? '';
-    expect(sessionToken).not.toBe('');
+    expect((await page.context().cookies()).find((cookie) => cookie.name === 'tendo_session')?.value ?? '').not.toBe('');
 
     // A previously linked identity signs in with one click and no continuation.
     const continuationNavigations: string[] = [];
@@ -1876,8 +1860,7 @@ test.describe('Tendo production journey', () => {
       continuationNavigations.some((url) => new URL(url).hash === '#oidc=continue'),
       'a linked identity never lands on the continuation',
     ).toBe(false);
-    sessionToken = (await page.context().cookies()).find((cookie) => cookie.name === 'tendo_session')?.value ?? '';
-    expect(sessionToken).not.toBe('');
+    expect((await page.context().cookies()).find((cookie) => cookie.name === 'tendo_session')?.value ?? '').not.toBe('');
     await page.unroute(authorize);
 
     // First-login choice and the conflict row run on isolated pages, so the shared console/response
@@ -3389,180 +3372,6 @@ test.describe('Tendo production journey', () => {
     }
     if (primaryFailure) throw primaryFailure;
     if (cleanupFailure) throw cleanupFailure;
-  });
-
-  test('n19. an ended session explains the sign-out on the login screen', async () => {
-    // The closing form sign-in may wait out the shared sign-in throttle's one-minute window.
-    test.setTimeout(120_000);
-    // Home chains summary -> group pages -> subject labels; revoke only after that chain has settled, otherwise a late
-    // background 401 (CI run 40081332586: GET /subjects) ends the session before the navigation under test.
-    await page.goto('/');
-    await waitForSettledHome(page, householdName);
-    const cookies = await page.context().cookies();
-    const sessionCookie = cookies.find((cookie) => cookie.name === 'tendo_session' || cookie.name === '__Host-tendo_session');
-    expect(sessionCookie).toBeDefined();
-
-    const fresh = await request.newContext({ baseURL });
-    n19FailedResponses.length = 0;
-    expectedSessionEndedPaths = ['/items/summary', '/subjects', '/members'].map((suffix) => (path) => path === `/api/v1/households/${householdId}${suffix}`);
-    n19PhaseActive = true;
-    const n19ThrottleRefusals: string[] = [];
-    try {
-      const revoked = await fresh.delete('/api/v1/session', {
-        headers: { Cookie: `${sessionCookie!.name}=${sessionCookie!.value}`, Origin: baseURL },
-      });
-      expect(revoked.status()).toBe(204);
-      const allItemsLink = page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['nav.allItems'], exact: true });
-      await expect(allItemsLink).toBeVisible();
-      await page.evaluate(() => {
-        const link = [...document.querySelectorAll<HTMLAnchorElement>('nav a')].find((candidate) => candidate.getAttribute('href') === '/items');
-        if (!link) throw new Error('All items navigation link is missing');
-        link.click();
-      });
-      await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-      await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeFocused();
-      await expect(page.getByRole('status')).toHaveText(en['login.sessionEnded']);
-      await expectNoAxeViolations(page, 'login-session-ended');
-      const loginZoom = await page.context().newCDPSession(page);
-      for (const [percent, width] of [[200, 640], [400, 320]] as const) {
-        await loginZoom.send('Emulation.setDeviceMetricsOverride', { width, height: 400, deviceScaleFactor: percent / 100, mobile: false });
-        const measured = await page.evaluate(() => ({ width: window.innerWidth, dpr: window.devicePixelRatio, overflow: document.documentElement.scrollWidth - window.innerWidth }));
-        expect(measured.width).toBe(width);
-        expect(measured.dpr).toBe(percent / 100);
-        expect(measured.overflow, `${percent}% zoom login`).toBeLessThanOrEqual(0);
-      }
-      await loginZoom.send('Emulation.clearDeviceMetricsOverride');
-      await loginZoom.detach();
-      n19ThrottleRefusals.push(...await formSignIn(page, ownerLogin, ownerPassword));
-      await waitForSettledHome(page, householdName);
-    } finally {
-      n19PhaseActive = false;
-      await fresh.dispose();
-    }
-    // Checked after the phase ends so every failure recorded during it is examined.
-    const expectedN19Failures = [`GET /api/v1/households/${householdId}/items/summary 401`, `GET /api/v1/households/${householdId}/subjects 401`, `GET /api/v1/households/${householdId}/members 401`];
-    // Which of the three household reads reach the server before sign-in replaces the screen is timing-dependent.
-    expect(n19FailedResponses).toContain(expectedN19Failures[0]);
-    expect(n19FailedResponses.filter((entry) => !expectedN19Failures.includes(entry)), 'n19 failures must be only session-ended household 401s and the sign-in throttle refusals it waited out').toEqual(n19ThrottleRefusals);
-    sessionToken = (await page.context().cookies()).find((cookie) => cookie.name === 'tendo_session' || cookie.name === '__Host-tendo_session')?.value ?? '';
-    expect(sessionToken).not.toBe('');
-  });
-
-  test('o. sign out returns to login and revokes the session server-side', async () => {
-    await waitForSettledHome(page, householdName);
-    await signOutFromMenu(page);
-    await expect(page.getByRole('heading', { name: en['login.title'] })).toBeVisible();
-    // Replay the old cookie from a clean client: only server-side revocation can make this fail.
-    const fresh = await request.newContext({ baseURL });
-    try {
-      const replay = await fresh.get('/api/v1/session', { headers: { Cookie: `tendo_session=${sessionToken}` } });
-      expect(replay.status()).toBe(401);
-    } finally {
-      await fresh.dispose();
-    }
-  });
-
-  test('p. wrong password shows an alert and clears the password field', async () => {
-    // The attempt may wait out the shared sign-in throttle's one-minute window; the server must then refuse it as 401.
-    test.setTimeout(120_000);
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: en['login.title'] })).toBeVisible();
-    signInThrottleRefusals.push(...await formSignIn(page, ownerLogin, 'definitely the wrong password', 401));
-    await expect(page.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
-    await expect(page.getByLabel(en['login.password'])).toHaveValue('');
-    await expectNoAxeViolations(page, 'login-error');
-  });
-
-  test('q. keyboard order from the top of the page is skip link, login, password, submit; Enter submits', async () => {
-    // The keyboard sign-in may wait out the shared sign-in throttle's one-minute window.
-    test.setTimeout(120_000);
-    await page.goto('/');
-    const login = page.getByLabel(en['login.login'], { exact: true });
-    await expect(login).toBeVisible();
-    await expect(page.locator('body')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: en['app.skipToContent'] })).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(login).toBeFocused();
-    await page.keyboard.type(ownerLogin);
-    await page.keyboard.press('Tab');
-    await expect(page.getByLabel(en['login.password'])).toBeFocused();
-    await page.keyboard.type(ownerPassword);
-    await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: en['login.submit'], exact: true })).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    const passwordField = page.getByLabel(en['login.password']);
-    await expect(passwordField).toBeFocused();
-    const submitWithEnter = async () => {
-      const [answer] = await Promise.all([
-        page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session'),
-        page.keyboard.press('Enter'),
-      ]);
-      return answer.status();
-    };
-    // The shared sign-in throttle may refuse the attempt (it does not count a refusal). The form then shows its throttle
-    // alert, clears the password and focuses it, so the retry stays on the keyboard: type the password, Enter again.
-    let status = await submitWithEnter();
-    await expect.poll(async () => {
-      if (status !== 429) return status;
-      await expect(page.getByRole('alert').filter({ hasText: en['login.error.rateLimited'] })).toBeVisible();
-      signInThrottleRefusals.push(throttledSignIn);
-      await expect(passwordField).toBeFocused();
-      await page.keyboard.type(ownerPassword);
-      status = await submitWithEnter();
-      return status;
-    }, { message: `${ownerLogin} keyboard sign-in waits only for the sign-in throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
-    expect(status, `${ownerLogin} keyboard sign-in answer`).toBe(201);
-    await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-  });
-
-  test('n20. login recovers from a temporary sign-in options outage', async ({ browser }) => {
-    const context = await browser.newContext({ baseURL, locale: 'en-US' });
-    const loginPage = await context.newPage();
-    watch(loginPage);
-    let oidcRequests = 0;
-    await loginPage.route(`${baseURL}/api/v1/auth/oidc`, async (route) => {
-      if (route.request().method() !== 'GET') return route.continue();
-      oidcRequests += 1;
-      if (oidcRequests === 1) {
-        n20OidcFailureActive = true;
-        await route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', title: 'unavailable', status: 503 }) });
-      } else {
-        await route.continue();
-      }
-    });
-    try {
-      await loginPage.goto('/');
-      await expect(loginPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-      await expect(loginPage.getByRole('status').filter({ hasText: en['login.oidc.loadError'] })).toHaveText(en['login.oidc.loadError']);
-      await expect(loginPage.getByRole('button', { name: en['login.oidc.submit'].replace('{provider}', 'OIDC Smoke Provider'), exact: true })).toHaveCount(0);
-      await expectNoAxeViolations(loginPage, 'login-oidc-recovery');
-      await loginPage.getByRole('button', { name: 'Čeština', exact: true }).click();
-      await expect(loginPage.getByRole('heading', { level: 1, name: cs['login.title'] })).toBeVisible();
-      await expect(loginPage.getByRole('status').filter({ hasText: cs['login.oidc.loadError'] })).toHaveText(cs['login.oidc.loadError']);
-      const cdp = await context.newCDPSession(loginPage);
-      for (const [percent, width] of [[200, 640], [400, 320]] as const) {
-        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 400, deviceScaleFactor: percent / 100, mobile: false });
-        const measured = await loginPage.evaluate(() => ({ cssWidth: window.innerWidth, dpr: window.devicePixelRatio, overflow: document.documentElement.scrollWidth - window.innerWidth }));
-        expect(measured.cssWidth).toBe(width);
-        expect(measured.dpr).toBe(percent / 100);
-        expect(measured.overflow, `login ${percent}% overflow`).toBeLessThanOrEqual(0);
-      }
-      await cdp.detach();
-      await loginPage.setViewportSize({ width: 320, height: 740 });
-      const overflow = await loginPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow, '320px horizontal overflow on Czech login').toBeLessThanOrEqual(0);
-
-      await loginPage.getByRole('button', { name: cs['app.error.retry'], exact: true }).click();
-      const providerButton = loginPage.getByRole('button', { name: cs['login.oidc.submit'].replace('{provider}', 'OIDC Smoke Provider'), exact: true });
-      await expect(providerButton).toBeVisible();
-      await expect(providerButton).toBeFocused();
-      expect(oidcRequests).toBe(2);
-    } finally {
-      n20OidcFailureActive = false;
-      await context.close();
-    }
-    expect(n20FailedResponses).toEqual(['GET /api/v1/auth/oidc 503']);
   });
 
   test('n21. exploratory accessibility evidence: route semantics, target sizing, and zoom layouts', async ({ browser }) => {
