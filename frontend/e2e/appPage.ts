@@ -75,6 +75,12 @@ export const accountMenu = (page: Page) => page.getByRole('banner').getByRole('b
 /** Sign out inside the open account menu, in either language. */
 export const accountSignOutName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.signOut'])).join('|')})$`);
 
+/** Signs out through the header's account menu, as a user does. */
+export async function signOutFromMenu(page: Page) {
+  await accountMenu(page).click();
+  await page.getByRole('banner').getByRole('button', { name: accountSignOutName }).click();
+}
+
 /**
  * Proves two page boxes never share a pixel: the floating notice must clear the bar it hovers over, and a
  * focused row control must stay clear of the notice. Both boxes come from the live layout, not from classes.
