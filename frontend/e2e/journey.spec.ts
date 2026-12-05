@@ -1432,9 +1432,9 @@ test.describe('Tendo production journey', () => {
   //
   // It spends no local sign-in attempt, deliberately. The local sign-in throttle admits ten attempts per client IP and
   // minute, shared with every self-contained spec of the run; each form sign-in waits a refusal out (formSignIn), so
-  // one more attempt here would only make a later step wait instead of proving anything. The invitation is therefore accepted through the endpoint the /invite screen itself
-  // posts to (that screen is covered by n7 and n25) rather than through the screen, which signs the new account in;
-  // n7h makes the one attempt this slice needs, long after that window.
+  // one more attempt here would only make a later step wait instead of proving anything. The invitation is therefore
+  // accepted through the endpoint the /invite screen itself posts to (that screen is covered by n7 and n25) rather
+  // than through the screen, which signs the new account in; n7h makes the one attempt this slice needs.
   test('n7g. the installation administrator deletes an account everywhere, and it can no longer sign in', async () => {
     test.setTimeout(120_000);
     // This step drives a phone viewport; it is restored even on a failed assertion.
