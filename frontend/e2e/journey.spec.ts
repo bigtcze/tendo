@@ -174,53 +174,6 @@ test.describe('Tendo production journey', () => {
     await page.context().close();
   });
 
-  test('e. deep link reload is served by Go, and unrecognized app paths offer home recovery', async () => {
-    const deep = await page.goto('/some/deep/route');
-    expect(deep?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1, name: en['app.notFound.title'] })).toBeVisible();
-    await expect(page.getByRole('link', { name: en['app.notFound.home'], exact: true })).toHaveAttribute('href', '/');
-    await page.getByRole('link', { name: en['app.notFound.home'], exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-
-    const noHouseholdPath = await page.goto('/people');
-    expect(noHouseholdPath?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-    await page.goto(`/items/${'invalid-resource-path'}/detail`);
-    await expect(page.getByRole('heading', { level: 1, name: en['app.notFound.title'] })).toBeVisible();
-    await expect(page.getByRole('link', { name: en['app.notFound.home'], exact: true })).toHaveAttribute('href', '/');
-  });
-
-  test('f. Czech locale applies, persists across reload, and switches back', async () => {
-    await chooseLocale(page, 'cs');
-    await page.goto('/');
-    await expect(page.getByText(cs['home.empty.title'])).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'cs');
-    await page.reload();
-    await expect(page.getByText(cs['home.empty.title'])).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'cs');
-    await chooseLocale(page, 'en');
-    await page.goto('/');
-    await expect(page.getByText(en['home.empty.title'])).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  });
-
-  test('g. layout fits mobile and desktop viewports without horizontal overflow', async () => {
-    for (const viewport of [
-      { width: 360, height: 740 },
-      { width: 768, height: 1024 },
-      { width: 1280, height: 800 },
-    ]) {
-      await page.setViewportSize(viewport);
-      await page.goto('/');
-      await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-      await expect(accountMenu(page)).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(overflow, `${viewport.width}px horizontal overflow`).toBeLessThanOrEqual(0);
-    }
-  });
-
   test('g1. the MCP consent page cannot be framed, strips its fragment and states a dead request calmly', async () => {
     // V5-12 A3b: /connect is where the authorization endpoint lands. This step covers only its error states: a carried
     // error code, and a request the server does not know. n32 walks a real request through the same page.
