@@ -58,7 +58,8 @@ test('axe scan survives earlier role and label lookups on aria-labelledby markup
 });
 
 test('owner journeys stay accessible in Firefox and WebKit', async ({ page, browserName }) => {
-  test.setTimeout(180_000);
+  // Includes room for the form sign-in to wait out the shared sign-in throttle's one-minute window.
+  test.setTimeout(255_000);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
   // The form sign-in waits out the shared sign-in throttle, which every spec of the run draws on.

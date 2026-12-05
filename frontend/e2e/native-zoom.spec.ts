@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
-import { required, signIn, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { formSignIn, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { addDays, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 import { pageLedger } from './pageLedger';
 
@@ -25,7 +25,8 @@ const zoomHouseholdName = `${zoomLogin} household`;
 // DPR 2 (200 %) or 320 CSS px and DPR 4 (400 %), as when a user picks that zoom level.
 
 test('n23. real browser page zoom: sign in and manage an item at 200 %, every household route at 400 %', async () => {
-  test.setTimeout(180_000);
+  // Includes room for the form sign-in to wait out the shared sign-in throttle's one-minute window.
+  test.setTimeout(255_000);
   const title = 'Native zoom: clean the cooker hood';
   const renamed = 'Native zoom: clean the cooker hood filter';
   const anchor = addDays(pragueDate(e2eClockNow), -3);
@@ -84,7 +85,10 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     revokeBootProbe();
     await measure(zoomed, 200, 'login');
     await inView(zoomed.getByRole('button', { name: en['login.submit'], exact: true }), 'Sign in at 200%');
-    await signIn(zoomed, zoomLogin, existingAccountPassword);
+    // The sign-in waits out the shared sign-in throttle; each refusal it waited out joins the zoomed page's ledger.
+    const revokeThrottle = ledger.allow('/api/v1/session', 429);
+    const throttleRefusals = await formSignIn(zoomed, zoomLogin, existingAccountPassword);
+    revokeThrottle();
     await waitForSettledHome(zoomed, zoomHouseholdName);
     await measure(zoomed, 200, 'home');
 
@@ -214,8 +218,8 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
       await inView(deep.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['nav.home'], exact: true }), `${route.name} navigation at 400%`);
       await measure(deep, 400, `${route.name} after scrolling to its controls`);
     }
-    // Exact ledgers: the zoomed page's one boot-probe 401, and nothing from the 400% pages.
-    ledger.assertClean(['GET /api/v1/session 401']);
+    // Exact ledgers: the zoomed page's one boot-probe 401 and any sign-in throttle refusals, nothing from the 400% pages.
+    ledger.assertClean(['GET /api/v1/session 401', ...throttleRefusals]);
     deepLedger.assertClean([]);
   } catch (error) {
     primaryFailure = error;

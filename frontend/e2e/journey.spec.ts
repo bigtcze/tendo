@@ -654,7 +654,7 @@ test.describe('Tendo production journey', () => {
 
   test('n7b. the Admin center changes roles, refuses the last admin, and stays closed to members', async ({ browser }) => {
     // Includes room for the member's form sign-in to wait out the shared sign-in throttle's one-minute window.
-    test.setTimeout(180_000);
+    test.setTimeout(195_000);
     // This test drives several viewports; the one it inherited is restored even when an assertion fails.
     const originalViewport = page.viewportSize();
     const accountsPath = `/api/v1/households/${householdId}/accounts`;
@@ -792,7 +792,7 @@ test.describe('Tendo production journey', () => {
 
   test('n7c. an administrator resets a member’s password, and the one-time link signs the member out', async ({ browser }) => {
     // Three form sign-ins, each of which may wait out the shared sign-in throttle's one-minute window, as n31's may.
-    test.setTimeout(180_000);
+    test.setTimeout(195_000);
     const accountsPath = `/api/v1/households/${householdId}/accounts`;
     const membersPath = `/api/v1/households/${householdId}/members`;
     const memberLogin = 'member_e2e';
@@ -1431,8 +1431,8 @@ test.describe('Tendo production journey', () => {
   // step addresses people by name or id and reads household counts from the server.
   //
   // It spends no local sign-in attempt, deliberately. The local sign-in throttle admits ten attempts per client IP and
-  // minute and the steps from n7 to n31 spend all ten between them, so one more attempt here would rate-limit n31
-  // instead of proving anything. The invitation is therefore accepted through the endpoint the /invite screen itself
+  // minute, shared with every self-contained spec of the run; each form sign-in waits a refusal out (formSignIn), so
+  // one more attempt here would only make a later step wait instead of proving anything. The invitation is therefore accepted through the endpoint the /invite screen itself
   // posts to (that screen is covered by n7 and n25) rather than through the screen, which signs the new account in;
   // n7h makes the one attempt this slice needs, long after that window.
   test('n7g. the installation administrator deletes an account everywhere, and it can no longer sign in', async () => {
@@ -1817,6 +1817,8 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n9. one-click provider sign-in replaces Account pairing; first logins choose an account', async ({ browser }) => {
+    // The visitor's form sign-in may wait out the shared sign-in throttle's one-minute window.
+    test.setTimeout(120_000);
     const provider = 'OIDC Smoke Provider';
     await page.goto('/');
     const oidcRequests: string[] = [];
@@ -3519,6 +3521,7 @@ test.describe('Tendo production journey', () => {
   });
 
   test('q. keyboard order from the top of the page is skip link, login, password, submit; Enter submits', async () => {
+    // The keyboard sign-in may wait out the shared sign-in throttle's one-minute window.
     test.setTimeout(120_000);
     await page.goto('/');
     const login = page.getByLabel(en['login.login'], { exact: true });
@@ -4849,8 +4852,8 @@ test.describe('Tendo production journey', () => {
 
   // V5-10 C2 continuation: the password the deleted account set when it accepted its invitation must no longer sign
   // in. It is the one thing only a real sign-in attempt can show, and it cannot live in n7g — the sign-in budget note
-  // there explains why. This step runs after n29, whose sign-ins are minutes past, so the two attempts below are the
-  // only ones in their window.
+  // there explains why. The self-contained specs draw on the same per-IP budget, so both attempts below go through
+  // formSignIn: a throttle refusal is waited out, and the admitted attempt must answer exactly 401, then 201.
   test('n7h. the deleted account can no longer sign in, while a live account still can', async ({ browser }) => {
     // Each of its two form sign-ins may wait out the shared sign-in throttle's one-minute window.
     test.setTimeout(180_000);
