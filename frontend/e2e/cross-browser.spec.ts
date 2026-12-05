@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { analyzeWcag, expectNoAxeViolations } from './a11y';
 import { focusIndicatorSignature, hasPaintedFocusIndicator } from './focusIndicator';
+import { formSignIn } from './appPage';
 import { linkedPersonId } from './itemsApi';
 
 const password = process.env.E2E_OWNER_PASSWORD;
@@ -57,12 +58,12 @@ test('axe scan survives earlier role and label lookups on aria-labelledby markup
 });
 
 test('owner journeys stay accessible in Firefox and WebKit', async ({ page, browserName }) => {
-  test.setTimeout(180_000);
+  // Includes room for the form sign-in to wait out the shared sign-in throttle's one-minute window.
+  test.setTimeout(255_000);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-  await page.getByLabel(en['login.login'], { exact: true }).fill('owner_e2e');
-  await page.getByLabel(en['login.password']).fill(password!);
-  await page.getByRole('button', { name: en['login.submit'], exact: true }).click();
+  // The form sign-in waits out the shared sign-in throttle, which every spec of the run draws on.
+  await formSignIn(page, 'owner_e2e', password!);
   await expect(page.getByRole('navigation', { name: en['nav.label'] })).toBeVisible();
 
   // The existing item this test searches for and opens on item detail. It files the item itself through the public
