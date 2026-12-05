@@ -77,6 +77,16 @@ test('owner journeys stay accessible in Firefox and WebKit', async ({ page, brow
     data: { title: searchedTitle, subjectId: await linkedPersonId(page.request, ownerHouseholdId, 'owner_e2e'), recurrence: null },
   });
   expect(searchedCreate.status()).toBe(201);
+  // The subject the add form files its items under. The test creates it through the public API and picks it by name,
+  // so the add form does not depend on subjects another spec created in the shared owner household.
+  const formSubjectName = `Cross-browser ${browserName} shelf ${crypto.randomUUID().slice(0, 8)}`;
+  const formSubjectCreate = await page.request.post(`/api/v1/households/${ownerHouseholdId}/subjects`, {
+    headers: { Origin: baseURL, 'Idempotency-Key': `e2e-cross-browser-subject-${browserName}-${crypto.randomUUID()}` },
+    data: { name: formSubjectName, type: 'home' },
+  });
+  expect(formSubjectCreate.status()).toBe(201);
+  const formSubject = await formSubjectCreate.json() as { id: string; name: string };
+  expect(formSubject.name).toBe(formSubjectName);
 
   const uniqueTitle = (width: number) => `Cross-browser ${browserName} ${width} ${Date.now()}`;
   const assertViewport = async (path: string, heading: string, width: number, theme: 'light' | 'dark') => {
@@ -139,7 +149,7 @@ test('owner journeys stay accessible in Firefox and WebKit', async ({ page, brow
     const form = page.getByRole('form', { name: en['items.add.formLabel'] });
     const itemTitle = uniqueTitle(width);
     await form.getByLabel(en['items.title'], { exact: true }).fill(itemTitle);
-    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ index: 1 });
+    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: formSubjectName });
     await form.getByRole('button', { name: en['items.add.submit'], exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: itemTitle })).toContainText(itemTitle);
     const session = await page.request.get('/api/v1/session');
@@ -147,8 +157,9 @@ test('owner journeys stay accessible in Firefox and WebKit', async ({ page, brow
     const { defaultHouseholdId } = await session.json() as { defaultHouseholdId: string };
     const activeItems = await page.request.get(`/api/v1/households/${defaultHouseholdId}/items?limit=100&done=false`);
     expect(activeItems.status()).toBe(200);
-    const createdItem = ((await activeItems.json()) as { items: Array<{ id: string; title: string; done: boolean }> }).items.find((item) => item.title === itemTitle && !item.done);
+    const createdItem = ((await activeItems.json()) as { items: Array<{ id: string; title: string; done: boolean; subjectId: string }> }).items.find((item) => item.title === itemTitle && !item.done);
     expect(createdItem, `${browserName} created item persists after add`).toBeDefined();
+    expect(createdItem!.subjectId, `${browserName} created item is filed under the chosen subject`).toBe(formSubject.id);
     const itemId = createdItem!.id;
     // Search immediately after the API confirms the create, without visiting detail or completing first. This
     // reproduces the reported search-after-add path with a fresh All items page and both submit mechanisms.

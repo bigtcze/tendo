@@ -37,13 +37,24 @@ test('future one-off item crosses midnight into needs attention', async ({ page 
   const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const group = (name: string) => page.getByRole('heading', { level: 2, name: new RegExp(`^${escapeRegExp(name)}(\\s|$)`) }).locator('xpath=ancestor::section[1]');
   const row = (name: string) => group(name).getByRole('listitem').filter({ hasText: title });
+  // The subject both phases file their items under. The test creates it through the public API and picks it by name,
+  // so it does not depend on subjects another project's spec created in the shared owner household. The fixed
+  // Idempotency-Key makes the after phase's identical create replay the before phase's subject.
+  const subjectName = 'E2E clock subject';
+  const subjectCreate = await page.request.post(`/api/v1/households/${householdId}/subjects`, {
+    headers: { Origin: baseURL, 'Idempotency-Key': 'e2e-clock-subject' },
+    data: { name: subjectName, type: 'home' },
+  });
+  expect(subjectCreate.status()).toBe(201);
+  const subject = await subjectCreate.json() as { id: string; name: string };
+  expect(subject.name).toBe(subjectName);
 
   if (phase === 'before') {
     await page.getByRole('button', { name: en['items.add'], exact: true }).click();
     const form = page.getByRole('form', { name: en['items.add.formLabel'] });
     await expect(form.getByRole('switch', { name: en['items.repeat'], exact: true })).not.toBeChecked();
     await form.getByLabel(en['items.title']).fill(title);
-    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: 'Anička' });
+    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: subjectName });
     await form.getByLabel(en['items.attentionDate']).fill('2026-01-16');
     await form.getByRole('button', { name: en['items.add.submit'] }).click();
     await expect(form).toHaveCount(0);
@@ -57,7 +68,7 @@ test('future one-off item crosses midnight into needs attention', async ({ page 
     expect(response.status()).toBe(200);
     fixture = { id: found!.id, etag: response.headers()['etag']!, householdId, body: await response.json() as Record<string, unknown> };
     expect(fixture.etag).toBeTruthy();
-    expect(fixture.body).toMatchObject({ attention: 'upcoming', attentionOn: '2026-01-16', workflowState: 'open', done: false, archived: false, recurrence: null });
+    expect(fixture.body).toMatchObject({ attention: 'upcoming', attentionOn: '2026-01-16', workflowState: 'open', done: false, archived: false, recurrence: null, subjectId: subject.id });
     const completions = await page.request.get(`/api/v1/households/${householdId}/items/${fixture.id}/completions`);
     expect(completions.status()).toBe(200);
     expect((await completions.json()).items).toEqual([]);
@@ -82,7 +93,7 @@ test('future one-off item crosses midnight into needs attention', async ({ page 
     const form = page.getByRole('form', { name: en['items.add.formLabel'] });
     await expect(form.getByRole('switch', { name: en['items.repeat'], exact: true })).not.toBeChecked();
     await form.getByLabel(en['items.title']).fill(disposableTitle);
-    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: 'Anička' });
+    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: subjectName });
     await form.getByRole('button', { name: en['items.add.submit'] }).click();
     await expect(form).toHaveCount(0);
     const createdItems = await page.request.get(`/api/v1/households/${householdId}/items?done=false`);
