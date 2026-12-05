@@ -110,6 +110,36 @@ export async function signIn(page: Page, login: string, password: string) {
   await page.getByRole('button', { name: en['login.submit'], exact: true }).click();
 }
 
+/** The failed response a sign-in the throttle refuses adds to a page's ledger. */
+export const throttledSignIn = 'POST /api/v1/session 429';
+
+/**
+ * Signs in through the visible sign-in form, as a user does, and waits out the shared sign-in throttle the way
+ * signInSession does. The throttle admits ten attempts per client IP and minute across every spec of a run and does
+ * not count a refusal, so a refused attempt spends nothing: it must show the form's throttle alert and is tried again.
+ * The admitted attempt must answer exactly `expected`. Returns one `throttledSignIn` entry per refusal, so the caller
+ * can add them to its page's exact failed-response ledger; a caller that waits out a refusal needs a test budget
+ * beyond the throttle's one-minute window.
+ */
+export async function formSignIn(page: Page, login: string, password: string, expected: 201 | 401 = 201): Promise<string[]> {
+  const refusals: string[] = [];
+  let status = 0;
+  await expect.poll(async () => {
+    const [answer] = await Promise.all([
+      page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session'),
+      signIn(page, login, password),
+    ]);
+    status = answer.status();
+    if (status === 429) {
+      await expect(page.getByRole('alert').filter({ hasText: en['login.error.rateLimited'] })).toBeVisible();
+      refusals.push(throttledSignIn);
+    }
+    return status;
+  }, { message: `${login} form sign-in waits only for the sign-in throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
+  expect(status, `${login} form sign-in answer`).toBe(expected);
+  return refusals;
+}
+
 /**
  * Signed-in language choice lives on Account; the signed-in shell has no footer switch. Navigates to Account,
  * selects the locale and verifies the document language, leaving the page on Account.

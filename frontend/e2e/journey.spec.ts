@@ -12,7 +12,7 @@ import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './cont
 import { effectiveThemeColor } from './themeColor';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
 import { addDays, linkedPersonId, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor, type ServerItem } from './itemsApi';
-import { accountMenu, accountSignOutName, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, signIn, type NewItem, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, accountSignOutName, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, formSignIn, group as sharedGroup, homeHeadings, householdSelector, required, row as sharedRow, type NewItem, signInSession, throttledSignIn, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
@@ -149,6 +149,9 @@ test.describe('Tendo production journey', () => {
   let passwordChangeFailures: string[] = [];
   let connectGoneRefusal = '';
   let n32FailedResponses: string[] = [];
+  // Form sign-ins on pages this journey judges through `watch` wait out the shared sign-in throttle (formSignIn); each
+  // refusal they waited out is recorded here and joins step r's exact set of failed responses.
+  const signInThrottleRefusals: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
     // Onboarding (the `onboarding` project) has already created the owner and the household; this journey signs the
@@ -519,7 +522,8 @@ test.describe('Tendo production journey', () => {
   const addItem = (options: NewItem) => sharedAddItem(page, options);
 
   test('n7. an owner invites a second person who joins as a member with member-only access', async ({ browser }) => {
-    test.setTimeout(60_000);
+    // The member's form sign-in may wait out the shared sign-in throttle's one-minute window.
+    test.setTimeout(150_000);
     await page.goto('/');
     await page.getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(page).toHaveURL(/\/members$/);
@@ -600,9 +604,7 @@ test.describe('Tendo production journey', () => {
       await expect(memberPage.getByRole('status')).toContainText(en['invite.error.invalid']);
       await expect(memberPage.locator('#invite-login')).toHaveCount(0);
       await memberPage.goto('/');
-      await memberPage.locator('#login').fill('member_e2e');
-      await memberPage.locator('#password').fill(`${ownerPassword}-member`);
-      await memberPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
+      const memberThrottleRefusals = await formSignIn(memberPage, 'member_e2e', `${ownerPassword}-member`);
       await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
 
       const invitationPath = `/api/v1/households/${householdId}/invitations`;
@@ -629,6 +631,8 @@ test.describe('Tendo production journey', () => {
       const expectedMemberFailures = [
         `POST /api/v1/auth/invitations/accept 404`,
         `POST /api/v1/invitations/accept 404`,
+        // The member ledger is a set, so any number of waited-out throttle refusals is one entry.
+        ...new Set(memberThrottleRefusals),
       ];
       expect([...memberFailedResponses].sort()).toEqual(expectedMemberFailures.sort());
       expect(memberProblems).toEqual([]);
@@ -649,7 +653,8 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n7b. the Admin center changes roles, refuses the last admin, and stays closed to members', async ({ browser }) => {
-    test.setTimeout(120_000);
+    // Includes room for the member's form sign-in to wait out the shared sign-in throttle's one-minute window.
+    test.setTimeout(180_000);
     // This test drives several viewports; the one it inherited is restored even when an assertion fails.
     const originalViewport = page.viewportSize();
     const accountsPath = `/api/v1/households/${householdId}/accounts`;
@@ -716,9 +721,7 @@ test.describe('Tendo production journey', () => {
         await trackInFlightApiFetches(memberPage);
         watch(memberPage);
         await memberPage.goto('/');
-        await memberPage.locator('#login').fill('member_e2e');
-        await memberPage.locator('#password').fill(`${ownerPassword}-member`);
-        await memberPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
+        signInThrottleRefusals.push(...await formSignIn(memberPage, 'member_e2e', `${ownerPassword}-member`));
         await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
         const memberNav = memberPage.getByRole('navigation', { name: en['nav.label'] });
         await expect(memberNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeVisible();
@@ -788,7 +791,8 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n7c. an administrator resets a member’s password, and the one-time link signs the member out', async ({ browser }) => {
-    test.setTimeout(120_000);
+    // Three form sign-ins, each of which may wait out the shared sign-in throttle's one-minute window, as n31's may.
+    test.setTimeout(180_000);
     const accountsPath = `/api/v1/households/${householdId}/accounts`;
     const membersPath = `/api/v1/households/${householdId}/members`;
     const memberLogin = 'member_e2e';
@@ -814,9 +818,7 @@ test.describe('Tendo production journey', () => {
     watch(memberPage);
     try {
       await memberPage.goto('/');
-      await memberPage.locator('#login').fill(memberLogin);
-      await memberPage.locator('#password').fill(oldPassword);
-      await memberPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
+      signInThrottleRefusals.push(...await formSignIn(memberPage, memberLogin, oldPassword));
       await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
 
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -879,12 +881,11 @@ test.describe('Tendo production journey', () => {
         await expect(resetPage.getByLabel(en['login.login'], { exact: true })).toHaveValue(memberLogin);
         await expect(resetPage.getByRole('status').filter({ hasText: en['reset.notice.success'] })).toBeVisible();
 
-        // The old password is gone; the new one works.
-        await resetPage.getByLabel(en['login.password'], { exact: true }).fill(oldPassword);
-        await resetPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
+        // The old password is gone; the new one works. The server's answer is checked, so a throttle refusal is never
+        // mistaken for the refused old password.
+        signInThrottleRefusals.push(...await formSignIn(resetPage, memberLogin, oldPassword, 401));
         await expect(resetPage.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
-        await resetPage.getByLabel(en['login.password'], { exact: true }).fill(newPassword);
-        await resetPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
+        signInThrottleRefusals.push(...await formSignIn(resetPage, memberLogin, newPassword));
         await expect(resetPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
 
         // The member's earlier session is refused and explains the sign-out.
@@ -1930,6 +1931,7 @@ test.describe('Tendo production journey', () => {
     const visitor = await visitorContext.newPage();
     const visitorIssues: string[] = [];
     const visitorFailures: string[] = [];
+    const visitorThrottleRefusals: string[] = [];
     visitor.on('console', (message) => {
       if (message.type() !== 'error') return;
       const path = new URL(message.location().url || 'about:blank').pathname;
@@ -1986,15 +1988,14 @@ test.describe('Tendo production journey', () => {
       expect((await visitor.request.get('/api/v1/session')).status(), 'the conflicted callback created no account or session').toBe(401);
 
       // The password path still works when the provider cannot finish this sign-in.
-      await visitor.getByLabel(en['login.login'], { exact: true }).fill(ownerLogin);
-      await visitor.getByLabel(en['login.password'], { exact: true }).fill(ownerPassword);
-      await passwordForm.getByRole('button', { name: en['login.submit'], exact: true }).click();
+      await expect(passwordForm.getByRole('button', { name: en['login.submit'], exact: true })).toBeVisible();
+      visitorThrottleRefusals.push(...await formSignIn(visitor, ownerLogin, ownerPassword));
       await expect(visitor.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
       const fallback = await visitor.request.get('/api/v1/session');
       expect(fallback.status()).toBe(200);
       expect(((await fallback.json()) as { login: string }).login).toBe(ownerLogin);
 
-      expect(visitorFailures).toEqual([]);
+      expect(visitorFailures).toEqual(visitorThrottleRefusals);
       expect(visitorIssues).toEqual([]);
     } finally {
       await visitorContext.close();
@@ -2036,22 +2037,8 @@ test.describe('Tendo production journey', () => {
     // passes every /api/v1/session status, which the response ledger judges). Every other session here is one this
     // journey already holds or a provider sign-in, which the throttle does not count (provider sign-ins spend the
     // separate OIDC start limiter instead, ten per client IP and minute).
-    const throttleRefusals: string[] = [];
-    const formSignIn = async (target: Page, password: string, expected: 201 | 401) => {
-      let status = 0;
-      await expect.poll(async () => {
-        const [answer] = await Promise.all([
-          target.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session'),
-          signIn(target, ownerLogin, password),
-        ]);
-        status = answer.status();
-        if (status === 429) {
-          await expect(target.getByRole('alert').filter({ hasText: en['login.error.rateLimited'] })).toBeVisible();
-          throttleRefusals.push('POST /api/v1/session 429');
-        }
-        return status;
-      }, { message: `${ownerLogin} form sign-in waits only for the sign-in throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
-      expect(status, `${ownerLogin} form sign-in answer`).toBe(expected);
+    const ownerFormSignIn = async (target: Page, password: string, expected: 201 | 401) => {
+      signInThrottleRefusals.push(...await formSignIn(target, ownerLogin, password, expected));
     };
 
     // n9 left this browser signed in through the provider, and the owner account holds a linked identity as well as
@@ -2101,7 +2088,7 @@ test.describe('Tendo production journey', () => {
       // it is about to replace.
       await signOutFromMenu(page);
       await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-      await formSignIn(page, ownerPassword, 201);
+      await ownerFormSignIn(page, ownerPassword, 201);
       await waitForSettledHome(page, householdName);
       await page.goto('/account');
       await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
@@ -2159,9 +2146,9 @@ test.describe('Tendo production journey', () => {
         expect((await otherPage.request.get('/api/v1/session')).status(), 'the other session was deleted').toBe(401);
 
         // The old password is gone and the new one works from that second browser.
-        await formSignIn(otherPage, ownerPassword, 401);
+        await ownerFormSignIn(otherPage, ownerPassword, 401);
         await expect(otherPage.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
-        await formSignIn(otherPage, changedPassword, 201);
+        await ownerFormSignIn(otherPage, changedPassword, 201);
         await waitForSettledHome(otherPage, householdName);
 
         // Changing back restores the password every later step signs in with, and ends the session that just proved
@@ -2199,7 +2186,7 @@ test.describe('Tendo production journey', () => {
     }
     if (primaryFailure) throw primaryFailure;
     if (cleanupFailure) throw cleanupFailure;
-    passwordChangeFailures = [`GET ${membersPath} 401`, 'POST /api/v1/auth/password 422', ...throttleRefusals];
+    passwordChangeFailures = [`GET ${membersPath} 401`, 'POST /api/v1/auth/password 422'];
   });
 
   test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across household screens', async ({ browser }) => {
@@ -3450,6 +3437,8 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n19. an ended session explains the sign-out on the login screen', async () => {
+    // The closing form sign-in may wait out the shared sign-in throttle's one-minute window.
+    test.setTimeout(120_000);
     // Home chains summary -> group pages -> subject labels; revoke only after that chain has settled, otherwise a late
     // background 401 (CI run 40081332586: GET /subjects) ends the session before the navigation under test.
     await page.goto('/');
@@ -3462,6 +3451,7 @@ test.describe('Tendo production journey', () => {
     n19FailedResponses.length = 0;
     expectedSessionEndedPaths = ['/items/summary', '/subjects', '/members'].map((suffix) => (path) => path === `/api/v1/households/${householdId}${suffix}`);
     n19PhaseActive = true;
+    const n19ThrottleRefusals: string[] = [];
     try {
       const revoked = await fresh.delete('/api/v1/session', {
         headers: { Cookie: `${sessionCookie!.name}=${sessionCookie!.value}`, Origin: baseURL },
@@ -3488,7 +3478,7 @@ test.describe('Tendo production journey', () => {
       }
       await loginZoom.send('Emulation.clearDeviceMetricsOverride');
       await loginZoom.detach();
-      await signIn(page, ownerLogin, ownerPassword);
+      n19ThrottleRefusals.push(...await formSignIn(page, ownerLogin, ownerPassword));
       await waitForSettledHome(page, householdName);
     } finally {
       n19PhaseActive = false;
@@ -3498,7 +3488,7 @@ test.describe('Tendo production journey', () => {
     const expectedN19Failures = [`GET /api/v1/households/${householdId}/items/summary 401`, `GET /api/v1/households/${householdId}/subjects 401`, `GET /api/v1/households/${householdId}/members 401`];
     // Which of the three household reads reach the server before sign-in replaces the screen is timing-dependent.
     expect(n19FailedResponses).toContain(expectedN19Failures[0]);
-    expect(n19FailedResponses.filter((entry) => !expectedN19Failures.includes(entry)), 'n19 failures must be only session-ended household 401s').toEqual([]);
+    expect(n19FailedResponses.filter((entry) => !expectedN19Failures.includes(entry)), 'n19 failures must be only session-ended household 401s and the sign-in throttle refusals it waited out').toEqual(n19ThrottleRefusals);
     sessionToken = (await page.context().cookies()).find((cookie) => cookie.name === 'tendo_session' || cookie.name === '__Host-tendo_session')?.value ?? '';
     expect(sessionToken).not.toBe('');
   });
@@ -3518,15 +3508,18 @@ test.describe('Tendo production journey', () => {
   });
 
   test('p. wrong password shows an alert and clears the password field', async () => {
+    // The attempt may wait out the shared sign-in throttle's one-minute window; the server must then refuse it as 401.
+    test.setTimeout(120_000);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: en['login.title'] })).toBeVisible();
-    await signIn(page, ownerLogin, 'definitely the wrong password');
+    signInThrottleRefusals.push(...await formSignIn(page, ownerLogin, 'definitely the wrong password', 401));
     await expect(page.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
     await expect(page.getByLabel(en['login.password'])).toHaveValue('');
     await expectNoAxeViolations(page, 'login-error');
   });
 
   test('q. keyboard order from the top of the page is skip link, login, password, submit; Enter submits', async () => {
+    test.setTimeout(120_000);
     await page.goto('/');
     const login = page.getByLabel(en['login.login'], { exact: true });
     await expect(login).toBeVisible();
@@ -3542,8 +3535,28 @@ test.describe('Tendo production journey', () => {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: en['login.submit'], exact: true })).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(page.getByLabel(en['login.password'])).toBeFocused();
-    await page.keyboard.press('Enter');
+    const passwordField = page.getByLabel(en['login.password']);
+    await expect(passwordField).toBeFocused();
+    const submitWithEnter = async () => {
+      const [answer] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session'),
+        page.keyboard.press('Enter'),
+      ]);
+      return answer.status();
+    };
+    // The shared sign-in throttle may refuse the attempt (it does not count a refusal). The form then shows its throttle
+    // alert, clears the password and focuses it, so the retry stays on the keyboard: type the password, Enter again.
+    let status = await submitWithEnter();
+    await expect.poll(async () => {
+      if (status !== 429) return status;
+      await expect(page.getByRole('alert').filter({ hasText: en['login.error.rateLimited'] })).toBeVisible();
+      signInThrottleRefusals.push(throttledSignIn);
+      await expect(passwordField).toBeFocused();
+      await page.keyboard.type(ownerPassword);
+      status = await submitWithEnter();
+      return status;
+    }, { message: `${ownerLogin} keyboard sign-in waits only for the sign-in throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
+    expect(status, `${ownerLogin} keyboard sign-in answer`).toBe(201);
     await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
   });
 
@@ -4199,7 +4212,8 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n25. existing accounts accept invitations, join a second household, and invite tokens are shown once', async ({ browser }) => {
-    test.setTimeout(120_000);
+    // Includes room for its two form sign-ins to wait out the shared sign-in throttle's one-minute window.
+    test.setTimeout(240_000);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
     await page.goto('/members');
@@ -4282,7 +4296,8 @@ test.describe('Tendo production journey', () => {
       actor.on('console', message => {
         if (message.type() !== 'error') return;
         const path = new URL(message.location().url || 'about:blank').pathname;
-        if (path === '/api/v1/session' && (message.text().includes('status of 401') || acceptRefreshFailureActive && message.text().includes('status of 503'))) return;
+        // A sign-in the throttle refuses (429) is judged by the response ledger below, against the refusals waited out.
+        if (path === '/api/v1/session' && (message.text().includes('status of 401') || message.text().includes('status of 429') || acceptRefreshFailureActive && message.text().includes('status of 503'))) return;
         if (path === '/api/v1/invitations/accept' && (message.text().includes('status of 409') || invalidInviteFailureActive && message.text().includes('status of 404'))) return;
         issues.push(`console: ${message.text()}`);
       });
@@ -4292,19 +4307,15 @@ test.describe('Tendo production journey', () => {
         const failure = `${response.request().method()} ${path} ${response.status()}`;
         if (response.status() >= 400 && !(failure === 'GET /api/v1/session 401')) failures.push(failure);
       });
-      return { context, actor, issues, failures, setAcceptRefreshFailureActive: (active: boolean) => { acceptRefreshFailureActive = active; }, setInvalidInviteFailureActive: (active: boolean) => { invalidInviteFailureActive = active; }, assertClean: (expectedFailures: string[]) => {
+      const throttleRefusals: string[] = [];
+      return { context, actor, issues, failures, throttleRefusals, setAcceptRefreshFailureActive: (active: boolean) => { acceptRefreshFailureActive = active; }, setInvalidInviteFailureActive: (active: boolean) => { invalidInviteFailureActive = active; }, assertClean: (expectedFailures: string[]) => {
         expect(issues).toEqual([]);
-        expect([...failures].sort()).toEqual([...expectedFailures].sort());
+        expect([...failures].sort()).toEqual([...expectedFailures, ...throttleRefusals].sort());
       } };
     };
-    const signIntoExisting = async (actor: Page, loginName: string) => {
+    const signIntoExisting = async ({ actor, throttleRefusals }: { actor: Page; throttleRefusals: string[] }, loginName: string) => {
       await actor.goto('/');
-      await actor.getByLabel(en['login.login'], { exact: true }).fill(loginName);
-      await actor.getByLabel(en['login.password']).fill(existingAccountPassword);
-      const loginResponsePromise = actor.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/session');
-      await actor.getByRole('button', { name: en['login.submit'], exact: true }).click();
-      const loginResponse = await loginResponsePromise;
-      expect(loginResponse.status()).toBe(201);
+      throttleRefusals.push(...await formSignIn(actor, loginName, existingAccountPassword));
       await expect(accountMenu(actor)).toBeVisible();
     };
     const member = await makeActor();
@@ -4363,7 +4374,7 @@ test.describe('Tendo production journey', () => {
     const joinInvite = await createInvite();
     const joining = await makeActor();
     try {
-      await signIntoExisting(joining.actor, 'existing_conflict_e2e');
+      await signIntoExisting(joining, 'existing_conflict_e2e');
       await waitForSettledHome(joining.actor, 'Conflict household');
       await expect(joining.actor.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{login}', 'existing_conflict_e2e'), exact: true })).toBeVisible();
       const beforeJoinSession = await joining.actor.request.get('/api/v1/session');
@@ -4466,7 +4477,7 @@ test.describe('Tendo production journey', () => {
     const freeInvite = await createInvite();
     const free = await makeActor();
     try {
-      await signIntoExisting(free.actor, 'existing_free_e2e');
+      await signIntoExisting(free, 'existing_free_e2e');
       await expect(free.actor.getByRole('heading', { level: 1, name: en['home.noHousehold.title'] })).toBeVisible();
       await free.actor.goto(freeInvite.link);
       await expect(free.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'existing_free_e2e') })).toBeVisible();
@@ -4841,6 +4852,8 @@ test.describe('Tendo production journey', () => {
   // there explains why. This step runs after n29, whose sign-ins are minutes past, so the two attempts below are the
   // only ones in their window.
   test('n7h. the deleted account can no longer sign in, while a live account still can', async ({ browser }) => {
+    // Each of its two form sign-ins may wait out the shared sign-in throttle's one-minute window.
+    test.setTimeout(180_000);
     const loginHeading = (target: Page) => target.getByRole('heading', { level: 1, name: en['login.title'] });
     const context = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
     try {
@@ -4848,28 +4861,17 @@ test.describe('Tendo production journey', () => {
       await loginPage.goto('/');
       await expect(loginHeading(loginPage)).toBeVisible();
 
-      // The status is checked first: a throttled attempt would answer 429 and land on its own message, and calling
-      // that "invalid credentials" would be a false pass. The alert asserted after it is the server's own refusal.
-      await loginPage.getByLabel(en['login.login'], { exact: true }).fill(deletionProbeLogin);
-      await loginPage.getByLabel(en['login.password']).fill(deletionProbePassword);
-      const probeAttempt = loginPage.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname === '/api/v1/session');
-      await loginPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
-      const refused = await probeAttempt;
-      expect(refused.status(), 'the sign-in throttle must not be what refuses this attempt').not.toBe(429);
-      expect(refused.status(), 'the deleted account is refused by the server').toBe(401);
+      // The status is checked first: a throttled attempt answers 429 and lands on its own message, and calling that
+      // "invalid credentials" would be a false pass. formSignIn waits a throttle refusal out and then requires the
+      // server's own 401; the alert asserted after it is that refusal.
+      await formSignIn(loginPage, deletionProbeLogin, deletionProbePassword, 401);
       await expect(loginPage.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
       await expect(loginHeading(loginPage)).toBeVisible();
       expect((await loginPage.request.get('/api/v1/session')).status(), 'the deleted account holds no session').toBe(401);
 
       // The same screen accepts a live account's password straight afterwards, so the refusal above is about the
       // deleted account and not about this browser, this screen or the sign-in throttle.
-      await loginPage.getByLabel(en['login.login'], { exact: true }).fill(largeOwnerLogin);
-      await loginPage.getByLabel(en['login.password']).fill(existingAccountPassword);
-      const signedIn = loginPage.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname === '/api/v1/session');
-      await loginPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
-      expect((await signedIn).status(), 'a live account still signs in').toBe(201);
+      await formSignIn(loginPage, largeOwnerLogin, existingAccountPassword, 201);
       await expect(accountMenu(loginPage)).toBeVisible();
     } finally {
       await context.close();
@@ -6025,7 +6027,7 @@ test.describe('Tendo production journey', () => {
     // The two refusals are only ledgered by the tests that proved them, so a skipped proof cannot pass here.
     // The ledger is a set, so two independent proofs of the same refusal (a reset and a password change each end a
     // session, and both prove it with the same refused household read) collapse into one expected entry.
-    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, ...n17FailedResponses, subjectConflict, lastAdminRefusal, memberAdminRefusal, connectGoneRefusal, ...instanceAdminRefusals, ...passwordResetFailures, ...passwordChangeFailures, ...n32FailedResponses])].sort());
+    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, ...n17FailedResponses, subjectConflict, lastAdminRefusal, memberAdminRefusal, connectGoneRefusal, ...instanceAdminRefusals, ...passwordResetFailures, ...passwordChangeFailures, ...signInThrottleRefusals, ...n32FailedResponses])].sort());
     expect(problems).toEqual([]);
   });
 });
