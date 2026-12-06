@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { accountMenu, chooseLocale, homeHeadings, ownedHouseholdTest, required, waitForSettledHome } from './appPage';
+import { accountMenu, chooseLocale, homeHeadings, ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
 
 // e/f/g: the app shell itself. Go serves every deep link, unrecognized paths offer a way home, the chosen locale applies
 // and survives a reload, and Home fits phone, tablet and desktop widths. This spec owns a runner-seeded household and
@@ -80,6 +80,39 @@ test('n. the people screen fits 360px with the add form open and switches to Cze
   await page.getByRole('link', { name: en['nav.home'], exact: true }).click();
   await waitForSettledHome(page, 'shell_owner_e2e household');
   expect(new URL(page.url()).pathname).toBe('/');
+});
+
+test('m. People navigation survives reload, Back, and a deep link', async ({ page }) => {
+  await page.goto('/');
+  await waitForSettledHome(page, 'shell_owner_e2e household');
+  await page.getByRole('navigation', { name: en['nav.label'] })
+    .getByRole('link', { name: en['home.people'], exact: true }).click();
+  await expect(page).toHaveURL(/\/people$/);
+  expect(new URL(page.url()).pathname).toBe('/people');
+  await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
+  await expect(row(page, shellLogin)).toBeVisible();
+
+  await page.reload();
+  expect(new URL(page.url()).pathname).toBe('/people');
+  await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
+  await expect(row(page, shellLogin)).toBeVisible();
+
+  await page.goBack();
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+
+  const response = await page.goto('/people');
+  expect(response?.status()).toBe(200);
+  expect(new URL(page.url()).pathname).toBe('/people');
+  await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
+  await expect(row(page, shellLogin)).toBeVisible();
+  const subjects = await page.request.get('/api/v1/session');
+  expect(subjects.status()).toBe(200);
+  const session = await subjects.json() as { defaultHouseholdId: string; userId: string };
+  const persisted = await page.request.get(`/api/v1/households/${session.defaultHouseholdId}/subjects?archived=false`);
+  expect(persisted.status()).toBe(200);
+  expect((await persisted.json() as { items: Array<{ name: string; linkedUserId: string | null }> }).items)
+    .toContainEqual(expect.objectContaining({ name: shellLogin, linkedUserId: session.userId }));
 });
 
 test('g. layout fits mobile and desktop viewports without horizontal overflow', async ({ page }) => {
