@@ -392,42 +392,6 @@ test.describe('Tendo production journey', () => {
     await expect(row('Anička')).toBeVisible();
   });
 
-  test('n. the people screen fits 360px with the add form open and switches to Czech and back', async () => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    try {
-      await page.getByRole('button', { name: en['subjects.add'], exact: true }).click();
-      await expect(page.getByRole('form', { name: en['subjects.add.formLabel'] })).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(overflow, '360px horizontal overflow on people screen').toBeLessThanOrEqual(0);
-    } finally {
-      await page.setViewportSize({ width: 1280, height: 720 });
-    }
-    await expectNoAxeViolations(page, 'people-add-form');
-
-    // Add is a modal dialog (V3-11): the page behind it is inert until it closes.
-    await page.getByRole('form', { name: en['subjects.add.formLabel'] })
-      .getByRole('button', { name: en['subjects.cancel'], exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: en['subjects.add'], exact: true })).toBeFocused();
-    await chooseLocale(page, 'cs');
-    await page.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['home.people'], exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: cs['subjects.title'] })).toBeVisible();
-    await page.getByRole('button', { name: cs['subjects.add'], exact: true }).click();
-    await expect(page.getByRole('form', { name: cs['subjects.add.formLabel'] })).toBeVisible();
-    await page.getByRole('form', { name: cs['subjects.add.formLabel'] })
-      .getByRole('button', { name: cs['subjects.cancel'], exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await chooseLocale(page, 'en');
-    await page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.people'], exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-
-    await page.getByRole('link', { name: en['nav.home'], exact: true }).click();
-    await waitForSettledHome(page, householdName);
-    expect(new URL(page.url()).pathname).toBe('/');
-  });
-
   // Thin closures over the shared item API helpers, bound to this journey's page and household.
   const serverItem = (title: string, done = false) => serverItemFor(page.request, householdId, title, done);
   const serverCompletions = (itemId: string) => serverCompletionsFor(page.request, householdId, itemId);

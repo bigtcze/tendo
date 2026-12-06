@@ -1,7 +1,8 @@
 import { expect } from '@playwright/test';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
-import { accountMenu, chooseLocale, homeHeadings, ownedHouseholdTest, required } from './appPage';
+import { expectNoAxeViolations } from './a11y';
+import { accountMenu, chooseLocale, homeHeadings, ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 
 // e/f/g: the app shell itself. Go serves every deep link, unrecognized paths offer a way home, the chosen locale applies
 // and survives a reload, and Home fits phone, tablet and desktop widths. This spec owns a runner-seeded household and
@@ -42,6 +43,43 @@ test('f. Czech locale applies, persists across reload, and switches back', async
   await page.goto('/');
   await expect(page.getByText(en['home.empty.title'])).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('n. the people screen fits 360px with the add form open and switches to Czech and back', async ({ page }) => {
+  await page.goto('/people');
+  await page.setViewportSize({ width: 360, height: 740 });
+  try {
+    await page.getByRole('button', { name: en['subjects.add'], exact: true }).click();
+    await expect(page.getByRole('form', { name: en['subjects.add.formLabel'] })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow, '360px horizontal overflow on people screen').toBeLessThanOrEqual(0);
+  } finally {
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  await expectNoAxeViolations(page, 'people-add-form');
+
+  // Add is a modal dialog (V3-11): the page behind it is inert until it closes.
+  await page.getByRole('form', { name: en['subjects.add.formLabel'] })
+    .getByRole('button', { name: en['subjects.cancel'], exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: en['subjects.add'], exact: true })).toBeFocused();
+  await chooseLocale(page, 'cs');
+  await page.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['home.people'], exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: cs['subjects.title'] })).toBeVisible();
+  await page.getByRole('button', { name: cs['subjects.add'], exact: true }).click();
+  await expect(page.getByRole('form', { name: cs['subjects.add.formLabel'] })).toBeVisible();
+  await page.getByRole('form', { name: cs['subjects.add.formLabel'] })
+    .getByRole('button', { name: cs['subjects.cancel'], exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await chooseLocale(page, 'en');
+  await page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.people'], exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
+
+  await page.getByRole('link', { name: en['nav.home'], exact: true }).click();
+  await waitForSettledHome(page, 'shell_owner_e2e household');
+  expect(new URL(page.url()).pathname).toBe('/');
 });
 
 test('g. layout fits mobile and desktop viewports without horizontal overflow', async ({ page }) => {
