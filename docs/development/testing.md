@@ -65,7 +65,7 @@ Run the complete local gate with the pinned tools:
 bash scripts/dev-exec.sh -- bash scripts/verify-local.sh
 ```
 
-The gate runs actionlint (with ShellCheck on workflow `run:` scripts), gofmt, golangci-lint (vet, static analysis, structure), Go unit-race/integration/coverage/sqlc/build, API and frontend checks, then production E2E. The Chromium `e2e` project includes `shell-keyboard-focus.spec.ts` (journey n15b), using the runner-seeded `focus` owner household and its linked person for six API-provisioned focus-sweep rows; the isolated household needs no archive or viewport-reset cleanup. A local pass never replaces required GitHub checks.
+The gate runs actionlint (with ShellCheck on workflow `run:` scripts), gofmt, golangci-lint (vet, static analysis, structure), Go unit-race/integration/coverage/sqlc/build, API and frontend checks, then production E2E. The Chromium `e2e` project includes `shell-keyboard-focus.spec.ts` (journey n15b), using the runner-seeded `focus` owner household and its linked person for six API-provisioned focus-sweep rows; the isolated household needs no archive or viewport-reset cleanup. `loading-recovery.spec.ts` (journey n18) runs in its own household: it creates a person and an item through the API, holds real reads to check loading states, and exercises search recovery and Czech labels at 320 px. A local pass never replaces required GitHub checks.
 
 ## Test coverage
 
