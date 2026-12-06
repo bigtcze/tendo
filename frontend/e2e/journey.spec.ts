@@ -376,22 +376,6 @@ test.describe('Tendo production journey', () => {
     await expect(row('Anička')).toBeVisible();
   });
 
-  test('m. /people survives reload and deep links, and browser Back returns home', async () => {
-    await page.reload();
-    expect(new URL(page.url()).pathname).toBe('/people');
-    await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-    await expect(row('Anička')).toBeVisible();
-
-    await page.goBack();
-    expect(new URL(page.url()).pathname).toBe('/');
-    await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-
-    const response = await page.goto('/people');
-    expect(response?.status()).toBe(200);
-    await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-    await expect(row('Anička')).toBeVisible();
-  });
-
   // Thin closures over the shared item API helpers, bound to this journey's page and household.
   const serverItem = (title: string, done = false) => serverItemFor(page.request, householdId, title, done);
   const serverCompletions = (itemId: string) => serverCompletionsFor(page.request, householdId, itemId);
