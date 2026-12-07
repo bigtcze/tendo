@@ -13,7 +13,7 @@ const projects: Project[] = [
   // ordering between files, and `dependencies` is the only ordering it sets between projects.
   {
     name: 'e2e',
-    testMatch: ['all-items.spec.ts', 'app-shell.spec.ts', 'completion-history.spec.ts', 'create-recovery.spec.ts', 'home-groups.spec.ts', 'home-subject-labels.spec.ts', 'item-detail.spec.ts', 'journey.spec.ts', 'keyboard-item.spec.ts', 'keyboard-navigation.spec.ts', 'large-collections.spec.ts', 'loading-recovery.spec.ts', 'native-zoom.spec.ts', 'network-recovery.spec.ts', 'primitives-browser.spec.ts', 'recurrence-cadence.spec.ts', 'responsive-routes.spec.ts', 'shell-keyboard-focus.spec.ts', 'sign-in.spec.ts', 'tenancy.spec.ts', 'theme.spec.ts'],
+    testMatch: ['all-items.spec.ts', 'app-shell.spec.ts', 'completion-history.spec.ts', 'create-recovery.spec.ts', 'home-groups.spec.ts', 'home-subject-labels.spec.ts', 'item-detail.spec.ts', 'journey.spec.ts', 'keyboard-item.spec.ts', 'keyboard-navigation.spec.ts', 'large-collections.spec.ts', 'loading-recovery.spec.ts', 'native-zoom.spec.ts', 'network-recovery.spec.ts', 'primitives-browser.spec.ts', 'recurrence-cadence.spec.ts', 'responsive-routes.spec.ts', 'shell-keyboard-focus.spec.ts', 'sign-in.spec.ts', 'subject-archive.spec.ts', 'tenancy.spec.ts', 'theme.spec.ts'],
     dependencies: ['onboarding'],
   },
   { name: 'cross-browser-firefox', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'firefox' } },
