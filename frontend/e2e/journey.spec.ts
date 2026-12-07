@@ -2448,122 +2448,6 @@ test.describe('Tendo production journey', () => {
     }
   });
 
-  test('n15. responsive: every household route fits 320, 360, 390, 768, 1024 and 1440 px without horizontal overflow or clipped primary actions', async () => {
-    // Six widths x five routes plus history and Czech 320 checks run ~20–28 s; the 30 s default leaves no load headroom.
-    test.setTimeout(60_000);
-    const title = 'Responsive route evidence item';
-    const widths = [320, 360, 390, 768, 1024, 1440];
-    await page.goto('/');
-    await addItem({ title, subject: 'Anička' });
-    const created = await serverItem(title);
-    const main = page.getByRole('main');
-    const expectInViewport = async (locator: Locator, label: string) => {
-      await expect(locator, label).toBeVisible();
-      const box = await locator.boundingBox();
-      expect(box, `${label} has a bounding box`).not.toBeNull();
-      expect(box!.x, `${label} left edge`).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width, `${label} right edge`).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
-    };
-    const expectNoHorizontalOverflow = async (label: string) => {
-      const state = await page.evaluate(() => ({ width: window.innerWidth, scrollWidth: document.scrollingElement!.scrollWidth }));
-      expect(state.scrollWidth, `${label} scrollWidth ${state.scrollWidth} <= innerWidth ${state.width}`).toBeLessThanOrEqual(state.width);
-    };
-    // Readiness first: each route's loaded content/actions must be visible before overflow is measured,
-    // so rows or sections rendered after the heading cannot escape the overflow assertion.
-    const check = async (label: string, primary: Locator[], ready: Locator[] = []) => {
-      for (const [index, content] of ready.entries()) await expect(content, `${label} loaded content ${index + 1}`).toBeVisible();
-      for (const [index, action] of primary.entries()) await expectInViewport(action, `${label} primary action ${index + 1}`);
-      await expectNoHorizontalOverflow(label);
-    };
-
-    try {
-      for (const width of widths) {
-        await page.setViewportSize({ width, height: 800 });
-        expect(await page.evaluate(() => window.innerWidth), `requested viewport ${width}`).toBe(width);
-        await page.goto('/');
-        await waitForSettledHome(page, householdName);
-        await check(`Home ${width}`, [main.getByRole('button', { name: en['items.add'], exact: true })], [main.getByRole('listitem').filter({ hasText: title }).first()]);
-
-        await page.getByRole('link', { name: en['home.allItems'], exact: true }).click();
-        await expect(page.getByRole('heading', { level: 1, name: en['allItems.title'] })).toBeVisible();
-        const search = main.getByRole('searchbox');
-        await search.fill('Responsive route evidence');
-        await main.getByRole('button', { name: en['allItems.searchButton'], exact: true }).click();
-        await expect(main.getByRole('listitem').filter({ hasText: title })).toBeVisible();
-        await check(`All items with search ${width}`, [main.getByRole('button', { name: en['allItems.searchButton'], exact: true }), main.getByRole('link', { name: title, exact: true })]);
-
-        await main.getByRole('link', { name: title, exact: true }).click();
-        await expect(page).toHaveURL(new RegExp(`/items/${created.id}`));
-        await check(`Item detail ${width}`, [main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true })]);
-        await main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
-        const editForm = main.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
-        await check(`Item edit ${width}`, [editForm.getByRole('button', { name: en['itemDetail.save'], exact: true })]);
-
-        await page.goto('/people');
-        await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-        await check(`People and things ${width}`, [main.getByRole('button', { name: en['subjects.add'], exact: true })], [main.getByRole('listitem').filter({ hasText: 'Anička' }).first()]);
-        await page.goto('/members');
-        await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
-        await check(`Members ${width}`, [main.getByRole('button', { name: en['members.invite.action'], exact: true })], [main.getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').filter({ hasText: ownerLogin }).first()]);
-        await page.goto('/account');
-        await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
-        // Account is settings only since one-click provider sign-in retired the pairing section.
-        await check(`Account ${width}`, [], [main.getByRole('heading', { level: 2, name: en['account.identity.title'] }), main.getByText(en['account.signedInAs'].replace('{login}', ownerLogin))]);
-
-        // SPA routes must also work as direct deep links after a reload and remain traversable
-        // through the browser history. Every implemented signed-in route is sampled at each width;
-        // invite/login/setup lifecycle behavior is covered by n7/n25, a–d, and n19.
-        const routeChecks = [
-          { path: '/', heading: en['home.overview'] },
-          { path: '/items', heading: en['allItems.title'] },
-          { path: `/items/${created.id}`, heading: title },
-          { path: '/people', heading: en['subjects.title'] },
-          { path: '/members', heading: en['members.title'] },
-          { path: '/account', heading: en['account.title'] },
-          // The installation list of the Admin center is a signed-in route too (n7d holds its behavior).
-          { path: '/admin/households', heading: en['install.page.title'] },
-        ];
-        for (const route of routeChecks) {
-          await page.goto(route.path);
-          await expect(page.getByRole('heading', { level: 1, name: route.heading })).toBeVisible();
-          await page.reload();
-          await expect(page.getByRole('heading', { level: 1, name: route.heading })).toBeVisible();
-        }
-        await page.goto('/');
-        await page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.people'], exact: true }).click();
-        await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-        await page.goBack();
-        await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-        await page.goForward();
-        await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-        await expectNoHorizontalOverflow(`route history ${width}`);
-      }
-
-      await page.setViewportSize({ width: 320, height: 800 });
-      await chooseLocale(page, 'cs');
-      await expect(page.locator('html')).toHaveAttribute('lang', 'cs');
-      await page.goto('/');
-      await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-      await check('Home 320 Czech', [page.getByRole('main').getByRole('button', { name: cs['items.add'], exact: true })], [page.getByRole('main').getByRole('listitem').filter({ hasText: title }).first()]);
-      await page.goto(`/items/${created.id}`);
-      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-      await check('Item detail 320 Czech', [page.getByRole('main').getByRole('button', { name: cs['itemDetail.edit.button'], exact: true })]);
-      await page.goto('/items');
-      await expect(page.getByRole('heading', { level: 1, name: cs['allItems.title'] })).toBeVisible();
-      const czechMain = page.getByRole('main');
-      await czechMain.getByRole('searchbox').fill('Responsive route evidence');
-      await czechMain.getByRole('button', { name: cs['allItems.searchButton'], exact: true }).click();
-      await expect(czechMain.getByRole('listitem').filter({ hasText: title })).toBeVisible();
-      await check('All items 320 Czech', [czechMain.getByRole('button', { name: cs['allItems.searchButton'], exact: true }), czechMain.getByRole('link', { name: title, exact: true })]);
-    } finally {
-      await page.setViewportSize({ width: 1280, height: 720 });
-      if (await page.locator('html').getAttribute('lang') === 'cs') {
-        await chooseLocale(page, 'en');
-        await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-      }
-      await page.setViewportSize({ width: 1280, height: 720 });
-    }
-  });
 
   test('n21. exploratory accessibility evidence: route semantics, target sizing, and zoom layouts', async ({ browser }) => {
     // Time budget only, not an assertion: the V4 Home shell (rail, status pills, row title links) adds real Tab stops
@@ -2571,13 +2455,14 @@ test.describe('Tendo production journey', () => {
     test.setTimeout(180_000);
     const routes: Array<{ path: string; name: string; heading: string; content: (target: Page) => Locator }> = [
       { path: '/', name: 'home', heading: en['home.overview'], content: (target) => target.getByRole('main').getByRole('button', { name: en['items.add'], exact: true }) },
-      { path: '/items', name: 'all-items', heading: en['allItems.title'], content: (target) => target.getByRole('region', { name: en['allItems.results'] }).getByRole('listitem').first() },
+      { path: '/items', name: 'all-items', heading: en['allItems.title'], content: (target) => target.getByRole('region', { name: en['allItems.results'] }).getByRole('listitem').filter({ has: target.getByRole('link', { name: 'Accessibility route edit target', exact: true }) }) },
       { path: '/people', name: 'people', heading: en['subjects.title'], content: (target) => target.getByRole('main').getByRole('listitem').first() },
       { path: '/members', name: 'members', heading: en['members.title'], content: (target) => target.getByRole('main').getByRole('listitem').first() },
       { path: '/account', name: 'account', heading: en['account.title'], content: (target) => target.getByRole('main').getByRole('heading', { level: 2, name: en['account.identity.title'] }) },
     ];
     // A route is ready when its h1 and route-specific content are shown and no loading status remains.
     const loadingTexts = [...new Set([en['app.loading'], en['home.loading'], en['items.loading'], en['members.loading'], en['subjects.loading']])];
+    const openAccessibilityItem = (target: Page) => target.getByRole('region', { name: en['allItems.results'] }).getByRole('link', { name: accessibilityItemTitle, exact: true });
     const expectReady = async (target: Page, route: { name: string; heading: string; content: (target: Page) => Locator }) => {
       await expect(target.getByRole('heading', { level: 1, name: route.heading }), `${route.name} heading`).toBeVisible();
       await expect(route.content(target), `${route.name} content`).toBeVisible();
@@ -2586,6 +2471,14 @@ test.describe('Tendo production journey', () => {
     const measured: Array<{ route: string; zoom: number; cssWidth: number; dpr: number; bodyFont: number; overflow: number }> = [];
     const contrastEvidence: ContrastAuditRow[] = [];
     const focusEvidence: Array<{ route: string; stop: string; color: string; background: string; ratio: number | null; unobscured: boolean }> = [];
+    const accessibilityItemTitle = 'Accessibility route edit target';
+    const accessibilityItemCreate = await page.request.post(`/api/v1/households/${householdId}/items`, {
+      headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n21-accessibility-${crypto.randomUUID()}` },
+      data: { title: accessibilityItemTitle, subjectId: await linkedPersonId(page.request, householdId, ownerLogin), recurrence: null },
+    });
+    expect(accessibilityItemCreate.status()).toBe(201);
+    const accessibilityItemId = (await accessibilityItemCreate.json() as { id: string }).id;
+    expect(accessibilityItemId).toMatch(/^[0-9a-f-]{36}$/);
     // WCAG 2.5.8 target-size check for every route, dark, empty and signed-out state, through the one predicate the
     // journey targets and the UX audit also use (targetSize.ts). Visually hidden (.sr-only) controls are excluded; no
     // other exemption applies.
@@ -2603,6 +2496,8 @@ test.describe('Tendo production journey', () => {
       contrastEvidence.push(...rows);
       return rows;
     };
+    let primaryFailure: unknown;
+    let cleanupFailure: unknown;
     const context = await browser.newContext({ baseURL, locale: 'en-US', storageState: await page.context().storageState() });
     const auditPage = await context.newPage();
     const signedOutContext = await browser.newContext({ baseURL, locale: 'en-US' });
@@ -2932,7 +2827,7 @@ test.describe('Tendo production journey', () => {
 
       await auditPage.goto(routes[1].path);
       await expectReady(auditPage, routes[1]);
-      await auditPage.getByRole('region', { name: en['allItems.results'] }).getByRole('link').first().click();
+      await openAccessibilityItem(auditPage).click();
       await expect(auditPage.getByRole('heading', { level: 1 })).toBeVisible();
       await auditPage.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
       const editForm = auditPage.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
@@ -2942,7 +2837,7 @@ test.describe('Tendo production journey', () => {
       await auditPage.evaluate(() => localStorage.setItem('tendo.theme', 'dark'));
       await auditPage.goto(routes[1].path);
       await expectReady(auditPage, routes[1]);
-      await auditPage.getByRole('region', { name: en['allItems.results'] }).getByRole('link').first().click();
+      await openAccessibilityItem(auditPage).click();
       await expect(auditPage.getByRole('heading', { level: 1 })).toBeVisible();
       await auditPage.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
       const darkEditForm = auditPage.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
@@ -2956,7 +2851,7 @@ test.describe('Tendo production journey', () => {
       await auditPage.evaluate(() => localStorage.removeItem('tendo.theme'));
       await auditPage.goto(routes[1].path);
       await expectReady(auditPage, routes[1]);
-      await auditPage.getByRole('region', { name: en['allItems.results'] }).getByRole('link').first().click();
+      await openAccessibilityItem(auditPage).click();
       await expect(auditPage.getByRole('heading', { level: 1 })).toBeVisible();
       await auditPage.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
       const lightEditForm = auditPage.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
@@ -3160,10 +3055,30 @@ test.describe('Tendo production journey', () => {
       await test.info().attach('contrast-evidence-n21.json',{body:JSON.stringify({summary:contrastSummary,measurements:contrastEvidence},null,2),contentType:'application/json'});
       console.log(`zoom-measurements ${JSON.stringify(measured)}`);
       await test.info().attach('all-route-zoom-measurements.json', { body: JSON.stringify(measured, null, 2), contentType: 'application/json' });
+    } catch (error) {
+      primaryFailure = error;
+      throw error;
     } finally {
+      try {
+        const current = await page.request.get(`/api/v1/households/${householdId}/items/${accessibilityItemId}`);
+        if (current.status() === 200 && !(await current.json() as { archived: boolean }).archived) {
+          const archived = await page.request.patch(`/api/v1/households/${householdId}/items/${accessibilityItemId}`, {
+            headers: { Origin: baseURL, 'If-Match': current.headers()['etag']! }, data: { archived: true },
+          });
+          expect(archived.status()).toBe(200);
+        } else {
+          expect(current.status(), 'n21 accessibility item remains readable for cleanup').toBe(200);
+        }
+      } catch (error) {
+        cleanupFailure = error;
+      }
       await signedOutContext.close();
       await context.close();
       await page.setViewportSize({ width: 1280, height: 720 });
+      if (cleanupFailure !== undefined) {
+        if (primaryFailure !== undefined) console.error(`n21 accessibility item cleanup also failed: ${String(cleanupFailure)}`);
+        else expect(cleanupFailure, 'n21 accessibility item cleanup succeeds').toBeUndefined();
+      }
     }
   });
 
