@@ -214,25 +214,8 @@ test.describe('Tendo production journey', () => {
     return sharedRow(page, name);
   }
 
-  test('h. People and things opens from home at /people and lists the owner’s member profile only', async () => {
-    await page.goto('/');
-    await waitForSettledHome(page, householdName);
-    await page.getByRole('link', { name: en['home.people'], exact: true }).click();
-    await expect(page).toHaveURL(/\/people$/);
-    expect(new URL(page.url()).pathname).toBe('/people');
-    await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-    await expect(page.getByRole('heading', { name: en['subjects.empty.title'] })).toHaveCount(0);
-    // Setup provisions exactly one canonical person per member, named after the login.
-    const seeded = await serverSubjects(false);
-    const session = await page.request.get('/api/v1/session');
-    const ownerId = (await session.json() as { userId: string }).userId;
-    expect(seeded).toHaveLength(1);
-    expect(seeded[0]).toMatchObject({ name: ownerLogin, type: 'person', archived: false, linkedUserId: ownerId });
-    await expect(row(ownerLogin)).toContainText(en['subjects.type.person']);
-    await expect(row(ownerLogin)).toContainText(en['subjects.member.row'].replace('{login}', ownerLogin));
-  });
-
   test('i. adding a person and a vehicle shows them and stores subjects without any account field', async () => {
+    await page.goto('/people');
     await page.getByRole('button', { name: en['subjects.add'], exact: true }).click();
     const form = page.getByRole('form', { name: en['subjects.add.formLabel'] });
     await form.getByLabel(en['subjects.name']).fill('Anička');

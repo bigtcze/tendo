@@ -82,6 +82,29 @@ test('n. the people screen fits 360px with the add form open and switches to Cze
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
+test('h. People and things opens from home at /people and lists the owner’s member profile only', async ({ page }) => {
+  await page.goto('/');
+  await waitForSettledHome(page, 'shell_owner_e2e household');
+  await page.getByRole('link', { name: en['home.people'], exact: true }).click();
+  await expect(page).toHaveURL(/\/people$/);
+  expect(new URL(page.url()).pathname).toBe('/people');
+  await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
+  await expect(page.getByRole('heading', { name: en['subjects.empty.title'] })).toHaveCount(0);
+
+  // The runner seeds exactly one canonical person for this household: the shell owner’s profile.
+  const session = await page.request.get('/api/v1/session');
+  expect(session.status()).toBe(200);
+  const { defaultHouseholdId, userId } = await session.json() as { defaultHouseholdId: string; userId: string };
+  expect(defaultHouseholdId).toBe(required('E2E_SHELL_HOUSEHOLD_ID'));
+  const subjects = await page.request.get(`/api/v1/households/${defaultHouseholdId}/subjects?archived=false`);
+  expect(subjects.status()).toBe(200);
+  const { items } = await subjects.json() as { items: unknown[] };
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ name: shellLogin, type: 'person', archived: false, linkedUserId: userId });
+  await expect(row(page, shellLogin)).toContainText(en['subjects.type.person']);
+  await expect(row(page, shellLogin)).toContainText(en['subjects.member.row'].replace('{login}', shellLogin));
+});
+
 test('m. People navigation survives reload, Back, and a deep link', async ({ page }) => {
   await page.goto('/');
   await waitForSettledHome(page, 'shell_owner_e2e household');
