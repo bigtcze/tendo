@@ -37,7 +37,7 @@ const failedResponses = new Set<string>();
 type InjectedFailure = { key: string; url: string };
 type FailureWindow = { injected: InjectedFailure[]; declared: string[]; observed: string[] };
 const failureWindows = new WeakMap<Page, FailureWindow>();
-// Browser-initiated expected failures: anonymous session/setup/login attempts, deliberate stale save,
+// Browser-initiated expected failures: anonymous session/setup/login attempts
 // and the foreign detail deep-link lookup. page.request calls are not reported.
 const allowedFailedResponses = ['GET /api/v1/session 401', 'POST /api/v1/session 401'];
 const expectedFailedPaths = new Set(['/api/v1/session']);
@@ -120,7 +120,6 @@ test.describe.configure({ mode: 'serial' });
 test.describe('Tendo production journey', () => {
   let page: Page;
   let householdId = '';
-  let vehicleId = '';
   let lastAdminRefusal = '';
   let memberAdminRefusal = '';
   const instanceAdminRefusals: string[] = [];
@@ -261,70 +260,6 @@ test.describe('Tendo production journey', () => {
     expect(both.map((s) => `${s.name}:${s.type}`).sort()).toEqual([
       `${ownerLogin}:person`, 'Anička:person', 'Octavia:vehicle',
     ].sort());
-  });
-
-  test('j. renaming a vehicle saves it and advances the server version', async () => {
-    const before = (await serverSubjects(false)).find((s) => s.name === 'Octavia');
-    expect(before).toBeDefined();
-    const id = before!.id;
-    vehicleId = id;
-    const initial = await page.request.get(`/api/v1/households/${householdId}/subjects/${id}`);
-    expect(initial.headers()['etag']).toBe('"1"');
-
-    await page.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', 'Octavia') }).click();
-    const form = page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Octavia') });
-    await form.getByLabel(en['subjects.name']).fill('Octavia Combi');
-    await form.getByRole('button', { name: en['subjects.save'] }).click();
-
-    await expect(row('Octavia Combi')).toBeVisible();
-    await expect(page.getByRole('form')).toHaveCount(0);
-
-    const after = await page.request.get(`/api/v1/households/${householdId}/subjects/${id}`);
-    expect(after.status()).toBe(200);
-    expect(after.headers()['etag']).toBe('"2"');
-    expect(await after.json()).toMatchObject({ id, name: 'Octavia Combi', type: 'vehicle', archived: false });
-  });
-
-  test('k. a stale save gets a conflict notice and never overwrites the newer server name', async () => {
-    const subjectPath = `/api/v1/households/${householdId}/subjects/${vehicleId}`;
-    // Chromium logs a console error for the failed PATCH; the response check in the last test pins the exact failure.
-    expectedFailedPaths.add(subjectPath);
-    const editLabel = en['subjects.edit.label'].replace('{name}', 'Octavia Combi');
-    await page.getByRole('button', { name: editLabel }).click();
-    const form = page.getByRole('form', { name: editLabel });
-    await expect(form.getByLabel(en['subjects.name'])).toHaveValue('Octavia Combi');
-
-    const outOfBand = await page.request.patch(subjectPath, {
-      headers: { 'If-Match': '"2"', Origin: baseURL },
-      data: { name: 'Octavia Wagon' },
-    });
-    expect(outOfBand.status()).toBe(200);
-    expect(outOfBand.headers()['etag']).toBe('"3"');
-
-    await form.getByLabel(en['subjects.name']).fill('Octavia RS');
-    await form.getByRole('button', { name: en['subjects.save'] }).click();
-
-    await expect(page.getByText(en['subjects.notice.conflict'])).toBeVisible();
-    await expect(
-      page.getByText(
-        en['subjects.notice.yourEntry'].replace('{name}', `Octavia RS (${en['subjects.type.vehicle']})`),
-      ),
-    ).toBeVisible();
-    const latestForm = page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Octavia Wagon') });
-    await expect(latestForm.getByLabel(en['subjects.name'])).toHaveValue('Octavia Wagon');
-
-    const unchanged = await page.request.get(subjectPath);
-    expect(unchanged.headers()['etag']).toBe('"3"');
-    expect(await unchanged.json()).toMatchObject({ id: vehicleId, name: 'Octavia Wagon' });
-
-    await latestForm.getByLabel(en['subjects.name']).fill('Octavia RS');
-    await latestForm.getByRole('button', { name: en['subjects.save'] }).click();
-    await expect(row('Octavia RS')).toBeVisible();
-    await expect(page.getByRole('form')).toHaveCount(0);
-
-    const saved = await page.request.get(subjectPath);
-    expect(saved.headers()['etag']).toBe('"4"');
-    expect(await saved.json()).toMatchObject({ id: vehicleId, name: 'Octavia RS', archived: false });
   });
 
   // Thin closures over the shared item API helpers, bound to this journey's page and household.
@@ -4842,11 +4777,10 @@ test.describe('Tendo production journey', () => {
     expect(asset).toContain('/assets/');
     const assetResponse = await page.request.get(asset);
     expect(assetResponse.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
-    const subjectConflict = `PATCH /api/v1/households/${householdId}/subjects/${vehicleId} 412`;
     // The two refusals are only ledgered by the tests that proved them, so a skipped proof cannot pass here.
     // The ledger is a set, so two independent proofs of the same refusal (a reset and a password change each end a
     // session, and both prove it with the same refused household read) collapse into one expected entry.
-    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, subjectConflict, lastAdminRefusal, memberAdminRefusal, connectGoneRefusal, ...instanceAdminRefusals, ...passwordResetFailures, ...passwordChangeFailures, ...signInThrottleRefusals, ...n32FailedResponses])].sort());
+    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, lastAdminRefusal, memberAdminRefusal, connectGoneRefusal, ...instanceAdminRefusals, ...passwordResetFailures, ...passwordChangeFailures, ...signInThrottleRefusals, ...n32FailedResponses])].sort());
     expect(problems).toEqual([]);
   });
 });

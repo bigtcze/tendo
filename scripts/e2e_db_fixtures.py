@@ -394,8 +394,14 @@ def seed_suite_fixtures(
         "E2E_LARGE_OWNER_LOGIN": large_owner_login,
     }
     # Dedicated households for the self-contained specs; each one's owner is registered like the large owner.
-    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive"):
-        owner_login = "responsive_admin_e2e" if name == "responsive" else "subject_archive_e2e" if name == "subject_archive" else f"{name}_owner_e2e"
+    # These fixture logins must not match the Admin center search for owner_e2e.
+    specific_logins = {
+        "responsive": "responsive_admin_e2e",
+        "subject_archive": "subject_archive_e2e",
+        "subject_edit": "subject_edit_e2e",
+    }
+    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_edit"):
+        owner_login = specific_logins.get(name, f"{name}_owner_e2e")
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
         register(owner_login)
