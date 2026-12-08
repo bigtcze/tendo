@@ -507,6 +507,26 @@ def seed_suite_fixtures(
     env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"] = "admin_household_create_e2e"
     seed_account_without_household(inherited, env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     register(env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
+    # n7e uses an isolated no-household directory account and two dedicated targets. The empty household proves
+    # the last-administrator refusal; the second has exactly its own administrator and is safe for add/remove.
+    empty_household_id = psql_admin(inherited, """WITH h AS (
+      INSERT INTO households(name, timezone) VALUES ('Admin membership empty target', 'UTC') RETURNING id
+    ) SELECT id::text FROM h""")
+    if not UUID_PATTERN.fullmatch(empty_household_id):
+        raise RuntimeError("admin membership empty target did not return a household UUID")
+    membership_login = "admin_membership_target_e2e"
+    populated = seed_isolated_owner_household(inherited, register, membership_login)
+    if not UUID_PATTERN.fullmatch(populated):
+        raise RuntimeError("admin membership single-admin target did not return a household UUID")
+    added_login = "admin_membership_add_e2e"
+    seed_account_without_household(inherited, added_login)
+    env["E2E_ADMIN_MEMBERSHIP_EMPTY_HOUSEHOLD_ID"] = empty_household_id
+    env["E2E_ADMIN_MEMBERSHIP_SINGLE_ADMIN_HOUSEHOLD_ID"] = populated
+    env["E2E_ADMIN_MEMBERSHIP_SINGLE_ADMIN_NAME"] = f"{membership_login} household"
+    env["E2E_ADMIN_MEMBERSHIP_ADMIN_LOGIN"] = membership_login
+    env["E2E_ADMIN_MEMBERSHIP_ADD_LOGIN"] = added_login
+    register(membership_login)
+    register(added_login)
     deletion_owner_login = "account_deletion_seed_e2e"
     deletion_member_login = "account_deletion_second_admin_fixture"
     deletion_household_id = seed_isolated_owner_household(inherited, register, deletion_owner_login)
