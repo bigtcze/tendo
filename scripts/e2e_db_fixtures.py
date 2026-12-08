@@ -233,18 +233,9 @@ def seed_isolated_owner_household(
     return identifiers[0]
 
 
-def seed_account_without_household(
-    inherited: dict[str, str], register: Callable[[str], None], login: str
-) -> None:
-    """Create one account with a local password and no household, for specs that only act on the account itself."""
-    register(EXISTING_ACCOUNT_PASSWORD)
-    seeded = psql_admin(inherited, f"""WITH account AS (
-      INSERT INTO user_accounts(login) VALUES ('{login}') RETURNING id
-    ), credential AS (
-      INSERT INTO local_credentials(user_id, password_hash)
-      SELECT id, '{EXISTING_ACCOUNT_PASSWORD_HASH}' FROM account
-    )
-    SELECT id::text FROM account""")
+def seed_account_without_household(inherited: dict[str, str], login: str) -> None:
+    """Create one account with no household and no password, for specs that only act on the account as an administrator."""
+    seeded = psql_admin(inherited, f"INSERT INTO user_accounts(login) VALUES ('{login}') RETURNING id::text")
     if not UUID_PATTERN.fullmatch(seeded):
         raise RuntimeError(f"account seed for {login} did not return a user UUID")
 
@@ -409,8 +400,8 @@ def seed_suite_fixtures(
         "E2E_LARGE_HOUSEHOLD_ID": large_household_id,
         "E2E_LARGE_OWNER_LOGIN": large_owner_login,
     }
-    # Dedicated households for the self-contained specs; each one's owner is registered like the large owner.
-    # These fixture logins must not match the Admin center search for owner_e2e.
+    # Dedicated households and accounts for the self-contained specs, registered like the large owner. None of these
+    # fixture logins may match the Admin center search for owner_e2e.
     specific_logins = {
         "responsive": "responsive_admin_e2e",
         "subject_archive": "subject_archive_e2e",
@@ -427,7 +418,7 @@ def seed_suite_fixtures(
         register(owner_login)
     # n33b's target: the installation administrator sets its AI apps, so it needs no household of its own.
     env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
-    seed_account_without_household(inherited, register, env["E2E_ACCOUNT_AI_APPS_LOGIN"])
+    seed_account_without_household(inherited, env["E2E_ACCOUNT_AI_APPS_LOGIN"])
     register(env["E2E_ACCOUNT_AI_APPS_LOGIN"])
     return env
 

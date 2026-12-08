@@ -17,7 +17,8 @@ test('n33b. the installation administrator sets one account’s AI apps from its
   // V5-13 B4a2a. The browser's part only: the way in from the directory row, a real save with its version, the
   // account audit row and a second save that hands both terms back to the installation. The refusals (stale or
   // missing version, foreign Origin, unknown account, MCP bearer tokens) are the backend tests'.
-  test.setTimeout(60_000);
+  // The administrator's sign-in may wait up to 75 s for the shared sign-in throttle (signInSession).
+  test.setTimeout(120_000);
   let context: BrowserContext | undefined;
   try {
     context = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'America/New_York' });
@@ -40,7 +41,7 @@ test('n33b. the installation administrator sets one account’s AI apps from its
     const before = await stored();
     expect(before.body, 'nothing has set this account differently yet').toMatchObject({ enabled: null, maxScopes: null });
 
-    await setAndRestoreAccountAiApps(page, target!.userId, before.etag);
+    await setAndRestoreAccountAiApps(page, target!.userId, policyPath, before.etag);
     ledger.assertClean([]);
   } finally {
     if (context) await context.close();
@@ -48,8 +49,7 @@ test('n33b. the installation administrator sets one account’s AI apps from its
 });
 
 /** The row's way in, a real save checked against the store and its audit, and the save back. */
-async function setAndRestoreAccountAiApps(page: Page, targetId: string, startEtag: string) {
-  const policyPath = `/api/v1/admin/accounts/${targetId}/mcp-policy`;
+async function setAndRestoreAccountAiApps(page: Page, targetId: string, policyPath: string, startEtag: string) {
   const viewer = await (await page.request.get('/api/v1/session')).json() as { userId: string; instanceAdmin: boolean };
   expect(viewer.instanceAdmin, 'owner_e2e holds the installation grant').toBe(true);
   await page.goto('/admin/accounts');
