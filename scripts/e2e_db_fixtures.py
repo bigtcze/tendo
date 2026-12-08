@@ -459,10 +459,13 @@ def seed_suite_fixtures(
     seed_ordinary_member(inherited, member_profile_household_id, member_profile_member_login)
     env["E2E_MEMBER_PROFILE_MEMBER_LOGIN"] = member_profile_member_login
     # Assignment and member-profile residents are passwordless ordinary members; their household owners alone need credentials.
-    # n33b's target: the installation administrator sets its AI apps, so it needs no household of its own.
+    # Both Admin center account targets are passwordless and have no household; n7f checks the new membership as admin.
     env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
     seed_account_without_household(inherited, env["E2E_ACCOUNT_AI_APPS_LOGIN"])
     register(env["E2E_ACCOUNT_AI_APPS_LOGIN"])
+    env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"] = "admin_household_create_e2e"
+    seed_account_without_household(inherited, env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
+    register(env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     return env
 
 
