@@ -497,6 +497,14 @@ def seed_suite_fixtures(
     env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"] = "admin_household_create_e2e"
     seed_account_without_household(inherited, env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     register(env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
+    deletion_owner_login = "account_deletion_seed_e2e"
+    deletion_member_login = "account_deletion_second_admin_fixture"
+    deletion_household_id = seed_isolated_owner_household(inherited, register, deletion_owner_login)
+    seed_ordinary_member(inherited, deletion_household_id, deletion_member_login)
+    env["E2E_ADMIN_ACCOUNT_DELETION_HOUSEHOLD_ID"] = deletion_household_id
+    env["E2E_ADMIN_ACCOUNT_DELETION_OWNER_LOGIN"] = deletion_owner_login
+    env["E2E_ADMIN_ACCOUNT_DELETION_MEMBER_LOGIN"] = deletion_member_login
+    register(deletion_owner_login)
     return env
 
 
