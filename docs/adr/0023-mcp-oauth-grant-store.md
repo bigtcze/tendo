@@ -1741,8 +1741,8 @@ Account.
   and the token's scope is `tendo:read`; switched off, the blocked heading is shown, no Allow or
   Deny is shown, axe passes, and Back returns `access_denied` with the state
   and no code. It now runs in `mcp-consent-scopes.spec.ts` with its own
-  runner-seeded account, so the narrowed settings and the grant are left in
-  place (#618).
+  runner-seeded account, so the switched-off settings and the grant are left
+  in place (#618).
 - MCP smoke: the consent view's `allowedScopes` under the default policy.
 - Visual: the narrowed consent at 390/1440 and the blocked consent at
   390/1440, dark at 390 and Czech at 390, from real requests after real

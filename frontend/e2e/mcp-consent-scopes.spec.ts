@@ -1,4 +1,4 @@
-import { expect, request, type Page } from '@playwright/test';
+import { expect, request } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
@@ -37,7 +37,7 @@ test('n33d. the consent shows only what the account allows, and a blocked reques
   expect(start, 'nothing has narrowed the account’s own settings yet').toMatchObject({ enabled: true, scopes: ['tendo:read', 'tendo:write'] });
   const client = await request.newContext({ baseURL });
   const callbacks: URL[] = [];
-  await page.route('http://127.0.0.1:9/**', async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+  await page.route('http://127.0.0.1:9/**', async (route) => {
     callbacks.push(new URL(route.request().url()));
     await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Callback</title><link rel="icon" href="data:,"><p>Back in the app.</p>' });
   });
