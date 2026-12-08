@@ -12,7 +12,8 @@ import { effectiveThemeColor } from './themeColor';
 
 // n14: WCAG scans, target sizes, focus indicators, emulated 200/400 % zoom, 320 px reflow, Dark appearance, Czech
 // and reduced motion across the household screens. This spec owns a runner-seeded household and owner
-// (scripts/e2e_db_fixtures.py) and creates the one person and the one item it checks, so it reads no journey state.
+// (scripts/e2e_db_fixtures.py) and creates the one person and the item it checks, plus an overdue item that keeps
+// Needs attention filled, so it reads no journey state.
 // The screens it opens hold only what it created, and no other test uses this household.
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
