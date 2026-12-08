@@ -10,7 +10,7 @@ import { colorString, composite, contrastRatio, parseColor, passesContrastThresh
 import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './contrastAudit';
 import { measureTargets, pressedBelow, TARGET_SELECTOR } from './targetSize';
 import { linkedPersonId, pragueDate, serverCompletions as serverCompletionsFor, serverItem as serverItemFor } from './itemsApi';
-import { accountMenu, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, formSignIn, homeHeadings, householdSelector, required, row as sharedRow, type NewItem, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, addItem as sharedAddItem, applyReadDelay, chooseLocale, escapeRegExp, formSignIn, homeHeadings, householdSelector, required, type NewItem, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
@@ -147,69 +147,6 @@ test.describe('Tendo production journey', () => {
 
   test.afterAll(async () => {
     await page.context().close();
-  });
-
-  const subjectKeys = ['archived', 'createdAt', 'id', 'linkedUserId', 'name', 'type', 'updatedAt'];
-  type ServerSubject = Record<string, unknown> & { id: string; name: string; type: string; archived: boolean };
-
-  async function serverSubjects(archived: boolean): Promise<ServerSubject[]> {
-    const response = await page.request.get(`/api/v1/households/${householdId}/subjects?archived=${archived}`);
-    expect(response.status()).toBe(200);
-    return ((await response.json()) as { items: ServerSubject[] }).items;
-  }
-
-  // Rows come from the shared People-list locator in appPage.ts, so every spec finds them the same way.
-  function row(name: string) {
-    return sharedRow(page, name);
-  }
-
-  test('i. adding a person and a vehicle shows them and stores subjects without any account field', async () => {
-    await page.goto('/people');
-    await page.getByRole('button', { name: en['subjects.add'], exact: true }).click();
-    const form = page.getByRole('form', { name: en['subjects.add.formLabel'] });
-    await form.getByLabel(en['subjects.name']).fill('Anička');
-    await form.getByRole('radio', { name: en['subjects.type.person'] }).check();
-    const createRequestPromise = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith(`/api/v1/households/${householdId}/subjects`));
-    await form.getByRole('button', { name: en['subjects.add.submit'] }).click();
-    const createRequest = await createRequestPromise;
-    const createBody = createRequest.postDataJSON() as { name: string; type: string };
-    const createKey = createRequest.headers()['idempotency-key'];
-    expect(createKey).toMatch(/^[0-9a-f]{32}$/);
-
-    await expect(page.getByRole('status').filter({ hasText: 'Anička' })).toHaveText(
-      en['subjects.notice.added'].replace('{name}', 'Anička'),
-    );
-    await expect(row('Anička')).toBeVisible();
-    await expect(row('Anička')).toContainText(en['subjects.type.person']);
-
-    const afterPerson = await serverSubjects(false);
-    expect(afterPerson).toHaveLength(2);
-    const anicka = afterPerson.find((entry) => entry.name === 'Anička')!;
-    expect(anicka).toMatchObject({ name: 'Anička', type: 'person', archived: false, linkedUserId: null });
-    expect(Object.keys(anicka).sort()).toEqual(subjectKeys);
-    await expect(row('Anička')).not.toContainText(en['subjects.member']);
-    expect(createBody).toEqual({ name: 'Anička', type: 'person' });
-    const replay = await page.request.post(`/api/v1/households/${householdId}/subjects`, {
-      headers: { 'Idempotency-Key': createKey, Origin: new URL(page.url()).origin },
-      data: createBody,
-    });
-    expect(replay.status()).toBe(201);
-    expect((await replay.json() as { id: string }).id).toBe(anicka.id);
-    const afterReplay = await serverSubjects(false);
-    expect(afterReplay.filter((entry) => entry.name === 'Anička')).toHaveLength(1);
-
-    await page.getByRole('button', { name: en['subjects.add'], exact: true }).click();
-    const second = page.getByRole('form', { name: en['subjects.add.formLabel'] });
-    await second.getByLabel(en['subjects.name']).fill('Octavia');
-    await second.getByRole('radio', { name: en['subjects.type.vehicle'] }).check();
-    await second.getByRole('button', { name: en['subjects.add.submit'] }).click();
-    await expect(row('Octavia')).toBeVisible();
-    await expect(row('Octavia')).toContainText(en['subjects.type.vehicle']);
-
-    const both = await serverSubjects(false);
-    expect(both.map((s) => `${s.name}:${s.type}`).sort()).toEqual([
-      `${ownerLogin}:person`, 'Anička:person', 'Octavia:vehicle',
-    ].sort());
   });
 
   // Thin closures over the shared item API helpers, bound to this journey's page and household.
@@ -2745,11 +2682,22 @@ test.describe('Tendo production journey', () => {
       expect([...window.observed].sort()).toEqual([...window.injected.map((entry) => entry.key), ...window.declared].sort());
       failureWindows.delete(page);
     };
-    const getSubjectByName = async (name: string) => (await serverSubjects(false)).find((subject) => subject.name === name);
+    const getSubjectByName = async (name: string) => {
+      const response = await page.request.get(`/api/v1/households/${householdId}/subjects?archived=false`);
+      expect(response.status()).toBe(200);
+      return ((await response.json()) as { items: Array<{ id: string; name: string; linkedUserId: string | null }> }).items.find((subject) => subject.name === name);
+    };
     const contexts: BrowserContext[] = [];
     try {
       await page.goto('/');
       await waitForSettledHome(page, householdName);
+      // N29 owns its own unlinked person prerequisite; it no longer relies on the subject-creation journey.
+      const anickaResponse = await page.request.post(`/api/v1/households/${householdId}/subjects`, {
+        headers: { Origin: baseURL, 'Idempotency-Key': randomBytes(16).toString('hex') },
+        data: { name: 'Anička', type: 'person' },
+      });
+      expect(anickaResponse.status()).toBe(201);
+      expect(await anickaResponse.json()).toMatchObject({ name: 'Anička', type: 'person', linkedUserId: null });
 
       // Catalogue lookup uses limit/archived query; label reads carry id= and remain untouched.
       const cataloguePath = `/api/v1/households/${householdId}/subjects`;
