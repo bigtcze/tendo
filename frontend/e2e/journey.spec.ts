@@ -382,10 +382,6 @@ test.describe('Tendo production journey', () => {
     }
   });
 
-
-
-
-
   test('n9. one-click provider sign-in replaces Account pairing; first logins choose an account', async ({ browser }) => {
     // The visitor's form sign-in may wait out the shared sign-in throttle's one-minute window.
     test.setTimeout(120_000);

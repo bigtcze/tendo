@@ -508,6 +508,8 @@ def seed_suite_fixtures(
     seed_account_without_household(inherited, env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     register(env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     # n7d has its own explicit instance administrator, separate from the bootstrap owner and every other suite grant.
+    # These logins also name their households and are deliberately short. A long unbroken household name overflows
+    # the installation list at 320 px (#680), so a longer name fails n7d's reflow check until #680 is fixed.
     directory_admin_login = "directory_admin_e2e"
     directory_household_id = seed_isolated_owner_household(inherited, register, directory_admin_login)
     directory_admin_id = psql_admin(inherited, f"SELECT id::text FROM user_accounts WHERE login='{directory_admin_login}'")
