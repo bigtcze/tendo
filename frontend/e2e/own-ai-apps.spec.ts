@@ -4,8 +4,8 @@ import { expectNoAxeViolations } from './a11y';
 import { ownedHouseholdTest, required } from './appPage';
 
 // n33e: a person narrows their own AI apps on Account and puts them back. A dedicated runner-seeded account starts
-// from the shipped defaults, so the test no longer depends on the serial journey's MCP steps to leave the shared
-// owner's settings untouched, and nothing else reads this account's settings.
+// with its own settings at the shipped defaults and nothing else reads them; what apps may do also depends on the
+// installation policy, which every step that changes it puts back.
 const baseURL = required('E2E_BASE_URL');
 const ownerLogin = required('E2E_OWN_AI_APPS_OWNER_LOGIN');
 const ownerPassword = required('E2E_EXISTING_PASSWORD');
