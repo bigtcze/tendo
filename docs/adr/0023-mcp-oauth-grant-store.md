@@ -1398,7 +1398,9 @@ B1b2 routes as they are.
   section from the switcher, an axe scan passes, a real save stores read only
   with a new `ETag` and one installation audit row naming the owner, a reload
   shows the stored value, and a second save restores the starting settings; a
-  `finally` restores them through the API if anything failed in between.
+  `finally` restores them through the API if anything failed in between. It
+  runs in `installation-ai-apps.spec.ts`, in a fresh browser context with an
+  exact page ledger (#618).
 - Visual: light and dark at 390/1440, 320, Czech at 390, and the empty
   maximum's field message at 390.
 
