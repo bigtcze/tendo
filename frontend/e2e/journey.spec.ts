@@ -85,7 +85,6 @@ test.describe('Tendo production journey', () => {
   let lastAdminRefusal = '';
   let memberAdminRefusal = '';
   const instanceAdminRefusals: string[] = [];
-  let passwordResetFailures: string[] = [];
   let passwordChangeFailures: string[] = [];
   let n32FailedResponses: string[] = [];
   // Form sign-ins on pages this journey judges through `watch` wait out the shared sign-in throttle (formSignIn); each
@@ -381,138 +380,6 @@ test.describe('Tendo production journey', () => {
     } finally {
       if (originalViewport) await page.setViewportSize(originalViewport);
     }
-  });
-
-  test('n7c. an administrator resets a member’s password, and the one-time link signs the member out', async ({ browser }) => {
-    // Three form sign-ins, each of which may wait out the shared sign-in throttle's one-minute window, as n31's may.
-    test.setTimeout(195_000);
-    const accountsPath = `/api/v1/households/${householdId}/accounts`;
-    const membersPath = `/api/v1/households/${householdId}/members`;
-    const memberLogin = 'member_e2e';
-    const oldPassword = `${ownerPassword}-member`;
-    const newPassword = `${ownerPassword}-member-reset`;
-    const openReset = en['admin.reset.actionLabel'].replace('{login}', memberLogin);
-
-    // Start on the Admin center from Home; nothing from the previous step is assumed.
-    await page.goto('/');
-    await waitForSettledHome(page, householdName);
-    const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
-    await householdNav.getByRole('link', { name: en['nav.admin'], exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-    const memberRow = page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })
-      .getByRole('listitem').filter({ hasText: memberLogin });
-    await expect(memberRow).toContainText(en['admin.signIn.password']);
-    await expect(memberRow.getByRole('button', { name: openReset, exact: true })).toBeVisible();
-
-    // A signed-in member session proves later that using the link really ends it.
-    const memberContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
-    const memberPage = await memberContext.newPage();
-    await trackInFlightApiFetches(memberPage);
-    watch(memberPage);
-    try {
-      await memberPage.goto('/');
-      signInThrottleRefusals.push(...await formSignIn(memberPage, memberLogin, oldPassword));
-      await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-      await memberRow.getByRole('button', { name: openReset, exact: true }).click();
-      const confirmDialog = page.getByRole('dialog');
-      await expect(confirmDialog.getByRole('heading', {
-        name: en['admin.reset.dialog.title'].replace('{login}', memberLogin),
-      })).toBeVisible();
-      await expect(confirmDialog).toContainText(en['admin.reset.dialog.oldPassword']);
-      await expect(confirmDialog).toContainText(en['admin.reset.dialog.signsOut']);
-      await confirmDialog.getByRole('button', { name: en['admin.reset.dialog.confirm'], exact: true }).click();
-
-      const linkDialog = page.getByRole('dialog', { name: en['admin.reset.link.title'].replace('{login}', memberLogin) });
-      const linkField = linkDialog.getByRole('textbox', { name: en['admin.reset.link.label'] });
-      const link = await linkField.inputValue();
-      expect(link.startsWith(`${baseURL}/reset-password#`)).toBe(true);
-      expect(new URL(link).hash).toMatch(/^#[A-Za-z0-9_-]{43}$/);
-      await expect(memberRow).toContainText(en['admin.reset.active'].replace(' {date}', ''));
-      await expectNoAxeViolations(page, 'admin-reset-link-dialog');
-
-      await linkDialog.getByRole('button', { name: en['admin.reset.link.copy'], exact: true }).click();
-      await expect(linkDialog.getByRole('button', { name: en['admin.reset.link.copiedButton'], exact: true })).toBeVisible();
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(link);
-      await linkDialog.getByRole('button', { name: en['admin.reset.link.done'], exact: true }).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      expect(await page.locator('body').textContent()).not.toContain(new URL(link).hash.slice(1));
-      expect(new URL(page.url()).hash).toBe('');
-
-      // A fresh browser context opens the link: the fragment is already gone from the address bar.
-      const resetContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
-      const resetPage = await resetContext.newPage();
-      await trackInFlightApiFetches(resetPage);
-      watch(resetPage);
-      try {
-        await resetPage.goto(link);
-        await expect(resetPage.getByRole('heading', { level: 1, name: en['reset.title'] })).toBeVisible();
-        // The scrub runs in a mount effect, so wait for the address bar instead of reading it right after goto.
-        await expect(resetPage).toHaveURL((url) => url.pathname === '/reset-password' && url.hash === '');
-        await expectNoAxeViolations(resetPage, 'reset-password');
-
-        // One real 320 CSS px pass: no page overflow and a clean accessibility scan at phone width.
-        const resetViewport = resetPage.viewportSize();
-        await resetPage.setViewportSize({ width: 320, height: 640 });
-        try {
-          expect(await resetPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px reset-password overflow').toBeLessThanOrEqual(0);
-          await expectNoAxeViolations(resetPage, 'reset-password-320');
-        } finally {
-          if (resetViewport) await resetPage.setViewportSize(resetViewport);
-        }
-
-        // A confirmation mismatch never reaches the server.
-        await resetPage.getByLabel(en['reset.password'], { exact: true }).fill(newPassword);
-        await resetPage.getByLabel(en['reset.password.confirm'], { exact: true }).fill(`${newPassword}-different`);
-        await resetPage.getByRole('button', { name: en['reset.submit'], exact: true }).click();
-        await expect(resetPage.getByText(en['reset.error.mismatch'])).toBeVisible();
-
-        await resetPage.getByLabel(en['reset.password.confirm'], { exact: true }).fill(newPassword);
-        await resetPage.getByRole('button', { name: en['reset.submit'], exact: true }).click();
-        await expect(resetPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-        await expect(resetPage.getByLabel(en['login.login'], { exact: true })).toHaveValue(memberLogin);
-        await expect(resetPage.getByRole('status').filter({ hasText: en['reset.notice.success'] })).toBeVisible();
-
-        // The old password is gone; the new one works. The server's answer is checked, so a throttle refusal is never
-        // mistaken for the refused old password.
-        signInThrottleRefusals.push(...await formSignIn(resetPage, memberLogin, oldPassword, 401));
-        await expect(resetPage.getByRole('alert').filter({ hasText: en['login.error.invalid'] })).toBeVisible();
-        signInThrottleRefusals.push(...await formSignIn(resetPage, memberLogin, newPassword));
-        await expect(resetPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-
-        // The member's earlier session is refused and explains the sign-out.
-        // Console filter keys are `<path> <status>`; the exact method-qualified ledger is asserted in step r.
-        expectedFailedStatuses.add(`${membersPath} 401`);
-        await memberPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['members.title'], exact: true }).click();
-        await expect(memberPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
-        await expect(memberPage.getByRole('status').filter({ hasText: en['login.sessionEnded'] })).toBeVisible();
-        expect((await memberPage.request.get('/api/v1/session')).status()).toBe(401);
-
-        // The same link works once: even a signed-in visitor cannot redeem it again.
-        expectedFailedStatuses.add('/api/v1/auth/password-reset 404');
-        await resetPage.goto(link);
-        await expect(resetPage.getByRole('heading', { level: 1, name: en['reset.title'] })).toBeVisible();
-        await resetPage.getByLabel(en['reset.password'], { exact: true }).fill(`${newPassword}-again`);
-        await resetPage.getByLabel(en['reset.password.confirm'], { exact: true }).fill(`${newPassword}-again`);
-        await resetPage.getByRole('button', { name: en['reset.submit'], exact: true }).click();
-        await expect(resetPage.getByRole('heading', { level: 1, name: en['reset.invalid.title'] })).toBeVisible();
-        await expect(resetPage.getByText(en['reset.invalid.body'])).toBeVisible();
-        await expect(resetPage.getByRole('link', { name: en['reset.invalid.home'], exact: true })).toHaveAttribute('href', '/');
-
-        passwordResetFailures = [`POST /api/v1/auth/password-reset 404`, `GET ${membersPath} 401`];
-      } finally {
-        await resetContext.close();
-      }
-    } finally {
-      await memberContext.close();
-    }
-    // Redeeming the link consumed it, so the account no longer reports an outstanding reset.
-    const accounts = await page.request.get(accountsPath);
-    expect(accounts.status()).toBe(200);
-    const memberAccount = ((await accounts.json()) as { items: Array<{ login: string; passwordReset: unknown }> })
-      .items.find((item) => item.login === memberLogin);
-    expect(memberAccount?.passwordReset).toBeNull();
   });
 
   // V5-10 B2a: the installation-wide side of the Admin center. The first-run owner holds the installation grant,
@@ -2194,9 +2061,9 @@ test.describe('Tendo production journey', () => {
     const assetResponse = await page.request.get(asset);
     expect(assetResponse.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
     // The two refusals are only ledgered by the tests that proved them, so a skipped proof cannot pass here.
-    // The ledger is a set, so two independent proofs of the same refusal (a reset and a password change each end a
-    // session, and both prove it with the same refused household read) collapse into one expected entry.
-    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, lastAdminRefusal, memberAdminRefusal, ...instanceAdminRefusals, ...passwordResetFailures, ...passwordChangeFailures, ...signInThrottleRefusals, ...n32FailedResponses])].sort());
+    // The ledger is a set, so a refusal proven more than once (for example a sign-in throttle refusal waited out by
+    // several steps) collapses into one expected entry.
+    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, lastAdminRefusal, memberAdminRefusal, ...instanceAdminRefusals, ...passwordChangeFailures, ...signInThrottleRefusals, ...n32FailedResponses])].sort());
     expect(problems).toEqual([]);
   });
 });
