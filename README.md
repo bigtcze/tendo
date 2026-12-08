@@ -1,5 +1,17 @@
 # Tendo
 
+<p align="center">
+  <a href="https://github.com/bigtcze/tendo/actions/workflows/required.yml?query=branch%3Amain" aria-label="View the required GitHub Actions workflow on main">
+    <img src="https://img.shields.io/github/actions/workflow/status/bigtcze/tendo/required.yml?branch=main&amp;style=flat-square&amp;label=required" alt="Required GitHub Actions workflow on main: status">
+  </a>
+  <a href="https://github.com/bigtcze/tendo/releases/latest" aria-label="View the latest Tendo release">
+    <img src="https://img.shields.io/github/v/release/bigtcze/tendo?style=flat-square&amp;label=latest%20release" alt="Latest GitHub release version">
+  </a>
+  <a href="LICENSE" aria-label="Read the Apache-2.0 license">
+    <img src="https://img.shields.io/github/license/bigtcze/tendo?style=flat-square" alt="License: Apache-2.0">
+  </a>
+</p>
+
 Tendo is a self-hosted shared list for the things a household needs to remember, without forcing everything into a calendar.
 
 ![Tendo Home on a computer for a sample household: a top bar with the Tendo name and the signed-in account; a sidebar with Home, All items, People and things, Members, Account, and Admin center; the household name with an Add item button; four status buttons with item counts; and items grouped under Needs attention, In progress, Waiting, and Coming up, each row showing who or what it is for, its date or who is looking after it, and a Done button](docs/images/v4-overview.png)

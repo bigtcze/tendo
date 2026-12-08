@@ -1,0 +1,32 @@
+name: OpenSSF Scorecard
+
+on:
+  # The upstream public workflow uses this to reassess default-branch protection.
+  branch_protection_rule:
+    types: [created, edited, deleted]
+  schedule:
+    - cron: '17 4 * * 1'
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  scorecard:
+    name: Publish Scorecard results
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # Publish through GitHub OIDC; no PAT or repository writes.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: scorecard.json
+          results_format: json
+          publish_results: true
+          fail_on_publish_error: true
