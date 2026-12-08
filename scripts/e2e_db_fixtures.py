@@ -440,8 +440,9 @@ def seed_suite_fixtures(
         "mcp_consent": "mcp_consent_e2e",
         "accessibility": "accessibility_e2e",
         "residual": "residual_controls_e2e",
+        "route_a11y": "route_a11y_admin_e2e",
     }
-    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_create", "subject_edit", "member_profile", "connect", "own_ai_apps", "admin_connected_apps", "mcp_done", "mcp_consent", "accessibility", "residual"):
+    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_create", "subject_edit", "member_profile", "connect", "own_ai_apps", "admin_connected_apps", "mcp_done", "mcp_consent", "accessibility", "residual", "route_a11y"):
         owner_login = specific_logins.get(name, f"{name}_owner_e2e")
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
@@ -463,6 +464,31 @@ def seed_suite_fixtures(
     residual_member_login = "residual_member_fixture"
     seed_ordinary_member(inherited, env["E2E_RESIDUAL_HOUSEHOLD_ID"], residual_member_login)
     env["E2E_RESIDUAL_MEMBER_LOGIN"] = residual_member_login
+    route_a11y_household = env["E2E_ROUTE_A11Y_HOUSEHOLD_ID"]
+    seed_ordinary_member(inherited, route_a11y_household, "route_a11y_member_fixture")
+    long_person = psql_admin(inherited, f"""WITH subject AS (
+      INSERT INTO subjects(household_id, type, name)
+      VALUES ('{route_a11y_household}', 'person', '{'R' * 64}') RETURNING id
+    ) SELECT id::text FROM subject""")
+    if not UUID_PATTERN.fullmatch(long_person):
+        raise RuntimeError("route accessibility fixture did not seed its long unlinked person")
+    # Route accessibility checks real Members/People content. Keep one pending invite (including its working
+    # digest, so the UI exposes Revoke), plus accepted/revoked redacted history rows matching migration 031.
+    route_a11y_seed = psql_admin(inherited, f"""WITH owner AS (
+      SELECT u.id AS user_id FROM user_accounts u WHERE u.login='{specific_logins["route_a11y"]}'
+    ), invitations AS (
+      INSERT INTO household_invitations(household_id, created_by_user_id, creation_key, token_hash, created_at, expires_at, accepted_at, revoked_at)
+      SELECT '{route_a11y_household}', owner.user_id, seed.key,
+        CASE WHEN seed.key='route-a11y-pending' THEN decode(md5('route-a11y-pending') || md5('route-a11y-pending-check'), 'hex') ELSE NULL END,
+        now() - interval '1 minute', now() + interval '7 days', seed.accepted_at, seed.revoked_at
+      FROM owner CROSS JOIN (VALUES
+        ('route-a11y-pending', NULL::timestamptz, NULL::timestamptz),
+        ('route-a11y-accepted', now(), NULL::timestamptz),
+        ('route-a11y-revoked', NULL::timestamptz, now())
+      ) AS seed(key, accepted_at, revoked_at) RETURNING id
+    ) SELECT count(*)::text FROM invitations""")
+    if route_a11y_seed != "3":
+        raise RuntimeError(f"route accessibility fixtures did not seed three invitation states: {route_a11y_seed!r}")
     # Assignment, member-profile and residual-controls residents are passwordless ordinary members; their household owners alone need credentials.
     # Both Admin center account targets are passwordless and have no household; n7f checks the new membership as admin.
     env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
