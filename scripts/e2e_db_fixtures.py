@@ -233,12 +233,12 @@ def seed_isolated_owner_household(
     return identifiers[0]
 
 
-def seed_assignment_member(
+def seed_ordinary_member(
     inherited: dict[str, str], household_id: str, member_login: str
 ) -> None:
     """Add a passwordless ordinary member and their linked person to an isolated owner household."""
     if not UUID_PATTERN.fullmatch(household_id):
-        raise RuntimeError("assignment fixture household ID must be a UUID")
+        raise RuntimeError("isolated member fixture household ID must be a UUID")
     seeded = psql_admin(inherited, f"""WITH account AS (
       INSERT INTO user_accounts(login) VALUES ('{member_login}') RETURNING id, login
     ), membership AS (
@@ -252,7 +252,7 @@ def seed_assignment_member(
       RETURNING id
     ) SELECT id::text FROM account""")
     if not UUID_PATTERN.fullmatch(seeded):
-        raise RuntimeError(f"assignment member seed for {member_login} did not return a user UUID")
+        raise RuntimeError(f"ordinary member seed for {member_login} did not return a user UUID")
 
 
 def seed_account_without_household(inherited: dict[str, str], login: str) -> None:
@@ -431,26 +431,32 @@ def seed_suite_fixtures(
         "responsive": "responsive_admin_e2e",
         "subject_archive": "subject_archive_e2e",
         "subject_edit": "subject_edit_e2e",
+        "member_profile": "profile_admin_fixture",
         "connect": "connect_e2e",
         "own_ai_apps": "own_ai_apps_e2e",
         "mcp_done": "mcp_done_e2e",
         "mcp_consent": "mcp_consent_e2e",
         "accessibility": "accessibility_e2e",
     }
-    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_edit", "connect", "own_ai_apps", "mcp_done", "mcp_consent", "accessibility"):
+    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_edit", "member_profile", "connect", "own_ai_apps", "mcp_done", "mcp_consent", "accessibility"):
         owner_login = specific_logins.get(name, f"{name}_owner_e2e")
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
         register(owner_login)
+    # The assignment and member-profile residents have no local credentials; only the seeded owners sign in.
     assignment_owner_login = "assignment_admin_e2e"
     assignment_member_login = "responsible_member_fixture"
     assignment_household_id = seed_isolated_owner_household(inherited, register, assignment_owner_login)
-    seed_assignment_member(inherited, assignment_household_id, assignment_member_login)
+    seed_ordinary_member(inherited, assignment_household_id, assignment_member_login)
     env["E2E_ASSIGNMENT_HOUSEHOLD_ID"] = assignment_household_id
     env["E2E_ASSIGNMENT_OWNER_LOGIN"] = assignment_owner_login
     env["E2E_ASSIGNMENT_MEMBER_LOGIN"] = assignment_member_login
     register(assignment_owner_login)
-    # The member has no local credential and cannot sign in; the seeded owner alone needs a password.
+    member_profile_member_login = "profile_resident_fixture"
+    member_profile_household_id = env["E2E_MEMBER_PROFILE_HOUSEHOLD_ID"]
+    seed_ordinary_member(inherited, member_profile_household_id, member_profile_member_login)
+    env["E2E_MEMBER_PROFILE_MEMBER_LOGIN"] = member_profile_member_login
+    # Assignment and member-profile residents are passwordless ordinary members; their household owners alone need credentials.
     # n33b's target: the installation administrator sets its AI apps, so it needs no household of its own.
     env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
     seed_account_without_household(inherited, env["E2E_ACCOUNT_AI_APPS_LOGIN"])
