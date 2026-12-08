@@ -439,8 +439,9 @@ def seed_suite_fixtures(
         "mcp_done": "mcp_done_e2e",
         "mcp_consent": "mcp_consent_e2e",
         "accessibility": "accessibility_e2e",
+        "residual": "residual_controls_e2e",
     }
-    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_create", "subject_edit", "member_profile", "connect", "own_ai_apps", "admin_connected_apps", "mcp_done", "mcp_consent", "accessibility"):
+    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_create", "subject_edit", "member_profile", "connect", "own_ai_apps", "admin_connected_apps", "mcp_done", "mcp_consent", "accessibility", "residual"):
         owner_login = specific_logins.get(name, f"{name}_owner_e2e")
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
@@ -458,7 +459,11 @@ def seed_suite_fixtures(
     member_profile_household_id = env["E2E_MEMBER_PROFILE_HOUSEHOLD_ID"]
     seed_ordinary_member(inherited, member_profile_household_id, member_profile_member_login)
     env["E2E_MEMBER_PROFILE_MEMBER_LOGIN"] = member_profile_member_login
-    # Assignment and member-profile residents are passwordless ordinary members; their household owners alone need credentials.
+    # n29 transfers a new person to this member, so its household holds one ordinary member besides the owner.
+    residual_member_login = "residual_member_fixture"
+    seed_ordinary_member(inherited, env["E2E_RESIDUAL_HOUSEHOLD_ID"], residual_member_login)
+    env["E2E_RESIDUAL_MEMBER_LOGIN"] = residual_member_login
+    # Assignment, member-profile and residual-controls residents are passwordless ordinary members; their household owners alone need credentials.
     # Both Admin center account targets are passwordless and have no household; n7f checks the new membership as admin.
     env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
     seed_account_without_household(inherited, env["E2E_ACCOUNT_AI_APPS_LOGIN"])
