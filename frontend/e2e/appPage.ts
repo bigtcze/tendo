@@ -147,6 +147,30 @@ export async function formSignIn(page: Page, login: string, password: string, ex
 }
 
 /**
+ * Submits the filled /invite new-account form. Once the invitation is accepted the app signs the new account in itself,
+ * and that sign-in draws on the same shared throttle as every other: when it is refused, the app shows the sign-in
+ * screen with its account-ready notice, and the new account then signs in through the form, waiting the throttle out.
+ * The acceptance must answer 201 and the app's own sign-in 201 or 429; either way the account ends up signed in.
+ * Returns one `throttledSignIn` entry per refusal for the caller's exact failed-response ledger.
+ */
+export async function createInvitedAccount(page: Page, login: string, password: string): Promise<string[]> {
+  const isPost = (path: string) => (response: import('@playwright/test').Response) => response.request().method() === 'POST' && new URL(response.url()).pathname === path;
+  const [accepted, appSignIn] = await Promise.all([
+    page.waitForResponse(isPost('/api/v1/auth/invitations/accept')),
+    page.waitForResponse(isPost('/api/v1/session')),
+    page.getByRole('button', { name: en['invite.create'] }).click(),
+  ]);
+  expect(accepted.status(), `${login} invitation acceptance`).toBe(201);
+  if (appSignIn.status() !== 429) {
+    expect(appSignIn.status(), `${login} sign-in after acceptance`).toBe(201);
+    return [];
+  }
+  await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
+  await expect(page.getByText(en['invite.error.accountReady'], { exact: true })).toBeVisible();
+  return [throttledSignIn, ...await formSignIn(page, login, password)];
+}
+
+/**
  * Signed-in language choice lives on Account; the signed-in shell has no footer switch. Navigates to Account,
  * selects the locale and verifies the document language, leaving the page on Account.
  */

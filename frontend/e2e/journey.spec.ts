@@ -5,7 +5,7 @@ import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
 import { assertFieldsAtLeast16px } from './visual/capture';
 import { waitForSettledAnimations } from './motion';
-import { accountMenu, applyReadDelay, chooseLocale, escapeRegExp, formSignIn, homeHeadings, householdSelector, required, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, applyReadDelay, chooseLocale, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, required, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
@@ -114,8 +114,9 @@ test.describe('Tendo production journey', () => {
   });
 
   test('n7. an owner invites a second person who joins as a member with member-only access', async ({ browser }) => {
-    // The member's form sign-in may wait out the shared sign-in throttle's one-minute window.
-    test.setTimeout(150_000);
+    // The member's sign-in after accepting the invitation and its later form sign-in may each wait out the shared
+    // sign-in throttle's one-minute window.
+    test.setTimeout(225_000);
     await page.goto('/');
     await page.getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(page).toHaveURL(/\/members$/);
@@ -173,7 +174,7 @@ test.describe('Tendo production journey', () => {
       await expectNoAxeViolations(memberPage, 'invite-accept-new-account');
       await memberPage.locator('#invite-login').fill('member_e2e');
       await memberPage.locator('#invite-password').fill(`${ownerPassword}-member`);
-      await memberPage.getByRole('button', { name: en['invite.create'] }).click();
+      const memberThrottleRefusals = await createInvitedAccount(memberPage, 'member_e2e', `${ownerPassword}-member`);
       await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
       await expect(memberPage.locator('body')).not.toContainText(householdId);
 
@@ -196,7 +197,7 @@ test.describe('Tendo production journey', () => {
       await expect(memberPage.getByRole('status')).toContainText(en['invite.error.invalid']);
       await expect(memberPage.locator('#invite-login')).toHaveCount(0);
       await memberPage.goto('/');
-      const memberThrottleRefusals = await formSignIn(memberPage, 'member_e2e', `${ownerPassword}-member`);
+      memberThrottleRefusals.push(...await formSignIn(memberPage, 'member_e2e', `${ownerPassword}-member`));
       await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
 
       const invitationPath = `/api/v1/households/${householdId}/invitations`;
@@ -1274,8 +1275,9 @@ test.describe('Tendo production journey', () => {
 
 
   test('n25. existing accounts accept invitations, join a second household, and invite tokens are shown once', async ({ browser }) => {
-    // Includes room for its two form sign-ins to wait out the shared sign-in throttle's one-minute window.
-    test.setTimeout(240_000);
+    // Includes room for the new member's sign-in after acceptance and its two form sign-ins to wait out the shared
+    // sign-in throttle's one-minute window.
+    test.setTimeout(315_000);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
     await page.goto('/members');
@@ -1386,7 +1388,7 @@ test.describe('Tendo production journey', () => {
       await member.actor.goto(first.link);
       await member.actor.locator('#invite-login').fill('g4_member_e2e');
       await member.actor.locator('#invite-password').fill(`${ownerPassword}-g4-member`);
-      await member.actor.getByRole('button', { name: en['invite.create'] }).click();
+      member.throttleRefusals.push(...await createInvitedAccount(member.actor, 'g4_member_e2e', `${ownerPassword}-g4-member`));
       await expect(member.actor.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
       const beforeResponse = await member.actor.request.get('/api/v1/session');
       expect(beforeResponse.status()).toBe(200);
