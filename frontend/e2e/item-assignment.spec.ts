@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { en } from '../src/i18n/en';
-import { ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
+import { ownedHouseholdTest, required, row, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { serverItem } from './itemsApi';
 
 // A one-off assignment journey in its own runner-seeded household. The ordinary member is seeded independently of
@@ -51,6 +51,8 @@ test('n8. an owner assigns a member to an item and can clear the assignment', as
   await expect(page.getByText(en['itemDetail.updated'], { exact: true })).toBeVisible();
   await expect(page.locator('[data-item-fact="responsible"]')).toHaveCount(0);
   expect((await serverItem(page.request, householdId, title)).responsibleUserId).toBeNull();
+  // Wait for follow-up reads to settle before the exact response ledger is checked.
+  await waitForSettledHouseholdRequests(page);
   await page.setViewportSize({ width: 360, height: 740 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
