@@ -5,7 +5,7 @@ import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from
 import { pageLedger } from './pageLedger';
 
 // n33: the installation administrator changes the installation's AI apps settings in the Admin center. The
-// administrator is the bootstrap owner_e2e, the only account with the installation grant, signed in to a fresh browser
+// administrator is the bootstrap owner_e2e, signed in to a fresh browser
 // context whose page is judged by its own exact ledger. The installation policy is shared by every spec that uses AI
 // apps, so whatever fails, the starting settings are put back. The suite keeps one worker, so this never runs beside
 // the journey's n31 password rotation of owner_e2e or another spec that reads the installation policy.

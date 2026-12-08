@@ -507,6 +507,25 @@ def seed_suite_fixtures(
     env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"] = "admin_household_create_e2e"
     seed_account_without_household(inherited, env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     register(env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
+    # n7d has its own explicit instance administrator, separate from the bootstrap owner and every other suite grant.
+    directory_admin_login = "directory_admin_e2e"
+    directory_household_id = seed_isolated_owner_household(inherited, register, directory_admin_login)
+    directory_admin_id = psql_admin(inherited, f"SELECT id::text FROM user_accounts WHERE login='{directory_admin_login}'")
+    if not UUID_PATTERN.fullmatch(directory_admin_id):
+        raise RuntimeError("admin household directory actor did not return a user UUID")
+    psql_admin(inherited, f"INSERT INTO instance_admins(user_id,granted_at,grant_source) VALUES('{directory_admin_id}',now(),'cli')")
+    directory_member_login = "directory_member_e2e"
+    seed_ordinary_member(inherited, directory_household_id, directory_member_login, with_password=True)
+    directory_foreign_admin_login = "directory_sole_admin_e2e"
+    directory_foreign_household_id = seed_isolated_owner_household(inherited, register, directory_foreign_admin_login)
+    env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_HOUSEHOLD_ID"] = directory_household_id
+    env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_ADMIN_LOGIN"] = directory_admin_login
+    env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_MEMBER_LOGIN"] = directory_member_login
+    env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_HOUSEHOLD_ID"] = directory_foreign_household_id
+    env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_ADMIN_LOGIN"] = directory_foreign_admin_login
+    register(directory_admin_login)
+    register(directory_member_login)
+    register(directory_foreign_admin_login)
     # n7e uses an isolated no-household directory account and two dedicated targets. The empty household proves
     # the last-administrator refusal; the second has exactly its own administrator and is safe for add/remove.
     empty_household_id = psql_admin(inherited, """WITH h AS (
