@@ -4,6 +4,9 @@
   <a href="https://github.com/bigtcze/tendo/actions/workflows/required.yml?query=branch%3Amain" aria-label="View the required GitHub Actions workflow on main">
     <img src="https://img.shields.io/github/actions/workflow/status/bigtcze/tendo/required.yml?branch=main&amp;style=flat-square&amp;label=required" alt="Required GitHub Actions workflow on main: status">
   </a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/bigtcze/tendo" aria-label="View the published OpenSSF Scorecard results">
+    <img src="https://api.scorecard.dev/projects/github.com/bigtcze/tendo/badge?style=flat-square" alt="OpenSSF Scorecard score">
+  </a>
   <a href="https://github.com/bigtcze/tendo/releases/latest" aria-label="View the latest Tendo release">
     <img src="https://img.shields.io/github/v/release/bigtcze/tendo?style=flat-square&amp;label=latest%20release" alt="Latest GitHub release version">
   </a>
