@@ -1853,9 +1853,9 @@ use.
   an MCP client creates and completes the same kind of item today, and the
   item detail draws that receipt exactly as it draws an app completion. Done in
   the app continues the MCP cadence, `undo_completion` undoes the app's
-  completion, and an MCP Done again gives a fresh receipt with no drift. The
-  item is archived and the owner's apps are cleared afterwards, whatever
-  failed.
+  completion, and an MCP Done again gives a fresh receipt with no drift. It
+  now runs in `mcp-done-undo.spec.ts` with its own runner-seeded owner and
+  household, so the item and grant are left in place (#618).
 
 ### Tests (B5)
 

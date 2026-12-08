@@ -401,8 +401,9 @@ def seed_suite_fixtures(
         "subject_edit": "subject_edit_e2e",
         "connect": "connect_e2e",
         "own_ai_apps": "own_ai_apps_e2e",
+        "mcp_done": "mcp_done_e2e",
     }
-    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_edit", "connect", "own_ai_apps"):
+    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_edit", "connect", "own_ai_apps", "mcp_done"):
         owner_login = specific_logins.get(name, f"{name}_owner_e2e")
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
