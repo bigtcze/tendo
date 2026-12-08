@@ -234,14 +234,24 @@ def seed_isolated_owner_household(
 
 
 def seed_ordinary_member(
-    inherited: dict[str, str], household_id: str, member_login: str
+    inherited: dict[str, str], household_id: str, member_login: str, with_password: bool = False
 ) -> None:
-    """Add a passwordless ordinary member and their linked person to an isolated owner household."""
+    """Add an ordinary member and their linked person to an isolated owner household.
+
+    The member is passwordless unless `with_password`, which gives it the shared existing-account password as a
+    local credential and this household as its default, as an accepted invitation would (the caller seeded the
+    owner, so that password is already registered as sensitive). The default-membership foreign key is deferred, so
+    the account can name the household before its membership row exists."""
     if not UUID_PATTERN.fullmatch(household_id):
         raise RuntimeError("isolated member fixture household ID must be a UUID")
+    default_household = f"'{household_id}'" if with_password else "NULL"
+    credential = f"""), credential AS (
+      INSERT INTO local_credentials(user_id, password_hash)
+      SELECT id, '{EXISTING_ACCOUNT_PASSWORD_HASH}' FROM account""" if with_password else ""
     seeded = psql_admin(inherited, f"""WITH account AS (
-      INSERT INTO user_accounts(login) VALUES ('{member_login}') RETURNING id, login
-    ), membership AS (
+      INSERT INTO user_accounts(login, default_household_id) VALUES ('{member_login}', {default_household})
+      RETURNING id, login
+    {credential}), membership AS (
       INSERT INTO household_memberships(user_id, household_id, role)
       SELECT id, '{household_id}', 'member' FROM account
       RETURNING user_id, household_id
@@ -505,6 +515,17 @@ def seed_suite_fixtures(
     env["E2E_ADMIN_ACCOUNT_DELETION_OWNER_LOGIN"] = deletion_owner_login
     env["E2E_ADMIN_ACCOUNT_DELETION_MEMBER_LOGIN"] = deletion_member_login
     register(deletion_owner_login)
+    # n7c: a household administrator resets an ordinary member's local password. The member signs in, so it alone of
+    # the seeded members has a local credential; the reset leaves it on a new password nothing else reads.
+    reset_admin_login = "password_reset_admin_e2e"
+    reset_member_login = "password_reset_member_fixture"
+    reset_household_id = seed_isolated_owner_household(inherited, register, reset_admin_login)
+    seed_ordinary_member(inherited, reset_household_id, reset_member_login, with_password=True)
+    env["E2E_PASSWORD_RESET_HOUSEHOLD_ID"] = reset_household_id
+    env["E2E_PASSWORD_RESET_ADMIN_LOGIN"] = reset_admin_login
+    env["E2E_PASSWORD_RESET_MEMBER_LOGIN"] = reset_member_login
+    register(reset_admin_login)
+    register(reset_member_login)
     return env
 
 
