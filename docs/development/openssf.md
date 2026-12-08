@@ -1,10 +1,18 @@
 # OpenSSF criteria inventory
 
-This is Tendo's own assessment against the [OpenSSF Best Practices](https://www.bestpractices.dev/en/criteria) passing and silver criteria and [OpenSSF Security Baseline](https://baseline.openssf.org/) level 1. It records where the project stands and the evidence behind each answer. It is not a certification. Tendo is not registered on bestpractices.dev and holds no badge, and nothing here claims compliance.
+This is Tendo's own assessment against the [OpenSSF Best Practices](https://www.bestpractices.dev/en/criteria) passing and silver criteria and [OpenSSF Security Baseline](https://baseline.openssf.org/) level 1. It records where the project stands and the evidence behind each answer. It is not a certification. At the time of this assessment, Tendo was not registered on bestpractices.dev and held no Best Practices badge. Nothing here claims compliance.
 
 - **Assessed:** 2026-12-01, `main` at `d714c5d6`. The criteria texts come from the upstream Best Practices `criteria/criteria.yml` as fetched on 2026-12-01 (SHA-256 `ca39078e…90b1b9`) and the Baseline release of 2026-08-28.
 - **How:** reading the repository and its CI, reading repository settings and alerts through the GitHub API, and running scanners on the released `v4.0.0` image and binaries (`govulncheck` 1.10.0, Trivy 0.69.3, gitleaks 8.30.0).
 - **Requirement levels:** MUST, SHOULD and SUGGESTED as upstream defines them. N/A means the criterion does not apply, and the reason is given.
+
+## Scorecard
+
+[OpenSSF Scorecard results for Tendo](https://scorecard.dev/viewer/?uri=github.com/bigtcze/tendo) are automated checks of the public repository, not a Best Practices badge or a Security Baseline assessment. The [Scorecard workflow](../../.github/workflows/scorecard.yml) publishes with GitHub OIDC on pushes to `main`, weekly, and when branch protection changes. It uses no personal access token, so Scorecard may not see classic branch-protection settings. The scan does not replace required CI or change branch protection.
+
+To confirm a run published, check its job summary and look up the score, scan date and commit in the [public results API](https://api.scorecard.dev/projects/github.com/bigtcze/tendo). A successful scan alone does not establish publication.
+
+## Reading the inventory
 
 Status values:
 
