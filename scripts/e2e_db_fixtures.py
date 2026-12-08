@@ -235,7 +235,10 @@ def seed_isolated_owner_household(
 
 def seed_account_without_household(inherited: dict[str, str], login: str) -> None:
     """Create one account with no household and no password, for specs that only act on the account as an administrator."""
-    seeded = psql_admin(inherited, f"INSERT INTO user_accounts(login) VALUES ('{login}') RETURNING id::text")
+    # Bare DML would also print psql's command tag, so the insert reports its id through a CTE, as the other seeds do.
+    seeded = psql_admin(inherited, f"""WITH account AS (
+      INSERT INTO user_accounts(login) VALUES ('{login}') RETURNING id
+    ) SELECT id::text FROM account""")
     if not UUID_PATTERN.fullmatch(seeded):
         raise RuntimeError(f"account seed for {login} did not return a user UUID")
 
