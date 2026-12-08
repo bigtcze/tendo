@@ -233,6 +233,22 @@ def seed_isolated_owner_household(
     return identifiers[0]
 
 
+def seed_account_without_household(
+    inherited: dict[str, str], register: Callable[[str], None], login: str
+) -> None:
+    """Create one account with a local password and no household, for specs that only act on the account itself."""
+    register(EXISTING_ACCOUNT_PASSWORD)
+    seeded = psql_admin(inherited, f"""WITH account AS (
+      INSERT INTO user_accounts(login) VALUES ('{login}') RETURNING id
+    ), credential AS (
+      INSERT INTO local_credentials(user_id, password_hash)
+      SELECT id, '{EXISTING_ACCOUNT_PASSWORD_HASH}' FROM account
+    )
+    SELECT id::text FROM account""")
+    if not UUID_PATTERN.fullmatch(seeded):
+        raise RuntimeError(f"account seed for {login} did not return a user UUID")
+
+
 def assert_large_paging_household(
     inherited: dict[str, str], household_id: str, owner_login: str
 ) -> None:
@@ -409,6 +425,10 @@ def seed_suite_fixtures(
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
         register(owner_login)
+    # n33b's target: the installation administrator sets its AI apps, so it needs no household of its own.
+    env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
+    seed_account_without_household(inherited, register, env["E2E_ACCOUNT_AI_APPS_LOGIN"])
+    register(env["E2E_ACCOUNT_AI_APPS_LOGIN"])
     return env
 
 
