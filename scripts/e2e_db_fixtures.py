@@ -233,6 +233,28 @@ def seed_isolated_owner_household(
     return identifiers[0]
 
 
+def seed_assignment_member(
+    inherited: dict[str, str], household_id: str, member_login: str
+) -> None:
+    """Add a passwordless ordinary member and their linked person to an isolated owner household."""
+    if not UUID_PATTERN.fullmatch(household_id):
+        raise RuntimeError("assignment fixture household ID must be a UUID")
+    seeded = psql_admin(inherited, f"""WITH account AS (
+      INSERT INTO user_accounts(login) VALUES ('{member_login}') RETURNING id, login
+    ), membership AS (
+      INSERT INTO household_memberships(user_id, household_id, role)
+      SELECT id, '{household_id}', 'member' FROM account
+      RETURNING user_id, household_id
+    ), person AS (
+      INSERT INTO subjects(household_id, type, name, linked_user_id)
+      SELECT membership.household_id, 'person', account.login, membership.user_id
+      FROM membership CROSS JOIN account
+      RETURNING id
+    ) SELECT id::text FROM account""")
+    if not UUID_PATTERN.fullmatch(seeded):
+        raise RuntimeError(f"assignment member seed for {member_login} did not return a user UUID")
+
+
 def seed_account_without_household(inherited: dict[str, str], login: str) -> None:
     """Create one account with no household and no password, for specs that only act on the account as an administrator."""
     # Bare DML would also print psql's command tag, so the insert reports its id through a CTE, as the other seeds do.
@@ -420,6 +442,15 @@ def seed_suite_fixtures(
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
         register(owner_login)
+    assignment_owner_login = "assignment_admin_e2e"
+    assignment_member_login = "responsible_member_fixture"
+    assignment_household_id = seed_isolated_owner_household(inherited, register, assignment_owner_login)
+    seed_assignment_member(inherited, assignment_household_id, assignment_member_login)
+    env["E2E_ASSIGNMENT_HOUSEHOLD_ID"] = assignment_household_id
+    env["E2E_ASSIGNMENT_OWNER_LOGIN"] = assignment_owner_login
+    env["E2E_ASSIGNMENT_MEMBER_LOGIN"] = assignment_member_login
+    register(assignment_owner_login)
+    # The member has no local credential and cannot sign in; the seeded owner alone needs a password.
     # n33b's target: the installation administrator sets its AI apps, so it needs no household of its own.
     env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
     seed_account_without_household(inherited, env["E2E_ACCOUNT_AI_APPS_LOGIN"])

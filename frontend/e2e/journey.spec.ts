@@ -1342,50 +1342,6 @@ test.describe('Tendo production journey', () => {
     }
   });
 
-  test('n8. an owner assigns a member to an item and can clear the assignment', async () => {
-    await page.goto('/');
-    await waitForSettledHome(page, householdName);
-    const memberResponse = await page.request.get(`/api/v1/households/${householdId}/members`);
-    expect(memberResponse.status()).toBe(200);
-    const member = ((await memberResponse.json()) as { items: Array<{ userId: string; login: string }> }).items.find((entry) => entry.login === 'member_e2e');
-    expect(member).toBeDefined();
-    const title = 'Responsible member journey item';
-    await page.getByRole('button', { name: en['items.add'], exact: true }).click();
-    const form = page.getByRole('form', { name: en['items.add.formLabel'] });
-    await form.getByLabel(en['items.title']).fill(title);
-    await form.getByLabel(en['items.subject'], { exact: true }).selectOption({ label: 'Anička' });
-    await form.getByLabel(en['items.responsible.label']).selectOption(member!.userId);
-    await form.getByRole('button', { name: en['items.add.submit'] }).click();
-    await expect(page.getByRole('form', { name: en['items.add.formLabel'] })).toHaveCount(0);
-    // V2 slice 6b: the home row names who looks after the item and keeps Done secondary to Add item.
-    await expect(row(title)).toContainText(en['items.responsible.read'].replace('{name}', member!.login));
-    const rowDone = row(title).getByRole('button', { name: en['items.done.label'].replace('{title}', title), exact: true });
-    // The row action is its own control: it is identified by data-action and does not borrow the shared Button's
-    // variant styling, so only the real primary actions carry data-variant.
-    await expect(rowDone).toHaveAttribute('data-action', 'done');
-    await expect(rowDone).not.toHaveAttribute('data-variant');
-    await expect(page.getByRole('button', { name: en['items.add'], exact: true })).toHaveAttribute('data-variant', 'primary');
-    await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', title) }).click();
-    const responsible = page.locator('[data-item-fact="responsible"]');
-    await expect(responsible.locator('dt')).toHaveText(en['itemDetail.fact.responsible']);
-    await expect(responsible.locator('dd')).toHaveText(member!.login);
-    const created = await serverItem(title);
-    expect(created.responsibleUserId).toBe(member!.userId);
-    await page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
-    const edit = page.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
-    await edit.getByLabel(en['items.responsible.label']).selectOption('');
-    await edit.getByRole('button', { name: en['itemDetail.save'] }).click();
-    // The read view is unmounted while the edit dialog is open: wait for the saved read view before asserting absence.
-    await expect(edit).toHaveCount(0);
-    await expect(page.getByText(en['itemDetail.updated'], { exact: true })).toBeVisible();
-    await expect(page.locator('[data-item-fact="responsible"]')).toHaveCount(0);
-    expect((await serverItem(title)).responsibleUserId).toBeNull();
-    await page.setViewportSize({ width: 360, height: 740 });
-    try {
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-    } finally { await page.setViewportSize({ width: 1280, height: 720 }); }
-  });
-
   test('n8b. member profiles are name-only, and an unlinked person can be reassociated without a merge', async () => {
     await page.goto('/people');
     await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
