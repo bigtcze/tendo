@@ -1467,11 +1467,12 @@ and uses the B1b1 account policy routes as they are.
   with the generic heading, the pointer from the installation screen, the
   route parser and Czech.
 - Journey n33b (production binary, real PostgreSQL): the owner opens
-  `d1_admin_e2e` from its directory row, an axe scan passes, a real save
-  stores not allowed with read at most, a new `ETag` and one `account` audit
-  row naming the owner and the account; a reload shows it, a second save
-  hands both terms back to the installation, and a `finally` restores them
-  through the API if anything failed in between.
+  a dedicated runner-seeded account from its directory row, an axe scan
+  passes, a real save stores not allowed with read at most, a new `ETag` and
+  one `account` audit row naming the owner and the account; a reload shows
+  it and a second save hands both terms back to the installation. It runs in
+  `account-ai-apps.spec.ts`; nothing else reads that account's AI apps, so no
+  restore runs if it fails (#618).
 - Visual: light at 390/1440 and 320, dark at 390/1440 and Czech at 390.
 
 ### Deviations and follow-ups (B4a2a)

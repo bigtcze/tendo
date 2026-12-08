@@ -233,6 +233,16 @@ def seed_isolated_owner_household(
     return identifiers[0]
 
 
+def seed_account_without_household(inherited: dict[str, str], login: str) -> None:
+    """Create one account with no household and no password, for specs that only act on the account as an administrator."""
+    # Bare DML would also print psql's command tag, so the insert reports its id through a CTE, as the other seeds do.
+    seeded = psql_admin(inherited, f"""WITH account AS (
+      INSERT INTO user_accounts(login) VALUES ('{login}') RETURNING id
+    ) SELECT id::text FROM account""")
+    if not UUID_PATTERN.fullmatch(seeded):
+        raise RuntimeError(f"account seed for {login} did not return a user UUID")
+
+
 def assert_large_paging_household(
     inherited: dict[str, str], household_id: str, owner_login: str
 ) -> None:
@@ -393,8 +403,8 @@ def seed_suite_fixtures(
         "E2E_LARGE_HOUSEHOLD_ID": large_household_id,
         "E2E_LARGE_OWNER_LOGIN": large_owner_login,
     }
-    # Dedicated households for the self-contained specs; each one's owner is registered like the large owner.
-    # These fixture logins must not match the Admin center search for owner_e2e.
+    # Dedicated households and accounts for the self-contained specs, registered like the large owner. None of these
+    # fixture logins may match the Admin center search for owner_e2e.
     specific_logins = {
         "responsive": "responsive_admin_e2e",
         "subject_archive": "subject_archive_e2e",
@@ -409,6 +419,10 @@ def seed_suite_fixtures(
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
         register(owner_login)
+    # n33b's target: the installation administrator sets its AI apps, so it needs no household of its own.
+    env["E2E_ACCOUNT_AI_APPS_LOGIN"] = "account_ai_apps_e2e"
+    seed_account_without_household(inherited, env["E2E_ACCOUNT_AI_APPS_LOGIN"])
+    register(env["E2E_ACCOUNT_AI_APPS_LOGIN"])
     return env
 
 
