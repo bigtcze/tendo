@@ -1535,15 +1535,17 @@ Frontend only, on the B1b3 administrator grant routes as they are
   arrival without focus, a refusal after Retry or Show more with focus, and
   Czech. Before the change, the first 18 new
   cases failed; the later focus cases fail without the action-focus effect.
-- Journey n33c (production binary, real PostgreSQL): the owner approves two
-  consents for one registered client and exchanges both codes; the page lists
-  both newest first, an axe scan passes, Disconnect on the newer row after
-  its dialog answers 204, moves focus to the next row and ends only that
-  token, then Disconnect all after its dialog answers 204, shows the empty
-  sentence, leaves focus on the section heading and ends the last token. A
-  clean-up revokes anything left through the API without hiding the step's
-  own failure. The `admin` grant events
-  for both routes are asserted by setup-smoke (B1b3).
+- Journey n33c (`admin-connected-apps.spec.ts`, production binary, real
+  PostgreSQL): a dedicated seeded account approves two consents for one
+  registered client, which exchanges both codes. In a separate browser
+  session, the installation administrator opens that account's AI apps page.
+  It lists both grants newest first and passes an axe scan. After confirmation,
+  Disconnect on the newer row returns 204, moves focus to the next row and
+  ends only that token. Disconnect all returns 204 after its own confirmation,
+  shows the empty state, moves focus to the section heading and ends the last
+  token. Cleanup revokes anything left on the target account without hiding
+  the test's own failure. The `admin` grant events for both routes are asserted
+  by setup-smoke (B1b3).
 - Visual: the account AI apps captures now include the section (the
   reference member has no connected apps, so the empty sentence). Rows and
   the Disconnect all button are not captured; they reuse the Account rows,
