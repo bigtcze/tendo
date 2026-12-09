@@ -578,6 +578,12 @@ def seed_suite_fixtures(
     env["E2E_ADMIN_ROLES_MEMBER_LOGIN"] = roles_member_login
     register(roles_admin_login)
     register(roles_member_login)
+    # n7: a household administrator invites a new person who joins as a member through /invite. The invited accounts
+    # are created by the test itself; the short login also names the household (#680).
+    invite_admin_login = "invite_admin_e2e"
+    env["E2E_MEMBER_INVITE_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, invite_admin_login)
+    env["E2E_MEMBER_INVITE_ADMIN_LOGIN"] = invite_admin_login
+    register(invite_admin_login)
     return env
 
 
