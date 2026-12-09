@@ -5,14 +5,16 @@ Tendo is published as the container image `ghcr.io/bigtcze/tendo`. `TENDO_VERSIO
 | `TENDO_VERSION` | What you get |
 | --- | --- |
 | `latest` (default) | The newest release, including a future major version. |
-| `v4` | The newest 4.x release. A future 5.0 is never installed until you change this value. |
+| `v5` | The newest 5.x release. A future 6.0 is never installed until you change this value. |
+| `v5.0` | The newest 5.0.x release. |
+| `v4` | The newest 4.x release. It stays on the 4.x line and never installs 5.0; change it to `v5` or `latest` to update. |
 | `v4.0` | The newest 4.0.x release. |
 | `v3` | The newest 3.x release. It stays on the 3.x line and never installs 4.0; change it to `v4` or `latest` to update. |
 | `v3.0` | The newest 3.0.x release. |
 | `v2` | The newest 2.x release. It stays on the 2.x line and never installs 3.0; change it to `v3` or `latest` to update. |
 | `v2.1` | The newest 2.1.x release. |
 | `v1` | The newest 1.x release. 2.0 and later are never installed until you change this value. |
-| `v4.0.0` | Exactly that release. Change the value to update. |
+| `v5.0.0` | Exactly that release. Change the value to update. |
 
 Every release is listed with its changes on the [releases page](https://github.com/bigtcze/tendo/releases). Read the notes before you update.
 
@@ -28,7 +30,7 @@ Run every command from the directory that holds Tendo's `compose.yaml` and `.env
    curl -fsSLO https://github.com/bigtcze/tendo/releases/latest/download/compose.yaml
    ```
 
-   This overwrites `compose.yaml`. Keep your own changes in `.env` or in a separate Compose override file, never in `compose.yaml`. If you pin `TENDO_VERSION` to a version that is not the newest, download the Compose file of that release instead: replace `latest/download` with `download/v4.0.0` (or the tag for your version).
+   This overwrites `compose.yaml`. Keep your own changes in `.env` or in a separate Compose override file, never in `compose.yaml`. If you pin `TENDO_VERSION` to a version that is not the newest, download the Compose file of that release instead: replace `latest/download` with `download/v5.0.0` (or the tag for your version).
 
 3. Pull the new images and restart:
 
@@ -51,14 +53,28 @@ Run every command from the directory that holds Tendo's `compose.yaml` and `.env
 
 ## Updating from 4.x to 5.0
 
+Read the [5.0 release notes](https://github.com/bigtcze/tendo/releases/tag/v5.0.0) first. 5.0 changes the database schema and keeps your data: accounts, passwords, connected identity-provider sign-ins, households, members and roles, people and things, items, completion history and pending invitations. The deployment stays two services and needs no new setting.
+
+1. [Back up](backup-restore.md#back-up) first. The schema changes, so the backup is the only way back to 4.0.
+2. Download the 5.0 `compose.yaml` and set `TENDO_VERSION` in `.env` to `v5` or `latest`. `v4` and `v4.0` stay on 4.0.0 and never install 5.0.
+3. Run `docker compose pull`, then `docker compose up -d --wait --remove-orphans`. The app migrates the existing volume in place before it reports healthy.
+4. Check `/health/ready` and sign in. Everyone who was signed in stays signed in, but to change their own password in **Account** they sign out and sign in with their password once.
+5. Check the instance administrator, described below.
+
 Tendo 5.0 adds the instance administrator, who manages the whole installation separately from the administrator role inside a household. The update makes the account that ran first-time setup the instance administrator when it can prove which account that was. If it cannot, it grants nobody, everything else keeps working, and the app logs a warning at every start; see [No instance administrator](troubleshooting.md#no-instance-administrator) for the one command that fixes it.
+
+The update also deletes the stored fingerprints of invitations that were already accepted, revoked or expired; those links could not be used anyway. Pending invitations keep working.
+
+Two new settings are optional and default to the 4.0 behaviour: `TENDO_HOST_IP` (the app stays on `127.0.0.1`) and `TENDO_MCP_ENABLED` (AI apps stay off). See the [configuration reference](configuration.md).
+
+Going back to 4.0.0 after the 5.0 schema has been applied requires restoring the backup you took before updating into a fresh 4.0.0 installation, with the [4.0.0 restore steps](https://github.com/bigtcze/tendo/blob/v4.0.0/docs/admin/backup-restore.md#restore-onto-a-fresh-installation); see [Go back to an earlier version](#go-back-to-an-earlier-version). Changes made after that backup are lost.
 
 ## Updating from 3.x to 4.0
 
 Read the [4.0 release notes](https://github.com/bigtcze/tendo/releases/tag/v4.0.0) first: household owners become administrators, and identity-provider sign-in and the API change. Tendo 4.0 simplifies the deployment to exactly two services, PostgreSQL and the app. The app now creates or validates its restricted database role and applies migrations itself before serving; the separate one-shot `migrate` container is gone. Your PostgreSQL data volume, accounts, households, people and things, items, history, sessions and invitations are kept.
 
 1. [Back up](backup-restore.md#back-up) first. The schema changes, so the backup is the only way back.
-2. Download the 4.0 `compose.yaml` and set `TENDO_VERSION` to `v4` (or `latest`).
+2. Download the 4.0 `compose.yaml` and set `TENDO_VERSION` to `v4`. `latest` now installs 5.0; to update straight to 5.0, use its `compose.yaml` and read [Updating from 4.x to 5.0](#updating-from-4x-to-50) too.
 3. Run `docker compose pull` and then:
 
    ```sh
@@ -72,15 +88,15 @@ Going back to 3.0.0 after the 4.0 schema has been applied requires restoring the
 
 ## Updating from 2.x to 3.0
 
-Tendo 3.0 redesigns the app's screens. It keeps your data, does not change the database schema from 2.1, and needs no new settings. To update to 3.0 specifically, take a [backup](backup-restore.md#back-up), set `TENDO_VERSION` to `v3`, and in step 2 of the update steps download the 3.0 Compose file (`download/v3.0.0` instead of `latest/download`). `latest` now installs 4.0, which changes the schema; to go straight to 4.0, follow [Updating from 3.x to 4.0](#updating-from-3x-to-40) instead.
+Tendo 3.0 redesigns the app's screens. It keeps your data, does not change the database schema from 2.1, and needs no new settings. To update to 3.0 specifically, take a [backup](backup-restore.md#back-up), set `TENDO_VERSION` to `v3`, and in step 2 of the update steps download the 3.0 Compose file (`download/v3.0.0` instead of `latest/download`). `latest` now installs 5.0, which changes the schema; to go straight to 5.0, read [Updating from 3.x to 4.0](#updating-from-3x-to-40) and [Updating from 4.x to 5.0](#updating-from-4x-to-50) and update once, to 5.0.
 
 Because the database schema is unchanged from 2.1, going back to 2.1 works without restoring a backup. For other earlier versions, follow [Go back to an earlier version](#go-back-to-an-earlier-version).
 
-From 1.x, first read the [Updating from 1.x to 2.0](#updating-from-1x-to-20) notes, including the PostgreSQL extension requirements. You can then update straight to 4.0 by following [Updating from 3.x to 4.0](#updating-from-3x-to-40), or to 3.0 as described above.
+From 1.x, first read the [Updating from 1.x to 2.0](#updating-from-1x-to-20) notes, including the PostgreSQL extension requirements. You can then update straight to 5.0 after reading [Updating from 3.x to 4.0](#updating-from-3x-to-40) and [Updating from 4.x to 5.0](#updating-from-4x-to-50), or to 3.0 as described above.
 
 ## Updating from 1.x to 2.0
 
-Tendo 2.0 keeps all your data and adds no required settings. Take a [backup](backup-restore.md#back-up) first. If `TENDO_VERSION` is `v1` or `v1.0.0`, change it to the version you want and download that release's Compose file in step 2 of the update steps; `latest` now installs 4.0, so also follow [Updating from 3.x to 4.0](#updating-from-3x-to-40). The database changes below apply whenever you update from 1.x, including straight to 4.0.
+Tendo 2.0 keeps all your data and adds no required settings. Take a [backup](backup-restore.md#back-up) first. If `TENDO_VERSION` is `v1` or `v1.0.0`, change it to the version you want and download that release's Compose file in step 2 of the update steps; `latest` now installs 5.0, so also read [Updating from 3.x to 4.0](#updating-from-3x-to-40) and [Updating from 4.x to 5.0](#updating-from-4x-to-50). The database changes below apply whenever you update from 1.x, including straight to 5.0.
 
 The 2.0 migration adds search and sorting support to the database:
 

@@ -43,7 +43,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20; see below)
 
 The table mirrors `backend/go.mod` (rows re-synchronized on 2026-11-20 when the MCP SDK and its modules were added). Newer releases of these modules arrive through Renovate dependency PRs, not through feature work; the go-sdk pin brings in `segmentio/asm` v1.1.3 by minimum version selection. The SDK reads no `MCPGODEBUG` setting that Tendo supports; `MCPGODEBUG=allowsessionsinstateless=1` is unsupported (ADR 0023, A4a).
 
-`govulncheck` (x/vuln v1.8.0, Go 1.27.4): no reachable vulnerabilities. It reports GO-2026-5932 in `golang.org/x/crypto/openpgp`, which Tendo does not import or call, and for which no fixed version exists.
+`govulncheck` (x/vuln v1.8.0, Go 1.27.4): no reachable vulnerabilities. It reports GO-2026-5932 in `golang.org/x/crypto/openpgp`, which Tendo does not import or call; it is fixed only in an untagged pseudo-version of x/crypto, which Tendo does not adopt.
 
 ## Node packages
 
