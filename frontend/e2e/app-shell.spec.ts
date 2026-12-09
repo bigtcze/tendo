@@ -4,11 +4,12 @@ import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
 import { accountMenu, chooseLocale, homeHeadings, ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
 
-// e/f/g: the app shell itself. Go serves every deep link, unrecognized paths offer a way home, the chosen locale applies
-// and survives a reload, and Home fits phone, tablet and desktop widths. This spec owns a runner-seeded household and
-// owner (scripts/e2e_db_fixtures.py) that holds no items, so the empty Home that f reads in both languages is this
-// household's own state and not whatever the shared journey had not yet created. Each test gets a fresh page, locale
-// storage and viewport from ownedHouseholdTest, so none of them inherits another's route, language or size.
+// e/f/g/r: the app shell itself. Go serves every deep link, the document with its security headers and hashed assets
+// as immutable; unrecognized paths offer a way home, the chosen locale applies and survives a reload, and Home fits
+// phone, tablet and desktop widths. This spec owns a runner-seeded household and owner (scripts/e2e_db_fixtures.py)
+// that holds no items, so the empty Home that f reads in both languages is this household's own state and not whatever
+// the shared journey had not yet created. Each test gets a fresh page, locale storage and viewport from
+// ownedHouseholdTest, so none of them inherits another's route, language or size, and its clean exact page ledger.
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
 const shellLogin = required('E2E_SHELL_OWNER_LOGIN');
@@ -153,4 +154,20 @@ test('g. layout fits mobile and desktop viewports without horizontal overflow', 
     );
     expect(overflow, `${viewport.width}px horizontal overflow`).toBeLessThanOrEqual(0);
   }
+});
+
+test('r. the served document carries the security headers and hashed assets are cached as immutable', async ({ page }) => {
+  const response = await page.goto('/');
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()['content-security-policy']).toContain("default-src 'self'");
+  expect(response?.headers()['x-frame-options']).toBe('DENY');
+  expect(response?.headers()['x-content-type-options']).toBe('nosniff');
+  await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+  const asset = await page.evaluate(
+    () => document.querySelector<HTMLScriptElement>('script[src^="/assets/"]')?.src ?? '',
+  );
+  expect(asset).toContain('/assets/');
+  const assetResponse = await page.request.get(asset);
+  expect(assetResponse.status()).toBe(200);
+  expect(assetResponse.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
 });

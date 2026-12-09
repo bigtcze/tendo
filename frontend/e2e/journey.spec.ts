@@ -1,4 +1,4 @@
-import { expect, test, type ConsoleMessage, type Frame, type Page, type Request } from '@playwright/test';
+import { expect, test, type ConsoleMessage, type Frame, type Page, type Request, type Response } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { applyReadDelay, formSignIn, homeHeadings, required, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
@@ -7,30 +7,60 @@ const ownerPassword = required('E2E_OWNER_PASSWORD');
 const ownerLogin = 'owner_e2e';
 const householdName = 'Veselí';
 
-const problems: string[] = [];
-const failedResponses = new Set<string>();
-// Browser-initiated expected failures: anonymous session/setup/login attempts
-// and the foreign detail deep-link lookup. page.request calls are not reported.
-const allowedFailedResponses = ['GET /api/v1/session 401', 'POST /api/v1/session 401'];
-const expectedFailedPaths = new Set(['/api/v1/session']);
-// Expected console failures that must not be widened to every status of a path: `path status`, e.g.
-// `/api/v1/households/x/accounts 403`. A path in `expectedFailedPaths` would excuse any status on it.
-const expectedFailedStatuses = new Set<string>();
+/** One step's ledger over the pages it uses: console and page errors, and the set of failed responses they produced. */
+type StepLedger = {
+  attach(page: Page): void;
+  /** Excuses the console line of one expected `path status` failure; the response set still has to name it. */
+  allowConsole(path: string, status: number): void;
+  /** Fails unless no unexpected console or page error was logged and the failed responses are exactly `expected`. */
+  assertClean(label: string, expected: string[]): void;
+  detach(): void;
+};
 
-function watch(page: Page) {
-  page.on('console', (message: ConsoleMessage) => {
-    if (message.type() !== 'error') return;
-    const path = new URL(message.location().url || 'about:blank').pathname;
-    // The response check below asserts the exact expected HTTP failures.
-    if (expectedFailedPaths.has(path)) return;
-    const expectedStatus = message.text().match(/status of (\d{3})/)?.[1];
-    if (expectedStatus && expectedFailedStatuses.has(`${path} ${expectedStatus}`)) return;
-    problems.push(`console: ${message.text()}`);
-  });
-  page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
-  page.on('response', (response) => {
-    if (response.status() >= 400) failedResponses.add(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
-  });
+/**
+ * Judges the pages of one step, so a failure in one step can neither hide nor excuse another's. Failed responses form a
+ * set: a refusal proved more than once (the signed-out boot probe, a sign-in throttle refusal) is one expected entry.
+ * Every status of `/api/v1/session` is excused on the console because the response set judges it exactly; any other
+ * expected console failure is excused only for the exact `path status` the step announced. `page.request` calls are not
+ * reported to either list.
+ */
+function stepLedger(): StepLedger {
+  const problems: string[] = [];
+  const failedResponses = new Set<string>();
+  const expectedFailedStatuses = new Set<string>();
+  const detachers: Array<() => void> = [];
+  return {
+    attach(page) {
+      const onConsole = (message: ConsoleMessage) => {
+        if (message.type() !== 'error') return;
+        const path = new URL(message.location().url || 'about:blank').pathname;
+        if (path === '/api/v1/session') return;
+        const expectedStatus = message.text().match(/status of (\d{3})/)?.[1];
+        if (expectedStatus && expectedFailedStatuses.has(`${path} ${expectedStatus}`)) return;
+        problems.push(`console: ${message.text()}`);
+      };
+      const onPageError = (error: Error) => problems.push(`pageerror: ${error.message}`);
+      const onResponse = (response: Response) => {
+        if (response.status() >= 400) failedResponses.add(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`);
+      };
+      page.on('console', onConsole);
+      page.on('pageerror', onPageError);
+      page.on('response', onResponse);
+      detachers.push(() => {
+        page.off('console', onConsole);
+        page.off('pageerror', onPageError);
+        page.off('response', onResponse);
+      });
+    },
+    allowConsole(path, status) { expectedFailedStatuses.add(`${path} ${status}`); },
+    assertClean(label, expected) {
+      expect(problems, `${label} console and page errors`).toEqual([]);
+      expect([...failedResponses].sort(), `${label} failed responses`).toEqual([...new Set(expected)].sort());
+    },
+    detach() {
+      for (const detach of detachers.splice(0)) detach();
+    },
+  };
 }
 
 /**
@@ -73,10 +103,6 @@ test.describe.configure({ mode: 'serial' });
 test.describe('Tendo production journey', () => {
   let page: Page;
   let householdId = '';
-  let passwordChangeFailures: string[] = [];
-  // Form sign-ins on pages this journey judges through `watch` wait out the shared sign-in throttle (formSignIn); each
-  // refusal they waited out is recorded here and joins step r's exact set of failed responses.
-  const signInThrottleRefusals: string[] = [];
 
   test.beforeAll(async ({ browser }) => {
     // Onboarding (the `onboarding` project) has already created the owner and the household; this journey signs the
@@ -85,7 +111,6 @@ test.describe('Tendo production journey', () => {
     await applyReadDelay(context);
     page = await context.newPage();
     await trackInFlightApiFetches(page);
-    watch(page);
     await signInSession(page.request, baseURL, ownerLogin, ownerPassword);
     const session = await page.request.get('/api/v1/session');
     expect(session.status()).toBe(200);
@@ -97,6 +122,17 @@ test.describe('Tendo production journey', () => {
 
   test.afterAll(async () => {
     await page.context().close();
+  });
+
+  // Each step judges the journey page, and any other page it opens, with its own ledger at its own end, so one step's
+  // failure neither hides nor excuses another's.
+  let ledger: StepLedger;
+  test.beforeEach(() => {
+    ledger = stepLedger();
+    ledger.attach(page);
+  });
+  test.afterEach(() => {
+    ledger.detach();
   });
 
   test('n9. one-click provider sign-in replaces Account pairing; first logins choose an account', async ({ browser }) => {
@@ -283,6 +319,8 @@ test.describe('Tendo production journey', () => {
     } finally {
       await visitorContext.close();
     }
+    // Every sign-out lands on the login page, whose boot probe is the journey page's only refusal in this step.
+    ledger.assertClean('n9', ['GET /api/v1/session 401']);
   });
 
   test('n31. Account changes the local password, ends other sessions, and refuses an OIDC session', async ({ browser }) => {
@@ -298,6 +336,9 @@ test.describe('Tendo production journey', () => {
       .locator('section[aria-labelledby="account-password-heading"]');
     const sessionCookie = async (target: Page) => (await target.context().cookies())
       .find((cookie) => cookie.name === 'tendo_session' || cookie.name === '__Host-tendo_session')?.value ?? '';
+    // Form sign-ins wait out the shared sign-in throttle (formSignIn); each refusal they waited out joins this step's
+    // exact set of failed responses.
+    const signInThrottleRefusals: string[] = [];
     let changeRequests = 0;
     // The password the server last accepted, from real 200 responses only. A refused or failed change leaves it alone,
     // so the restore in `finally` runs only when a change was really accepted and not put back.
@@ -305,7 +346,7 @@ test.describe('Tendo production journey', () => {
     const recordChangeRequest = (request: Request) => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/auth/password') changeRequests += 1;
     };
-    const recordChangeResponse = (response: import('@playwright/test').Response) => {
+    const recordChangeResponse = (response: Response) => {
       if (response.request().method() !== 'POST' || new URL(response.url()).pathname !== '/api/v1/auth/password') return;
       if (response.status() !== 200) return;
       acceptedPassword = (response.request().postDataJSON() as { newPassword: string }).newPassword;
@@ -316,8 +357,8 @@ test.describe('Tendo production journey', () => {
     // password (refused) and the new one (accepted). The self-contained specs of this project sign in from the same IP
     // within the same minute, so the budget is not assumed: like signInSession, each form sign-in waits while the
     // throttle answers 429 (the form shows the throttle alert), and the admitted attempt must give the expected answer.
-    // A refusal adds `POST /api/v1/session 429` to step r's exact set of failed responses (the console filter already
-    // passes every /api/v1/session status, which the response ledger judges). Every other session here is one this
+    // A refusal adds `POST /api/v1/session 429` to this step's exact set of failed responses (the ledger passes every
+    // /api/v1/session status on the console and judges it in the response set). Every other session here is one this
     // journey already holds or a provider sign-in, which the throttle does not count (provider sign-ins spend the
     // separate OIDC start limiter instead, ten per client IP and minute).
     const ownerFormSignIn = async (target: Page, password: string, expected: 201 | 401) => {
@@ -357,7 +398,7 @@ test.describe('Tendo production journey', () => {
     let primaryFailure: unknown;
     const otherPage = await otherContext.newPage();
     await trackInFlightApiFetches(otherPage);
-    watch(otherPage);
+    ledger.attach(otherPage);
     try {
       await otherPage.goto('/login');
       await expect(otherPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
@@ -389,8 +430,8 @@ test.describe('Tendo production journey', () => {
         await confirmField.fill(confirmation);
         await submitChange.click();
       };
-      // Console filter keys are `<path> <status>`; step r asserts the method-qualified record.
-      expectedFailedStatuses.add('/api/v1/auth/password 422');
+      // The console excuse is keyed `<path> <status>`; the step's response set asserts the method-qualified record.
+      ledger.allowConsole('/api/v1/auth/password', 422);
       page.on('request', recordChangeRequest);
       page.on('response', recordChangeResponse);
       try {
@@ -422,7 +463,7 @@ test.describe('Tendo production journey', () => {
 
         // Every other session of the account is gone: the second browser's next household read answers 401 and the
         // client returns to sign-in with the calm notice.
-        expectedFailedStatuses.add(`${membersPath} 401`);
+        ledger.allowConsole(membersPath, 401);
         await otherPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['members.title'], exact: true }).click();
         await expect(otherPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
         await expect(otherPage.getByRole('status').filter({ hasText: en['login.sessionEnded'] })).toBeVisible();
@@ -469,24 +510,14 @@ test.describe('Tendo production journey', () => {
     }
     if (primaryFailure) throw primaryFailure;
     if (cleanupFailure) throw cleanupFailure;
-    passwordChangeFailures = [`GET ${membersPath} 401`, 'POST /api/v1/auth/password 422'];
-  });
-
-  test('r. security headers are present and the journey produced no console errors', async () => {
-    const response = await page.goto('/');
-    expect(response?.headers()['content-security-policy']).toContain("default-src 'self'");
-    expect(response?.headers()['x-frame-options']).toBe('DENY');
-    expect(response?.headers()['x-content-type-options']).toBe('nosniff');
-    const asset = await page.evaluate(
-      () => document.querySelector<HTMLScriptElement>('script[src^="/assets/"]')?.src ?? '',
-    );
-    expect(asset).toContain('/assets/');
-    const assetResponse = await page.request.get(asset);
-    expect(assetResponse.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
-    // Refusals are only ledgered by the tests that proved them, so a skipped proof cannot pass here.
-    // The ledger is a set, so a refusal proven more than once (for example a sign-in throttle refusal waited out by
-    // several steps) collapses into one expected entry.
-    expect([...failedResponses].sort()).toEqual([...new Set([...allowedFailedResponses, ...passwordChangeFailures, ...signInThrottleRefusals])].sort());
-    expect(problems).toEqual([]);
+    // Both browsers land on the login page (boot probe), the old password is refused once, the wrong current password is
+    // a field answer, and the ended session's next household read answers 401.
+    ledger.assertClean('n31', [
+      'GET /api/v1/session 401',
+      'POST /api/v1/session 401',
+      `GET ${membersPath} 401`,
+      'POST /api/v1/auth/password 422',
+      ...signInThrottleRefusals,
+    ]);
   });
 });
