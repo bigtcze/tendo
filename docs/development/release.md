@@ -15,7 +15,7 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
 
 1. Choose the version with [semantic versioning](https://semver.org/). A change that needs manual action from self-hosters, or breaks `/api/v1` clients, is a new major version.
 2. In a pull request, add the release notes as `docs/releases/vX.Y.Z.md`. Write them for the people who run Tendo: what changed for them, anything they must do when updating, and known limitations. Do not paste the commit list. Under a **Security** heading, list every publicly known vulnerability that the release fixes in Tendo's own code or in what the image ships (Go toolchain, modules, npm packages built into the frontend, the runtime base image), by its CVE or Go vulnerability ID, with one line on who is affected. Find them with `govulncheck -mode=binary` on the previous release's binary and a container scanner on its image, and compare with the new build. Development-only tools are not listed.
-3. After that pull request is merged and `main` is green, tag the merge commit and push the tag:
+3. After that pull request is merged and `main` is green, dispatch `Release qualification` on `main` and wait until it succeeds for that exact commit ([release proof](release-qualification.md#release-proof)). Then tag the merge commit and push the tag:
 
    ```sh
    git switch main

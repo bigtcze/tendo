@@ -5,6 +5,7 @@ No network, Docker or GitHub access: release listings are fixtures.
 """
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,8 +37,10 @@ class Workspace:
         self.workflow = base / 'required.yml'
         entries = ''.join(f'          - smoke: upgrade-smoke\n            from: {version}\n            timeout: 900\n'
                           for version in workflow_sources)
+        # A differently named smoke with a `from:` must not count as an upgrade-smoke source.
+        decoy = '          - smoke: upgrade-smoke-other\n            from: v1.0.0\n'
         self.workflow.write_text('    strategy:\n      matrix:\n        include:\n          - smoke: setup-smoke\n'
-                                 + entries + '          - smoke: quickstart-smoke\n', encoding='utf-8')
+                                 + decoy + entries + '          - smoke: quickstart-smoke\n', encoding='utf-8')
         self.migrations = base / 'migrations'
         self.migrations.mkdir()
         for number in migrations:
@@ -185,6 +188,20 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), sources.workflow_upgrade_sources())
         self.assertNotIn(' ', result.stdout.strip())
 
+    def test_matrix_lanes_partition_every_listed_source(self):
+        rows = sources.load()
+        lanes = {}
+        for lane in ('all', 'required', 'release'):
+            result = self.run_cli('matrix', '--ci', lane)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            lanes[lane] = json.loads(result.stdout)
+        # Release qualification runs `--ci all`: exactly every row, so no listed source can drop out of it.
+        self.assertEqual(lanes['all'], [version for version, _, _ in rows])
+        self.assertEqual(lanes['required'], [version for version, _, ci in rows if ci == 'required'])
+        self.assertEqual(lanes['release'], [version for version, _, ci in rows if ci == 'release'])
+        self.assertEqual(sorted(lanes['required'] + lanes['release'], key=sources.version_key), lanes['all'])
+        self.assertGreater(len(lanes['release']), 0)
+
     def test_check_published_reads_a_release_fixture(self):
         rows = sources.load()
         with tempfile.TemporaryDirectory() as directory:
@@ -199,23 +216,70 @@ class CommandLine(unittest.TestCase):
         self.assertIn('missing from the upgrade source table: v99.0.0', failed.stderr)
 
 
-class WorkflowWiring(unittest.TestCase):
-    def test_release_qualification_runs_every_source_and_gates_the_release(self):
-        qualification = (ROOT / '.github' / 'workflows' / 'release-qualification.yml').read_text(encoding='utf-8')
-        self.assertIn('python3 scripts/upgrade-sources.py check-published', qualification)
-        self.assertIn('python3 scripts/upgrade-sources.py matrix --ci all', qualification)
-        self.assertIn('from: ${{ fromJSON(needs.upgrade-sources.outputs.matrix) }}', qualification)
-        self.assertIn('TENDO_UPGRADE_FROM: ${{ matrix.from }}', qualification)
-        self.assertIn('fail-fast: false', qualification)
-        release = (ROOT / '.github' / 'workflows' / 'release.yml').read_text(encoding='utf-8')
-        self.assertIn('uses: ./.github/workflows/release-qualification.yml', release)
-        self.assertIn('needs: qualification', release)
+class UpgradeSmokeSourceLookup(unittest.TestCase):
+    """Runs the real upgrade-smoke.sh up to its first network call, with fake docker and curl."""
 
-    def test_upgrade_smoke_takes_its_ledger_from_the_table(self):
-        smoke = (ROOT / 'scripts' / 'upgrade-smoke.sh').read_text(encoding='utf-8')
-        self.assertIn('scripts/upgrade-sources.py" last-migration "$TENDO_VERSION") || exit $?', smoke)
-        self.assertNotIn('expected_source=1', smoke)
-        self.assertNotIn('expected_source=2', smoke)
+    def run_smoke(self, version):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            fake_bin, scratch, calls = base / 'bin', base / 'tmp', base / 'calls.log'
+            fake_bin.mkdir()
+            scratch.mkdir()
+            for tool in ('docker', 'curl'):
+                fake = fake_bin / tool
+                # Record the call and succeed without doing anything: no container, no download.
+                fake.write_text(f'#!/bin/sh\necho "{tool} $*" >> "{calls}"\nexit 0\n', encoding='utf-8')
+                fake.chmod(0o755)
+            env = {'PATH': f'{fake_bin}:/usr/bin:/bin', 'HOME': directory, 'TMPDIR': str(scratch),
+                   'TENDO_UPGRADE_FROM': version}
+            result = subprocess.run(['bash', str(ROOT / 'scripts' / 'upgrade-smoke.sh')], env=env,
+                                    capture_output=True, text=True, check=False, timeout=60)
+            log = calls.read_text(encoding='utf-8') if calls.exists() else ''
+            leftovers = list(scratch.iterdir())
+        return result, log, leftovers
+
+    def test_unlisted_source_is_refused_before_any_download(self):
+        result, log, leftovers = self.run_smoke('v0.9.0')
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Unsupported upgrade source 'v0.9.0'", result.stderr)
+        self.assertNotIn('curl', log)
+        self.assertIn('docker compose', log)  # the cleanup trap still ran
+        self.assertEqual(leftovers, [])
+
+    def test_listed_source_downloads_its_own_published_compose_file(self):
+        # The fake curl writes no file, so the smoke must stop at its Compose-file check, not carry on.
+        result, log, _ = self.run_smoke('v2.0.0')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('https://github.com/bigtcze/tendo/releases/download/v2.0.0/compose.yaml', log)
+        self.assertNotIn('Unsupported upgrade source', result.stderr)
+
+
+class WorkflowWiring(unittest.TestCase):
+    @staticmethod
+    def job(workflow, name):
+        """The text of one top-level job block in a workflow file."""
+        text = (ROOT / '.github' / 'workflows' / workflow).read_text(encoding='utf-8')
+        start = text.index(f'\n  {name}:\n')
+        following = [match.start() for match in re.finditer(r'\n  [a-z][a-z0-9-]*:\n', text) if match.start() > start]
+        return text[start:following[0] if following else len(text)]
+
+    def test_release_qualification_runs_every_source(self):
+        sources_job = self.job('release-qualification.yml', 'upgrade-sources')
+        self.assertIn('python3 scripts/upgrade-sources.py check-published', sources_job)
+        self.assertIn('python3 scripts/upgrade-sources.py matrix --ci all', sources_job)
+        upgrade_job = self.job('release-qualification.yml', 'upgrade')
+        self.assertIn('needs: upgrade-sources', upgrade_job)
+        self.assertIn('fail-fast: false', upgrade_job)
+        self.assertIn('from: ${{ fromJSON(needs.upgrade-sources.outputs.matrix) }}', upgrade_job)
+        self.assertIn('ref: ${{ github.sha }}', upgrade_job)
+        self.assertIn('TENDO_UPGRADE_FROM: ${{ matrix.from }}', upgrade_job)
+        self.assertIn('bash scripts/upgrade-smoke.sh', upgrade_job)
+        self.assertNotIn('continue-on-error', upgrade_job)
+
+    def test_publication_waits_for_qualification(self):
+        self.assertIn('uses: ./.github/workflows/release-qualification.yml', self.job('release.yml', 'qualification'))
+        self.assertIn('needs: qualification', self.job('release.yml', 'verify'))
+        self.assertIn('needs: verify', self.job('release.yml', 'image'))
 
 
 if __name__ == '__main__':

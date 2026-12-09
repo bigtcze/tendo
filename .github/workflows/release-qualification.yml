@@ -29,7 +29,9 @@ jobs:
           set -euo pipefail
           python3 scripts/upgrade-sources.py check
           python3 scripts/upgrade-sources.py check-published
-          echo "matrix=$(python3 scripts/upgrade-sources.py matrix --ci all)" >> "$GITHUB_OUTPUT"
+          matrix=$(python3 scripts/upgrade-sources.py matrix --ci all)
+          [[ $matrix == '["'*'"]' ]] || { echo "Unexpected upgrade source matrix: $matrix" >&2; exit 1; }
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   upgrade:
     name: upgrade-smoke ${{ matrix.from }}

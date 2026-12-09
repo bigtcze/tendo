@@ -123,8 +123,11 @@ def fetch_releases():
     except (OSError, subprocess.CalledProcessError) as error:
         detail = getattr(error, 'stderr', '') or str(error)
         raise SourceError(f'cannot list published releases: {detail.strip()}') from error
-    pages = json.loads(output)
-    return [release for page in pages for release in page]
+    try:
+        pages = json.loads(output)
+        return [release for page in pages for release in page]
+    except (ValueError, TypeError) as error:
+        raise SourceError(f'unexpected release listing from gh: {error}') from error
 
 
 def check_published(rows, releases):
@@ -139,10 +142,8 @@ def check_published(rows, releases):
     unpublished = sorted(listed - set(published), key=version_key)
     if unpublished:
         raise SourceError(f'listed upgrade sources that are not published releases: {", ".join(unpublished)}')
-    newest = max(published, key=version_key)
-    required = select(rows, 'required')
-    if required != [newest]:
-        raise SourceError(f'the newest published release {newest} must be the ci=required source, found {required}')
+    # load() makes the ci=required row the newest listed one, and the listed and published sets are equal
+    # here, so the required source is the newest published release.
     for version in sorted(listed, key=version_key):
         assets = {asset.get('name') for asset in published[version].get('assets', [])}
         if 'compose.yaml' not in assets:
