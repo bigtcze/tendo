@@ -584,18 +584,6 @@ def seed_suite_fixtures(
     env["E2E_MEMBER_INVITE_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, invite_admin_login)
     env["E2E_MEMBER_INVITE_ADMIN_LOGIN"] = invite_admin_login
     register(invite_admin_login)
-    # n7i: a household administrator with its own installation grant removes one invited account, sees another leave
-    # and deletes it. The test invites both accounts itself and creates one more household ("D1 admin household"); the
-    # short login also names the seeded household (#680).
-    removal_owner_login = "removal_admin_e2e"
-    removal_household_id = seed_isolated_owner_household(inherited, register, removal_owner_login)
-    removal_owner_id = psql_admin(inherited, f"SELECT id::text FROM user_accounts WHERE login='{removal_owner_login}'")
-    if not UUID_PATTERN.fullmatch(removal_owner_id):
-        raise RuntimeError("membership removal owner did not return a user UUID")
-    psql_admin(inherited, f"INSERT INTO instance_admins(user_id,granted_at,grant_source) VALUES('{removal_owner_id}',now(),'cli')")
-    env["E2E_MEMBERSHIP_REMOVAL_HOUSEHOLD_ID"] = removal_household_id
-    env["E2E_MEMBERSHIP_REMOVAL_OWNER_LOGIN"] = removal_owner_login
-    register(removal_owner_login)
     return env
 
 
