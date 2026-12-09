@@ -1,0 +1,253 @@
+import { expect, test, type Request } from '@playwright/test';
+import { cs } from '../src/i18n/cs';
+import { en } from '../src/i18n/en';
+import { expectNoAxeViolations } from './a11y';
+import { applyReadDelay, chooseLocale, escapeRegExp, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { pageLedger } from './pageLedger';
+import { waitForSettledAnimations } from './motion';
+
+test.use({ locale: 'en-US' });
+
+const baseURL = required('E2E_BASE_URL');
+const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
+const unknownHouseholdId = '6d1f0b7a-0000-4000-8000-000000000000';
+
+test('n7d. the installation administrator lists every household and manages household accounts without opening them', async ({ page }) => {
+  test.setTimeout(120_000);
+  await applyReadDelay(page.context());
+  await trackInFlightApiFetches(page);
+  const ledger = pageLedger(page, 'admin household directory');
+  const directoryHouseholdId = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_HOUSEHOLD_ID');
+  const directoryAdminLogin = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_ADMIN_LOGIN');
+  const memberLogin = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_MEMBER_LOGIN');
+  const foreignHouseholdId = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_HOUSEHOLD_ID');
+  const foreignAdminLogin = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_ADMIN_LOGIN');
+  // The fixture names each isolated household `<login> household` (scripts/e2e_db_fixtures.py), so the names are derived.
+  const directoryHouseholdName = `${directoryAdminLogin} household`;
+  const foreignHouseholdName = `${foreignAdminLogin} household`;
+  await signInSession(page.request, baseURL, directoryAdminLogin, existingAccountPassword);
+  const session = await page.request.get('/api/v1/session');
+  expect(session.status()).toBe(200);
+  expect(await session.json()).toMatchObject({ instanceAdmin: true, defaultHouseholdId: directoryHouseholdId });
+  const adminHouseholdsPath = '/api/v1/admin/households';
+  const unknownAccountsPath = `${adminHouseholdsPath}/${unknownHouseholdId}/accounts`;
+  const foreignAccountsPath = `${adminHouseholdsPath}/${foreignHouseholdId}/accounts`;
+  const foreignRefusalPaths: string[] = [];
+  const promoteLabel = (login: string) => en['admin.action.promoteLabel'].replace('{login}', login);
+  const demoteLabel = (login: string) => en['admin.action.demoteLabel'].replace('{login}', login);
+  const removeLabel = (login: string) => en['admin.action.removeLabel'].replace('{login}', login);
+  const leaveLabel = (login: string) => en['admin.action.leaveLabel'].replace('{login}', login);
+  /** The role the installation's own account route reports: the UI change is only proven once it is persisted. */
+  const installedRole = async (login: string) => {
+    const response = await page.request.get(`${adminHouseholdsPath}/${directoryHouseholdId}/accounts?limit=50`);
+    expect(response.status()).toBe(200);
+    const items = (await response.json() as { items: Array<{ login: string; role: string }> }).items;
+    return items.find((item) => item.login === login)?.role;
+  };
+
+  // Every section link is a 44 px target in both languages; the Czech labels are the short ones ("Účty").
+  let czechFailure: unknown;
+  await chooseLocale(page, 'cs');
+  try {
+    await page.goto('/admin/households');
+    await expect(page.getByRole('heading', { level: 1, name: cs['install.page.title'] })).toBeVisible();
+    // The household section appears once the household's role has loaded; wait for all four before measuring.
+    const czechSwitcher = page.getByRole('navigation', { name: cs['admin.sections.label'] });
+    await expect(czechSwitcher.getByRole('link')).toHaveCount(4);
+    // The page's entry animation translates the links; mid-flight a 44 px link measures 43.99998 px.
+    await waitForSettledAnimations(page);
+    const czechSections = await czechSwitcher.getByRole('link')
+      .evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return { name: node.textContent ?? '', width: box.width, height: box.height };
+      }));
+    expect(czechSections).toHaveLength(4);
+    for (const section of czechSections) {
+      expect(section.width, `Czech admin section ${section.name} width`).toBeGreaterThanOrEqual(44);
+      expect(section.height, `Czech admin section ${section.name} height`).toBeGreaterThanOrEqual(44);
+    }
+  } catch (error) { czechFailure = error; }
+  // Every later step reads the owner's page in English; a cleanup failure never hides the check's own failure.
+  try { await chooseLocale(page, 'en'); } catch (error) { czechFailure ??= error; }
+  if (czechFailure) throw czechFailure;
+
+  // The switcher is the only way from the household Admin center to the installation list.
+  await page.goto('/');
+  await waitForSettledHome(page, directoryHouseholdName);
+  const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
+  await householdNav.getByRole('link', { name: en['nav.admin'], exact: true }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  const switcher = page.getByRole('navigation', { name: en['admin.sections.label'] });
+  await expect(switcher.getByRole('link', { name: en['admin.sections.household'], exact: true })).toHaveAttribute('aria-current', 'page');
+  await switcher.getByRole('link', { name: en['admin.sections.households'], exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/households$/);
+  await expect(page.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
+  await expect(switcher.getByRole('link', { name: en['admin.sections.households'], exact: true })).toHaveAttribute('aria-current', 'page');
+
+  // The rendered list is the real installation: this administrator's own household plus every other seeded household,
+  // and no row the server did not report.
+  const listedResponse = await page.request.get(`${adminHouseholdsPath}?limit=50`);
+  expect(listedResponse.status()).toBe(200);
+  const listedBody = await listedResponse.json() as { items: Array<{ id: string; name: string }>; nextCursor: string | null };
+  expect(listedBody.nextCursor, 'dedicated installation fixtures fit on the first page').toBeNull();
+  const listed = listedBody.items;
+  expect(listed.some((entry) => entry.id === directoryHouseholdId && entry.name === directoryHouseholdName), 'own household is listed').toBe(true);
+  expect(listed.some((entry) => entry.id === foreignHouseholdId && entry.name === foreignHouseholdName), 'the seeded foreign household is listed').toBe(true);
+  expect(listed.length, 'the seeded installation holds more than one household').toBeGreaterThanOrEqual(2);
+  const main = page.getByRole('main');
+  const householdList = main.getByRole('list', { name: en['install.title'] });
+  await expect(householdList.getByRole('listitem')).toHaveCount(listed.length);
+  for (const entry of listed) {
+    await expect(householdList.getByRole('listitem').filter({ hasText: entry.name }).getByRole('link', { name: entry.name, exact: true })).toBeVisible();
+  }
+  await expectNoAxeViolations(page, 'admin-installation-households');
+
+  // This administrator's own row opens that household's account list; since B2b the rows are actionable from here.
+  // The probe starts before that click, so the detail load itself is covered.
+  const ownHouseholdAccountRequests: string[] = [];
+  const recordOwnHouseholdAccountRoutes = (request: Request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith(`/api/v1/households/${directoryHouseholdId}/accounts`)) {
+      ownHouseholdAccountRequests.push(`${request.method()} ${pathname}`);
+    }
+  };
+  page.on('request', recordOwnHouseholdAccountRoutes);
+  await householdList.locator(`li[data-install-household-id="${directoryHouseholdId}"]`).getByRole('link', { name: directoryHouseholdName, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/households/${directoryHouseholdId}$`));
+  await expect(page.getByRole('heading', { level: 1, name: directoryHouseholdName })).toBeVisible();
+  const accounts = main.getByRole('list', { name: en['admin.list.title'] });
+  const accountRow = (login: string) => accounts.locator('li[data-install-account-id]').filter({ has: page.locator('[data-install-login]', { hasText: new RegExp(`^${escapeRegExp(login)}$`) }) });
+  const ownerRow = accountRow(directoryAdminLogin);
+  const memberRow = accountRow(memberLogin);
+  await expect(ownerRow.locator('[data-install-login]')).toHaveText(directoryAdminLogin);
+  await expect(memberRow.locator('[data-install-login]')).toHaveText(memberLogin);
+  await expect(ownerRow).toContainText(en['members.role.admin']);
+  await expect(ownerRow).toContainText(en['admin.signIn.password']);
+  await expect(memberRow).toContainText(en['members.role.member']);
+  await expect(memberRow).toContainText(en['admin.signIn.password']);
+  // Each row carries the same two membership actions as the household Admin center: a role change and a
+  // membership change. The viewer's own row asks about leaving, never about removing someone else.
+  await expect(ownerRow.getByRole('button')).toHaveCount(2);
+  await expect(memberRow.getByRole('button')).toHaveCount(2);
+  await expect(ownerRow.getByRole('button', { name: demoteLabel(directoryAdminLogin), exact: true })).toBeVisible();
+  await expect(ownerRow.getByRole('button', { name: leaveLabel(directoryAdminLogin), exact: true })).toBeVisible();
+  await expect(ownerRow.getByRole('button', { name: removeLabel(directoryAdminLogin) })).toHaveCount(0);
+  await expect(memberRow.getByRole('button', { name: promoteLabel(memberLogin), exact: true })).toBeVisible();
+  await expect(memberRow.getByRole('button', { name: removeLabel(memberLogin), exact: true })).toBeVisible();
+  await expect(memberRow.getByRole('button', { name: leaveLabel(memberLogin) })).toHaveCount(0);
+  await expect(accounts.getByRole('link')).toHaveCount(0);
+  await expectNoAxeViolations(page, 'admin-installation-household');
+
+  // V5-10 B2b: a change made here really lands in the household, and it uses the installation's account routes
+  // only. The viewer's own default-household provider read (`GET /api/v1/households/{id}`) is expected here; its
+  // Admin account routes are not. The confirmation dialog is scanned open, and confirming proves the round trip.
+  try {
+    await memberRow.getByRole('button', { name: promoteLabel(memberLogin), exact: true }).click();
+    const promoteDialog = page.getByRole('dialog');
+    await expect(promoteDialog.getByRole('heading', { name: en['admin.dialog.promote.title'].replace('{login}', memberLogin) })).toBeVisible();
+    await expectNoAxeViolations(page, 'admin-installation-household-dialog');
+    await promoteDialog.getByRole('button', { name: en['admin.action.promote'], exact: true }).click();
+    await expect(page.getByText(en['admin.notice.promoted'].replace('{login}', memberLogin))).toBeVisible();
+    await expect(memberRow).toContainText(en['members.role.admin']);
+    expect(await installedRole(memberLogin), 'the promotion is persisted').toBe('admin');
+
+    // Demote back at once. The member is left exactly as found, and the final read asserts that rather than
+    // trusting it: every later step sees the directory member as a member.
+    await memberRow.getByRole('button', { name: demoteLabel(memberLogin), exact: true }).click();
+    const demoteDialog = page.getByRole('dialog');
+    await expect(demoteDialog.getByRole('heading', { name: en['admin.dialog.demote.title'].replace('{login}', memberLogin) })).toBeVisible();
+    await demoteDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
+    await expect(page.getByText(en['admin.notice.demoted'].replace('{login}', memberLogin))).toBeVisible();
+    await expect(memberRow).toContainText(en['members.role.member']);
+    expect(await installedRole(memberLogin), 'the demotion is persisted').toBe('member');
+  } finally {
+    page.off('request', recordOwnHouseholdAccountRoutes);
+  }
+  expect(ownHouseholdAccountRequests, 'installation detail never uses the household Admin account routes').toEqual([]);
+
+  await page.getByRole('link', { name: en['install.household.back'], exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/households$/);
+  await expect(page.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
+  await expect(householdList.getByRole('listitem')).toHaveCount(listed.length);
+
+  // The foreign household has only its seeded administrator, so the deterministic action is the last-administrator
+  // refusal; there is nothing to restore. The probe starts before the click, so the detail load is covered too.
+  const foreignHouseholdRouteRequests: string[] = [];
+  const recordHouseholdRoute = (request: Request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === `/api/v1/households/${foreignHouseholdId}` || pathname.startsWith(`/api/v1/households/${foreignHouseholdId}/`)) {
+      foreignHouseholdRouteRequests.push(`${request.method()} ${pathname}`);
+    }
+  };
+  page.on('request', recordHouseholdRoute);
+  try {
+    const foreignRowLink = householdList.locator(`li[data-install-household-id="${foreignHouseholdId}"]`).getByRole('link', { name: foreignHouseholdName, exact: true });
+    await foreignRowLink.click();
+    await expect(page).toHaveURL(new RegExp(`/admin/households/${foreignHouseholdId}$`));
+    await expect(page.getByRole('heading', { level: 1, name: foreignHouseholdName })).toBeVisible();
+    const foreignAccounts = main.getByRole('list', { name: en['admin.list.title'] });
+    await expect(foreignAccounts.getByRole('listitem')).toHaveCount(1);
+    const soleAdminRow = foreignAccounts.getByRole('listitem').first();
+    await expect(soleAdminRow).toContainText(foreignAdminLogin);
+    await expect(soleAdminRow).toContainText(en['members.role.admin']);
+    const foreignUserId = await soleAdminRow.getAttribute('data-install-account-id');
+    if (!foreignUserId) throw new Error('the foreign household row carries no account id');
+
+    // Demoting the only administrator is refused: the row and this screen stay exactly as they were.
+    const refusalPath = `${foreignAccountsPath}/${foreignUserId}`;
+    foreignRefusalPaths.push(refusalPath);
+    // Chromium logs a console error for the refused change; expectation is the exact path and status.
+    const revokeRefusal = ledger.allow(refusalPath, 409);
+    try {
+      await soleAdminRow.getByRole('button', { name: demoteLabel(foreignAdminLogin), exact: true }).click();
+      const foreignDialog = page.getByRole('dialog');
+      await expect(foreignDialog).toContainText(en['admin.dialog.demote.body'].replace('{login}', foreignAdminLogin));
+      await foreignDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
+      await expect(page.getByText(en['admin.error.lastAdmin'])).toBeVisible();
+      await expect(soleAdminRow).toContainText(en['members.role.admin']);
+      await expect(page.getByRole('heading', { level: 1, name: foreignHouseholdName })).toBeVisible();
+      // Only a refusal the test has just proven joins the response ledger.
+    } finally { revokeRefusal(); }
+    // The refusal changed nothing in the installation's own read either, not just in the rendered row.
+    const foreignAfterRefusal = await page.request.get(`${foreignAccountsPath}?limit=50`);
+    expect(foreignAfterRefusal.status()).toBe(200);
+    const foreignAfter = (await foreignAfterRefusal.json() as { items: Array<{ login: string; role: string }> }).items;
+    expect(foreignAfter.find((item) => item.login === foreignAdminLogin)?.role, 'the refusal left the sole administrator an administrator').toBe('admin');
+
+    await page.getByRole('link', { name: en['install.household.back'], exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/households$/);
+  } finally {
+    page.off('request', recordHouseholdRoute);
+  }
+  expect(foreignHouseholdRouteRequests, 'managing the foreign household from the installation screen makes no requests to its ordinary household routes').toEqual([]);
+
+  // 320 CSS px: neither the list nor the detail scrolls sideways. Both geometry reads wait for the entry animation,
+  // which translates the content while a route is settling.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(householdList.getByRole('listitem').first()).toBeVisible();
+  await waitForSettledAnimations(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px household list overflow').toBeLessThanOrEqual(0);
+  await page.goto(`/admin/households/${directoryHouseholdId}`);
+  // A direct load carries no name from the list, so the generic heading stands in for it.
+  await expect(page.getByRole('heading', { level: 1, name: en['install.household.title'] })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
+  await waitForSettledAnimations(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px household detail overflow').toBeLessThanOrEqual(0);
+
+  // An address that is not a household page is simply not a page: no request is made for it.
+  await page.goto('/admin/households/not-a-uuid');
+  await expect(page.getByRole('heading', { level: 1, name: en['app.notFound.title'] })).toBeVisible();
+
+  // A well-formed household that is gone is answered by the server and reported as such, with the way back.
+  const revokeNotFound = ledger.allow(unknownAccountsPath, 404);
+  try {
+    await page.goto(`/admin/households/${unknownHouseholdId}`);
+    await expect(page.getByRole('heading', { level: 1, name: en['install.household.title'] })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en['install.gone.title'] })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: en['install.household.back'], exact: true })).toBeVisible();
+    expect((await page.request.get(unknownAccountsPath)).status()).toBe(404);
+  } finally { revokeNotFound(); }
+  await waitForSettledHouseholdRequests(page);
+  ledger.assertClean([`GET ${unknownAccountsPath} 404`, ...foreignRefusalPaths.map((path) => `PATCH ${path} 409`)]);
+});

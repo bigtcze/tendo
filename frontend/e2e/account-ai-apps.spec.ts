@@ -6,7 +6,7 @@ import { pageLedger } from './pageLedger';
 
 // n33b: the installation administrator sets one account's AI apps from its row in Accounts. The target is a dedicated
 // runner-seeded account (scripts/e2e_db_fixtures.py) whose AI apps nothing else reads or sets; the administrator is the
-// bootstrap owner_e2e, the only account with the installation grant, signed in to a fresh browser context whose page
+// bootstrap owner_e2e, signed in to a fresh browser context whose page
 // is judged by its own exact ledger. The suite keeps one worker, so this never runs beside the journey's n31 password
 // rotation of owner_e2e.
 const baseURL = required('E2E_BASE_URL');
