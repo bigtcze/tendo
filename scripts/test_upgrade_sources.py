@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts' / 'upgrade-sources.py'
@@ -165,6 +166,18 @@ class PublishedCoverage(unittest.TestCase):
         self.refused([release('v1.0.0', assets=('example.env',)), release('v2.1.0'), release('v4.0.0')],
                      'v1.0.0 has no compose.yaml asset')
 
+    def test_gh_release_listing_shape_is_checked(self):
+        def listing(stdout):
+            completed = subprocess.CompletedProcess([], 0, stdout=stdout, stderr='')
+            with mock.patch.object(sources.subprocess, 'run', return_value=completed):
+                return sources.fetch_releases()
+        pages = [[release('v1.0.0')], [release('v4.0.0')]]
+        self.assertEqual([item['tag_name'] for item in listing(json.dumps(pages))], ['v1.0.0', 'v4.0.0'])
+        for bad in ('not json', json.dumps([release('v4.0.0')]), json.dumps({'tag_name': 'v4.0.0'}), json.dumps([['v4.0.0']])):
+            with self.subTest(bad=bad), self.assertRaises(sources.SourceError) as caught:
+                listing(bad)
+            self.assertIn('unexpected release listing from gh', str(caught.exception))
+
     def test_no_published_release_fails_closed(self):
         self.refused([], 'no published releases found')
         self.refused([release('v4.0.0', draft=True)], 'no published releases found')
@@ -230,7 +243,8 @@ class UpgradeSmokeSourceLookup(unittest.TestCase):
                 # Record the call and succeed without doing anything: no container, no download.
                 fake.write_text(f'#!/bin/sh\necho "{tool} $*" >> "{calls}"\nexit 0\n', encoding='utf-8')
                 fake.chmod(0o755)
-            env = {'PATH': f'{fake_bin}:/usr/bin:/bin', 'HOME': directory, 'TMPDIR': str(scratch),
+            # The smoke's own python3 is the interpreter running these tests, wherever it is installed.
+            env = {'PATH': f'{fake_bin}:{Path(sys.executable).parent}:/usr/bin:/bin', 'HOME': directory, 'TMPDIR': str(scratch),
                    'TENDO_UPGRADE_FROM': version}
             result = subprocess.run(['bash', str(ROOT / 'scripts' / 'upgrade-smoke.sh')], env=env,
                                     capture_output=True, text=True, check=False, timeout=60)

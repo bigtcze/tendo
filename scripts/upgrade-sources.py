@@ -125,9 +125,13 @@ def fetch_releases():
         raise SourceError(f'cannot list published releases: {detail.strip()}') from error
     try:
         pages = json.loads(output)
-        return [release for page in pages for release in page]
-    except (ValueError, TypeError) as error:
+    except ValueError as error:
         raise SourceError(f'unexpected release listing from gh: {error}') from error
+    # `--slurp` wraps each page in an outer list: a list of lists of release objects.
+    if not isinstance(pages, list) or not all(isinstance(page, list) and all(isinstance(release, dict) for release in page)
+                                              for page in pages):
+        raise SourceError('unexpected release listing from gh: expected a list of pages of release objects')
+    return [release for page in pages for release in page]
 
 
 def check_published(rows, releases):
