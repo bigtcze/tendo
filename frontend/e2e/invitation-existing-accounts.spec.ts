@@ -17,7 +17,8 @@ import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadin
 // with its own exact failure ledger. Besides the administrator's one sign-in per worker, it spends three local sign-in
 // attempts (the new member's after acceptance and the two existing accounts' form sign-ins), each waiting out the
 // shared throttle, and one of the five new-account invitation acceptances admitted per client IP and minute; that
-// budget is shared with n7 (member-invitation.spec.ts), n7g/n7h and n7i (admin-membership-removal.spec.ts).
+// budget is shared with n7 (member-invitation.spec.ts), n7g/n7h and n7i (admin-membership-removal.spec.ts), so the
+// acceptance waits out a throttle refusal too.
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
 const foreignHouseholdId = required('E2E_FOREIGN_HOUSEHOLD_ID');
@@ -121,6 +122,8 @@ test('n25. existing accounts accept invitations, join a second household, and in
       if (message.type() !== 'error') return;
       const path = new URL(message.location().url || 'about:blank').pathname;
       // A sign-in the throttle refuses (429) is judged by the response ledger below, against the refusals waited out.
+      // So is a new-account acceptance the acceptance throttle refuses (createInvitedAccount waits it out).
+      if (path === '/api/v1/auth/invitations/accept' && message.text().includes('status of 429')) return;
       if (path === '/api/v1/session' && (message.text().includes('status of 401') || message.text().includes('status of 429') || acceptRefreshFailureActive && message.text().includes('status of 503'))) return;
       if (path === '/api/v1/invitations/accept' && (message.text().includes('status of 409') || invalidInviteFailureActive && message.text().includes('status of 404'))) return;
       issues.push(`console: ${message.text()}`);

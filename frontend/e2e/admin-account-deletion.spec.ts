@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { accountMenu, applyReadDelay, escapeRegExp, formSignIn, required, signInSession, trackInFlightApiFetches } from './appPage';
+import { acceptInvitationAsNewAccount, accountMenu, applyReadDelay, escapeRegExp, formSignIn, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { pageLedger } from './pageLedger';
 
 const baseURL = required('E2E_BASE_URL');
@@ -63,11 +63,9 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
       });
       expect(invitation.status(), 'the dedicated seed owner creates a real invitation').toBe(201);
       const { token: probeToken } = await invitation.json() as { token: string };
-      const accepted = await seedOwnerContext.request.post('/api/v1/auth/invitations/accept', {
-        headers: { Origin: baseURL }, data: { token: probeToken, login: probeLogin, password: probePassword },
-      });
-      expect(accepted.status(), 'the probe account is created by accepting the invitation').toBe(201);
-      const probeAccount = await accepted.json() as { userId: string; login: string; householdId: string; role: string };
+      // One of the five new-account acceptances per client IP and minute that n7, n7i and n25 also spend; it waits
+      // out a throttle refusal, which the server does not count.
+      const probeAccount = await acceptInvitationAsNewAccount(seedOwnerContext.request, baseURL, probeToken, probeLogin, probePassword);
       const members = await seedOwnerContext.request.get(`/api/v1/households/${deletionHouseholdId}/members`);
       expect(members.status(), 'dedicated seed household membership is readable by its owner').toBe(200);
       const secondAdminId = ((await members.json()) as { items: Array<{ userId: string; login: string }> }).items

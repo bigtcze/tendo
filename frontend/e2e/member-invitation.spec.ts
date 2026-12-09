@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
 import { assertFieldsAtLeast16px } from './visual/capture';
-import { createInvitedAccount, formSignIn, homeHeadings, ownedHouseholdTest, required, signOutFromMenu, trackInFlightApiFetches, waitForSettledHouseholdRequests } from './appPage';
+import { createInvitedAccount, formSignIn, newAccountAcceptPath, submitNewAccountInvite, homeHeadings, ownedHouseholdTest, required, signOutFromMenu, trackInFlightApiFetches, waitForSettledHouseholdRequests } from './appPage';
 import { pageLedger } from './pageLedger';
 
 // n7: an administrator invites a second person, who creates an account at /invite and joins as a member with
@@ -11,7 +11,8 @@ import { pageLedger } from './pageLedger';
 // it creates (`member_e2e`; `member_e2e_two` is refused) belong to this household alone, and nothing else reads them.
 //
 // It spends two of the five new-account invitation acceptances the server admits per client IP and minute: the
-// accepted first link and the refused revoked one. The same budget is shared with n7g/n7h, n25 and n7i (admin-membership-removal.spec.ts).
+// accepted first link and the refused revoked one. The same budget is shared with n7g/n7h, n25 and n7i
+// (admin-membership-removal.spec.ts), so both submissions wait out a throttle refusal (submitNewAccountInvite).
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
 const householdId = required('E2E_MEMBER_INVITE_HOUSEHOLD_ID');
@@ -70,6 +71,7 @@ test('n7. an owner invites a second person who joins as a member with member-onl
     const memberLedger = pageLedger(memberPage, 'member page');
     memberLedger.allow('/api/v1/session', 401);
     memberLedger.allow('/api/v1/session', 429);
+    memberLedger.allow(newAccountAcceptPath, 429);
     await memberPage.goto(firstLink);
     expect(new URL(memberPage.url()).pathname).toBe('/invite');
     await expect(memberPage.getByRole('heading', { level: 1, name: en['invite.title'] })).toBeVisible();
@@ -98,7 +100,9 @@ test('n7. an owner invites a second person who joins as a member with member-onl
     await memberPage.goto(secondLink);
     await memberPage.locator('#invite-login').fill('member_e2e_two');
     await memberPage.locator('#invite-password').fill(`${memberPassword}-two`);
-    await memberPage.getByRole('button', { name: en['invite.create'] }).click();
+    const revokedAttempt = await submitNewAccountInvite(memberPage, 'member_e2e_two');
+    expect(revokedAttempt.answer.status(), 'the revoked link refuses a new account').toBe(404);
+    memberThrottleRefusals.push(...revokedAttempt.refusals);
     await expect(memberPage.getByRole('status')).toContainText(en['invite.error.invalid']);
     await expect(memberPage.locator('#invite-login')).toHaveCount(0);
     await memberPage.goto('/');

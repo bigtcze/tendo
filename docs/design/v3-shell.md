@@ -25,7 +25,7 @@ Production build, isolated PostgreSQL 18, pinned Chromium via `scripts/e2e-smoke
 - presentation per viewport (`320x640`, `390x844`, `768x1024` fixed; `640x360` static; `1024x768`, `1440x900` sticky rail), asserted in the audit;
 - `after-shell-skip-link-en-390.png` (focused skip link), `after-shell-members-end-en-390.png` (page end clears the bar).
 
-Regression coverage: `journey.spec.ts` n15 (six widths, no overflow) and n15b (runs within the serial journey's seeded household) (Tab sweep at 390×640 and 768×640 with no focused control under the bar; short-viewport order; rail beside main; compact/full label visibility); `App.test.tsx` landmark and accessible-name checks. The audit found no horizontal overflow on any route.
+Regression coverage: `responsive-routes.spec.ts` n15 (six widths, no overflow) and `shell-keyboard-focus.spec.ts` n15b (in its own runner-seeded household) (Tab sweep at 390×640 and 768×640 with no focused control under the bar; short-viewport order; rail beside main; compact/full label visibility); `App.test.tsx` landmark and accessible-name checks. The audit found no horizontal overflow on any route.
 
 ## Dark readiness
 

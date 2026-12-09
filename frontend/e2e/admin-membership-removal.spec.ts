@@ -2,7 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { accountMenu, chooseLocale, escapeRegExp, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { acceptInvitationAsNewAccount, accountMenu, chooseLocale, escapeRegExp, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 
 // n7i (V5-10 D1): the admin and member refusals, removals and the account deletion as the people on the other end see
 // them, in their own live sessions, with the owner working the Admin center in Czech. The spec owns a runner-seeded
@@ -21,7 +21,7 @@ import { accountMenu, chooseLocale, escapeRegExp, ownedHouseholdTest, required, 
 // sign-in throttle admits ten per client IP and minute, shared with every other spec. The budget is not assumed: each
 // throwaway sign-in waits while the throttle answers 429, which the server does not count, and then must succeed. The
 // two new accounts also spend two of the five new-account invitation acceptances the same throttle shape admits per
-// minute; the same budget is shared with n7, n7g/n7h and n25.
+// minute; the same budget is shared with n7, n7g/n7h and n25, so each acceptance waits out a refusal the same way.
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
 const householdId = required('E2E_MEMBERSHIP_REMOVAL_HOUSEHOLD_ID');
@@ -52,9 +52,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     });
     expect(invitation.status(), `${login} needs a real invitation`).toBe(201);
     const { token } = await invitation.json() as { token: string };
-    const accepted = await page.request.post('/api/v1/auth/invitations/accept', { headers: { Origin: baseURL }, data: { token, login, password } });
-    expect(accepted.status(), `${login} is created by accepting the invitation`).toBe(201);
-    const body = await accepted.json() as { userId: string; householdId: string; role: string };
+    const body = await acceptInvitationAsNewAccount(page.request, baseURL, token, login, password);
     expect(body).toMatchObject({ householdId, role: 'member' });
     return body.userId;
   };
