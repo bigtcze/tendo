@@ -36,7 +36,8 @@ function MembershipSection({ session, household, role, refresh, onSignedOut, onS
 
   return <section aria-labelledby="account-household-heading" className="border-t border-line pt-6">
     <h2 id="account-household-heading" className="text-h2 text-ink">{t('account.household.title')}</h2>
-    <p className="mt-1 max-w-prose text-small text-muted">{t('account.household.body', { household: household.name })}</p>
+    {/* The household name may be one unbroken 100-character token; it wraps rather than widening the page (#680). */}
+    <p className="mt-1 max-w-prose text-small text-muted [overflow-wrap:anywhere]">{t('account.household.body', { household: household.name })}</p>
     <NoticeRegion className="mt-4 empty:mt-0" message={notice ? t(notice.key, notice.params) : ''} />
     <Button
       variant="secondary"

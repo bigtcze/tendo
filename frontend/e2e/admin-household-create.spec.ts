@@ -2,6 +2,7 @@ import { expect, test, type Request } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from './appPage';
+import { waitForSettledAnimations } from './motion';
 import { pageLedger } from './pageLedger';
 
 test.use({ timezoneId: 'America/New_York' });
@@ -9,7 +10,8 @@ test.use({ timezoneId: 'America/New_York' });
 const baseURL = required('E2E_BASE_URL');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
 const firstAdminLogin = required('E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN');
-const createdName = 'Created household';
+// The longest name the server accepts (100 code points) as one unbroken token: it must wrap at 320 px (#680).
+const createdName = 'NováDomácnostProDlouhéJménoBezMezerKteréSeMusíZalomitNaÚzkémDisplejiTelefonuAŽádnýObsahNesmíUtéctVen';
 const householdsPath = '/api/v1/admin/households';
 const directoryPath = '/api/v1/admin/accounts';
 
@@ -77,7 +79,18 @@ test('n7f. the installation administrator creates a household with an existing a
     const createdId = new URL(page.url()).pathname.split('/').pop() ?? '';
     expect(createdId).toMatch(/^[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1, name: createdName })).toBeFocused();
-    await expect(page.getByText(en['install.notice.created'].replace('{household}', createdName))).toBeVisible();
+    const createdNotice = page.getByText(en['install.notice.created'].replace('{household}', createdName), { exact: true });
+    await expect(createdNotice).toBeVisible();
+    // At phone width the success notice and heading carry the whole unbroken name and wrap it inside the page.
+    const viewportBeforeNoticeCheck = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 640 });
+    try {
+      await waitForSettledAnimations(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px created notice page overflow').toBeLessThanOrEqual(0);
+      expect(await createdNotice.evaluate((notice) => notice.scrollWidth - notice.clientWidth), '320px created notice is not clipped').toBeLessThanOrEqual(0);
+    } finally {
+      if (viewportBeforeNoticeCheck) await page.setViewportSize(viewportBeforeNoticeCheck);
+    }
     const accounts = main.getByRole('list', { name: en['admin.list.title'] });
     await expect(accounts.getByRole('listitem')).toHaveCount(1);
     await expect(accounts.getByRole('listitem').first()).toContainText(firstAdminLogin);

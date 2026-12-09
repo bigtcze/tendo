@@ -132,7 +132,8 @@ function HouseholdRow({ household, locale, onOpen, t }: {
 }) {
   return <li data-install-household-id={household.id} className="py-3">
     <NavLink href={`/admin/households/${household.id}`} onNavigate={() => onOpen(household.id, household.name)} className={ROW_LINK}>
-      <span className="break-words">{household.name}</span>
+      {/* An unbroken 100-character name must wrap: the flex item may shrink (`min-w-0`) and break anywhere (#680). */}
+      <span className="min-w-0 [overflow-wrap:anywhere]">{household.name}</span>
     </NavLink>
     <p data-install-household-meta className="mt-0.5 text-meta leading-snug text-muted">
       <span>{household.timezone}</span>

@@ -16,7 +16,8 @@ const toneClass = (tone: Tone) => {
   if (tone === 'error') return 'border-danger bg-danger-bg text-danger';
   return '';
 };
-const noticeClass = 'rounded-xl border border-line bg-sand px-4 py-3 text-body text-ink';
+// Notices interpolate household names and logins, which may be one long unbroken token; they wrap, never widen (#680).
+const noticeClass = 'rounded-xl border border-line bg-sand px-4 py-3 text-body text-ink [overflow-wrap:anywhere]';
 
 export function Notice({ children, tone = 'neutral', role: roleOverride, className, ...props }: NoticeProps) {
   const role = roleOverride === null ? undefined : roleOverride ?? (tone === 'error' ? 'alert' : 'status');
