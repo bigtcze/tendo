@@ -567,6 +567,17 @@ def seed_suite_fixtures(
     env["E2E_PASSWORD_RESET_MEMBER_LOGIN"] = reset_member_login
     register(reset_admin_login)
     register(reset_member_login)
+    # n7b: a household administrator promotes and demotes an ordinary member who signs in, then is refused as the last
+    # administrator. The member ends as a member again. The short logins also name the household (#680).
+    roles_admin_login = "roles_admin_e2e"
+    roles_member_login = "roles_member_e2e"
+    roles_household_id = seed_isolated_owner_household(inherited, register, roles_admin_login)
+    seed_ordinary_member(inherited, roles_household_id, roles_member_login, with_password=True)
+    env["E2E_ADMIN_ROLES_HOUSEHOLD_ID"] = roles_household_id
+    env["E2E_ADMIN_ROLES_ADMIN_LOGIN"] = roles_admin_login
+    env["E2E_ADMIN_ROLES_MEMBER_LOGIN"] = roles_member_login
+    register(roles_admin_login)
+    register(roles_member_login)
     return env
 
 
