@@ -8,6 +8,52 @@ permissions:
   contents: read
 
 jobs:
+  upgrade-sources:
+    name: upgrade sources
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.sources.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      # Fail closed: every published release must be a listed source, the ci=required row must be the newest
+      # one, and each source must still ship its compose.yaml (scripts/upgrade-sources.tsv).
+      - name: Every published release is an upgrade source
+        id: sources
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/upgrade-sources.py check
+          python3 scripts/upgrade-sources.py check-published
+          echo "matrix=$(python3 scripts/upgrade-sources.py matrix --ci all)" >> "$GITHUB_OUTPUT"
+
+  upgrade:
+    name: upgrade-smoke ${{ matrix.from }}
+    needs: upgrade-sources
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ${{ fromJSON(needs.upgrade-sources.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/toolchain
+      - name: Install API Node dependencies for response contract checks
+        working-directory: api
+        run: npm ci
+      - name: Upgrade the published release in place to this commit
+        timeout-minutes: 20
+        env:
+          TENDO_UPGRADE_FROM: ${{ matrix.from }}
+        run: timeout 900 bash scripts/upgrade-smoke.sh
+
   screen-reader:
     name: screen-reader (Orca)
     timeout-minutes: 45

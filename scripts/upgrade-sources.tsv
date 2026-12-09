@@ -1,0 +1,14 @@
+# Published releases that scripts/upgrade-smoke.sh upgrades in place to the checkout.
+# Policy and procedure: docs/development/release-qualification.md "Upgrade sources".
+#
+# version: a published GitHub release tag (never a draft, prerelease or failed tag).
+# last_migration: the newest migration that release ships; the smoke asserts its live ledger matches.
+# ci: required = every pull request and main push (the newest published release, exactly one entry);
+#     release = release qualification only. Release qualification runs every row.
+#
+# version	last_migration	ci
+v1.0.0	14	release
+v2.0.0	16	release
+v2.1.0	16	release
+v3.0.0	16	release
+v4.0.0	20	required

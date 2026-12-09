@@ -11,6 +11,7 @@ stage() {
 }
 
 stage "Autonomy controller behavior" bash scripts/autonomy-test.sh
+stage "Upgrade source policy" bash -c 'set -euo pipefail; python3 scripts/test_upgrade_sources.py; python3 scripts/upgrade-sources.py check'
 stage "Workflow lint (actionlint with shellcheck)" actionlint
 stage "Go formatting" bash -c 'set -euo pipefail; files=$(find backend -name "*.go" -type f -exec gofmt -l {} +); if [[ -n "$files" ]]; then printf "Go files need formatting:\n%s\n" "$files" >&2; exit 1; fi'
 stage "Go lint (go vet, staticcheck, gosec, structure)" bash -c 'cd backend && golangci-lint run ./...'

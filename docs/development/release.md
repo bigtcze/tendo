@@ -25,6 +25,7 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
    ```
 
 4. The `Release` workflow (`.github/workflows/release.yml`) then:
+   - runs [release qualification](release-qualification.md) on the tagged commit, including the in-place upgrade from every published release;
    - refuses the tag unless its commit is on `main`, passed the `required` check, and has release notes;
    - builds the image for `linux/amd64` and `linux/arm64` and pushes it as `vX.Y.Z`, `vX.Y`, `vX`, and `latest`;
    - signs the image's multi-platform digest with SLSA build provenance (`actions/attest`, keyless Sigstore through the workflow's OIDC token) and pushes the signature to the registry next to the image;
@@ -33,6 +34,7 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
    - creates the GitHub release with the notes and attaches the two signed files.
 
 5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, the release page lists both files, and the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) succeed for the image and both downloaded files.
+6. In the next pull request, make the new release the upgrade source that required CI tests ([After publishing a release](release-qualification.md#after-publishing-a-release)). Release qualification refuses to run while a published release is missing from `scripts/upgrade-sources.tsv`.
 
 The first push creates the `tendo` package on GitHub Container Registry as private. Once, in the package settings, change its visibility to public and link it to this repository.
 
