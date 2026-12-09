@@ -113,8 +113,8 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
     }
   };
   try {
-    // The sign-in throttle admits ten per client IP and minute, and this file runs right after the journey's last
-    // sign-ins, so the budget is not assumed: a refused attempt answers 429, which the server does not count, and the
+    // The sign-in throttle admits ten per client IP and minute, and earlier specs in this invocation have signed in,
+    // so the budget is not assumed: a refused attempt answers 429, which the server does not count, and the
     // admitted attempt must be a real sign-in.
     let signedIn = 0;
     await expect.poll(async () => {
