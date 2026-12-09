@@ -265,6 +265,20 @@ def seed_ordinary_member(
         raise RuntimeError(f"ordinary member seed for {member_login} did not return a user UUID")
 
 
+def link_oidc_identity(inherited: dict[str, str], login: str, issuer: str, subject: str) -> None:
+    """Link one seeded account to a test-IdP subject, as a completed Account link would, so a provider sign-in with
+    that subject lands on the account without a first-login choice. The issuer is the exact configured
+    TENDO_OIDC_ISSUER: the runner knows it only once the provider port is chosen, after the other fixtures."""
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", issuer) or not re.fullmatch(r"[a-z][a-z-]{0,62}", subject):
+        raise RuntimeError("OIDC identity fixture needs the loopback test issuer and a plain subject")
+    linked = psql_admin(inherited, f"""WITH identity AS (
+      INSERT INTO oidc_identities(issuer, subject, user_id, created_at)
+      SELECT '{issuer}', '{subject}', id, now() FROM user_accounts WHERE login='{login}' RETURNING user_id
+    ) SELECT count(*)::text FROM identity""")
+    if linked != "1":
+        raise RuntimeError(f"OIDC identity fixture for {login} linked {linked!r} accounts, expected 1")
+
+
 def seed_account_without_household(inherited: dict[str, str], login: str) -> None:
     """Create one account with no household and no password, for specs that only act on the account as an administrator."""
     # Bare DML would also print psql's command tag, so the insert reports its id through a CTE, as the other seeds do.
@@ -600,6 +614,14 @@ def seed_suite_fixtures(
     env["E2E_INVITATION_JOIN_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, join_admin_login)
     env["E2E_INVITATION_JOIN_ADMIN_LOGIN"] = join_admin_login
     register(join_admin_login)
+    # n32 (journey 17): an owner whose account the runner links to its own test-IdP subject (link_oidc_identity, once
+    # the issuer is known), so the consent page's provider sign-in needs no journey step to have linked it. The short
+    # login also names the household (#680).
+    mcp_journey_login = "mcp_journey_e2e"
+    env["E2E_MCP_JOURNEY_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, mcp_journey_login)
+    env["E2E_MCP_JOURNEY_OWNER_LOGIN"] = mcp_journey_login
+    env["E2E_MCP_JOURNEY_OIDC_SUBJECT"] = "mcp-journey-subject"
+    register(mcp_journey_login)
     return env
 
 
