@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Locator, type Page, type Response as PlaywrightResponse } from '@playwright/test';
 import { pageLedger, type PageLedger } from './pageLedger';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
@@ -146,28 +146,76 @@ export async function formSignIn(page: Page, login: string, password: string, ex
   return refusals;
 }
 
+/** The new-account invitation acceptance endpoint, and the failed response its throttle's refusal adds to a page's ledger. */
+export const newAccountAcceptPath = '/api/v1/auth/invitations/accept';
+const throttledAcceptance = `POST ${newAccountAcceptPath} 429`;
+
+const isPostTo = (path: string) => (response: PlaywrightResponse) => response.request().method() === 'POST' && new URL(response.url()).pathname === path;
+
+/**
+ * Submits the filled /invite new-account form and waits out the shared new-account acceptance throttle. The server
+ * admits five acceptances per client IP and minute across every spec of an invocation, counts every admitted attempt
+ * (a refused token too) and does not count a throttle refusal, so a refused attempt spends nothing: it must show the
+ * form's rate-limit notice, keeps the form filled, and is submitted again. Returns the admitted answer, whatever its
+ * status, and one `throttledAcceptance` entry per refusal for the caller's exact failed-response ledger; a caller whose
+ * page ledger judges console errors must also allow `newAccountAcceptPath` 429.
+ */
+export async function submitNewAccountInvite(page: Page, login: string): Promise<{ answer: PlaywrightResponse; refusals: string[] }> {
+  const refusals: string[] = [];
+  let answer: PlaywrightResponse | undefined;
+  await expect.poll(async () => {
+    [answer] = await Promise.all([
+      page.waitForResponse(isPostTo(newAccountAcceptPath)),
+      page.getByRole('button', { name: en['invite.create'] }).click(),
+    ]);
+    if (answer.status() === 429) {
+      await expect(page.getByRole('status').filter({ hasText: en['invite.error.rateLimited'] })).toBeVisible();
+      refusals.push(throttledAcceptance);
+    }
+    return answer.status();
+  }, { message: `${login} invitation acceptance waits only for the acceptance throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
+  if (!answer) throw new Error(`${login} invitation acceptance produced no answer`);
+  return { answer, refusals };
+}
+
 /**
  * Submits the filled /invite new-account form. Once the invitation is accepted the app signs the new account in itself,
  * and that sign-in draws on the same shared throttle as every other: when it is refused, the app shows the sign-in
  * screen with its account-ready notice, and the new account then signs in through the form, waiting the throttle out.
- * The acceptance must answer 201 and the app's own sign-in 201 or 429; either way the account ends up signed in.
- * Returns one `throttledSignIn` entry per refusal for the caller's exact failed-response ledger.
+ * The acceptance waits out its own throttle (submitNewAccountInvite) and must then answer 201, and the app's own
+ * sign-in 201 or 429; either way the account ends up signed in. Returns one `throttledAcceptance` or `throttledSignIn`
+ * entry per refusal for the caller's exact failed-response ledger.
  */
 export async function createInvitedAccount(page: Page, login: string, password: string): Promise<string[]> {
-  const isPost = (path: string) => (response: import('@playwright/test').Response) => response.request().method() === 'POST' && new URL(response.url()).pathname === path;
-  const [accepted, appSignIn] = await Promise.all([
-    page.waitForResponse(isPost('/api/v1/auth/invitations/accept')),
-    page.waitForResponse(isPost('/api/v1/session')),
-    page.getByRole('button', { name: en['invite.create'] }).click(),
-  ]);
+  // The app posts its sign-in only after an admitted acceptance, so the first sign-in response is that one.
+  const appSignInResponse = page.waitForResponse(isPostTo('/api/v1/session'));
+  appSignInResponse.catch(() => undefined);
+  const { answer: accepted, refusals } = await submitNewAccountInvite(page, login);
   expect(accepted.status(), `${login} invitation acceptance`).toBe(201);
+  const appSignIn = await appSignInResponse;
   if (appSignIn.status() !== 429) {
     expect(appSignIn.status(), `${login} sign-in after acceptance`).toBe(201);
-    return [];
+    return refusals;
   }
   await expect(page.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
   await expect(page.getByText(en['invite.error.accountReady'], { exact: true })).toBeVisible();
-  return [throttledSignIn, ...await formSignIn(page, login, password)];
+  return [...refusals, throttledSignIn, ...await formSignIn(page, login, password)];
+}
+
+/**
+ * Creates an account through the public new-account acceptance, as the /invite screen does, from a request client.
+ * It waits out the shared acceptance throttle the way submitNewAccountInvite does (a refusal is not counted), and the
+ * admitted attempt must create the account (201). Returns the created account.
+ */
+export async function acceptInvitationAsNewAccount(request: APIRequestContext, baseURL: string, token: string, login: string, password: string) {
+  let accepted: APIResponse | undefined;
+  await expect.poll(async () => {
+    accepted = await request.post(newAccountAcceptPath, { headers: { Origin: baseURL }, data: { token, login, password } });
+    return accepted.status();
+  }, { message: `${login} invitation acceptance waits only for the acceptance throttle`, intervals: [2_000], timeout: 75_000 }).not.toBe(429);
+  if (!accepted) throw new Error(`${login} invitation acceptance produced no answer`);
+  expect(accepted.status(), `${login} is created by accepting the invitation`).toBe(201);
+  return await accepted.json() as { userId: string; login: string; householdId: string; role: string };
 }
 
 /**
