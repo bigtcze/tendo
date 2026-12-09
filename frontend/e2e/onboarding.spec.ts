@@ -6,8 +6,8 @@ import { pageLedger, type PageLedger } from './pageLedger';
 import { auditContrast, contrastShortfalls } from './contrastAudit';
 
 // First-run onboarding is the one genuine global precondition: `PUT /api/v1/auth/setup` is single-shot and the
-// signed-out UI shows onboarding instead of login until it succeeds. This project runs before `e2e`, which signs
-// in as the owner that these steps create. The four steps are one form journey on one page, so they stay serial.
+// signed-out UI shows onboarding instead of login until it succeeds. This project runs before `e2e` and
+// `e2e-identity`, which sign in as the owner that these steps create. The four steps are one form journey on one page, so they stay serial.
 const baseURL = required('E2E_BASE_URL');
 const setupToken = required('E2E_SETUP_TOKEN');
 const ownerPassword = required('E2E_OWNER_PASSWORD');

@@ -157,12 +157,14 @@ def run_process(args, env, label, cwd, log, timeout, stop_signal=signal.SIGTERM)
         raise RuntimeError(f"{label} exited with status {result}")
 
 
-def playwright(root, env, log, project, timeout=600):
+def playwright(root, env, log, project, timeout=600, no_deps=False):
     report_dir = Path(env.get("E2E_ARTIFACT_DIR", root / "frontend/test-results"))
     invocation = uuid.uuid4().hex
     env["PLAYWRIGHT_HTML_OUTPUT_DIR"] = str(report_dir / f"html-report-{invocation}")
     env["PLAYWRIGHT_JSON_OUTPUT_FILE"] = str(report_dir / f"report-{invocation}.json")
     cmd = [str(root / "frontend/node_modules/.bin/playwright"), "test", f"--project={project}"]
+    if no_deps:
+        cmd.append("--no-deps")
     # Playwright stops its webServer processes only on SIGINT or a normal exit; SIGTERM kills Node without cleanup.
     run_process(cmd, env, "Playwright", root / "frontend", log, timeout, signal.SIGINT)
 
@@ -318,6 +320,9 @@ def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir
         "PLAYWRIGHT_OUTPUT_DIR": str(artifact_dir / "artifacts"), "E2E_ARTIFACT_DIR": str(artifact_dir), **fixture_env,
     })
     playwright(root, base, log, "e2e")
+    # Onboarding ran in the invocation above and is single-shot. A separate invocation starts a new app process, so
+    # the in-memory per-IP sign-in and invitation limits start empty, and the project gets its own 600 s watchdog.
+    playwright(root, base, log, "e2e-identity", no_deps=True)
     playwright(root, base, log, "cross-browser-firefox", 600)
     playwright(root, base, log, "cross-browser-webkit", 600)
     before = base.copy()
