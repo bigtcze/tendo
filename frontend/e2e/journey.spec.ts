@@ -244,8 +244,8 @@ test.describe('Tendo production journey', () => {
     expect((await page.context().cookies()).find((cookie) => cookie.name === 'tendo_session')?.value ?? '').not.toBe('');
     await page.unroute(authorize);
 
-    // First-login choice and the conflict row run on isolated pages, so the shared console/response
-    // ledgers of this journey stay untouched.
+    // First-login choice and the conflict row run on an isolated page with its own exact ledger, so the journey page's
+    // step ledger stays untouched.
     const visitorContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
     const visitor = await visitorContext.newPage();
     const visitorIssues: string[] = [];
@@ -319,7 +319,8 @@ test.describe('Tendo production journey', () => {
     } finally {
       await visitorContext.close();
     }
-    // Every sign-out lands on the login page, whose boot probe is the journey page's only refusal in this step.
+    // The provider cancel and first-login callbacks reload `/login` signed out; that boot probe is the journey page's only
+    // refusal in this step.
     ledger.assertClean('n9', ['GET /api/v1/session 401']);
   });
 
@@ -510,8 +511,8 @@ test.describe('Tendo production journey', () => {
     }
     if (primaryFailure) throw primaryFailure;
     if (cleanupFailure) throw cleanupFailure;
-    // Both browsers land on the login page (boot probe), the old password is refused once, the wrong current password is
-    // a field answer, and the ended session's next household read answers 401.
+    // The second browser's fresh `/login` load probes the session signed out, the old password is refused once, the wrong
+    // current password is a field answer, and the ended session's next household read answers 401.
     ledger.assertClean('n31', [
       'GET /api/v1/session 401',
       'POST /api/v1/session 401',
