@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prove a published release installation upgrades in place to this checkout without losing data.
-# TENDO_UPGRADE_FROM selects the published source release (default v1.0.0); CI runs v1.0.0, v2.1.0, v3.0.0 and v4.0.0.
+# TENDO_UPGRADE_FROM selects the published source release (default v1.0.0) from scripts/upgrade-sources.tsv;
+# required CI runs the ci=required source, release qualification runs every listed source.
 set -Eeuo pipefail
 umask 077
 
@@ -52,16 +53,11 @@ migration_max() {
   find "$root/backend/internal/platform/database" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9]+_.*[.]sql' -printf '%f\n' | sed -E 's/^([0-9]+)_.*/\1/' | sort -n | tail -1
 }
 # Last migration shipped by each published source release (asserted against its live ledger below). CI
-# checkouts are shallow and tagless, so the expectations are pinned here rather than read from tags.
+# checkouts are shallow and tagless, so the expectations are pinned in scripts/upgrade-sources.tsv rather
+# than read from tags; an unlisted source is refused (exit 2).
 source_version=${TENDO_UPGRADE_FROM:-v1.0.0}
 TENDO_VERSION=$source_version
-case "$TENDO_VERSION" in
-  v1.0.0) expected_source=14 ;;
-  v2.1.0) expected_source=16 ;;
-  v3.0.0) expected_source=16 ;;
-  v4.0.0) expected_source=20 ;;
-  *) printf 'Unsupported TENDO_UPGRADE_FROM=%s (supported: v1.0.0, v2.1.0, v3.0.0, v4.0.0)\n' "$TENDO_VERSION" >&2; exit 2 ;;
-esac
+expected_source=$(python3 "$root/scripts/upgrade-sources.py" last-migration "$TENDO_VERSION") || exit $?
 # Start the source release from the compose.yaml published with that exact release, not this checkout.
 source_compose="$temp_dir/source-compose.yaml"
 curl -fsSL -o "$source_compose" "https://github.com/bigtcze/tendo/releases/download/${TENDO_VERSION}/compose.yaml"

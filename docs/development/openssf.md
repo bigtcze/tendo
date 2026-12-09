@@ -168,7 +168,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `accessibility_best_practices` | SHOULD | Met | WCAG 2.2 AA target ([UX](../../.autonomous/UX.md)); axe in E2E; Orca screen-reader check in [release qualification](release-qualification.md) |
 | `internationalization` | SHOULD | Met | English and Czech interface (`frontend/src/i18n/`) |
 | `sites_password_security` | MUST | N/A | Project sites are on GitHub; the project stores no passwords for its sites |
-| `maintenance_or_update` | MUST | Met | [Supported versions](../../.github/SECURITY.md#supported-versions) and an upgrade path from every major version ([update](../admin/update.md)); required CI (`upgrade-smoke`) tests upgrades from v1.0.0, v2.1.0, v3.0.0 and v4.0.0 to `main` |
+| `maintenance_or_update` | MUST | Met | [Supported versions](../../.github/SECURITY.md#supported-versions) and an upgrade path from every major version ([update](../admin/update.md)); required CI (`upgrade-smoke`) tests the upgrade from the newest release (v4.0.0) to every change, and release qualification tests upgrades from every published release (v1.0.0 to v4.0.0) before a release publishes |
 | `report_tracker` | MUST | Met | GitHub issues |
 | `vulnerability_report_credit` | MUST | N/A | No vulnerability reports resolved in the last 12 months; the policy promises credit ([security policy](../../.github/SECURITY.md#what-happens-after-you-report)) |
 | `vulnerability_response_process` | MUST | Met | [What happens after you report](../../.github/SECURITY.md#what-happens-after-you-report) |

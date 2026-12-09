@@ -15,7 +15,7 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
 
 1. Choose the version with [semantic versioning](https://semver.org/). A change that needs manual action from self-hosters, or breaks `/api/v1` clients, is a new major version.
 2. In a pull request, add the release notes as `docs/releases/vX.Y.Z.md`. Write them for the people who run Tendo: what changed for them, anything they must do when updating, and known limitations. Do not paste the commit list. Under a **Security** heading, list every publicly known vulnerability that the release fixes in Tendo's own code or in what the image ships (Go toolchain, modules, npm packages built into the frontend, the runtime base image), by its CVE or Go vulnerability ID, with one line on who is affected. Find them with `govulncheck -mode=binary` on the previous release's binary and a container scanner on its image, and compare with the new build. Development-only tools are not listed.
-3. After that pull request is merged and `main` is green, tag the merge commit and push the tag:
+3. After that pull request is merged and `main` is green, dispatch `Release qualification` on `main` and wait until it succeeds for that exact commit ([release proof](release-qualification.md#release-proof)). Then tag the merge commit and push the tag:
 
    ```sh
    git switch main
@@ -25,6 +25,7 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
    ```
 
 4. The `Release` workflow (`.github/workflows/release.yml`) then:
+   - runs [release qualification](release-qualification.md) on the tagged commit, including the in-place upgrade from every published release;
    - refuses the tag unless its commit is on `main`, passed the `required` check, and has release notes;
    - builds the image for `linux/amd64` and `linux/arm64` and pushes it as `vX.Y.Z`, `vX.Y`, `vX`, and `latest`;
    - signs the image's multi-platform digest with SLSA build provenance (`actions/attest`, keyless Sigstore through the workflow's OIDC token) and pushes the signature to the registry next to the image;
@@ -33,6 +34,7 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
    - creates the GitHub release with the notes and attaches the two signed files.
 
 5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, the release page lists both files, and the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) succeed for the image and both downloaded files.
+6. In the next pull request, make the new release the upgrade source that required CI tests ([After publishing a release](release-qualification.md#after-publishing-a-release)). Release qualification refuses to run while a published release is missing from `scripts/upgrade-sources.tsv`.
 
 The first push creates the `tendo` package on GitHub Container Registry as private. Once, in the package settings, change its visibility to public and link it to this repository.
 
