@@ -21,7 +21,7 @@ const projects: Project[] = [
   // and has already run), so it gets a new app process and its own watchdog; the dependency documents the order.
   {
     name: 'e2e-identity',
-    testMatch: ['account-ai-apps.spec.ts', 'admin-account-deletion.spec.ts', 'admin-connected-apps.spec.ts', 'admin-household-create.spec.ts', 'admin-household-directory.spec.ts', 'admin-household-membership.spec.ts', 'admin-household-roles.spec.ts', 'admin-membership-removal.spec.ts', 'admin-password-reset.spec.ts', 'connect-errors.spec.ts', 'installation-ai-apps.spec.ts', 'invitation-existing-accounts.spec.ts', 'journey.spec.ts', 'mcp-consent-scopes.spec.ts', 'mcp-done-undo.spec.ts', 'member-invitation.spec.ts', 'member-profile.spec.ts', 'own-ai-apps.spec.ts', 'sign-in.spec.ts', 'tenancy.spec.ts'],
+    testMatch: ['account-ai-apps.spec.ts', 'admin-account-deletion.spec.ts', 'admin-connected-apps.spec.ts', 'admin-household-create.spec.ts', 'admin-household-directory.spec.ts', 'admin-household-membership.spec.ts', 'admin-household-roles.spec.ts', 'admin-membership-removal.spec.ts', 'admin-password-reset.spec.ts', 'connect-errors.spec.ts', 'installation-ai-apps.spec.ts', 'invitation-existing-accounts.spec.ts', 'journey.spec.ts', 'mcp-consent-journey.spec.ts', 'mcp-consent-scopes.spec.ts', 'mcp-done-undo.spec.ts', 'member-invitation.spec.ts', 'member-profile.spec.ts', 'own-ai-apps.spec.ts', 'sign-in.spec.ts', 'tenancy.spec.ts'],
     dependencies: ['onboarding'],
   },
   { name: 'cross-browser-firefox', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'firefox' } },

@@ -310,9 +310,10 @@ def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir
         "E2E_OIDC_PROVIDER_BINARY": str(provider_path), "E2E_OIDC_LISTEN_ADDR": f"127.0.0.1:{issuer_port}",
         "E2E_OIDC_CLIENT_ID": client, "E2E_OIDC_CLIENT_SECRET": secret,
         "E2E_OIDC_REDIRECT_URI": f"{app_origin}/api/v1/auth/oidc/callback",
-        "E2E_OIDC_SUBJECTS": "owner-subject,unknown-subject,second-unknown-subject,invited-subject",
+        "E2E_OIDC_SUBJECTS": f"owner-subject,unknown-subject,second-unknown-subject,invited-subject,{fixture_env['E2E_MCP_JOURNEY_OIDC_SUBJECT']}",
         "E2E_OIDC_SUBJECT_EMAILS": "owner-subject=owner@example.test:true,second-unknown-subject=owner@example.test:true,unknown-subject=owner@example.test:string",
     })
+    db_fixtures.link_oidc_identity(inherited, fixture_env["E2E_MCP_JOURNEY_OWNER_LOGIN"], issuer, fixture_env["E2E_MCP_JOURNEY_OIDC_SUBJECT"])
     base = env.copy()
     base.update({
         "E2E_SETUP_TOKEN": env["TENDO_SETUP_TOKEN"], "E2E_OWNER_PASSWORD": generated_secret(24),
