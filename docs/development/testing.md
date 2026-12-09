@@ -216,10 +216,10 @@ The native browser suite is not a replacement for deployment smokes. Setup/API w
 With the dedicated PostgreSQL service and pinned tools available, run:
 
 ```sh
-TENDO_README_SCREENSHOT=$PWD/docs/images/v4-overview.png bash scripts/dev-exec.sh -- bash scripts/e2e-smoke.sh
+TENDO_README_SCREENSHOT=$PWD/docs/images/v5-overview.png bash scripts/dev-exec.sh -- bash scripts/e2e-smoke.sh
 ```
 
-The opt-in capture builds and runs the production app against real PostgreSQL, uses the fixed test clock `2026-05-14T08:00:00Z`, and creates realistic household data through the public API. It writes the full-page desktop image at 1280 px wide to the given path and a 390×844 phone viewport image next to it with a `-phone` suffix (`docs/images/v4-overview-phone.png`). It is separate from the required E2E journeys and is not part of CI.
+The opt-in capture builds and runs the production app against real PostgreSQL, uses the fixed test clock `2026-05-14T08:00:00Z`, and creates realistic household data through the public API. It writes the full-page desktop image at 1280 px wide to the given path and a 390×844 phone viewport image next to it with a `-phone` suffix (`docs/images/v5-overview-phone.png`). It is separate from the required E2E journeys and is not part of CI.
 
 ### Required visual regression suite
 
