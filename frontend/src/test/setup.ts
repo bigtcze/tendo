@@ -1,9 +1,16 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
 import { installDialogPolyfill } from './dialogPolyfill';
 
 installDialogPolyfill();
+
+// Budget for every findBy*/waitFor, scaled to the host like `testTimeout` (vite.config.ts). The 1 s default failed #625:
+// ItemsScreen's batched subject labels arrive ~0.35 s after render on an idle core and ~1.75 s with a 1/7 CPU share, and
+// runners have been 3–6x slower. 5 s covers ~14x; a missing element still fails well inside the 20 s test budget with
+// Testing Library's own error and DOM dump. Only waits that are never satisfied spend it: no test relies on a wait timing
+// out, and waits for removal still resolve as soon as the element is gone.
+configure({ asyncUtilTimeout: 5_000 });
 
 function describeDom(): string {
   const active = document.activeElement;
