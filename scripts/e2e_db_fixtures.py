@@ -13,6 +13,10 @@ UUID_PATTERN = re.compile(
     r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
 )
 FOREIGN_SEED_EXPECTED = "Foreign cottage|1|false|Foreign gutter check|1|false|open|null|false|0|1|1|0|0"
+# The maximum household name length (100 code points, backend/internal/household/setup.go) as one unbroken token.
+DIRECTORY_FOREIGN_HOUSEHOLD_NAME = (
+    "DomácnostNovákovýchZDlouhéUliceČísloSedmnáctNaKonciMěstaUŘekyPodStarýmLesemKdeKončíCestaAZačínáPoleX"
+)
 EXISTING_ACCOUNT_PASSWORD = "G4-existing-account-test-password"
 EXISTING_ACCOUNT_PASSWORD_HASH = (
     "$argon2id$v=19$m=65536,t=3,p=1$wjup57/JzmJBVZuEaGU9ag$"
@@ -202,17 +206,22 @@ def seed_large_paging_household(
 
 
 def seed_isolated_owner_household(
-    inherited: dict[str, str], register: Callable[[str], None], login: str
+    inherited: dict[str, str], register: Callable[[str], None], login: str, household_name: str | None = None
 ) -> str:
     """Create one isolated household owned by `login` with its linked person subject.
+
+    The household is named `<login> household` unless `household_name` names it (no quotes or backslashes).
 
     Each self-contained browser spec gets its own household so it never depends on journey state. The seed
     inserts the linked person itself (name = login, linked to the owner's membership). Migration 018 allows at
     most one linked person per membership, and the application creates that person with the membership; the seed
     writes that one row directly so specs can file items under it."""
+    name = f"{login} household" if household_name is None else household_name
+    if "'" in name or "\\" in name:
+        raise RuntimeError("isolated owner household name must not contain quotes or backslashes")
     register(EXISTING_ACCOUNT_PASSWORD)
     seed = psql_admin(inherited, f"""WITH h AS (
-      INSERT INTO households(name, timezone) VALUES ('{login} household', 'Europe/Prague') RETURNING id
+      INSERT INTO households(name, timezone) VALUES ('{name}', 'Europe/Prague') RETURNING id
     ), owner AS (
       INSERT INTO user_accounts(login, default_household_id)
       SELECT '{login}', id FROM h RETURNING id, default_household_id
@@ -519,8 +528,9 @@ def seed_suite_fixtures(
     seed_account_without_household(inherited, env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     register(env["E2E_ADMIN_HOUSEHOLD_CREATE_LOGIN"])
     # n7d has its own explicit instance administrator, separate from the bootstrap owner and every other suite grant.
-    # These logins also name their households and are deliberately short. A long unbroken household name overflows
-    # the installation list at 320 px (#680), so a longer name fails n7d's reflow check until #680 is fixed.
+    # Its foreign household carries the longest name the server accepts (100 code points) as one unbroken token with
+    # Czech letters, so n7d's 320 px checks prove such a name wraps on the installation list, its detail and Account
+    # (#680).
     directory_admin_login = "directory_admin_e2e"
     directory_household_id = seed_isolated_owner_household(inherited, register, directory_admin_login)
     directory_admin_id = psql_admin(inherited, f"SELECT id::text FROM user_accounts WHERE login='{directory_admin_login}'")
@@ -530,12 +540,15 @@ def seed_suite_fixtures(
     directory_member_login = "directory_member_e2e"
     seed_ordinary_member(inherited, directory_household_id, directory_member_login, with_password=True)
     directory_foreign_admin_login = "directory_sole_admin_e2e"
-    directory_foreign_household_id = seed_isolated_owner_household(inherited, register, directory_foreign_admin_login)
+    directory_foreign_household_id = seed_isolated_owner_household(
+        inherited, register, directory_foreign_admin_login, DIRECTORY_FOREIGN_HOUSEHOLD_NAME
+    )
     env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_HOUSEHOLD_ID"] = directory_household_id
     env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_ADMIN_LOGIN"] = directory_admin_login
     env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_MEMBER_LOGIN"] = directory_member_login
     env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_HOUSEHOLD_ID"] = directory_foreign_household_id
     env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_ADMIN_LOGIN"] = directory_foreign_admin_login
+    env["E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_HOUSEHOLD_NAME"] = DIRECTORY_FOREIGN_HOUSEHOLD_NAME
     register(directory_admin_login)
     register(directory_member_login)
     register(directory_foreign_admin_login)
@@ -579,7 +592,7 @@ def seed_suite_fixtures(
     register(reset_admin_login)
     register(reset_member_login)
     # n7b: a household administrator promotes and demotes an ordinary member who signs in, then is refused as the last
-    # administrator. The member ends as a member again. The short logins also name the household (#680).
+    # administrator. The member ends as a member again. The short logins also name the household.
     roles_admin_login = "roles_admin_e2e"
     roles_member_login = "roles_member_e2e"
     roles_household_id = seed_isolated_owner_household(inherited, register, roles_admin_login)
@@ -590,14 +603,14 @@ def seed_suite_fixtures(
     register(roles_admin_login)
     register(roles_member_login)
     # n7: a household administrator invites a new person who joins as a member through /invite. The invited accounts
-    # are created by the test itself; the short login also names the household (#680).
+    # are created by the test itself; the short login also names the household.
     invite_admin_login = "invite_admin_e2e"
     env["E2E_MEMBER_INVITE_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, invite_admin_login)
     env["E2E_MEMBER_INVITE_ADMIN_LOGIN"] = invite_admin_login
     register(invite_admin_login)
     # n7i: a household administrator with its own installation grant removes one invited account, sees another leave
     # and deletes it. The test invites both accounts itself and creates one more household ("D1 admin household"); the
-    # short login also names the seeded household (#680).
+    # short login also names the seeded household.
     removal_owner_login = "removal_admin_e2e"
     removal_household_id = seed_isolated_owner_household(inherited, register, removal_owner_login)
     removal_owner_id = psql_admin(inherited, f"SELECT id::text FROM user_accounts WHERE login='{removal_owner_login}'")
@@ -609,14 +622,14 @@ def seed_suite_fixtures(
     register(removal_owner_login)
     # n25: a household administrator invites a new account, the two seeded existing accounts and an OIDC first login
     # into this household; verify_suite_fixtures checks the existing accounts' memberships against it. The short login
-    # also names the household (#680).
+    # also names the household.
     join_admin_login = "join_admin_e2e"
     env["E2E_INVITATION_JOIN_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, join_admin_login)
     env["E2E_INVITATION_JOIN_ADMIN_LOGIN"] = join_admin_login
     register(join_admin_login)
     # n32 (journey 17): an owner whose account the runner links to its own test-IdP subject (link_oidc_identity, once
     # the issuer is known), so the consent page's provider sign-in needs no journey step to have linked it. The short
-    # login also names the household (#680).
+    # login also names the household.
     mcp_journey_login = "mcp_journey_e2e"
     env["E2E_MCP_JOURNEY_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, mcp_journey_login)
     env["E2E_MCP_JOURNEY_OWNER_LOGIN"] = mcp_journey_login

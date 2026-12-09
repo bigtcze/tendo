@@ -22,9 +22,12 @@ test('n7d. the installation administrator lists every household and manages hous
   const memberLogin = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_MEMBER_LOGIN');
   const foreignHouseholdId = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_HOUSEHOLD_ID');
   const foreignAdminLogin = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_ADMIN_LOGIN');
-  // The fixture names each isolated household `<login> household` (scripts/e2e_db_fixtures.py), so the names are derived.
+  // The fixture names each isolated household `<login> household` (scripts/e2e_db_fixtures.py). The foreign one instead
+  // carries the longest name the server accepts as one unbroken token, which must wrap at 320 px (#680).
   const directoryHouseholdName = `${directoryAdminLogin} household`;
-  const foreignHouseholdName = `${foreignAdminLogin} household`;
+  const foreignHouseholdName = required('E2E_ADMIN_HOUSEHOLD_DIRECTORY_FOREIGN_HOUSEHOLD_NAME');
+  expect([...foreignHouseholdName], 'the foreign household name has the maximum length').toHaveLength(100);
+  expect(foreignHouseholdName, 'the foreign household name is one unbroken token').toMatch(/^\S+$/);
   await signInSession(page.request, baseURL, directoryAdminLogin, existingAccountPassword);
   const session = await page.request.get('/api/v1/session');
   expect(session.status()).toBe(200);
@@ -227,6 +230,54 @@ test('n7d. the installation administrator lists every household and manages hous
   await expect(householdList.getByRole('listitem').first()).toBeVisible();
   await waitForSettledAnimations(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px household list overflow').toBeLessThanOrEqual(0);
+  // The maximum-length unbroken name wraps inside the viewport in full (#680): the link stays a 44 px target, the
+  // name is neither clipped nor cut short, and it really breaks over several lines instead of hiding the excess.
+  const longRowLink = householdList.locator(`li[data-install-household-id="${foreignHouseholdId}"]`).getByRole('link', { name: foreignHouseholdName, exact: true });
+  await expect(longRowLink).toHaveText(foreignHouseholdName);
+  const longRow = await longRowLink.evaluate((link) => {
+    // The name is the link's one text span; measuring it (not the `max-w-full` link box) is what sees an overflow.
+    const name = link.querySelector(':scope > span');
+    if (!(name instanceof HTMLElement) || name.textContent !== link.textContent) throw new Error('the row link holds its name in one span');
+    const nameBox = name.getBoundingClientRect();
+    const style = getComputedStyle(name);
+    return {
+      left: nameBox.left, right: nameBox.right, height: link.getBoundingClientRect().height, viewport: window.innerWidth,
+      clipped: name.scrollWidth - name.clientWidth, lines: Math.round(nameBox.height / parseFloat(style.lineHeight)),
+      textOverflow: style.textOverflow,
+    };
+  });
+  expect(longRow.left, '320px long household name starts inside the viewport').toBeGreaterThanOrEqual(0);
+  expect(longRow.right, '320px long household name ends inside the viewport').toBeLessThanOrEqual(longRow.viewport);
+  expect(longRow.clipped, '320px long household name is not clipped').toBeLessThanOrEqual(0);
+  expect(longRow.textOverflow, '320px long household name has no ellipsis').toBe('clip');
+  expect(longRow.lines, '320px long household name wraps').toBeGreaterThan(1);
+  expect(longRow.height, '320px long household row link touch target').toBeGreaterThanOrEqual(44);
+  // Its detail heading (a block heading, where `break-words` already wraps) carries the same name and wraps too.
+  await longRowLink.click();
+  await expect(page).toHaveURL(new RegExp(`/admin/households/${foreignHouseholdId}$`));
+  const longHeading = page.getByRole('heading', { level: 1, name: foreignHouseholdName });
+  await expect(longHeading).toHaveText(foreignHouseholdName);
+  await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
+  await waitForSettledAnimations(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px long household detail overflow').toBeLessThanOrEqual(0);
+  expect(await longHeading.evaluate((heading) => heading.scrollWidth - heading.clientWidth), '320px long household heading is not clipped').toBeLessThanOrEqual(0);
+  expect(await longHeading.evaluate((heading) => Math.max(...[...heading.getClientRects(), ...[...heading.querySelectorAll('span')].flatMap((span) => [...span.getClientRects()])].map((box) => box.right)) - window.innerWidth), '320px long household heading text ends inside the viewport').toBeLessThanOrEqual(0);
+  // The foreign household's own administrator reads the same name in Account's household section, which wraps too.
+  const foreignContext = await page.context().browser()!.newContext({ baseURL, locale: 'en-US', viewport: { width: 320, height: 640 } });
+  try {
+    const foreignPage = await foreignContext.newPage();
+    const foreignLedger = pageLedger(foreignPage, 'admin household directory foreign administrator');
+    await signInSession(foreignPage.request, baseURL, foreignAdminLogin, existingAccountPassword);
+    await foreignPage.goto('/account');
+    const membership = foreignPage.getByText(en['account.household.body'].replace('{household}', foreignHouseholdName), { exact: true });
+    await expect(membership).toBeVisible();
+    await waitForSettledAnimations(foreignPage);
+    expect(await foreignPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px long household account overflow').toBeLessThanOrEqual(0);
+    expect(await membership.evaluate((body) => body.scrollWidth - body.clientWidth), '320px long household account body is not clipped').toBeLessThanOrEqual(0);
+    foreignLedger.assertClean([]);
+  } finally {
+    await foreignContext.close();
+  }
   await page.goto(`/admin/households/${directoryHouseholdId}`);
   // A direct load carries no name from the list, so the generic heading stands in for it.
   await expect(page.getByRole('heading', { level: 1, name: en['install.household.title'] })).toBeVisible();
