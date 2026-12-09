@@ -3,7 +3,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { assertFieldsAtLeast16px } from './visual/capture';
 import { waitForSettledAnimations } from './motion';
 import { accountMenu, applyReadDelay, chooseLocale, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, required, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
@@ -107,138 +106,6 @@ test.describe('Tendo production journey', () => {
 
   test.afterAll(async () => {
     await page.context().close();
-  });
-
-  test('n7. an owner invites a second person who joins as a member with member-only access', async ({ browser }) => {
-    // The member's sign-in after accepting the invitation and its later form sign-in may each wait out the shared
-    // sign-in throttle's one-minute window.
-    test.setTimeout(225_000);
-    await page.goto('/');
-    await page.getByRole('link', { name: en['home.members'], exact: true }).click();
-    await expect(page).toHaveURL(/\/members$/);
-    await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
-    const memberList = page.getByRole('main').getByRole('list', { name: en['members.list.title'] });
-    const ownerRow = memberList.getByRole('listitem').filter({ hasText: ownerLogin });
-    await expect(ownerRow).toContainText(en['members.role.admin']);
-    await expect(ownerRow).toContainText(en['members.you']);
-
-    await page.getByRole('button', { name: en['members.invite.action'] }).click();
-    const inviteField = page.getByRole('textbox', { name: en['members.invite.link'] });
-    const firstLink = await inviteField.inputValue();
-    await assertFieldsAtLeast16px(page, 'members owner invite link');
-    expect(firstLink.startsWith(`${baseURL}/invite#`)).toBe(true);
-    expect(new URL(firstLink).hash).toMatch(/^#[A-Za-z0-9_-]{43}$/);
-    const invitationList = page.getByRole('heading', { name: en['members.invitations.title'] }).locator('..');
-    await expect(invitationList).toContainText(en['members.invitation.status.pending']);
-    await expectNoAxeViolations(page, 'members-owner-invite-link');
-    // Row indexes below address the Members UI list, which hides expired invitations.
-    const invitationPath = `/api/v1/households/${householdId}/invitations?includeExpired=false`;
-    const beforeSecondInvite = (await (await page.request.get(invitationPath)).json()).items as Array<{ id: string }>;
-
-    await page.getByRole('button', { name: en['members.invite.action'] }).click();
-    const secondLink = await inviteField.inputValue();
-    expect(secondLink).not.toBe(firstLink);
-    const afterSecondInvite = (await (await page.request.get(invitationPath)).json()).items as Array<{ id: string }>;
-    const secondInviteId = afterSecondInvite.find((item) => !beforeSecondInvite.some((existing) => existing.id === item.id))?.id;
-    expect(secondInviteId).toBeTruthy();
-    const secondInviteIndex = afterSecondInvite.findIndex((item) => item.id === secondInviteId);
-    const invitationRows = invitationList.locator('ul').getByRole('listitem');
-    await invitationRows.nth(secondInviteIndex).getByRole('button', { name: en['members.invitation.revoke'] }).click();
-    await invitationRows.nth(secondInviteIndex).getByRole('button', { name: en['members.invitation.yes'] }).click();
-    await expect(invitationList).toContainText(en['members.invitation.status.revoked']);
-
-    const memberContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
-    const memberPage = await memberContext.newPage();
-    await trackInFlightApiFetches(memberPage);
-    const memberProblems: string[] = [];
-    const memberFailedResponses = new Set<string>();
-    const expectedMemberConsoleFailurePaths = new Set(['/api/v1/session', '/api/v1/auth/invitations/accept', '/api/v1/invitations/accept']);
-    memberPage.on('console', (message) => {
-      if (message.type() === 'error' && !expectedMemberConsoleFailurePaths.has(new URL(message.location().url || 'about:blank').pathname)) memberProblems.push(`console: ${message.text()}`);
-    });
-    memberPage.on('pageerror', (error) => memberProblems.push(`pageerror: ${error.message}`));
-    memberPage.on('response', (response) => {
-      const path = new URL(response.url()).pathname;
-      // The initial signed-out session probe is routine; collect unexpected failures and the explicit invite failures below.
-      if (response.status() >= 400 && !(response.request().method() === 'GET' && path === '/api/v1/session' && response.status() === 401)) memberFailedResponses.add(`${response.request().method()} ${path} ${response.status()}`);
-    });
-    try {
-      await memberPage.goto(firstLink);
-      expect(new URL(memberPage.url()).pathname).toBe('/invite');
-      await expect(memberPage.getByRole('heading', { level: 1, name: en['invite.title'] })).toBeVisible();
-      await expect(memberPage.locator('#invite-login')).toBeVisible();
-      await expectNoAxeViolations(memberPage, 'invite-accept-new-account');
-      await memberPage.locator('#invite-login').fill('member_e2e');
-      await memberPage.locator('#invite-password').fill(`${ownerPassword}-member`);
-      const memberThrottleRefusals = await createInvitedAccount(memberPage, 'member_e2e', `${ownerPassword}-member`);
-      await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-      await expect(memberPage.locator('body')).not.toContainText(householdId);
-
-      await memberPage.getByRole('link', { name: en['home.members'], exact: true }).click();
-      await expect(memberPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
-      await waitForSettledHouseholdRequests(memberPage);
-      const memberRows = memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] });
-      await expect(memberRows.getByRole('listitem').filter({ hasText: ownerLogin })).toContainText(en['members.role.admin']);
-      await expect(memberRows.getByRole('listitem').filter({ hasText: 'member_e2e' })).toContainText(en['members.role.member']);
-      await expect(memberPage.getByRole('button', { name: en['members.invite.action'] })).toHaveCount(0);
-      await expect(memberPage.getByRole('heading', { name: en['members.help.title'] })).toBeVisible();
-      await expect(memberPage.getByText(en['members.help.body'])).toBeVisible();
-
-      await signOutFromMenu(memberPage);
-      await expect(memberPage.getByRole('heading', { name: en['login.title'] })).toBeVisible();
-      await memberPage.goto(secondLink);
-      await memberPage.locator('#invite-login').fill('member_e2e_two');
-      await memberPage.locator('#invite-password').fill(`${ownerPassword}-member-two`);
-      await memberPage.getByRole('button', { name: en['invite.create'] }).click();
-      await expect(memberPage.getByRole('status')).toContainText(en['invite.error.invalid']);
-      await expect(memberPage.locator('#invite-login')).toHaveCount(0);
-      await memberPage.goto('/');
-      memberThrottleRefusals.push(...await formSignIn(memberPage, 'member_e2e', `${ownerPassword}-member`));
-      await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
-
-      const invitationPath = `/api/v1/households/${householdId}/invitations`;
-      const forbiddenList = await memberPage.request.get(invitationPath);
-      expect(forbiddenList.status()).toBe(403);
-      expect((await forbiddenList.json()).code).toBe('owner_required');
-      const forbiddenCreate = await memberPage.request.post(invitationPath, { headers: { Origin: baseURL, 'Idempotency-Key': 'e2e-member-try' }, data: {} });
-      expect(forbiddenCreate.status()).toBe(403);
-      expect((await forbiddenCreate.json()).code).toBe('owner_required');
-      const memberSessionResponse = await memberPage.request.get('/api/v1/session');
-      expect((await memberSessionResponse.json()).defaultHouseholdId).toBe(householdId);
-      expect((await memberPage.request.get(`/api/v1/households/${householdId}/items`)).status()).toBe(200);
-
-      await page.goto('/members');
-      await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
-      const refreshedInvitations = page.getByRole('heading', { name: en['members.invitations.title'] }).locator('..');
-      await expect(refreshedInvitations).toContainText(en['members.invitation.status.accepted']);
-      await expect(page.getByRole('main').getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').filter({ hasText: 'member_e2e' })).toContainText(en['members.role.member']);
-
-      await memberPage.goto(firstLink);
-      await memberPage.getByRole('button', { name: en['invite.join'] }).click();
-      const usedTokenNotice = memberPage.getByRole('status');
-      await expect(usedTokenNotice).toContainText(en['invite.error.invalid']);
-      const expectedMemberFailures = [
-        `POST /api/v1/auth/invitations/accept 404`,
-        `POST /api/v1/invitations/accept 404`,
-        // The member ledger is a set, so any number of waited-out throttle refusals is one entry.
-        ...new Set(memberThrottleRefusals),
-      ];
-      expect([...memberFailedResponses].sort()).toEqual(expectedMemberFailures.sort());
-      expect(memberProblems).toEqual([]);
-    } finally {
-      await memberContext.close();
-    }
-
-    await page.getByRole('button', { name: en['members.invite.action'] }).click();
-    const mobileInviteField = page.getByRole('textbox', { name: en['members.invite.link'] });
-    await expect(mobileInviteField).toBeVisible();
-    await page.setViewportSize({ width: 360, height: 740 });
-    try {
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow, '360px horizontal overflow on members with an invite link').toBeLessThanOrEqual(0);
-    } finally {
-      await page.setViewportSize({ width: 1280, height: 720 });
-    }
   });
 
   test('n9. one-click provider sign-in replaces Account pairing; first logins choose an account', async ({ browser }) => {
@@ -742,8 +609,13 @@ test.describe('Tendo production journey', () => {
       await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
       await expect(page.getByRole('heading', { name: en['members.invitations.title'] })).toBeVisible();
       await waitForSettledHouseholdRequests(page);
-      const initialInviteRows = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: en['members.invitation.revoke'] }) });
-      if (await initialInviteRows.count()) await expect(initialInviteRows.first()).toBeVisible();
+      // The settled list shows exactly what the API reports as visible (the screen hides expired invitations): its
+      // first row, or the empty state. The rows may all be accepted, without a Revoke action; no earlier step is
+      // assumed to have left a pending invitation in this household.
+      const visibleInvitations = await page.request.get(`${invitationPath}?includeExpired=false`);
+      expect(visibleInvitations.status()).toBe(200);
+      const invitationHistory = page.getByRole('main').getByRole('list', { name: en['members.invitations.title'], exact: true });
+      if (((await visibleInvitations.json()) as { items: OwnerInvitation[] }).items.length) await expect(invitationHistory.getByRole('listitem').first()).toBeVisible();
       else await expect(page.getByText(en['members.invitations.empty'], { exact: true })).toBeVisible();
       const memberInvite = await page.request.post(invitationPath, { headers: { Origin: baseURL, 'Idempotency-Key': `g4-n25-${crypto.randomUUID()}` }, data: {} });
       expect(memberInvite.status()).toBe(201);
@@ -977,8 +849,8 @@ test.describe('Tendo production journey', () => {
   // V5-10 D1: the admin and member refusals, removals and the account deletion as the people on the other end see
   // them, in their own live sessions, with the owner working the Admin center in Czech. Two throwaway accounts join
   // the owner household through real invitations accepted at the public new-account endpoint (the /invite screen is
-  // covered by n7 and n25): d1_admin_e2e also administers a household of its own, the only administrator there, and
-  // d1_member_e2e is a plain member. The owner removes d1_admin_e2e from the owner household, d1_member_e2e leaves it
+  // covered by n7 in member-invitation.spec.ts and by n25): d1_admin_e2e also administers a household of its own, the
+  // only administrator there, and d1_member_e2e is a plain member. The owner removes d1_admin_e2e from the owner household, d1_member_e2e leaves it
   // through Account and is then deleted for good.
   //
   // What remains afterwards, exactly: “D1 admin household” with d1_admin_e2e as its only member and administrator,
