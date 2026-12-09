@@ -11,7 +11,7 @@ import { pageLedger } from './pageLedger';
 // it creates (`member_e2e`; `member_e2e_two` is refused) belong to this household alone, and nothing else reads them.
 //
 // It spends two of the five new-account invitation acceptances the server admits per client IP and minute: the
-// accepted first link and the refused revoked one. The same budget is shared with n7g/n7h, n25 and n7i.
+// accepted first link and the refused revoked one. The same budget is shared with n7g/n7h, n25 and n7i (admin-membership-removal.spec.ts).
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
 const householdId = required('E2E_MEMBER_INVITE_HOUSEHOLD_ID');
