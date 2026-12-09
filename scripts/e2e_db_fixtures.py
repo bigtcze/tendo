@@ -338,26 +338,28 @@ def large_paging_household_cleanup(
 
 
 def assert_existing_invitation_accounts(
-    inherited: dict[str, str], conflict_household_id: str
+    inherited: dict[str, str], conflict_household_id: str, join_household_id: str, join_admin_login: str
 ) -> None:
     """Assert both seeded existing accounts kept exactly the memberships n25 gives them.
 
-    The free account only ever joins the owner household. The formerly conflicting account keeps its original
-    admin membership in its own household and gains a plain member membership in the owner household it joined,
+    n25 (invitation-existing-accounts.spec.ts) invites them into its own runner-seeded household, administered by
+    `join_admin_login`. The free account only ever joins that household. The formerly conflicting account keeps its
+    original admin membership in its own household and gains a plain member membership in the household it joined,
     with the joined household as its default; multi-household membership is ordinary, not a conflict."""
-    if not UUID_PATTERN.fullmatch(conflict_household_id):
+    if not UUID_PATTERN.fullmatch(conflict_household_id) or not UUID_PATTERN.fullmatch(join_household_id):
         raise RuntimeError("existing-account seed identifiers must be UUIDs")
+    if not re.fullmatch(r"[a-z0-9_]+", join_admin_login):
+        raise RuntimeError("invitation join administrator login is invalid")
     actual = psql_admin(inherited, f"""SELECT concat_ws('|',
       (SELECT count(*) FROM household_memberships m
         JOIN user_accounts u ON u.id=m.user_id WHERE u.login='existing_free_e2e'),
       (SELECT count(*) FROM household_memberships m
         JOIN user_accounts u ON u.id=m.user_id
-        JOIN user_accounts o ON o.login='owner_e2e'
         WHERE u.login='existing_free_e2e'
-          AND m.household_id=o.default_household_id AND m.role='member'),
+          AND m.household_id='{join_household_id}' AND m.role='member'),
       (SELECT default_household_id::text FROM user_accounts
         WHERE login='existing_free_e2e'),
-      (SELECT default_household_id::text FROM user_accounts WHERE login='owner_e2e'),
+      (SELECT default_household_id::text FROM user_accounts WHERE login='{join_admin_login}'),
       (SELECT count(*) FROM household_memberships m
         JOIN user_accounts u ON u.id=m.user_id
         WHERE u.login='existing_conflict_e2e'),
@@ -367,18 +369,13 @@ def assert_existing_invitation_accounts(
           AND m.household_id='{conflict_household_id}' AND m.role='admin'),
       (SELECT count(*) FROM household_memberships m
         JOIN user_accounts u ON u.id=m.user_id
-        JOIN user_accounts o ON o.login='owner_e2e'
         WHERE u.login='existing_conflict_e2e'
-          AND m.household_id=o.default_household_id AND m.role='member'),
+          AND m.household_id='{join_household_id}' AND m.role='member'),
       (SELECT default_household_id::text FROM user_accounts
         WHERE login='existing_conflict_e2e'),
       (SELECT count(*) FROM household_memberships
         WHERE household_id='{conflict_household_id}'))""")
-    owner_household_id = psql_admin(
-        inherited,
-        "SELECT default_household_id FROM user_accounts WHERE login='owner_e2e'",
-    )
-    expected = f"1|1|{owner_household_id}|{owner_household_id}|2|1|1|{owner_household_id}|1"
+    expected = f"1|1|{join_household_id}|{join_household_id}|2|1|1|{join_household_id}|1"
     if actual != expected:
         raise RuntimeError(
             "existing-account invitation state mismatch "
@@ -596,6 +593,13 @@ def seed_suite_fixtures(
     env["E2E_MEMBERSHIP_REMOVAL_HOUSEHOLD_ID"] = removal_household_id
     env["E2E_MEMBERSHIP_REMOVAL_OWNER_LOGIN"] = removal_owner_login
     register(removal_owner_login)
+    # n25: a household administrator invites a new account, the two seeded existing accounts and an OIDC first login
+    # into this household; verify_suite_fixtures checks the existing accounts' memberships against it. The short login
+    # also names the household (#680).
+    join_admin_login = "join_admin_e2e"
+    env["E2E_INVITATION_JOIN_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, join_admin_login)
+    env["E2E_INVITATION_JOIN_ADMIN_LOGIN"] = join_admin_login
+    register(join_admin_login)
     return env
 
 
@@ -605,7 +609,10 @@ def verify_suite_fixtures(inherited: dict[str, str], fixture_env: dict[str, str]
         inherited, fixture_env["E2E_FOREIGN_HOUSEHOLD_ID"],
         fixture_env["E2E_FOREIGN_SUBJECT_ID"], fixture_env["E2E_FOREIGN_ITEM_ID"],
     )
-    assert_existing_invitation_accounts(inherited, fixture_env["E2E_CONFLICT_HOUSEHOLD_ID"])
+    assert_existing_invitation_accounts(
+        inherited, fixture_env["E2E_CONFLICT_HOUSEHOLD_ID"],
+        fixture_env["E2E_INVITATION_JOIN_HOUSEHOLD_ID"], fixture_env["E2E_INVITATION_JOIN_ADMIN_LOGIN"],
+    )
     assert_large_paging_household(
         inherited, fixture_env["E2E_LARGE_HOUSEHOLD_ID"], fixture_env["E2E_LARGE_OWNER_LOGIN"]
     )
