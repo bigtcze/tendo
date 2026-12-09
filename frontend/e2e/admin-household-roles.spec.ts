@@ -1,0 +1,169 @@
+import { expect, test } from '@playwright/test';
+import { en } from '../src/i18n/en';
+import { expectNoAxeViolations } from './a11y';
+import { waitForSettledAnimations } from './motion';
+import { applyReadDelay, formSignIn, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { pageLedger } from './pageLedger';
+
+// n7b: the household Admin center changes roles, refuses the last administrator, and stays closed to members. The spec
+// owns a runner-seeded household (scripts/e2e_db_fixtures.py) whose administrator and ordinary member both have local
+// passwords. It reads no journey state: the member is seeded, not invited by n7, and it ends as a member again.
+const baseURL = required('E2E_BASE_URL');
+const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
+const householdId = required('E2E_ADMIN_ROLES_HOUSEHOLD_ID');
+const adminLogin = required('E2E_ADMIN_ROLES_ADMIN_LOGIN');
+const memberLogin = required('E2E_ADMIN_ROLES_MEMBER_LOGIN');
+const householdName = `${adminLogin} household`;
+// The anonymous page's own session probe on boot.
+const bootProbe = 'GET /api/v1/session 401';
+
+test.use({ locale: 'en-US', timezoneId: 'America/New_York' });
+
+test('n7b. the Admin center changes roles, refuses the last admin, and stays closed to members', async ({ page, browser }) => {
+  // Includes room for the administrator's API sign-in and the member's form sign-in to each wait out the shared
+  // sign-in throttle's one-minute window.
+  test.setTimeout(270_000);
+  const accountsPath = `/api/v1/households/${householdId}/accounts`;
+  const installationHouseholdsPath = '/api/v1/admin/households';
+  await applyReadDelay(page.context());
+  await trackInFlightApiFetches(page);
+  const adminLedger = pageLedger(page, 'administrator page');
+  await signInSession(page.request, baseURL, adminLogin, existingAccountPassword);
+  const adminSession = await page.request.get('/api/v1/session');
+  expect(adminSession.status()).toBe(200);
+  const ownerId = (await adminSession.json() as { userId: string }).userId;
+  const ownerAccountPath = `${accountsPath}/${ownerId}`;
+
+  // This test drives several viewports; the one it started with is restored even when an assertion fails.
+  const originalViewport = page.viewportSize();
+  try {
+    await page.goto('/');
+    await waitForSettledHome(page, householdName);
+    const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
+    await expect(householdNav.getByRole('link', { name: en['nav.admin'], exact: true })).toBeVisible();
+    await householdNav.getByRole('link', { name: en['nav.admin'], exact: true }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
+    const main = page.getByRole('main');
+    const accounts = main.getByRole('list', { name: en['admin.list.title'] });
+    const ownerRow = accounts.getByRole('listitem').filter({ hasText: adminLogin });
+    const memberRow = accounts.getByRole('listitem').filter({ hasText: memberLogin });
+    await expect(ownerRow).toContainText(en['members.role.admin']);
+    await expect(ownerRow).toContainText(en['members.you']);
+    await expect(ownerRow).toContainText(en['admin.signIn.password']);
+    await expect(memberRow).toContainText(en['members.role.member']);
+    await expectNoAxeViolations(page, 'admin-center-owner');
+
+    // Phones keep four everyday destinations plus More; Archive, Members and the Admin center open from that
+    // sheet, and every one of them is still reachable with one tap.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/account');
+    await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
+    await expect(main.getByRole('heading', { name: en['admin.account.title'] })).toBeVisible();
+    await expect(page.locator(`nav[aria-label="${en['nav.label']}"] a:visible`)).toHaveCount(4);
+    await expect(householdNav.getByRole('button', { name: en['nav.more'], exact: true })).toBeVisible();
+    // Every phone tab, More included, is a full 44 px target in both directions (UX.md "Touch targets").
+    const phoneTabs = await householdNav.locator('a:visible, button:visible').evaluateAll((nodes) => nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return { name: node.getAttribute('aria-label') ?? node.textContent ?? '', width: box.width, height: box.height };
+    }));
+    expect(phoneTabs).toHaveLength(5);
+    for (const tab of phoneTabs) {
+      expect(tab.width, `phone tab ${tab.name} width at 390`).toBeGreaterThanOrEqual(44);
+      expect(tab.height, `phone tab ${tab.name} height at 390`).toBeGreaterThanOrEqual(44);
+    }
+    await expect(householdNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeHidden();
+    await main.getByRole('link', { name: en['admin.account.link'], exact: true }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px Admin center overflow').toBeLessThanOrEqual(0);
+    const ownerControl = main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', adminLogin) });
+    await waitForSettledAnimations(page);
+    const controlBox = await ownerControl.boundingBox();
+    expect(controlBox!.height, 'role control target height at 320').toBeGreaterThanOrEqual(44);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // Promote the member, then prove the member really gains the Admin center in another session.
+    await main.getByRole('button', { name: en['admin.action.promoteLabel'].replace('{login}', memberLogin) }).click();
+    const promoteDialog = page.getByRole('dialog');
+    await expect(promoteDialog.getByRole('heading', { name: en['admin.dialog.promote.title'].replace('{login}', memberLogin) })).toBeVisible();
+    await promoteDialog.getByRole('button', { name: en['admin.action.promote'], exact: true }).click();
+    await expect(page.getByText(en['admin.notice.promoted'].replace('{login}', memberLogin))).toBeVisible();
+    await expect(main.getByRole('listitem').filter({ hasText: memberLogin })).toContainText(en['members.role.admin']);
+
+    const memberContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
+    const memberPage = await memberContext.newPage();
+    try {
+      // The second session is judged like the first: its console errors and failed responses are checked too.
+      await trackInFlightApiFetches(memberPage);
+      const memberLedger = pageLedger(memberPage, 'member page');
+      memberLedger.allow('/api/v1/session', 401);
+      memberLedger.allow('/api/v1/session', 429);
+      await memberPage.goto('/');
+      const memberThrottleRefusals = await formSignIn(memberPage, memberLogin, existingAccountPassword);
+      await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+      const memberNav = memberPage.getByRole('navigation', { name: en['nav.label'] });
+      await expect(memberNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeVisible();
+      await memberNav.getByRole('link', { name: en['admin.title'], exact: true }).click();
+      await expect(memberPage.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
+      await expect(memberPage.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
+
+      // Demote back. The demoted session keeps the open page but loses the entry and every read.
+      await main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', memberLogin) }).click();
+      const demoteDialog = page.getByRole('dialog');
+      await expect(demoteDialog.getByText(en['admin.dialog.demote.body'].replace('{login}', memberLogin))).toBeVisible();
+      await demoteDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
+      await expect(page.getByText(en['admin.notice.demoted'].replace('{login}', memberLogin))).toBeVisible();
+
+      // The reload's refused list is the only failure this page may log here; its exact status is pinned below.
+      memberLedger.allow(accountsPath, 403);
+      await memberPage.reload();
+      await expect(memberPage.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
+      await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toBeVisible();
+      await expect(memberPage.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
+      await expect(memberNav.getByRole('link', { name: en['admin.title'], exact: true })).toHaveCount(0);
+      const refusedList = await memberPage.request.get(accountsPath);
+      expect(refusedList.status()).toBe(403);
+      expect((await refusedList.json()).code).toBe('admin_required');
+
+      // V5-10 B2a: the installation-wide list is refused the same way, and the navigation never offers it. A member
+      // session already exists here, so this proof costs no further local sign-in attempt.
+      memberLedger.allow(installationHouseholdsPath, 403);
+      await memberPage.goto('/admin/households');
+      await expect(memberPage.getByRole('heading', { name: en['install.onlyAdmins.title'] })).toBeVisible();
+      await expect(memberPage.getByRole('main').getByRole('list', { name: en['install.title'] })).toHaveCount(0);
+      await expect(memberPage.getByRole('navigation', { name: en['admin.sections.label'] })).toHaveCount(0);
+      await expect(memberNav.locator('a[href="/admin/households"]')).toHaveCount(0);
+      // The navigation hint is only a hint: the refusal above is the server's own answer.
+      const refusedHouseholds = await memberPage.request.get(installationHouseholdsPath);
+      expect(refusedHouseholds.status()).toBe(403);
+      expect((await refusedHouseholds.json()).code).toBe('instance_admin_required');
+
+      // The member page's complete set of failed responses: the signed-out boot probe, the two refusals proven above
+      // and any sign-in throttle refusals waited out.
+      memberLedger.assertClean([bootProbe, `GET ${accountsPath} 403`, `GET ${installationHouseholdsPath} 403`, ...memberThrottleRefusals]);
+    } finally {
+      await memberContext.close();
+    }
+
+    // The administrator is the only one now: demoting themselves is refused and changes nothing.
+    // Chromium logs a console error for the refused change; the allowance is the exact path and status.
+    adminLedger.allow(ownerAccountPath, 409);
+    await main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', adminLogin) }).click();
+    const lastAdminDialog = page.getByRole('dialog');
+    await expect(lastAdminDialog).toContainText(en['admin.dialog.selfDemote.body']);
+    await lastAdminDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
+    await expect(page.getByText(en['admin.error.lastAdmin'])).toBeVisible();
+    await expect(main.getByRole('listitem').filter({ hasText: adminLogin })).toContainText(en['members.role.admin']);
+    await expect(householdNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeVisible();
+    const stillAdmin = await page.request.get(accountsPath);
+    expect(stillAdmin.status()).toBe(200);
+    const roles = (await stillAdmin.json() as { items: Array<{ userId: string; login: string; role: string }> }).items;
+    expect(roles.find((item) => item.userId === ownerId)?.role).toBe('admin');
+    expect(roles.find((item) => item.login === memberLogin)?.role).toBe('member');
+  } finally {
+    if (originalViewport) await page.setViewportSize(originalViewport);
+  }
+  adminLedger.assertClean([`PATCH ${ownerAccountPath} 409`]);
+});
