@@ -58,6 +58,12 @@ migration_max() {
 source_version=${TENDO_UPGRADE_FROM:-v1.0.0}
 TENDO_VERSION=$source_version
 expected_source=$(python3 "$root/scripts/upgrade-sources.py" last-migration "$TENDO_VERSION") || exit $?
+# Source-specific expectations follow the source schema, not tag names: a source whose ledger
+# ends before 017 predates household admin roles (V4), and one ending before 021 predates the
+# V5 schedule anchors, instance administrators, session sign-in methods and membership versions.
+pre_v4=false pre_v5=false
+(( 10#$expected_source >= 17 )) || pre_v4=true
+(( 10#$expected_source >= 21 )) || pre_v5=true
 # Start the source release from the compose.yaml published with that exact release, not this checkout.
 source_compose="$temp_dir/source-compose.yaml"
 curl -fsSL -o "$source_compose" "https://github.com/bigtcze/tendo/releases/download/${TENDO_VERSION}/compose.yaml"
@@ -84,16 +90,25 @@ SELECT 'item|' || id::text || '|' || coalesce(attention_on::text, '-') || '|' ||
 SELECT 'receipt|' || item_id::text || '|' || item_version_before::text || '|' || coalesce(cycle_attention_on::text, '-') || '|' || completed_on::text || '|' || coalesce(next_attention_on::text, '-') || '|' || (undone_at IS NOT NULL)::text FROM item_completions ORDER BY item_id, item_version_before;
 SQL
 }
+# Anchor columns a v5.0.0 or newer source already holds; the upgrade must keep every one.
+snapshot_anchors() {
+  "$@" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At <<'SQL'
+SELECT 'item|' || id::text || '|' || coalesce(attention_anchor_day::text, '-') FROM items ORDER BY id;
+SELECT 'receipt|' || item_id::text || '|' || item_version_before::text || '|' || coalesce(cycle_anchor_day::text, '-') || '|' || coalesce(next_anchor_day::text, '-') FROM item_completions ORDER BY item_id, item_version_before;
+SQL
+}
 item_column() {
   "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT $1 FROM items WHERE id='${recurrence_item[$2]}'"
 }
 api() {
-  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
+  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_PRE_V4="$pre_v4" UPGRADE_SMOKE_PRE_V5="$pre_v5" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
 }
 cat >"$temp_dir/api.py" <<'PY'
 import http.client, json, os, sys, urllib.error, urllib.parse, urllib.request
 origin=os.environ['UPGRADE_SMOKE_ORIGIN']; state_path=os.environ['UPGRADE_SMOKE_STATE']; phase=sys.argv[1]
 source=os.environ['UPGRADE_SMOKE_SOURCE']
+# Derived once by the shell from the source's last migration; see pre_v4/pre_v5 there.
+PRE_V4=os.environ['UPGRADE_SMOKE_PRE_V4']=='true'; PRE_V5=os.environ['UPGRADE_SMOKE_PRE_V5']=='true'
 # A subject the shared OIDC test overlay accepts; here it is linked to the invited member.
 oidc_subject='owner-subject'
 
@@ -178,8 +193,8 @@ def populate():
     assert status==303 and hs['Location']=='/account#oidc=connected',('source OIDC link',status,hs.get('Location'))
     _,linked=ok(200,'GET','/api/v1/auth/oidc/identity',cookie=session_cookie(hs)); assert linked=={'linked':True},linked
     coadmin=None; cp=os.urandom(18).hex()
-    if source=='v4.0.0':
-        # A second household administrator, promoted through the v4.0.0 account role API.
+    if not PRE_V4:
+        # A second household administrator, promoted through the account role API (v4.0.0 and later).
         _,coinvite=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-coadmin'})
         ok(201,'POST','/api/v1/auth/invitations/accept',{'token':coinvite['token'],'login':'coadmin_upgrade','password':cp})
         _,members=ok(200,'GET',base+'/members',cookie=owner); coadmin=next(m['userId'] for m in members['items'] if m['login']=='coadmin_upgrade')
@@ -269,15 +284,18 @@ def verify():
     # normalized; an unexpected source value is a failure, not something to overwrite.
     if 'household' in expected:
         household=expected['household']['body']
-        if source=='v4.0.0':
-            assert household.get('viewerRole')=='admin',('v4.0.0 household viewerRole',household.get('viewerRole'))
+        if not PRE_V4:
+            assert household.get('viewerRole')=='admin',('household viewerRole',source,household.get('viewerRole'))
         else:
             assert 'viewerRole' not in household,('source release before v4.0.0 already exposed viewerRole',source,household.get('viewerRole'))
         household['viewerRole']='admin'
-        # V5-10 added the caller's viewerMembershipVersion the same way. No released source
-        # exposes it; the owner's membership row is never re-versioned by the populated fixture
-        # (migration 017 defaults version to 1), so the upgrade must report exactly 1.
-        assert 'viewerMembershipVersion' not in household,('source release already exposed viewerMembershipVersion',source,household.get('viewerMembershipVersion'))
+        # V5-10 added the caller's viewerMembershipVersion the same way. Sources before v5.0.0
+        # do not expose it; the owner's membership row is never re-versioned by the populated
+        # fixture (migration 017 defaults version to 1), so every source must report exactly 1.
+        if PRE_V5:
+            assert 'viewerMembershipVersion' not in household,('source release before v5.0.0 already exposed viewerMembershipVersion',source,household.get('viewerMembershipVersion'))
+        else:
+            assert household.get('viewerMembershipVersion')==1,('household viewerMembershipVersion',source,household.get('viewerMembershipVersion'))
         household['viewerMembershipVersion']=1
     def flatten(groups):
         return [item for page in groups for item in page['body']['items']]
@@ -312,14 +330,22 @@ def exercise():
     assert member_session.get('instanceAdmin') is False,('invited member instanceAdmin after upgrade',member_session)
     _,carried=ok(200,'GET','/api/v1/session',cookie=s['v1Session'])
     assert carried.get('instanceAdmin') is True,('source-release session instanceAdmin after upgrade',carried)
-    # Migration 023 classifies every carried session as legacy, which fails closed for the
-    # local password change; fresh password sign-ins are classified as password.
-    assert carried.get('signInMethod')=='legacy',('source-release session signInMethod after upgrade',carried)
+    # Migration 023 classifies every session carried from a source before it as legacy, which
+    # fails closed for the local password change; a v5.0.0 source already recorded the
+    # password sign-in, which the upgrade keeps. Fresh password sign-ins are password.
+    assert carried.get('signInMethod')==('legacy' if PRE_V5 else 'password'),('source-release session signInMethod after upgrade',carried)
     assert owner_session.get('signInMethod')=='password' and member_session.get('signInMethod')=='password',(owner_session,member_session)
     def refused_password_change(cookie,current):
         status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':current,'newPassword':os.urandom(18).hex()},cookie=cookie)
         assert status==403 and b.get('code')=='local_session_required',('password change refusal',status,b)
-    refused_password_change(s['v1Session'],s['ownerPassword'])
+    if PRE_V5:
+        refused_password_change(s['v1Session'],s['ownerPassword'])
+    else:
+        # The carried password session passes the local-session gate; a wrong current
+        # password is refused without changing the password or ending the session.
+        status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':os.urandom(18).hex(),'newPassword':os.urandom(18).hex()},cookie=s['v1Session'])
+        assert status==422 and b.get('field')=='currentPassword' and b.get('code')=='incorrect',('carried password session password change',status,b)
+        ok(200,'GET','/api/v1/session',cookie=s['v1Session'])
     # The identity linked on the source release signs the member in after the upgrade as an
     # OIDC session, which must not change the local password.
     status,hs=oidc('login')
@@ -371,7 +397,8 @@ def exercise():
     found=ok(200,'GET',f'{base}/items?q=V2%20search',cookie=owner)[1]['items']; assert [i['id'] for i in found]==[created['id']],found
     # V5 anchor recovery over source-release data. The exact item kept a continuous
     # receipt chain, so migration 021 restored anchor 31 (29 for the Feb 29 yearly item);
-    # the edited item is ambiguous and keeps the conservative clamped day 28.
+    # the edited item is ambiguous and keeps the conservative clamped day 28. A v5.0.0
+    # source recorded anchor 31 natively, and editing the notes never changes it.
     def done(name,completed_on,key):
         iid=s['items'][name]; hs,_=ok(200,'GET',f'{base}/items/{iid}',cookie=owner)
         _,receipt=ok(201,'POST',f'{base}/items/{iid}/completions',{'completedOn':completed_on},owner,{'If-Match':hs['ETag'],'Idempotency-Key':key})
@@ -387,7 +414,7 @@ def exercise():
     _,exact_again=done('anchor_exact','2025-02-28','upgrade-anchor-exact-again')
     assert exact_again['nextAttentionOn']=='2025-03-31',exact_again
     _,ambiguous_receipt=done('anchor_ambiguous','2025-02-28','upgrade-anchor-ambiguous-next')
-    assert ambiguous_receipt['nextAttentionOn']=='2025-03-28',ambiguous_receipt
+    assert ambiguous_receipt['nextAttentionOn']==('2025-03-28' if PRE_V5 else '2025-03-31'),ambiguous_receipt
     # Yearly: the migrated cycle is completed on its own date, then the next cycles are
     # consumed early with the same past date. A future completedOn is rejected, so early
     # completions are the only way to reach the 2028 leap day; the leap day proves the
@@ -395,7 +422,7 @@ def exercise():
     for index,(completed_on,next_on) in enumerate((('2025-02-28','2026-02-28'),('2026-02-28','2027-02-28'),('2026-02-28','2028-02-29'))):
         _,yearly_receipt=done('anchor_yearly',completed_on,f'upgrade-anchor-yearly-next-{index}')
         assert yearly_receipt['nextAttentionOn']==next_on,(completed_on,next_on,yearly_receipt)
-    print('Anchor recovery passed: exact monthly -> 2025-03-31, ambiguous monthly -> 2025-03-28, yearly leap day -> 2028-02-29.')
+    print(f"Anchors passed: exact monthly -> 2025-03-31, edited monthly -> {ambiguous_receipt['nextAttentionOn']}, yearly leap day -> 2028-02-29.")
     # Every invitation state survives: the expired one is reported, omitted on request,
     # and unusable; the others keep their status.
     listed={i['id']:i['status'] for page in pages(base+'/invitations',owner) for i in page['body']['items']}
@@ -421,7 +448,9 @@ def exercise():
         status,_,refused=req('PATCH',f'{base}/accounts/{owner_id}',{'role':'member'},cookie=owner,headers={'If-Match':hs['ETag']})
         assert status==409 and refused.get('code')=='last_admin',('last admin self-demotion',status,refused)
         print('Upgraded co-admin administered the household, demoted itself, and the last admin was kept.')
-    print('Summaries, search, attention pagination, legacy and OIDC session refusals, linked OIDC sign-in, password login, completion replay/undo, anchor recovery, create/search, and every invitation state passed.')
+    sessions='legacy and OIDC session refusals' if PRE_V5 else 'carried password session and OIDC session refusal'
+    anchors='anchor recovery' if PRE_V5 else 'kept schedule anchors'
+    print(f'Summaries, search, attention pagination, {sessions}, linked OIDC sign-in, password login, completion replay/undo, {anchors}, create/search, and every invitation state passed.')
 {'populate':populate,'verify':verify,'exercise':exercise}[phase]()
 PY
 
@@ -461,6 +490,7 @@ fi
 snapshot_counts "${compose_source[@]}" >"$temp_dir/counts-before.txt"
 snapshot_ledger "${compose_source[@]}" >"$temp_dir/ledger-before.txt"
 snapshot_recurrence "${compose_source[@]}" >"$temp_dir/recurrence-before.txt"
+[[ $pre_v5 == true ]] || snapshot_anchors "${compose_source[@]}" >"$temp_dir/anchors-before.txt"
 declare -A recurrence_item
 while IFS=$'\t' read -r recurrence_name recurrence_id; do recurrence_item[$recurrence_name]=$recurrence_id; done <"$temp_dir/recurrence.tsv"
 
@@ -488,7 +518,9 @@ if ! cmp -s "$temp_dir/recurrence-before.txt" "$temp_dir/recurrence-after.txt"; 
   printf 'Migration 021 rewrote item attention dates, versions or completion receipts\n' >&2
   exit 1
 fi
-for entry in anchor_exact:31:2025-02-28:2 anchor_ambiguous:28:2025-02-28:3 anchor_yearly:29:2025-02-28:2; do
+ambiguous_anchor=28
+[[ $pre_v5 == true ]] || ambiguous_anchor=31
+for entry in anchor_exact:31:2025-02-28:2 "anchor_ambiguous:${ambiguous_anchor}:2025-02-28:3" anchor_yearly:29:2025-02-28:2; do
   IFS=: read -r recurrence_name expected_anchor expected_attention expected_version <<<"$entry"
   actual_anchor=$(item_column attention_anchor_day "$recurrence_name")
   actual_attention=$(item_column attention_on "$recurrence_name")
@@ -498,13 +530,29 @@ for entry in anchor_exact:31:2025-02-28:2 anchor_ambiguous:28:2025-02-28:3 ancho
   [[ "$actual_version" == "$expected_version" ]] || { printf 'Item %s version is %s, expected %s (migration must not bump versions)\n' "$recurrence_name" "$actual_version" "$expected_version" >&2; exit 1; }
 done
 receipt_anchors=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM item_completions WHERE cycle_anchor_day IS NOT NULL OR next_anchor_day IS NOT NULL")
-[[ "$receipt_anchors" == 0 ]] || { printf 'Migration 021 invented anchors on %s legacy receipts\n' "$receipt_anchors" >&2; exit 1; }
+if [[ $pre_v5 == true ]]; then
+  [[ "$receipt_anchors" == 0 ]] || { printf 'Migration 021 invented anchors on %s legacy receipts\n' "$receipt_anchors" >&2; exit 1; }
+else
+  # Receipts written by the source carry their own anchors: every item and receipt anchor
+  # must be unchanged, and the fixture must actually have anchored receipts to compare.
+  snapshot_anchors "${compose_build[@]}" >"$temp_dir/anchors-after.txt"
+  if ! cmp -s "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt"; then
+    diff -u "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt" >&2 || true
+    printf 'The upgrade changed item or receipt schedule anchors written by %s\n' "$source_version" >&2
+    exit 1
+  fi
+  (( receipt_anchors > 0 )) || { printf 'Source %s fixture has no anchored receipts to compare\n' "$source_version" >&2; exit 1; }
+  printf 'All %s anchored receipts and every item anchor written by %s are unchanged.\n' "$receipt_anchors" "$source_version"
+fi
 anchor_invariant=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM items WHERE (attention_on IS NULL) <> (attention_anchor_day IS NULL) OR attention_anchor_day < extract(day FROM attention_on)")
 [[ "$anchor_invariant" == 0 ]] || { printf 'Migration 021 left %s items with an inconsistent anchor\n' "$anchor_invariant" >&2; exit 1; }
-printf 'Migration 021 recovered anchor 31 and 29 from continuous receipt chains, kept 28 for the ambiguous item, and rewrote no attention date, receipt or version.\n'
+printf 'Schedule anchors 31, %s and 29 hold after the upgrade, which rewrote no attention date, receipt or version.\n' "$ambiguous_anchor"
 instance_admins=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(u.login || ':' || a.grant_source, ',' ORDER BY u.login) FROM instance_admins a JOIN user_accounts u ON u.id = a.user_id")
-[[ "$instance_admins" == "owner_upgrade:v4_bootstrap_migration" ]] || { printf 'Migration 022 instance administrators unexpected: %s\n' "$instance_admins" >&2; exit 1; }
-printf 'Migration 022 granted instance administrator to the setup account only.\n'
+# Migration 022 converts the setup account of an older source; a v5.0.0 source granted it at setup.
+expected_admins=owner_upgrade:v4_bootstrap_migration
+[[ $pre_v5 == true ]] || expected_admins=owner_upgrade:setup
+[[ "$instance_admins" == "$expected_admins" ]] || { printf 'Instance administrators unexpected: %s (expected %s)\n' "$instance_admins" "$expected_admins" >&2; exit 1; }
+printf 'The setup account is the only instance administrator (%s).\n' "$instance_admins"
 # ADR 0024: accepted, revoked and expired invitations keep their row but no token digest;
 # the pending invitation keeps its digest and still works (exercise). Migration 031 clears
 # the accepted and revoked digests; the expired one is cleared by migration 031 or by the
@@ -512,7 +560,7 @@ printf 'Migration 022 granted instance administrator to the setup account only.\
 # its own migration test).
 invitation_digests=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(creation_key || ':' || (token_hash IS NOT NULL)::text, ',' ORDER BY creation_key) FROM household_invitations")
 expected_digests="upgrade-expired:false,upgrade-member:false,upgrade-pending:true,upgrade-revoked:false"
-[[ "$source_version" != v4.0.0 ]] || expected_digests="upgrade-coadmin:false,$expected_digests"
+[[ $pre_v4 == true ]] || expected_digests="upgrade-coadmin:false,$expected_digests"
 [[ "$invitation_digests" == "$expected_digests" ]] || { printf 'Invitation digests after upgrade unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
 printf 'Accepted, revoked and expired invitations hold no token digest after the upgrade (migration 031 / startup retention sweep); the pending one kept its digest.\n'
 # Migration 032 (ADR 0023 "Slice B1a"): the installation policy row holds the
@@ -535,7 +583,7 @@ unlinks_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=
 memberships_without_single=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships m WHERE (SELECT count(*) FROM subjects s WHERE s.household_id=m.household_id AND s.linked_user_id=m.user_id AND s.type='person') <> 1")
 "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT id::text FROM subjects ORDER BY id" >"$temp_dir/subject-ids-after.txt"
 accounts_with_email=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts WHERE email IS NOT NULL OR email_verified_at IS NOT NULL")
-ACCOUNTS_WITH_EMAIL="$accounts_with_email" EXPECTED_BACKFILL="$expected_backfill" EXPECTED_UNLINKS="$expected_unlinks" SUBJECTS_AFTER="$subjects_after" UNLINKS_AFTER="$unlinks_after" MEMBERSHIPS_WITHOUT_SINGLE="$memberships_without_single" \
+PRE_V5="$pre_v5" ACCOUNTS_WITH_EMAIL="$accounts_with_email" EXPECTED_BACKFILL="$expected_backfill" EXPECTED_UNLINKS="$expected_unlinks" SUBJECTS_AFTER="$subjects_after" UNLINKS_AFTER="$unlinks_after" MEMBERSHIPS_WITHOUT_SINGLE="$memberships_without_single" \
   python3 - "$temp_dir/counts-before.txt" "$temp_dir/counts-after.txt" "$temp_dir/subject-ids-before.txt" "$temp_dir/subject-ids-after.txt" <<'PY'
 import os
 import sys
@@ -569,8 +617,10 @@ for name, migration in (('household_role_changes', '017'), ('oidc_pending_logins
 assert 'member_person_migration_unlinks' in after, ('migration 018 table missing after upgrade', sorted(after))
 # Every published source created its single household, the setup account and its
 # local credential in one setup transaction, so migration 022 must grant exactly one
-# instance administrator (identity asserted by SQL and the session API below).
-assert 'instance_admins' not in before, ('source release already had instance_admins', sorted(before))
+# instance administrator (identity asserted by SQL and the session API below). A v5.0.0
+# source already has that row, which the preservation check above keeps.
+if os.environ['PRE_V5'] == 'true':
+    assert 'instance_admins' not in before, ('source release already had instance_admins', sorted(before))
 assert after.get('instance_admins') == '1', ('migration 022 bootstrap instance administrator count', after.get('instance_admins'))
 assert os.environ['ACCOUNTS_WITH_EMAIL'] == '0', ('migration 019 must never infer an email for pre-existing accounts', os.environ['ACCOUNTS_WITH_EMAIL'])
 assert int(os.environ['UNLINKS_AFTER']) == expected_unlinks, ('member person unlink log count', expected_unlinks, os.environ['UNLINKS_AFTER'])
