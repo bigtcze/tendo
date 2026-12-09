@@ -125,7 +125,7 @@ describe('session loss on the consent page', () => {
     }));
     const first = renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Connect Claude Code?' })).toBeVisible();
-    await waitFor(() => expect(screen.getByRole('button', { name: en['connect.allow'] })).toBeEnabled(), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByRole('button', { name: en['connect.allow'] })).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: en['connect.allow'] }));
     expect(await screen.findByText(en['connect.signIn.notice'], { exact: true })).toBeVisible();
     expect(window.location.hash).toBe('');
