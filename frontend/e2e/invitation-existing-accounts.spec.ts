@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { waitForSettledAnimations } from './motion';
-import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, newAccountAcceptPath, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 // n25 (G4): existing accounts accept invitations, an account joins a second household and switches between its
 // households, invite tokens are shown once, and an invitation survives an OIDC first login. The spec owns a
@@ -36,8 +36,10 @@ const signedOut = { cookies: [], origins: [] };
 const test = ownedHouseholdTest(baseURL, adminLogin, existingAccountPassword);
 
 test('n25. existing accounts accept invitations, join a second household, and invite tokens are shown once', async ({ page, browser }) => {
-  // Includes room for the new member's sign-in after acceptance and its two form sign-ins to wait out the shared
-  // sign-in throttle's one-minute window.
+  // Includes room for the new member's acceptance, its sign-in after acceptance and the two form sign-ins to wait out
+  // the shared acceptance or sign-in throttle's one-minute window.
+  // Only earlier specs fill the per-IP sign-in and acceptance windows (one worker), so the first one-minute throttle
+  // wait drains both and this test's own attempts stay within them; the budget covers that one wait.
   test.setTimeout(315_000);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
@@ -123,7 +125,7 @@ test('n25. existing accounts accept invitations, join a second household, and in
       const path = new URL(message.location().url || 'about:blank').pathname;
       // A sign-in the throttle refuses (429) is judged by the response ledger below, against the refusals waited out.
       // So is a new-account acceptance the acceptance throttle refuses (createInvitedAccount waits it out).
-      if (path === '/api/v1/auth/invitations/accept' && message.text().includes('status of 429')) return;
+      if (path === newAccountAcceptPath && message.text().includes('status of 429')) return;
       if (path === '/api/v1/session' && (message.text().includes('status of 401') || message.text().includes('status of 429') || acceptRefreshFailureActive && message.text().includes('status of 503'))) return;
       if (path === '/api/v1/invitations/accept' && (message.text().includes('status of 409') || invalidInviteFailureActive && message.text().includes('status of 404'))) return;
       issues.push(`console: ${message.text()}`);

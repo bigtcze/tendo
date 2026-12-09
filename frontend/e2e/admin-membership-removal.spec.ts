@@ -32,6 +32,9 @@ const householdName = `${ownerLogin} household`;
 const test = ownedHouseholdTest(baseURL, ownerLogin, existingAccountPassword);
 
 test('n7i. admin and member refusals hold in their own sessions, removals end access on the next request, and the Admin center works in Czech', async ({ page, browser }) => {
+  // Two acceptances and two throwaway sign-ins may each have to wait out a shared one-minute throttle window.
+  // Only earlier specs fill the per-IP sign-in and acceptance windows (one worker), so the first one-minute throttle
+  // wait drains both and this test's own attempts stay within them; the budget covers that one wait.
   test.setTimeout(180_000);
   const memberLogin = 'd1_member_e2e';
   const adminLogin = 'd1_admin_e2e';

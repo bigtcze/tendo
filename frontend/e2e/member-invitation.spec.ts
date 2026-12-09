@@ -25,8 +25,10 @@ const bootProbe = 'GET /api/v1/session 401';
 const test = ownedHouseholdTest(baseURL, adminLogin, existingAccountPassword);
 
 test('n7. an owner invites a second person who joins as a member with member-only access', async ({ page, browser }) => {
-  // The member's sign-in after accepting the invitation and its later form sign-in may each wait out the shared
-  // sign-in throttle's one-minute window.
+  // The member's two new-account acceptances and its two sign-ins may each have to wait out a shared one-minute
+  // throttle window (acceptance or sign-in).
+  // Only earlier specs fill the per-IP sign-in and acceptance windows (one worker), so the first one-minute throttle
+  // wait drains both and this test's own attempts stay within them; the budget covers that one wait.
   test.setTimeout(225_000);
   await page.goto('/');
   await page.getByRole('link', { name: en['home.members'], exact: true }).click();
@@ -96,7 +98,7 @@ test('n7. an owner invites a second person who joins as a member with member-onl
     await signOutFromMenu(memberPage);
     await expect(memberPage.getByRole('heading', { name: en['login.title'] })).toBeVisible();
     // The revoked link refuses a new account with the same uniform 404 as any unusable token.
-    memberLedger.allow('/api/v1/auth/invitations/accept', 404);
+    memberLedger.allow(newAccountAcceptPath, 404);
     await memberPage.goto(secondLink);
     await memberPage.locator('#invite-login').fill('member_e2e_two');
     await memberPage.locator('#invite-password').fill(`${memberPassword}-two`);

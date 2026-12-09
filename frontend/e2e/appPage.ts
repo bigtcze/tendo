@@ -148,7 +148,7 @@ export async function formSignIn(page: Page, login: string, password: string, ex
 
 /** The new-account invitation acceptance endpoint, and the failed response its throttle's refusal adds to a page's ledger. */
 export const newAccountAcceptPath = '/api/v1/auth/invitations/accept';
-export const throttledAcceptance = `POST ${newAccountAcceptPath} 429`;
+const throttledAcceptance = `POST ${newAccountAcceptPath} 429`;
 
 const isPostTo = (path: string) => (response: PlaywrightResponse) => response.request().method() === 'POST' && new URL(response.url()).pathname === path;
 
