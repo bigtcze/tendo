@@ -6,7 +6,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20; see below)
 
 | Component | Pinned | Newest checked | Status |
 | --- | --- | --- | --- |
-| Go toolchain (CI, Docker build, OIDC test provider) | 1.27.4 | 1.27.4 | Current |
+| Go toolchain (CI, Docker build, OIDC test provider) | 1.27.5 | 1.27.5 | Current |
 | `go` directive (`backend/go.mod`) | 1.26.0 | — | Minimum language version; builds use the pinned toolchain |
 | Node.js (CI, Docker web build) | 26.13.0 | 26.13.0 (LTS "Lithium") | Current; see Node.js 26 migration notes below; package engines still allow `^22.22.2` for local work |
 | PostgreSQL (Compose, CI services) | 18.6 | 18.6 (19 in beta) | Current |
@@ -43,7 +43,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20; see below)
 
 The table mirrors `backend/go.mod` (rows re-synchronized on 2026-11-20 when the MCP SDK and its modules were added). Newer releases of these modules arrive through Renovate dependency PRs, not through feature work; the go-sdk pin brings in `segmentio/asm` v1.1.3 by minimum version selection. The SDK reads no `MCPGODEBUG` setting that Tendo supports; `MCPGODEBUG=allowsessionsinstateless=1` is unsupported (ADR 0023, A4a).
 
-`govulncheck` (x/vuln v1.8.0, Go 1.27.4): no reachable vulnerabilities. It reports GO-2026-5932 in `golang.org/x/crypto/openpgp`, which Tendo does not import or call; it is fixed only in an untagged pseudo-version of x/crypto, which Tendo does not adopt.
+`govulncheck` (x/vuln v1.9.0, Go 1.27.5): no reachable vulnerabilities. It reports GO-2026-5932 in `golang.org/x/crypto/openpgp`, which Tendo does not import or call; it is fixed only in an untagged pseudo-version of x/crypto, which Tendo does not adopt.
 
 ## Node packages
 
