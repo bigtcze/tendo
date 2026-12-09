@@ -56,10 +56,14 @@ migration_max() {
 # checkouts are shallow and tagless, so the expectations are pinned in scripts/upgrade-sources.tsv rather
 # than read from tags; an unlisted source is refused (exit 2).
 source_version=${TENDO_UPGRADE_FROM:-v1.0.0}
-# Sources that predate migrations 021-033 (V5); a v5.0.0 or newer source already ran them.
-case "$source_version" in v1.0.0|v2.0.0|v2.1.0|v3.0.0|v4.0.0) pre_v5=true ;; *) pre_v5=false ;; esac
 TENDO_VERSION=$source_version
 expected_source=$(python3 "$root/scripts/upgrade-sources.py" last-migration "$TENDO_VERSION") || exit $?
+# Source-specific expectations follow the source schema, not tag names: a source whose ledger
+# ends before 017 predates household admin roles (V4), and one ending before 021 predates the
+# V5 schedule anchors, instance administrators, session sign-in methods and membership versions.
+pre_v4=false pre_v5=false
+(( 10#$expected_source >= 17 )) || pre_v4=true
+(( 10#$expected_source >= 21 )) || pre_v5=true
 # Start the source release from the compose.yaml published with that exact release, not this checkout.
 source_compose="$temp_dir/source-compose.yaml"
 curl -fsSL -o "$source_compose" "https://github.com/bigtcze/tendo/releases/download/${TENDO_VERSION}/compose.yaml"
@@ -86,19 +90,25 @@ SELECT 'item|' || id::text || '|' || coalesce(attention_on::text, '-') || '|' ||
 SELECT 'receipt|' || item_id::text || '|' || item_version_before::text || '|' || coalesce(cycle_attention_on::text, '-') || '|' || completed_on::text || '|' || coalesce(next_attention_on::text, '-') || '|' || (undone_at IS NOT NULL)::text FROM item_completions ORDER BY item_id, item_version_before;
 SQL
 }
+# Anchor columns a v5.0.0 or newer source already holds; the upgrade must keep every one.
+snapshot_anchors() {
+  "$@" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At <<'SQL'
+SELECT 'item|' || id::text || '|' || coalesce(attention_anchor_day::text, '-') FROM items ORDER BY id;
+SELECT 'receipt|' || item_id::text || '|' || item_version_before::text || '|' || coalesce(cycle_anchor_day::text, '-') || '|' || coalesce(next_anchor_day::text, '-') FROM item_completions ORDER BY item_id, item_version_before;
+SQL
+}
 item_column() {
   "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT $1 FROM items WHERE id='${recurrence_item[$2]}'"
 }
 api() {
-  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
+  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_PRE_V4="$pre_v4" UPGRADE_SMOKE_PRE_V5="$pre_v5" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
 }
 cat >"$temp_dir/api.py" <<'PY'
 import http.client, json, os, sys, urllib.error, urllib.parse, urllib.request
 origin=os.environ['UPGRADE_SMOKE_ORIGIN']; state_path=os.environ['UPGRADE_SMOKE_STATE']; phase=sys.argv[1]
 source=os.environ['UPGRADE_SMOKE_SOURCE']
-# Sources older than the household admin role (V4) and than the V5 schedule anchors, account
-# roles and membership versions. Any newer source must already behave like the checkout.
-PRE_V4=source in ('v1.0.0','v2.0.0','v2.1.0','v3.0.0'); PRE_V5=PRE_V4 or source=='v4.0.0'
+# Derived once by the shell from the source's last migration; see pre_v4/pre_v5 there.
+PRE_V4=os.environ['UPGRADE_SMOKE_PRE_V4']=='true'; PRE_V5=os.environ['UPGRADE_SMOKE_PRE_V5']=='true'
 # A subject the shared OIDC test overlay accepts; here it is linked to the invited member.
 oidc_subject='owner-subject'
 
@@ -328,7 +338,14 @@ def exercise():
     def refused_password_change(cookie,current):
         status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':current,'newPassword':os.urandom(18).hex()},cookie=cookie)
         assert status==403 and b.get('code')=='local_session_required',('password change refusal',status,b)
-    if PRE_V5: refused_password_change(s['v1Session'],s['ownerPassword'])
+    if PRE_V5:
+        refused_password_change(s['v1Session'],s['ownerPassword'])
+    else:
+        # The carried password session passes the local-session gate; a wrong current
+        # password is refused without changing the password or ending the session.
+        status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':os.urandom(18).hex(),'newPassword':os.urandom(18).hex()},cookie=s['v1Session'])
+        assert status==422 and b.get('field')=='currentPassword' and b.get('code')=='incorrect',('carried password session password change',status,b)
+        ok(200,'GET','/api/v1/session',cookie=s['v1Session'])
     # The identity linked on the source release signs the member in after the upgrade as an
     # OIDC session, which must not change the local password.
     status,hs=oidc('login')
@@ -431,7 +448,9 @@ def exercise():
         status,_,refused=req('PATCH',f'{base}/accounts/{owner_id}',{'role':'member'},cookie=owner,headers={'If-Match':hs['ETag']})
         assert status==409 and refused.get('code')=='last_admin',('last admin self-demotion',status,refused)
         print('Upgraded co-admin administered the household, demoted itself, and the last admin was kept.')
-    print('Summaries, search, attention pagination, legacy and OIDC session refusals, linked OIDC sign-in, password login, completion replay/undo, anchor recovery, create/search, and every invitation state passed.')
+    sessions='legacy and OIDC session refusals' if PRE_V5 else 'carried password session and OIDC session refusal'
+    anchors='anchor recovery' if PRE_V5 else 'kept schedule anchors'
+    print(f'Summaries, search, attention pagination, {sessions}, linked OIDC sign-in, password login, completion replay/undo, {anchors}, create/search, and every invitation state passed.')
 {'populate':populate,'verify':verify,'exercise':exercise}[phase]()
 PY
 
@@ -471,6 +490,7 @@ fi
 snapshot_counts "${compose_source[@]}" >"$temp_dir/counts-before.txt"
 snapshot_ledger "${compose_source[@]}" >"$temp_dir/ledger-before.txt"
 snapshot_recurrence "${compose_source[@]}" >"$temp_dir/recurrence-before.txt"
+[[ $pre_v5 == true ]] || snapshot_anchors "${compose_source[@]}" >"$temp_dir/anchors-before.txt"
 declare -A recurrence_item
 while IFS=$'\t' read -r recurrence_name recurrence_id; do recurrence_item[$recurrence_name]=$recurrence_id; done <"$temp_dir/recurrence.tsv"
 
@@ -509,9 +529,21 @@ for entry in anchor_exact:31:2025-02-28:2 "anchor_ambiguous:${ambiguous_anchor}:
   [[ "$actual_attention" == "$expected_attention" ]] || { printf 'Item %s attention_on is %s, expected %s (migration must not rewrite dates)\n' "$recurrence_name" "$actual_attention" "$expected_attention" >&2; exit 1; }
   [[ "$actual_version" == "$expected_version" ]] || { printf 'Item %s version is %s, expected %s (migration must not bump versions)\n' "$recurrence_name" "$actual_version" "$expected_version" >&2; exit 1; }
 done
-# Receipts written by a v5.0.0 source carry their own anchors; only older receipts must stay without one.
 receipt_anchors=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM item_completions WHERE cycle_anchor_day IS NOT NULL OR next_anchor_day IS NOT NULL")
-[[ $pre_v5 == false || "$receipt_anchors" == 0 ]] || { printf 'Migration 021 invented anchors on %s legacy receipts\n' "$receipt_anchors" >&2; exit 1; }
+if [[ $pre_v5 == true ]]; then
+  [[ "$receipt_anchors" == 0 ]] || { printf 'Migration 021 invented anchors on %s legacy receipts\n' "$receipt_anchors" >&2; exit 1; }
+else
+  # Receipts written by the source carry their own anchors: every item and receipt anchor
+  # must be unchanged, and the fixture must actually have anchored receipts to compare.
+  snapshot_anchors "${compose_build[@]}" >"$temp_dir/anchors-after.txt"
+  if ! cmp -s "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt"; then
+    diff -u "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt" >&2 || true
+    printf 'The upgrade changed item or receipt schedule anchors written by %s\n' "$source_version" >&2
+    exit 1
+  fi
+  (( receipt_anchors > 0 )) || { printf 'Source %s fixture has no anchored receipts to compare\n' "$source_version" >&2; exit 1; }
+  printf 'All %s anchored receipts and every item anchor written by %s are unchanged.\n' "$receipt_anchors" "$source_version"
+fi
 anchor_invariant=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM items WHERE (attention_on IS NULL) <> (attention_anchor_day IS NULL) OR attention_anchor_day < extract(day FROM attention_on)")
 [[ "$anchor_invariant" == 0 ]] || { printf 'Migration 021 left %s items with an inconsistent anchor\n' "$anchor_invariant" >&2; exit 1; }
 printf 'Schedule anchors 31, %s and 29 hold after the upgrade, which rewrote no attention date, receipt or version.\n' "$ambiguous_anchor"
@@ -528,7 +560,7 @@ printf 'The setup account is the only instance administrator (%s).\n' "$instance
 # its own migration test).
 invitation_digests=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(creation_key || ':' || (token_hash IS NOT NULL)::text, ',' ORDER BY creation_key) FROM household_invitations")
 expected_digests="upgrade-expired:false,upgrade-member:false,upgrade-pending:true,upgrade-revoked:false"
-case "$source_version" in v1.0.0|v2.0.0|v2.1.0|v3.0.0) ;; *) expected_digests="upgrade-coadmin:false,$expected_digests" ;; esac
+[[ $pre_v4 == true ]] || expected_digests="upgrade-coadmin:false,$expected_digests"
 [[ "$invitation_digests" == "$expected_digests" ]] || { printf 'Invitation digests after upgrade unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
 printf 'Accepted, revoked and expired invitations hold no token digest after the upgrade (migration 031 / startup retention sweep); the pending one kept its digest.\n'
 # Migration 032 (ADR 0023 "Slice B1a"): the installation policy row holds the
