@@ -1,0 +1,399 @@
+import { expect, type Page } from '@playwright/test';
+import { en } from '../src/i18n/en';
+import { waitForSettledAnimations } from './motion';
+import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+
+// n25 (G4): existing accounts accept invitations, an account joins a second household and switches between its
+// households, invite tokens are shown once, and an invitation survives an OIDC first login. The spec owns a
+// runner-seeded household (scripts/e2e_db_fixtures.py) whose administrator signs in with a local password; it reads
+// neither the onboarding household nor any journey state. Into that household it brings four accounts: g4_member_e2e
+// (a new account, which is then refused a second Join as already a member), the seeded existing_conflict_e2e (which
+// keeps its administrator role in its own "Conflict household" and becomes a member here) and existing_free_e2e (no
+// household before), and one OIDC first-login account (`member-…`, provider subject `invited-subject`). The runner
+// checks the seeded accounts' final memberships and defaults against this household after the suite
+// (assert_existing_invitation_accounts); nothing else reads them.
+//
+// The administrator page logs no failure (ownedHouseholdTest checks it). Each invited person has a signed-out browser
+// with its own exact failure ledger. Besides the administrator's one sign-in per worker, it spends three local sign-in
+// attempts (the new member's after acceptance and the two existing accounts' form sign-ins), each waiting out the
+// shared throttle, and one of the five new-account invitation acceptances admitted per client IP and minute; that
+// budget is shared with n7 (member-invitation.spec.ts), n7g/n7h and n7i (admin-membership-removal.spec.ts).
+const baseURL = required('E2E_BASE_URL');
+const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
+const foreignHouseholdId = required('E2E_FOREIGN_HOUSEHOLD_ID');
+const conflictHouseholdId = required('E2E_CONFLICT_HOUSEHOLD_ID');
+const householdId = required('E2E_INVITATION_JOIN_HOUSEHOLD_ID');
+const adminLogin = required('E2E_INVITATION_JOIN_ADMIN_LOGIN');
+// The fixture names each isolated household `<login> household`.
+const householdName = `${adminLogin} household`;
+const memberPassword = `${existingAccountPassword}-g4-member`;
+const problem503 = { type: 'about:blank', title: 'Unavailable', status: 503, code: 'unavailable' };
+// Every invited person starts signed out: ownedHouseholdTest's storageState would otherwise carry the administrator's
+// session into their browsers too.
+const signedOut = { cookies: [], origins: [] };
+
+const test = ownedHouseholdTest(baseURL, adminLogin, existingAccountPassword);
+
+test('n25. existing accounts accept invitations, join a second household, and invite tokens are shown once', async ({ page, browser }) => {
+  // Includes room for the new member's sign-in after acceptance and its two form sign-ins to wait out the shared
+  // sign-in throttle's one-minute window.
+  test.setTimeout(315_000);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+  await page.goto('/members');
+  const invitationPath = `/api/v1/households/${householdId}/invitations`;
+  type OwnerInvitation = { id: string; status: string };
+  type HouseholdMember = { login: string; role: string };
+  const listOwnerInvitations = async (secretToken?: string): Promise<OwnerInvitation[]> => {
+    const invitations: OwnerInvitation[] = [];
+    let cursor: string | undefined;
+    do {
+      const query = new URLSearchParams({ limit: '100', ...(cursor ? { cursor } : {}) });
+      const response = await page.request.get(`${invitationPath}?${query}`);
+      expect(response.status()).toBe(200);
+      const body = await response.json() as { items: OwnerInvitation[]; nextCursor: string | null };
+      if (secretToken) {
+        expect(JSON.stringify(body)).not.toContain(secretToken);
+        const assertNoTokenField = (value: unknown): void => {
+          if (Array.isArray(value)) { value.forEach(assertNoTokenField); return; }
+          if (value && typeof value === 'object') {
+            expect(Object.keys(value)).not.toContain('token');
+            Object.values(value).forEach(assertNoTokenField);
+          }
+        };
+        assertNoTokenField(body);
+      }
+      invitations.push(...body.items);
+      cursor = body.nextCursor ?? undefined;
+    } while (cursor);
+    return invitations;
+  };
+  const listOwnerMembers = async (): Promise<HouseholdMember[]> => {
+    const members: HouseholdMember[] = [];
+    let cursor: string | undefined;
+    do {
+      const query = new URLSearchParams({ limit: '100', ...(cursor ? { cursor } : {}) });
+      const response = await page.request.get(`/api/v1/households/${householdId}/members?${query}`);
+      expect(response.status()).toBe(200);
+      const body = await response.json() as { items: HouseholdMember[]; nextCursor: string | null };
+      members.push(...body.items);
+      cursor = body.nextCursor ?? undefined;
+    } while (cursor);
+    return members;
+  };
+  const expectInvitationStatus = async (id: string, status: string) => {
+    const invitation = (await listOwnerInvitations()).find(item => item.id === id);
+    expect(invitation, `invitation ${id} is present in owner list`).toBeTruthy();
+    expect(invitation!.status).toBe(status);
+  };
+  const createInvite = async () => {
+    const before = new Set((await listOwnerInvitations()).map(invitation => invitation.id));
+    await page.getByRole('button', { name: en['members.invite.action'] }).click();
+    const field = page.getByRole('textbox', { name: en['members.invite.link'] });
+    const link = await field.inputValue();
+    expect(link.startsWith(`${baseURL}/invite#`)).toBe(true);
+    expect(new URL(link).hash).toMatch(/^#[A-Za-z0-9_-]{43}$/);
+    const token = new URL(link).hash.slice(1);
+    const invitations = await listOwnerInvitations(token);
+    const created = invitations.filter(invitation => !before.has(invitation.id));
+    expect(created).toHaveLength(1);
+    const id = created[0]!.id;
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    await waitForSettledHouseholdRequests(page);
+    await expect(page.getByRole('heading', { name: en['members.invitations.title'] })).toBeVisible();
+    const inviteRows = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: en['members.invitation.revoke'] }) });
+    if (await inviteRows.count()) await expect(inviteRows.first()).toBeVisible();
+    else await expect(page.getByText(en['members.invitations.empty'], { exact: true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: en['members.invite.link'] })).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(token);
+    return { link, token, id };
+  };
+  const makeActor = async () => {
+    const context = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague', storageState: signedOut });
+    const actor = await context.newPage();
+    await trackInFlightApiFetches(actor);
+    const issues: string[] = [];
+    const failures: string[] = [];
+    let acceptRefreshFailureActive = false;
+    let invalidInviteFailureActive = false;
+    actor.on('console', message => {
+      if (message.type() !== 'error') return;
+      const path = new URL(message.location().url || 'about:blank').pathname;
+      // A sign-in the throttle refuses (429) is judged by the response ledger below, against the refusals waited out.
+      if (path === '/api/v1/session' && (message.text().includes('status of 401') || message.text().includes('status of 429') || acceptRefreshFailureActive && message.text().includes('status of 503'))) return;
+      if (path === '/api/v1/invitations/accept' && (message.text().includes('status of 409') || invalidInviteFailureActive && message.text().includes('status of 404'))) return;
+      issues.push(`console: ${message.text()}`);
+    });
+    actor.on('pageerror', error => issues.push(`pageerror: ${error.message}`));
+    actor.on('response', response => {
+      const path = new URL(response.url()).pathname;
+      const failure = `${response.request().method()} ${path} ${response.status()}`;
+      if (response.status() >= 400 && !(failure === 'GET /api/v1/session 401')) failures.push(failure);
+    });
+    const throttleRefusals: string[] = [];
+    return { context, actor, issues, failures, throttleRefusals, setAcceptRefreshFailureActive: (active: boolean) => { acceptRefreshFailureActive = active; }, setInvalidInviteFailureActive: (active: boolean) => { invalidInviteFailureActive = active; }, assertClean: (expectedFailures: string[]) => {
+      expect(issues).toEqual([]);
+      expect([...failures].sort()).toEqual([...expectedFailures, ...throttleRefusals].sort());
+    } };
+  };
+  const signIntoExisting = async ({ actor, throttleRefusals }: { actor: Page; throttleRefusals: string[] }, loginName: string) => {
+    await actor.goto('/');
+    throttleRefusals.push(...await formSignIn(actor, loginName, existingAccountPassword));
+    await expect(accountMenu(actor)).toBeVisible();
+  };
+  const member = await makeActor();
+  try {
+    const first = await createInvite();
+    await member.actor.goto(first.link);
+    await member.actor.locator('#invite-login').fill('g4_member_e2e');
+    await member.actor.locator('#invite-password').fill(`${memberPassword}`);
+    member.throttleRefusals.push(...await createInvitedAccount(member.actor, 'g4_member_e2e', `${memberPassword}`));
+    await expect(member.actor.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+    const beforeResponse = await member.actor.request.get('/api/v1/session');
+    expect(beforeResponse.status()).toBe(200);
+    const before = await beforeResponse.json() as { defaultHouseholdId: string; login: string };
+    expect(before).toMatchObject({ login: 'g4_member_e2e', defaultHouseholdId: householdId });
+    const membersBeforeAlreadyMember = await listOwnerMembers();
+    expect(membersBeforeAlreadyMember.filter(member => member.login === 'g4_member_e2e' && member.role === 'member')).toHaveLength(1);
+    await page.goto('/members');
+    await waitForSettledHouseholdRequests(page);
+    await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en['members.invitations.title'] })).toBeVisible();
+    await waitForSettledHouseholdRequests(page);
+    // The settled list shows exactly what the API reports as visible (the screen hides expired invitations): its
+    // first row, or the empty state. The rows may all be accepted, without a Revoke action; no earlier step is
+    // assumed to have left a pending invitation in this household.
+    const visibleInvitations = await page.request.get(`${invitationPath}?includeExpired=false`);
+    expect(visibleInvitations.status()).toBe(200);
+    const invitationHistory = page.getByRole('main').getByRole('list', { name: en['members.invitations.title'], exact: true });
+    if (((await visibleInvitations.json()) as { items: OwnerInvitation[] }).items.length) await expect(invitationHistory.getByRole('listitem').first()).toBeVisible();
+    else await expect(page.getByText(en['members.invitations.empty'], { exact: true })).toBeVisible();
+    const memberInvite = await page.request.post(invitationPath, { headers: { Origin: baseURL, 'Idempotency-Key': `g4-n25-${crypto.randomUUID()}` }, data: {} });
+    expect(memberInvite.status()).toBe(201);
+    const memberInviteBody = await memberInvite.json() as { id: string; token: string };
+    expect(memberInviteBody.id).toMatch(/^[0-9a-f-]{36}$/);
+    const memberInviteLink = `${baseURL}/invite#${memberInviteBody.token}`;
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en['members.invitations.title'] })).toBeVisible();
+    await waitForSettledHouseholdRequests(page);
+    const memberInviteRows = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: en['members.invitation.revoke'] }) });
+    await expect(memberInviteRows.first()).toBeVisible();
+    const ownerInvitations = await listOwnerInvitations(memberInviteBody.token);
+    expect(ownerInvitations.some(invitation => invitation.id === memberInviteBody.id)).toBe(true);
+    await expect(page.getByRole('textbox', { name: en['members.invite.link'] })).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(memberInviteBody.token);
+    await member.actor.goto(memberInviteLink);
+    await expect(member.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'g4_member_e2e') })).toBeVisible();
+    await member.actor.getByRole('button', { name: en['invite.join'] }).click();
+    await expect(member.actor.getByRole('status')).toContainText(en['invite.error.alreadyMember']);
+    await expect(member.actor.getByRole('link', { name: en['invite.home'] })).toBeVisible();
+    const afterResponse = await member.actor.request.get('/api/v1/session');
+    expect(afterResponse.status()).toBe(200);
+    const afterSession = await afterResponse.json() as { defaultHouseholdId: string; login: string };
+    expect(afterSession).toMatchObject({ login: before.login, defaultHouseholdId: before.defaultHouseholdId });
+    await expectInvitationStatus(memberInviteBody.id, 'pending');
+    const membersAfterAlreadyMember = await listOwnerMembers();
+    expect(membersAfterAlreadyMember.filter(member => member.login === 'g4_member_e2e' && member.role === 'member')).toHaveLength(1);
+    member.assertClean(['POST /api/v1/invitations/accept 409']);
+  } finally { await member.context.close(); }
+
+  // An existing account joins a second household: the invitation is a membership, not a conflict.
+  const joinInvite = await createInvite();
+  const joining = await makeActor();
+  try {
+    await signIntoExisting(joining, 'existing_conflict_e2e');
+    await waitForSettledHome(joining.actor, 'Conflict household');
+    await expect(joining.actor.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{login}', 'existing_conflict_e2e'), exact: true })).toBeVisible();
+    const beforeJoinSession = await joining.actor.request.get('/api/v1/session');
+    expect(beforeJoinSession.status()).toBe(200);
+    expect((await beforeJoinSession.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(conflictHouseholdId);
+    // Before joining, the invited household is not reachable through this account's own browser context.
+    expect((await joining.actor.request.get(`/api/v1/households/${householdId}/items`)).status()).toBe(404);
+    await joining.actor.goto(joinInvite.link);
+    await expect(joining.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'existing_conflict_e2e') })).toBeVisible();
+    await waitForSettledHouseholdRequests(joining.actor);
+    const joinAcceptResponse = joining.actor.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/invitations/accept');
+    await joining.actor.getByRole('button', { name: en['invite.join'] }).click();
+    const joinAccept = await joinAcceptResponse;
+    expect(joinAccept.status()).toBe(201);
+    // The rebuilt session names the joined household, so Home and the shell header land there.
+    await waitForSettledHome(joining.actor, householdName);
+    const joinedSessionResponse = await joining.actor.request.get('/api/v1/session');
+    expect(joinedSessionResponse.status()).toBe(200);
+    expect((await joinedSessionResponse.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(householdId);
+    const householdsResponse = await joining.actor.request.get('/api/v1/households');
+    expect(householdsResponse.status()).toBe(200);
+    const householdList = await householdsResponse.json() as { items: Array<{ id: string; name: string; viewerRole: string }>; nextCursor: string | null };
+    expect(householdList.items).toHaveLength(2);
+    expect(householdList.nextCursor).toBeNull();
+    // Each membership keeps its own independent role: admin in the original, member in the invited household.
+    expect(householdList.items.find(item => item.id === conflictHouseholdId)).toMatchObject({ name: 'Conflict household', viewerRole: 'admin' });
+    expect(householdList.items.find(item => item.id === householdId)).toMatchObject({ name: householdName, viewerRole: 'member' });
+    // Membership is the only authorization input: the joined household's records are readable now.
+    expect((await joining.actor.request.get(`/api/v1/households/${householdId}/items`)).status()).toBe(200);
+    // The original membership still authorizes on its own: switching the default is a hint, not a revocation.
+    const originalHousehold = await joining.actor.request.get(`/api/v1/households/${conflictHouseholdId}`);
+    expect(originalHousehold.status()).toBe(200);
+    expect(await originalHousehold.json()).toMatchObject({ id: conflictHouseholdId, viewerRole: 'admin' });
+    await expectInvitationStatus(joinInvite.id, 'accepted');
+    const listedJoinMembers = await listOwnerMembers();
+    expect(listedJoinMembers.filter(member => member.login === 'existing_conflict_e2e' && member.role === 'member')).toHaveLength(1);
+    await waitForSettledHouseholdRequests(joining.actor);
+
+    // Switching households through the top bar: the panel lists both memberships, choosing the other one persists
+    // the choice on the server and lands on that household's Home, even when it is chosen from another route.
+    await joining.actor.goto('/members');
+    await expect(joining.actor.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    await waitForSettledHouseholdRequests(joining.actor);
+    const joinedTrigger = joining.actor.getByRole('banner').getByRole('button', { name: householdSelector(householdName) });
+    await joinedTrigger.click();
+    const switchPanel = joining.actor.getByRole('group', { name: householdSelector(householdName) });
+    await expect(switchPanel.locator('[aria-current="true"]')).toContainText(householdName);
+    const conflictOption = switchPanel.getByRole('button', { name: 'Conflict household', exact: true });
+    await expect(conflictOption).toBeVisible();
+    await expect(switchPanel.getByRole('button', { name: householdName, exact: true }), 'the active household is not offered as a switch').toHaveCount(0);
+    // Defensive: the switch panel lives in the header outside any entry animation; measure at rest like every target check.
+    await waitForSettledAnimations(joining.actor);
+    const switchBox = await conflictOption.boundingBox();
+    expect(switchBox?.height ?? 0, 'household switch rows are 44 px touch targets').toBeGreaterThanOrEqual(44);
+    const switchResponse = joining.actor.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === '/api/v1/session');
+    const conflictItemsRead = joining.actor.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.startsWith(`/api/v1/households/${conflictHouseholdId}/items`));
+    await conflictOption.click();
+    const switched = await switchResponse;
+    expect(switched.status()).toBe(200);
+    expect(switched.request().postDataJSON()).toEqual({ defaultHouseholdId: conflictHouseholdId });
+    expect((await conflictItemsRead).status()).toBe(200);
+    await waitForSettledHome(joining.actor, 'Conflict household');
+    await expect(joining.actor).toHaveURL(`${baseURL}/`);
+    await expect(joining.actor.getByRole('heading', { level: 1, name: homeHeadings })).toBeFocused();
+    const switchedSession = await joining.actor.request.get('/api/v1/session');
+    expect((await switchedSession.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(conflictHouseholdId);
+    // The choice is stored on the server, so a reload keeps the chosen household.
+    await joining.actor.reload();
+    await waitForSettledHome(joining.actor, 'Conflict household');
+
+    // And back again with the keyboard alone: Enter opens the panel, Tab reaches the other household, Enter picks it.
+    const conflictTrigger = joining.actor.getByRole('banner').getByRole('button', { name: householdSelector('Conflict household') });
+    await conflictTrigger.focus();
+    await joining.actor.keyboard.press('Enter');
+    const backPanel = joining.actor.getByRole('group', { name: householdSelector('Conflict household') });
+    const backOption = backPanel.getByRole('button', { name: householdName, exact: true });
+    await expect(backOption).toBeVisible();
+    await joining.actor.keyboard.press('Tab');
+    await expect(backOption).toBeFocused();
+    const backResponse = joining.actor.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === '/api/v1/session');
+    await joining.actor.keyboard.press('Enter');
+    expect((await backResponse).status()).toBe(200);
+    await waitForSettledHome(joining.actor, householdName);
+    const backSession = await joining.actor.request.get('/api/v1/session');
+    expect((await backSession.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(householdId);
+    // The server, not the panel, decides what may be chosen: a household this account does not belong to is refused
+    // with the uniform 422 and the stored choice stays where it was.
+    const foreignSwitch = await joining.actor.request.patch('/api/v1/session', { headers: { Origin: baseURL }, data: { defaultHouseholdId: foreignHouseholdId } });
+    expect(foreignSwitch.status()).toBe(422);
+    expect(await foreignSwitch.json()).toMatchObject({ code: 'invalid_reference', field: 'defaultHouseholdId' });
+    const afterForeign = await joining.actor.request.get('/api/v1/session');
+    expect((await afterForeign.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(householdId);
+    // Switching never changed either membership or its role.
+    const afterSwitchList = await (await joining.actor.request.get('/api/v1/households')).json() as { items: Array<{ id: string; viewerRole: string }> };
+    expect(afterSwitchList.items.map(item => [item.id, item.viewerRole]).sort()).toEqual([[conflictHouseholdId, 'admin'], [householdId, 'member']].sort());
+    await waitForSettledHouseholdRequests(joining.actor);
+    joining.assertClean([]);
+  } finally { await joining.context.close(); }
+
+  const freeInvite = await createInvite();
+  const free = await makeActor();
+  try {
+    await signIntoExisting(free, 'existing_free_e2e');
+    await expect(free.actor.getByRole('heading', { level: 1, name: en['home.noHousehold.title'] })).toBeVisible();
+    await free.actor.goto(freeInvite.link);
+    await expect(free.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'existing_free_e2e') })).toBeVisible();
+    await waitForSettledHouseholdRequests(free.actor);
+    const sessionPath = '/api/v1/session';
+    let injectedRefreshFailure = false;
+    const freeFailuresBeforeRefresh = free.failures.length;
+    const rejectFirstRefresh = async (route: import('@playwright/test').Route) => {
+      if (route.request().method() === 'GET' && !injectedRefreshFailure) {
+        injectedRefreshFailure = true;
+        return route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify(problem503) });
+      }
+      return route.fallback();
+    };
+    await free.actor.route(new RegExp(`^${escapeRegExp(baseURL)}${escapeRegExp(sessionPath)}$`), rejectFirstRefresh);
+    free.setAcceptRefreshFailureActive(true);
+    const acceptResponsePromise = free.actor.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/invitations/accept');
+    await free.actor.getByRole('button', { name: en['invite.join'], exact: true }).click();
+    const acceptedResponse = await acceptResponsePromise;
+    expect(acceptedResponse.status()).toBe(201);
+    const acceptedNotice = free.actor.getByRole('status').filter({ hasText: en['invite.error.accepted'] });
+    await expect(acceptedNotice).toBeVisible();
+    await expect(acceptedNotice).toBeFocused();
+    await expect(free.actor.getByRole('button', { name: en['invite.continue'], exact: true })).toBeVisible();
+    await expectInvitationStatus(freeInvite.id, 'accepted');
+    const joinedBeforeContinue = await listOwnerMembers();
+    expect(joinedBeforeContinue.filter(member => member.login === 'existing_free_e2e' && member.role === 'member')).toHaveLength(1);
+    free.setAcceptRefreshFailureActive(false);
+    await free.actor.unroute(new RegExp(`^${escapeRegExp(baseURL)}${escapeRegExp(sessionPath)}$`), rejectFirstRefresh);
+    const continueSessionPromise = free.actor.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === sessionPath);
+    await free.actor.getByRole('button', { name: en['invite.continue'], exact: true }).click();
+    const continuedSessionResponse = await continueSessionPromise;
+    expect(continuedSessionResponse.status()).toBe(200);
+    await expect(free.actor.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+    expect(free.failures.slice(freeFailuresBeforeRefresh)).toEqual(['GET /api/v1/session 503']);
+    const freeSession = await free.actor.request.get('/api/v1/session');
+    expect(freeSession.status()).toBe(200);
+    expect((await freeSession.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(householdId);
+    await free.actor.getByRole('link', { name: en['home.members'], exact: true }).click();
+    await expect(free.actor.getByRole('listitem').filter({ hasText: 'existing_free_e2e' })).toContainText(en['members.role.member']);
+    await free.actor.goto(freeInvite.link);
+    await expect(free.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'existing_free_e2e') })).toBeVisible();
+    free.setInvalidInviteFailureActive(true);
+    await free.actor.getByRole('button', { name: en['invite.join'] }).click();
+    await expect(free.actor.getByRole('status')).toContainText(en['invite.error.invalid']);
+    free.setInvalidInviteFailureActive(false);
+    await expectInvitationStatus(freeInvite.id, 'accepted');
+    const listedMembers = await listOwnerMembers();
+    expect(listedMembers.find(member => member.login === 'existing_free_e2e')?.role).toBe('member');
+    await waitForSettledHouseholdRequests(free.actor);
+    free.assertClean(['GET /api/v1/session 503', 'POST /api/v1/invitations/accept 404']);
+  } finally { await free.context.close(); }
+
+  // A carried invitation survives the provider round trip: the first login joins the household directly.
+  const provider = 'OIDC Smoke Provider';
+  const issuer = process.env.E2E_OIDC_ISSUER;
+  if (!issuer) throw new Error('E2E_OIDC_ISSUER is required; run scripts/e2e-smoke.sh');
+  const carryInviteResponse = await page.request.post(invitationPath, {
+    headers: { Origin: baseURL, 'Idempotency-Key': `g4-oidc-carry-${crypto.randomUUID()}` }, data: {},
+  });
+  expect(carryInviteResponse.status(), 'create OIDC carry-over invitation').toBe(201);
+  const carryInvite = await carryInviteResponse.json() as { id: string; token: string };
+  const carryContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague', storageState: signedOut });
+  const carry = await carryContext.newPage();
+  const carryIssues: string[] = [];
+  carry.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const path = new URL(message.location().url || 'about:blank').pathname;
+    if (path === '/api/v1/session') return;
+    carryIssues.push(`console: ${message.text()}`);
+  });
+  carry.on('pageerror', (error) => carryIssues.push(`pageerror: ${error.message}`));
+  try {
+    await carry.goto(`${baseURL}/invite#${carryInvite.token}`);
+    await expect(carry.getByRole('heading', { level: 1, name: en['invite.title'] })).toBeVisible();
+    await carry.route(`${issuer}/authorize**`, (route) => route.continue({ url: `${route.request().url()}&sub=invited-subject` }));
+    await carry.getByRole('button', { name: en['invite.oidc.submit'].replace('{provider}', provider) }).click();
+    await expect(carry.getByText(en['oidc.continue.invitation'], { exact: true })).toBeVisible();
+    await carry.getByRole('button', { name: en['oidc.continue.create.action'], exact: true }).click();
+    await expect(carry.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+    await expect(carry.getByText(en['home.notice.invitationAccepted'], { exact: true })).toBeVisible();
+    const carriedResponse = await carry.request.get('/api/v1/session');
+    expect(carriedResponse.status()).toBe(200);
+    const carried = await carriedResponse.json() as { defaultHouseholdId?: string; login: string };
+    expect(carried.defaultHouseholdId).toBe(householdId);
+    expect(carried.login).toMatch(/^member-/);
+    await expectInvitationStatus(carryInvite.id, 'accepted');
+    expect(carryIssues).toEqual([]);
+  } finally { await carryContext.close(); }
+});
