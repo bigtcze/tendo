@@ -103,7 +103,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `build_common_tools` | SUGGESTED | Met | Go, npm, Docker |
 | `build_floss_tools` | SHOULD | Met | All build tools are FLOSS |
 | `test` | MUST | Met | [Development and tests](testing.md) |
-| `test_invocation` | SHOULD | Met | `go test ./...`, `npm test`; complete gate `scripts/verify-local.sh` |
+| `test_invocation` | SHOULD | Met | `go test ./...`, `npm test`; complete gate `mise run verify` |
 | `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage, plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
 | `test_continuous_integration` | SUGGESTED | Met | [`required.yml`](../../.github/workflows/required.yml) on every pull request and push to `main` |
 | `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.agents/TEST_STRATEGY.md) |
@@ -180,14 +180,14 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `build_repeatable` | MUST | Met | Rebuilding `v4.0.0` from its tag (`linux/amd64`) gave a binary byte-identical to the one in the published image (SHA-256 `a47efdb4…1e583602`); the build uses `-trimpath` and pinned toolchains |
 | `installation_common` | MUST | Met | Container image plus Docker Compose; [install](../admin/install.md) and [remove](../admin/install.md#remove-tendo) |
 | `installation_standard_variables` | MUST | N/A | Installed as a container; nothing is written to host paths |
-| `installation_development_quick` | MUST | Met | mise with checksum-verified pins and `scripts/dev-exec.sh` ([development and tests](testing.md)) |
+| `installation_development_quick` | MUST | Met | mise with checksum-verified pins and native tasks ([development and tests](testing.md)) |
 | `external_dependencies` | MUST | Met | `backend/go.mod`, `frontend/package.json`, `api/package.json` and their lock files; toolchains in `mise.toml` and `mise.lock` |
 | `dependency_monitoring` | MUST | Met | Dependabot alerts (0 open), Renovate, `npm audit` in the gate, gosec; scanner runs recorded below |
 | `updateable_reused_components` | MUST | Met | Everything comes through Go modules, npm and pinned images, with no vendored copies |
 | `interfaces_current` | SHOULD | Met | staticcheck reports deprecated APIs; Renovate keeps dependencies current |
 | `automated_integration_testing` | MUST | Met | `required.yml` runs unit, PostgreSQL, E2E, visual and deployment tests on every pull request and push to `main` |
 | `regression_tests_added50` | MUST | Met | 58 of 61 bug fixes in the last six months (95%) included test changes |
-| `test_statement_coverage80` | MUST | Met | Go 88.7%, TypeScript 93.8%; an 80% floor fails CI ([test coverage](testing.md#test-coverage)) |
+| `test_statement_coverage80` | MUST | Previously met; current measurement pending | Go 88.7%, TypeScript 93.8% measured 2026-11-28; repeat the diagnostic for current evidence; no CI quota ([test coverage](testing.md#test-coverage)) |
 | `test_policy_mandated` | MUST | Met | [TESTING](../../.agents/TEST_STRATEGY.md); CONTRIBUTING item 2 |
 | `tests_documented_added` | MUST | Met | CONTRIBUTING item 2 |
 | `warnings_strict` | MUST | Met | See `warnings_strict` above |

@@ -14,7 +14,7 @@ Preserve existing behavior, data and mandatory product requirements. An explicit
 
 ## Development and verification
 
-- Run pinned, checksum-verified tooling via `bash scripts/dev-exec.sh -- <command>`; the full local gate is `bash scripts/dev-exec.sh -- bash scripts/verify-local.sh`. Use the real dedicated PostgreSQL test service described in `docs/development/testing.md`.
+- Run `mise install --locked` from the repository root, then use `mise exec -- <command>`; the full local gate is `mise run verify`. Use the real dedicated PostgreSQL test service described in `docs/development/testing.md`.
 - Preserve module boundaries, API generation, household isolation, recurrence semantics and migration compatibility. Prefer existing implementation and meaningful tests over duplicate or speculative abstractions.
 - Test actual behavior with Go, real PostgreSQL, frontend, Playwright production-build E2E and deployment smokes. Inspect existing coverage first; use risk-proportionate regression evidence, preferably a test that fails before the fix; preserve required test strength and honest evidence. Read applicable contracts before editing.
 - Protect secrets and household data; do not invent review, screenshots, test results or release evidence.

@@ -28,10 +28,10 @@ A pull request is merged only when all of these hold:
 The [development and tests guide](docs/development/testing.md) describes the pinned toolchain (Go, Node.js and sqlc through [mise](https://mise.jdx.dev), checksum-verified) and the dedicated PostgreSQL 18 test service you need to provide. Then run the complete gate:
 
 ```sh
-bash scripts/dev-exec.sh -- bash scripts/verify-local.sh
+mise run verify
 ```
 
-For a quicker loop, run only the relevant check ([targeted checks](docs/development/testing.md#targeted-checks-and-complete-pre-pr-gate)) through `bash scripts/dev-exec.sh -- …`. The [runtime](docs/development/runtime.md) and [frontend](docs/development/frontend.md) guides show how to run Tendo locally.
+For a quicker loop, run only the relevant check ([targeted checks](docs/development/testing.md#targeted-checks-and-complete-pre-pr-gate)) through `mise exec -- …`. The [runtime](docs/development/runtime.md) and [frontend](docs/development/frontend.md) guides show how to run Tendo locally.
 
 ## Pull request description
 

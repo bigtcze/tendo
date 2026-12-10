@@ -5,7 +5,7 @@
 ## How a change reaches `main`
 
 1. Work on a focused branch; `main` is protected and accepts changes only through pull requests.
-2. Run the complete local gate: `bash scripts/dev-exec.sh -- bash scripts/verify-local.sh` (see [testing](testing.md)).
+2. Run the complete local gate: `mise run verify` (see [testing](testing.md)).
 3. Open a pull request. The `required` GitHub Actions workflow (`.github/workflows/required.yml`) must pass, and the branch must be current with `main`, before merge. It covers backend unit, race, and real-PostgreSQL integration tests; sqlc and API generation drift; OpenAPI validation; frontend checks; and production-image smokes for runtime, setup, database startup, OIDC, all three reverse proxies, backup and restore, the documented quick start, and the Playwright browser journeys.
 4. After merge, the same workflow runs on `main`. A red `main` is fixed before other work.
 
