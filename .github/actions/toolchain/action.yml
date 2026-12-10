@@ -4,14 +4,16 @@ runs:
   using: composite
   steps:
     # mise-action runs `mise install --locked` because mise.lock exists: every Go, Node.js, sqlc, golangci-lint,
-    # actionlint and ShellCheck archive must match its recorded SHA-256, exactly as scripts/dev-exec.sh does locally.
+    # actionlint and ShellCheck archive must match its recorded SHA-256, exactly as native mise tasks do locally.
     - uses: jdx/mise-action@v5.2.10
       with:
         version: v2026.11.0
         sha256: 71eb4f1b66b8bd69eb44cedcf0b22205859ea1ae2b2f557e48b35656079a94a9
     - name: Keep Go on the pinned toolchain
       shell: bash
-      run: echo "GOTOOLCHAIN=local" >> "$GITHUB_ENV"
+      run: |
+        echo "GOTOOLCHAIN=local" >> "$GITHUB_ENV"
+        echo "GOENV=off" >> "$GITHUB_ENV"
     - uses: actions/cache@v6.1.0
       with:
         path: |
