@@ -2258,7 +2258,7 @@ describe('Home items', () => {
     await screen.findAllByText('Renew passport');
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { level: 2, name: 'K vyřízení 1 položka' })).toBeVisible();
-    expect(within(main).getByRole('heading', { level: 2, name: 'Blíží se 1 položka' })).toBeVisible();
+    expect(within(main).getByRole('heading', { level: 2, name: 'Naplánováno 1 položka' })).toBeVisible();
     expect(within(main).getByRole('heading', { level: 1, name: 'Přehled' })).toBeVisible();
   });
 

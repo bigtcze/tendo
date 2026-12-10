@@ -637,7 +637,7 @@ export const cs: Record<MessageKey, string> = {
   'items.group.needs': 'K vyřízení',
   'items.group.inProgress': 'Probíhá',
   'items.group.waiting': 'Čeká',
-  'items.group.upcoming': 'Blíží se',
+  'items.group.upcoming': 'Naplánováno',
   'items.group.paused': 'Pozastaveno',
   'items.group.count.one': '{count} položka',
   'items.group.count.few': '{count} položky',

@@ -64,6 +64,7 @@ func TestNextCycle(t *testing.T) {
 		{"leap February then consecutive clamp", "2024-01-31", "", "2024-02-29", "2024-03-31", policy(UnitMonth, 1, ModeFixed)},
 		{"restores anchor past clamped due", "2027-02-28", "31", "2027-02-28", "2027-03-31", policy(UnitMonth, 1, ModeFixed)},
 		{"restores anchor after skipped occurrences", "2027-02-28", "31", "2027-05-15", "2027-05-31", policy(UnitMonth, 1, ModeFixed)},
+		{"early completion consumes distant current occurrence", "2027-04-05", "5", "2026-12-10", "2027-05-05", policy(UnitMonth, 1, ModeFixed)},
 		{"leap day anchor restored from clamped due", "2029-02-28", "29", "2029-02-28", "2030-02-28", policy(UnitYear, 1, ModeFixed)},
 		{"fluid yearly", "2025-09-01", "", "2025-03-10", "2026-03-10", policy(UnitYear, 1, ModeAfterCompletion)},
 		{"fluid December month crossing", "2025-06-15", "", "2025-12-15", "2026-01-15", policy(UnitMonth, 1, ModeAfterCompletion)},
@@ -211,6 +212,7 @@ func TestAttention(t *testing.T) {
 	past := date(t, "2025-01-01")
 	same := date(t, "2025-01-02")
 	future := date(t, "2025-01-03")
+	distant := date(t, "2027-05-05")
 	cases := []struct {
 		name  string
 		on    *Date
@@ -221,6 +223,7 @@ func TestAttention(t *testing.T) {
 		{"past", &past, "2025-01-02", NeedsAttention},
 		{"today", &same, "2025-01-02", NeedsAttention},
 		{"future", &future, "2025-01-02", Upcoming},
+		{"distant future", &distant, "2026-12-10", Upcoming},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
