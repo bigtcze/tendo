@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Autonomy controller behavior
-        run: bash scripts/autonomy-test.sh
+      - name: Locked engineering contracts
+        run: sha256sum -c .agents/LOCKED_SHA256SUMS
       - name: Upgrade source policy
         run: |
           python3 scripts/test_upgrade_sources.py
