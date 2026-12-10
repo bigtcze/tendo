@@ -215,7 +215,7 @@ describe('reset-password screen', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Zvolte si nové heslo' })).toBeVisible();
     const main = screen.getByRole('main');
     expect(within(main).getByLabelText('Nové heslo')).toBeVisible();
-    expect(within(main).getByLabelText('Zadejte nové heslo znovu')).toBeVisible();
+    expect(within(main).getByLabelText('Potvrzení nového hesla')).toBeVisible();
     expect(within(main).getByText('Použijte 15 až 128 znaků.')).toBeVisible();
   });
 });

@@ -379,7 +379,7 @@ describe('installation AI apps', () => {
   it('reads in Czech without clipping the long labels', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['cs-CZ']);
     renderAt({ [readPath]: answer(settings({ operatorEnabled: false }), 1) });
-    expect(await screen.findByRole('switch', { name: 'Umožnit účtům používat AI aplikace' })).toBeVisible();
+    expect(await screen.findByRole('switch', { name: 'Povolit AI aplikace uživatelům' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: 'AI aplikace' })).toBeVisible();
     expect(screen.getByRole('checkbox', { name: /^Změny/ })).toBeChecked();
   });

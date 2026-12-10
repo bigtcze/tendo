@@ -863,7 +863,7 @@ describe('Home items', () => {
     const main = screen.getByRole('main');
     for (const remaining of [76, 51, 26]) await userEvent.click(await within(main).findByRole('button', { name: `Show more (${remaining} remaining)` }));
     await act(async () => { setterRef.current?.('cs'); });
-    expect(await within(main).findByRole('link', { name: 'Zobrazit všech 101 ve Všech položkách' })).toHaveAttribute('href', '/items?status=upcoming');
+    expect(await within(main).findByRole('link', { name: 'Všechny položky (101)' })).toHaveAttribute('href', '/items?status=upcoming');
   });
 
   it('Show more requests only newly visible subject IDs and locale changes reuse labels', async () => {
@@ -975,7 +975,7 @@ describe('Home items', () => {
 
   it.each([
     { locale: 'en', fixed: '1 year · stays on the planned dates', fluid: '3 months · counted from when it’s done' },
-    { locale: 'cs', fixed: '1 rok · drží se plánovaných termínů', fluid: '3 měsíce · počítá se od dokončení' },
+    { locale: 'cs', fixed: '1 rok · podle harmonogramu', fluid: '3 měsíce · od dokončení' },
   ])('says on each repeating row whether the next date keeps the plan or follows completion ($locale)', async ({ locale, fixed, fluid }) => {
     if (locale === 'cs') localStorage.setItem('tendo.locale', 'cs');
     const entries = [
@@ -2257,7 +2257,7 @@ describe('Home items', () => {
     app();
     await screen.findAllByText('Renew passport');
     const main = screen.getByRole('main');
-    expect(within(main).getByRole('heading', { level: 2, name: 'Vyžaduje pozornost 1 položka' })).toBeVisible();
+    expect(within(main).getByRole('heading', { level: 2, name: 'K vyřízení 1 položka' })).toBeVisible();
     expect(within(main).getByRole('heading', { level: 2, name: 'Blíží se 1 položka' })).toBeVisible();
     expect(within(main).getByRole('heading', { level: 1, name: 'Přehled' })).toBeVisible();
   });
@@ -2627,7 +2627,7 @@ describe('Home items', () => {
     app();
     await screen.findByRole('heading', { name: 'Přehled' });
     const main = screen.getByRole('main');
-    expect(await within(main).findByText(/Začněte tlačítkem Přidat položku\./)).toBeVisible();
+    expect(await within(main).findByText(/Začněte přidáním položky\./)).toBeVisible();
     expect(within(main).getAllByRole('button', { name: 'Přidat položku' })).toHaveLength(1);
   });
 
@@ -2636,7 +2636,7 @@ describe('Home items', () => {
     const entries = Array.from({ length: count }, (_, index) => item({ id: `cs-${index}`, title: `Czech ${index}` }));
     installFakeServer({ ...routes, ...itemRoutes(base, entries), [subjectList]: subjects });
     app();
-    expect(await screen.findByRole('heading', { level: 2, name: `Vyžaduje pozornost ${expected}` })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: `K vyřízení ${expected}` })).toBeVisible();
   });
 
   it('reloads summary and groups after Done mutation', async () => {
@@ -2783,8 +2783,8 @@ describe('Home items', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Přidat položku' }));
     const form = await screen.findByRole('form', { name: 'Přidat položku' });
     await userEvent.click(within(form).getByRole('switch', { name: 'Opakovat' }));
-    await userEvent.click(within(form).getByRole('button', { name: 'Přidat předchozí dokončení' }));
-    expect(within(form).getByLabelText('Naposledy dokončeno dne')).toBeVisible();
-    expect(within(form).getByText('Zadejte jen datum, které znáte. Podle něj nastavíme první datum připomenutí.')).toBeVisible();
+    await userEvent.click(within(form).getByRole('button', { name: 'Zadat poslední dokončení' }));
+    expect(within(form).getByLabelText('Datum posledního dokončení')).toBeVisible();
+    expect(within(form).getByText('Datum zadejte pouze tehdy, pokud ho znáte. Podle něj se vypočítá první termín.')).toBeVisible();
   });
 });

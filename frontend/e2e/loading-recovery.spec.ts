@@ -53,7 +53,7 @@ test('n18. loading states, no-match recovery, Account language and Czech phone l
     await expect(main.getByText('Choose the language you’d like to use in Tendo.', { exact: true })).toBeVisible();
     await main.getByRole('button', { name: 'Čeština', exact: true }).click();
     await expect(main.getByRole('heading', { level: 2, name: 'Jazyk', exact: true })).toBeVisible();
-    await expect(main.getByText('Vyberte si jazyk, ve kterém chcete Tendo používat.', { exact: true })).toBeVisible();
+    await expect(main.getByText('Jazyk uživatelského rozhraní.', { exact: true })).toBeVisible();
     await main.getByRole('button', { name: 'English', exact: true }).click();
 
     // Explicitly seed both records in this isolated household; the row assertion below must not rely on journey state.

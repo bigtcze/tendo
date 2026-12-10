@@ -315,7 +315,7 @@ describe('recent AI apps changes', () => {
     });
     const list = await screen.findByRole('list', { name: 'Poslední změny' });
     const items = within(list).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent(`AI aplikace účtu petrPovoleno pro tento účet. Nejvíc, co aplikace smějí: totéž co u ostatních účtů.Změnu provedl účet anna, ${formatted('2026-11-24T10:00:00Z', 'cs')}`);
-    expect(items[1]).toHaveTextContent('AI aplikace pro všechnyV Tendu povoleno. Účty je nemohou používat, pokud nejsou nastavené jinak. Nejvíc, co aplikace smějí: jen čtení.Změnu provedl smazaný účet');
+    expect(items[0]).toHaveTextContent(`AI aplikace účtu petrPovoleno pro tento účet. Nejvyšší povolená oprávnění: podle výchozího nastavení účtů.Změnu provedl účet anna, ${formatted('2026-11-24T10:00:00Z', 'cs')}`);
+    expect(items[1]).toHaveTextContent('Globální nastavení AI aplikacíV Tendu povoleno. AI aplikace jsou uživatelům zakázány, pokud pro jejich účet neplatí výjimka. Nejvyšší povolená oprávnění: jen čtení.Změnu provedl smazaný účet');
   });
 });
