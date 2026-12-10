@@ -22,7 +22,7 @@
 - Locked requirements and their SHA manifest may change together in a reviewed PR when an explicit owner-authorized issue or direct owner instruction changes the requirement. Otherwise do not weaken them.
 
 ## Environment boundary
-- Do not alter global host configuration, credentials, other repositories or external work-management/runtime services. Use project-local tooling and resources. Record exact external blockers on the relevant issue or PR rather than bypassing safety checks.
+- Do not alter global host configuration, credentials, other repositories or external work-management/runtime services. Never change remote repository settings, branch protection, access grants, app permissions or secret configuration without explicit owner authorization. Use project-local tooling and resources. Record exact external blockers on the relevant issue or PR rather than bypassing safety checks.
 
 ## Tooling autonomy
 Allowed when directly required to build/test Tendo:
@@ -32,7 +32,7 @@ Allowed when directly required to build/test Tendo:
 - noninteractive apt package installation only when already permitted by host policy.
 
 For apt:
-- use `sudo -n`;
+- use `sudo -n` only for already permitted, directly necessary package installation; never execute unreviewed repository code or tasks with elevated privileges;
 - allowed operations are update/install of required development/build/test packages;
 - never remove packages, dist-upgrade, alter repositories, or wait for a sudo password;
 - verify installed version and rerun the blocked task;
@@ -56,7 +56,7 @@ For apt:
 ## Quality
 - No placeholder tests, tests that only prove mocks, or assertions that merely check a request returned `200`.
 - Do not weaken/delete meaningful tests to make CI green.
-- Every fixed behavior regression gets a regression test.
+- Every fixed behavior regression needs meaningful regression evidence; reuse or extend suitable existing tests where sufficient. Follow TEST_STRATEGY.md for risk-proportionate testing and removal of redundant tests.
 - No `|| true`, ignored failures, broad test skips, or flaky-test retries in required CI.
 - A PR is not done until behavior, tests, docs, migrations, and API contract agree.
 

@@ -4,7 +4,7 @@ This is an enduring engineering and acceptance standard, not a feature list for 
 
 ## Every change
 
-- [ ] Deliver the authorized acceptance criteria with real implementation, meaningful regression/behavior tests and independent review. Resolve blocking findings; never weaken tests or fabricate evidence.
+- [ ] Deliver the authorized acceptance criteria with real implementation, risk-proportionate regression/behavior evidence and independent review. Resolve blocking findings; never weaken tests or fabricate evidence.
 - [ ] Read and preserve applicable product, architecture, API, security, recurrence, UX and engineering contracts. Update affected documentation, generated code and configuration in the same PR.
 - [ ] Every change lands through an independently reviewed protected PR with actual `required` green on its current head before merge, and verified green resulting main after merge.
 - [ ] Migrations have a reviewed compatibility decision for every reinterpretation or destructive step, and a populated-upgrade test.
@@ -102,5 +102,5 @@ These are enduring baseline requirements. Preserve them in every change; verify 
 - [ ] Every outstanding PR, including dependency PRs, is explicitly reviewed in the release Issue/PR; no unexplained untriaged dependency PR remains. A blocked PR crosses release only with evidence and a justified decision.
 - [ ] Real production-build screenshots are captured for the release. AI renders and concept art are never labelled as product screenshots.
 - [ ] Release notes are professional, user-facing, accurate, independently reviewed and describe actual shipped changes, compatibility, security fixes, upgrade instructions and known limitations.
-- [ ] Qualify the exact candidate through the required CI and the product-specific release qualification described in `docs/development/release-qualification.md`, including populated upgrades from all supported published releases and real assistive-technology evidence. Follow `docs/development/release.md` for signing, artifact verification and publication.
+- [ ] Follow RELEASE_QUALITY.md. Qualify the exact candidate through the required CI and the product-specific release qualification described in `docs/development/release-qualification.md`, including populated upgrades from all supported published releases and real assistive-technology evidence. Follow `docs/development/release.md` for signing, artifact verification and publication.
 - [ ] Verify authorized release scope and compatibility, disclose known limitations, and never publish an empty or documentation-only release. Scheduling and publication authorization are external to these instructions.

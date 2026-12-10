@@ -9,16 +9,19 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 - Domain tests assert state and invariants, not implementation call counts.
 - HTTP tests assert the response contract AND the resulting persisted or domain state where relevant.
 - A `200` assertion alone is not a meaningful API test.
-- Every bug fix gets a regression test that FAILS on the pre-fix code before the fix. Document what failed first.
+- Every bug fix needs meaningful regression evidence. Prefer a test that fails on the pre-fix code and passes after the fix; reuse or extend a suitable existing test when sufficient. Document the evidence and any limitations.
 - Flaky tests are defects. Fix the root cause; never hide failures with retries.
 - Required CI has zero ignored failures and no blanket skips. Never merge by temporarily removing a failing layer.
 - Tests are not weakened to pass CI, to accommodate design, or to speed up a PR.
+- Scale test depth to actual risk, complexity and impact. Inspect existing coverage first; reuse or extend it where sufficient. Test behavior, public contracts, regression and security invariants at the smallest appropriate scope. Avoid duplicated coverage across layers, incidental implementation details, documentation wording, test-double internals, tests of tests or fixtures, speculative low-value cases, unnecessary abstractions and bespoke frameworks unless a concrete failure would invalidate important evidence or isolation.
+- Removing, replacing or consolidating redundant, obsolete, brittle or low-value tests within authorized work is routine engineering and needs no separate owner approval, provided meaningful coverage and required gates remain intact. Explain the reason and preserved coverage in the reviewed PR. Identify inherited gaps and limitations honestly.
+- Do not introduce coverage quotas, test-count targets or layer ratios, or write tests merely to satisfy a metric. The existing Go and frontend coverage gates remain in force unless their policy is explicitly changed by the maintainer; coverage is not a substitute for meaningful behavior tests.
 - Test code must not reimplement production logic.
 - Independent review challenges assertions. For critical cases, demonstrate the assertion fails when the behavior is deliberately broken in an isolated environment, then restore the code.
 
 ## Native harness: real PostgreSQL, no Docker for native runs
 - The native integration and E2E harness uses a real PostgreSQL (PostgreSQL 18 is the reference) started natively, through the pinned toolchain and existing harness scripts. Docker is not introduced into local native integration or E2E execution.
-- Each run uses an isolated database and clean-up is rigorous. Shared production data is never used.
+- Each run uses an isolated database and clean-up is rigorous. Shared production data and production credentials are never used. Tests use synthetic fixtures and local deterministic external-service substitutes; they must never call paid external services.
 - Use `TENDO_TEST_POSTGRES_ADMIN_URL` for the admin connection (see docs/development/testing.md).
 - Test-only application shortcuts are forbidden. The E2E backend is the real backend.
 - Testcontainers or a CI service may be used for ephemeral DB in CI, but the native harness path stays Docker-free.
@@ -119,7 +122,7 @@ Primary journeys:
 17. MCP OAuth consent and token flow against the deterministic test IdP.
 
 ## Coverage discovery and risk boundaries
-- Independently inventory every implemented route, actionable control, supported API boundary and persistent state against source, schema and real production browsers. Maintain the existing coverage matrix and maintainability audit as durable verification references, not a second work-status ledger; current evidence remains in the relevant issues and PRs.
+- For the affected scope, inspect implemented routes, actionable controls, API boundaries and persistent state against source and existing coverage. Use real production browsers where risk warrants it. Preserve historical coverage matrices and maintainability audits as evidence, not a second work-status ledger; current evidence belongs in the relevant issues and PRs.
 - Include first-use and OIDC linking/cancellation/failure/redirects; navigation/back/forward/deep links; dialogs/forms; all subject and item lifecycle states; 401/403/404/409/412/422/429, malformed input, server errors, slow/offline network, interrupted submission, reload/relogin and restart recovery.
 - Validate search/count/pagination/navigation with empty/1/10/30/100/500/1000+ records, Unicode and concurrent changes, using deterministic API/query budgets plus measured production browser evidence.
 - Use risk-based boundaries, state-machine/model/property tests and pairwise combinations for large state spaces; document uncovered risks rather than claim mathematical exhaustiveness. Mutation checks on representative critical assertions strengthen independent test-quality review. Check browser interoperability beyond mandatory Chromium where practical and state unavailable coverage honestly.
@@ -152,7 +155,7 @@ Primary journeys:
   - migration smoke and upgrade fixtures
   - security and identity negative suites
   - maintainability check (CODE_QUALITY.md)
-- Tests must be stable `required` CI wired, not opt-in local suites only.
+- Required verification remains wired into the stable `required` CI gate. Product-specific release-only qualification and opt-in diagnostics have their documented scope; do not move a required check out of CI merely to pass or speed up a PR.
 
 ## Test review questions
 Every behavior PR answers:

@@ -21,3 +21,6 @@ The domain and API are the durable core. Any future authorized integration must 
 - native mobile application
 - AI agent or general autonomous household agent
 - notification delivery subsystem
+
+## Product decisions
+The maintainer owns product direction, scope and changes to enduring contracts. Contributors implement only authorized changes; GitHub issues track planned work. See `GOVERNANCE.md` for project governance.

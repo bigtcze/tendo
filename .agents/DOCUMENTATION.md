@@ -19,7 +19,7 @@ Rules:
 - no architecture dump, internal package list, development orchestration details, roadmap essay, or generated changelog in README.
 - no marketing filler: avoid "powerful", "seamless", "revolutionary", "robust", "next-generation", "effortlessly".
 - short paragraphs, concrete headings, exact commands.
-- never claim unimplemented features.
+- never claim unimplemented features; document actual functionality, supported configurations and known limitations accurately.
 - screenshots reflect current release.
 - instructions state prerequisites first and use copy-pasteable verified commands.
 - README must be understandable by a non-developer comfortable with Docker/self-hosting.
@@ -73,7 +73,7 @@ Never tell users to expose PostgreSQL publicly.
 - sample `.env.example` contains no secrets and is kept synchronized/testable where practical
 
 ## Writing quality
-- documentation changes ship with behavior changes
+- documentation changes ship with behavior changes; disclose compatibility constraints, unverified claims and known limitations in the relevant user, admin or developer guide
 - no duplicate contradictory instructions across README/docs
 - prefer task-oriented docs ("Back up Tendo") over component prose
 - troubleshooting: observable symptom -> checks -> fix

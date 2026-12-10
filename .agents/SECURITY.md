@@ -119,6 +119,11 @@
 - If an unambiguous mapping is not possible, FAIL CLOSED and provide a safe explicit CLI setup/recovery path.
 - The migration is reviewed; no silent data overrides.
 
+## Supply chain and vulnerability response
+- Keep dependency and toolchain locks synchronized; review dependency provenance, licenses, maintenance and security advisories. Use the existing pinned and checksum-verified tooling, least-privilege CI and dependency checks; do not bypass security checks or weaken protections to get green CI.
+- Release artifacts require verified build provenance as specified in RELEASE_QUALITY.md. Never expose signing credentials or grant remote permissions without explicit owner authorization.
+- Report vulnerabilities privately using `.github/SECURITY.md`; never disclose exploitable details in public issues or PRs before coordinated disclosure. Follow the documented maintainer response and release process.
+
 ## Required review
 - A security design review is required before any schema or OAuth change. It documents trust boundaries, refusal cases and the no-surprise migration from released v4.0.0.
 
