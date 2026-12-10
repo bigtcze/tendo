@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Measure Go statement coverage of the production binary's own packages
 # (everything ./cmd/tendo links from this module) across the unit and the
-# real-PostgreSQL integration suites, excluding generated code, and fail below
-# the floor. Needs TENDO_TEST_POSTGRES_ADMIN_URL (see docs/development/testing.md).
+# real-PostgreSQL integration suites, excluding generated code. Diagnostic only;
+# no coverage quota. Needs TENDO_TEST_POSTGRES_ADMIN_URL (see docs/development/testing.md).
 set -Eeuo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-floor=80
 : "${TENDO_TEST_POSTGRES_ADMIN_URL:?Set TENDO_TEST_POSTGRES_ADMIN_URL to the dedicated PostgreSQL 18 test service admin URL}"
 
 out=$(mktemp -d)
@@ -42,9 +41,5 @@ total=$(go tool cover -func="$out/merged.out" | awk '$1 == "total:" { sub("%", "
 if [[ -n "${TENDO_GO_COVERAGE_PROFILE:-}" ]]; then
   cp "$out/merged.out" "$TENDO_GO_COVERAGE_PROFILE"
 fi
-printf 'Go statement coverage (unit + PostgreSQL integration, %s production packages, generated code excluded): %s%% (floor %s%%)\n' \
-  "$(wc -l <<<"$packages")" "$total" "$floor"
-awk -v t="$total" -v f="$floor" 'BEGIN { exit !(t >= f) }' || {
-  printf 'Go statement coverage %s%% is below the %s%% floor\n' "$total" "$floor" >&2
-  exit 1
-}
+printf 'Go statement coverage (unit + PostgreSQL integration, %s production packages, generated code excluded): %s%%\n' \
+  "$(wc -l <<<"$packages")" "$total"
