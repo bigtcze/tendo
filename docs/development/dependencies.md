@@ -56,7 +56,7 @@ The table mirrors `backend/go.mod` (rows re-synchronized on 2026-11-20 when the 
 | `api`: `ajv` / `ajv-formats` / `yaml` | 8.20.0 / 3.0.1 / 2.9.1 | |
 | `frontend`: `@playwright/test` | 1.64.1 | Browser revision installed via `npx --no-install playwright install chromium` |
 | `frontend`: `vite` / `vitest` | 8.3.8 / 5.1.1 | |
-| `frontend`: `@vitest/coverage-v8` | 5.1.1 | MIT; test-only, must match the `vitest` version exactly (peer dependency; Renovate's `config:recommended` monorepo grouping updates them in one PR); measures statement coverage in `npm run check` |
+| `frontend`: `@vitest/coverage-v8` | 5.1.1 | MIT; test-only, must match the `vitest` version exactly (peer dependency; Renovate's `config:recommended` monorepo grouping updates them in one PR); measures statement coverage on demand via `mise run coverage-frontend` |
 | `frontend`: `react` / `react-dom` | 19.3.0 | |
 | `frontend`: `@fontsource-variable/inter` | 5.3.0 | Self-hosted Inter Variable (SIL OFL 1.1); bundled `woff2` under `/assets/` and `/fonts/INTER-OFL-LICENSE.txt`, no CDN; see [V4 design system](../design/v4-design-system.md) |
 | `frontend`: `typescript` | 6.0.3 | Held; see below |
@@ -65,7 +65,7 @@ The table mirrors `backend/go.mod` (rows re-synchronized on 2026-11-20 when the 
 
 ## Upgrading a pin
 
-1. Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck: change the version in `mise.toml`, run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64` in the checkout (the wrapper and CI refuse a stale lock), and commit `mise.toml` and `mise.lock` together. Check the new checksums against upstream (Go `https://go.dev/dl/?mode=json&include=all`, Node.js `SHASUMS256.txt`, sqlc, actionlint and ShellCheck release asset digests via `gh api repos/<owner>/<repo>/releases/tags/<tag> --jq '.assets[] | [.name, .digest]'`). Go and Node.js version changes also update the Dockerfile images in the same branch.
+1. Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck: change the version in `mise.toml`, run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64` in the checkout (locked mode and CI refuse a stale lock), and commit `mise.toml` and `mise.lock` together. Check the new checksums against upstream (Go `https://go.dev/dl/?mode=json&include=all`, Node.js `SHASUMS256.txt`, sqlc, actionlint and ShellCheck release asset digests via `gh api repos/<owner>/<repo>/releases/tags/<tag> --jq '.assets[] | [.name, .digest]'`). Go and Node.js version changes also update the Dockerfile images in the same branch.
 2. mise in CI: update `version` and `sha256` (the `mise-v<version>-linux-x64` entry of the release's `SHASUMS256.txt`) in `.github/actions/toolchain/action.yml`. Raise `min_version` in `mise.toml` only when the configuration needs a newer mise.
 3. Playwright: update `@playwright/test` with npm; `npx --no-install playwright install chromium` installs the browser revision that the locked package expects.
 4. Run the complete gate through the wrapper. Tools install side by side under the wrapper's private directory, so a candidate version never replaces what other branches or tools use.
@@ -81,7 +81,7 @@ The table mirrors `backend/go.mod` (rows re-synchronized on 2026-11-20 when the 
 | --- | --- | --- |
 | npm packages | Native npm manager, both package manifests and lockfiles | Install/audit, API or frontend checks. React/types, Tailwind/compiler integration and ESLint/core configuration have narrow groups. Required indirect Go modules are enabled too. |
 | Go modules | Native gomod manager | Module graph/sums, release notes, race/integration/build checks; dependencies may require a deliberate language-minimum migration. |
-| Go runtime | Native mise manager (`mise.toml`) and Dockerfiles | Grouped proposal; developer refreshes `mise.lock`, synchronizes image pins and runs the gate through `dev-exec.sh`. Go's `1.x` language releases are semver-minor but never automerge. The `go` directive in `backend/go.mod` is a deliberate minimum, not an automatically bumped runtime. |
+| Go runtime | Native mise manager (`mise.toml`) and Dockerfiles | Grouped proposal; developer refreshes `mise.lock`, synchronizes image pins and runs `mise run verify`. Go's `1.x` language releases are semver-minor but never automerge. The `go` directive in `backend/go.mod` is a deliberate minimum, not an automatically bumped runtime. |
 | Node.js | Native mise manager (`mise.toml`) and Dockerfile | Node versioning admits LTS, not Current, retaining image suffixes; developer refreshes `mise.lock`. Package engines are compatibility ranges, not authoritative runtime pins. |
 | sqlc | Native mise manager (`mise.toml`, aqua backend) | Developer refreshes `mise.lock`, regenerates code and passes the drift check. |
 | golangci-lint | Native mise manager (`mise.toml`, aqua backend) | Developer refreshes `mise.lock`, reads the release notes for new or changed `standard` checks and fixes findings rather than excluding them. |
@@ -108,7 +108,7 @@ Renovate performs **PR-based** automerge (`automergeType=pr`, `platformAutomerge
 Use the official validator through the pinned runtime (temporary npm tool cache only; no project dependency or new manager):
 
 ```sh
-bash scripts/dev-exec.sh -- npm exec --yes --package=renovate -- renovate-config-validator --strict renovate.json
+mise exec -- npm exec --yes --package=renovate -- renovate-config-validator --strict renovate.json
 ```
 
 For extraction/lookup diagnostics, use the official Renovate CLI with `--platform=local --dry-run=extract` or `--dry-run=lookup` in the checkout. Provide `GITHUB_COM_TOKEN` privately for GitHub datasources; local-platform `RENOVATE_TOKEN` alone does not authenticate those lookups. Never print or commit tokens or raw authenticated logs. A local dry run does not prove the hosted app has run; inspect its Dashboard and first actual PR after onboarding.
@@ -117,11 +117,11 @@ For extraction/lookup diagnostics, use the official Renovate CLI with `--platfor
 
 Procedure for every dependency PR (human, Renovate or self-opened). Scheduling and prioritization are external. Red main and security defects must not be hidden by unrelated dependency updates.
 
-1. Run every tool through `scripts/dev-exec.sh`; it installs the checked-out branch's `mise.toml` pins, verified against `mise.lock`, in a private user cache. Never install candidate versions globally, edit shell profiles, or change unrelated runtime services.
+1. Review the branch's Mise configuration, run `mise trust mise.toml` and `mise install --locked`, then use `mise exec -- <command>` or native tasks. Do not shadow project pins with local/global overrides. Never install candidate versions globally, edit shell profiles, or change unrelated runtime services.
 2. Read the upstream release notes for every bumped version; for a major, read the migration guide and record behavior changes under a migration-notes heading in this file.
 3. Keep `mise.toml`, `mise.lock` and the matching image/workflow pins in sync ("Upgrading a pin" above). Verify new lock or mise checksums against the upstream published digests, never a local download alone.
-4. Diagnose each failing required check to root cause: read the failing job log, reproduce locally through the wrapper, then fix code/tests/generated output. Never weaken tests, pin backwards silently, or retry to green.
-5. Run the complete gate: `scripts/dev-exec.sh -- bash scripts/verify-local.sh`.
+4. Diagnose each failing required check to root cause: read the failing job log, reproduce locally through Mise, then fix code/tests/generated output. Never weaken tests, pin backwards silently, or retry to green.
+5. Run the complete gate: `mise run verify`.
 6. Merge only through normal protection; afterwards verify green `main` CI.
 
 ### Renovate PRs
