@@ -28,11 +28,7 @@ func marshalMap(t *testing.T, v any) map[string]any {
 // that serializes as JSON null when unset (never omitted) and as the value
 // otherwise. A stacked x-go-type pointer hint would turn these into **T.
 func TestGeneratedResponseModelsSerializeNullExplicitly(t *testing.T) {
-	// lastCompletedOn is required, nullable, and readOnly, which the generator
-	// maps to **string with omitempty (unchanged since v2.7.2); toJSON always
-	// sets the outer pointer, which TestItemResponseNullRoundTrip and
-	// TestToJSONAlwaysEmitsLastCompletedOn cover.
-	itemNulls := []string{"responsibleUserId", "notes", "attentionOn", "recurrence"}
+	itemNulls := []string{"responsibleUserId", "notes", "attentionOn", "recurrence", "lastCompletedOn"}
 	empty := marshalMap(t, apimodel.Item{})
 	for _, key := range itemNulls {
 		if v, ok := empty[key]; !ok || v != nil {
