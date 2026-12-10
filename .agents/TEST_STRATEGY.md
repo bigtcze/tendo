@@ -17,7 +17,7 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 - Removing, replacing or consolidating redundant, obsolete, brittle or low-value tests within authorized work is routine engineering and needs no separate owner approval, provided meaningful coverage and required gates remain intact. Explain the reason and preserved coverage in the reviewed PR. Identify inherited gaps and limitations honestly.
 - Do not introduce coverage quotas, test-count targets or layer ratios, or write tests merely to satisfy a metric. Go and frontend statement coverage are optional diagnostics (`mise run coverage-go` and `mise run coverage-frontend`), not pass/fail thresholds. Coverage is not a substitute for meaningful behavior tests.
 - Test code must not reimplement production logic.
-- Independent review challenges assertions. For critical cases, demonstrate the assertion fails when the behavior is deliberately broken in an isolated environment, then restore the code.
+- Independent review challenges meaningful assertions. Use targeted negative or mutation evidence for critical cases where existing evidence does not establish that the assertion detects a real defect; restore any deliberately modified code. Do not require mutation checks routinely.
 
 ## Native harness: real PostgreSQL, no Docker for native runs
 - The native integration and E2E harness uses a real PostgreSQL (PostgreSQL 18 is the reference) started natively, through the pinned toolchain and existing harness scripts. Docker is not introduced into local native integration or E2E execution.

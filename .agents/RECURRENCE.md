@@ -78,7 +78,7 @@ Additional examples (from product semantics, kept as tests):
 - Date serialization and API contracts.
 - Property/randomized calendar tests enumerating intervals 1, 2, 3, 6, 12 months and 1, 7, 14 days, asserting strict progress and no anchor drift.
 - Explicit January/December year crossing.
-- Layers, all required in stable `required` CI (TEST_STRATEGY "Required CI target"):
+- Keep the following distinct verification layers in stable `required` CI (TEST_STRATEGY "Required CI target"). Cover every golden case at the smallest appropriate layer and exercise each relevant boundary for its own invariant; do not repeat the entire calendar table at every layer:
   - pure calendar function table-driven tests;
   - API/service tests;
   - real-PostgreSQL transactional, idempotency and concurrency tests;

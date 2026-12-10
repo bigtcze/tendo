@@ -99,9 +99,9 @@ Hosted Renovate cannot safely be assumed to execute arbitrary `postUpgradeTasks`
 
 ### Merge policy
 
-Automerge is opt-in only for patch/minor updates to `clsx`, `tailwind-merge`, `ajv`, `ajv-formats`, `yaml`, `@testing-library/jest-dom`, `@testing-library/user-event` and `github.com/go-chi/chi/v5`, with current versions at least 1.0.0 and no grouping with other packages. All majors, pre-1.0 updates, runtime/toolchain/images/actions, generators, Playwright, PostgreSQL and security-alert PRs require developer review. Unlisted dependencies do not automerge.
+Renovate automerge is disabled for all dependencies. Every dependency PR requires independent review and green required CI; review depth scales with the actual change and risk. Existing grouping, schedules and package-specific version constraints are preserved.
 
-Renovate performs **PR-based** automerge (`automergeType=pr`, `platformAutomerge=false`, `ignoreTests=false`) after checks pass; this works without enabling GitHub's repository-native auto-merge setting. It never uses direct-main/branch automerge. Strict `required` protection, enforced for administrators, still requires an up-to-date branch and resolved conversations. That is why `rebaseWhen` stays `behind-base-branch`: with strict protection an outdated PR cannot merge, so rebasing only when `main` moves is the minimum churn that keeps automerge working; `conflicted` would strand allowlisted automerge PRs, and `auto` resolves to the same behavior here. `prHourlyLimit` and `prConcurrentLimit` limit new PR creation and the number of ordinary open PRs, but do not rate-limit rebases. The `required` aggregate includes lockfile-verified toolchain installation in every job, generated-output drift, audits, native integration/E2E and deployment/backup checks. A version-only toolchain proposal is not complete while any of these fail; never merge it merely to test Renovate.
+Renovate only proposes and updates PRs. Strict `required` protection, enforced for administrators, still requires an up-to-date branch and resolved conversations. `rebaseWhen` remains `behind-base-branch` to keep proposals current with `main`. `prHourlyLimit` and `prConcurrentLimit` limit new PR creation and the number of ordinary open PRs, but do not rate-limit rebases. The `required` aggregate includes lockfile-verified toolchain installation in every job, generated-output drift, audits, native integration/E2E and deployment/backup checks. A version-only toolchain proposal is not complete while any of these fail; never merge it merely to test Renovate.
 
 ### Validate a configuration change
 
@@ -126,7 +126,7 @@ Procedure for every dependency PR (human, Renovate or self-opened). Scheduling a
 
 ### Renovate PRs
 
-- Patch/minor with green required CI: review the diff and release notes, then merge normally.
+- Patch/minor with green required CI: independently review the diff and release notes at a depth appropriate to risk, record the verdict, then merge normally.
 - Renovate stops updating a branch once it has non-Renovate commits. If a migration needs code changes, push fixes to the Renovate branch only when that PR is the single focused change; otherwise close it and open a focused migration PR that supersedes it, and reference it.
 - Do not use rebase/recreate checkboxes or labels to hide failures; a fresh run must pass on its own.
 - Do not create schedulers, bots or Renovate config changes without a separate justified PR.

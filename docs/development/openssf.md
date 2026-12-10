@@ -32,6 +32,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | Gap | Criteria | Kind |
 |---|---|---|
 | Project not registered on bestpractices.dev; no badge | `achieve_passing` (MUST, not met) | External, maintainer only |
+| Current statement coverage has not been remeasured since the diagnostic policy change | `test_statement_coverage80` (MUST, unverifiable) | Fresh diagnostic evidence; no mandatory coverage quota |
 | One maintainer; nobody else can administer the repository or the image | `access_continuity` (MUST), `bus_factor` (SHOULD) | External, maintainer only ([governance](../../GOVERNANCE.md#continuity)) |
 | Two-factor authentication on the account that owns the repository cannot be read through the API | Baseline OSPS-AC-01.01 | Unverifiable |
 | No published release is signed yet; release tags are not signed | `signed_releases` (MUST, not met; fixed on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
@@ -104,7 +105,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `build_floss_tools` | SHOULD | Met | All build tools are FLOSS |
 | `test` | MUST | Met | [Development and tests](testing.md) |
 | `test_invocation` | SHOULD | Met | `go test ./...`, `npm test`; complete gate `mise run verify` |
-| `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage, plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
+| `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage measured 2026-11-28 (historical), plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
 | `test_continuous_integration` | SUGGESTED | Met | [`required.yml`](../../.github/workflows/required.yml) on every pull request and push to `main` |
 | `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.agents/TEST_STRATEGY.md) |
 | `tests_are_added` | MUST | Met | Major features add tests: test files grew from 143 at v3.0.0 to 180 at v4.0.0 and 336 on `main`, including 76 MCP test files (68 Go, 8 frontend) for the 5.0 MCP feature; the bug-fix ratio is under `regression_tests_added50` |
@@ -159,7 +160,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `roles_responsibilities` | MUST | Met | [Roles and who holds them](../../GOVERNANCE.md#roles-and-who-holds-them) |
 | `access_continuity` | MUST | Not met | [Continuity](../../GOVERNANCE.md#continuity): one maintainer; repository and image owned by a personal account |
 | `bus_factor` | SHOULD | Not met | Bus factor 1 |
-| `documentation_roadmap` | MUST | Met | [Roadmap to the end of 2027](../../GOVERNANCE.md#roadmap-to-the-end-of-2027) |
+| `documentation_roadmap` | MUST | Met | [Future work](../../GOVERNANCE.md#future-work) and [GitHub issues](https://github.com/bigtcze/tendo/issues) |
 | `documentation_architecture` | MUST | Met | [ARCHITECTURE](../../.agents/ARCHITECTURE.md), [ADRs](../adr/), [runtime](runtime.md) |
 | `documentation_security` | MUST | Met | [Security requirements](../../.agents/SECURITY.md), [assurance case](assurance-case.md), [security policy scope](../../.github/SECURITY.md#scope) |
 | `documentation_quick_start` | MUST | Met | [README quick start](../../README.md#quick-start), checked by `scripts/quickstart-smoke.sh` in required CI |
@@ -187,7 +188,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `interfaces_current` | SHOULD | Met | staticcheck reports deprecated APIs; Renovate keeps dependencies current |
 | `automated_integration_testing` | MUST | Met | `required.yml` runs unit, PostgreSQL, E2E, visual and deployment tests on every pull request and push to `main` |
 | `regression_tests_added50` | MUST | Met | 58 of 61 bug fixes in the last six months (95%) included test changes |
-| `test_statement_coverage80` | MUST | Previously met; current measurement pending | Go 88.7%, TypeScript 93.8% measured 2026-11-28; repeat the diagnostic for current evidence; no CI quota ([test coverage](testing.md#test-coverage)) |
+| `test_statement_coverage80` | MUST | Unverifiable | Go 88.7%, TypeScript 93.8% measured 2026-11-28; repeat the diagnostic for current evidence; no CI quota ([test coverage](testing.md#test-coverage)) |
 | `test_policy_mandated` | MUST | Met | [TESTING](../../.agents/TEST_STRATEGY.md); CONTRIBUTING item 2 |
 | `tests_documented_added` | MUST | Met | CONTRIBUTING item 2 |
 | `warnings_strict` | MUST | Met | See `warnings_strict` above |

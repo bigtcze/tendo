@@ -42,7 +42,7 @@ These are enduring baseline requirements. Preserve them in every change; verify 
 - [ ] Create, edit and archive one-off items. Archive preserves history.
 - [ ] Repeat toggle exists and defaults OFF. Repeat OFF requires no recurrence fields.
 - [ ] Repeat ON reveals the interval and a separate fluid toggle. Fluid OFF is fixed; Fluid ON is after-completion.
-- [ ] Every golden case and mandatory coverage item in RECURRENCE.md passes at the pure domain, real-PostgreSQL, API, UI Done/Undo and MCP layers.
+- [ ] Every recurrence golden case and mandatory behavior in RECURRENCE.md is covered at the smallest appropriate layer. Verify distinct persistence, transaction, API, UI Done/Undo and MCP invariants through their relevant layers; do not duplicate identical calendar vectors merely to repeat coverage.
 - [ ] Switching recurrence mode, turning Repeat off and editing policy preserve history.
 - [ ] Optional attention date, optional historical completion and past computed dates behave as RECURRENCE.md defines.
 - [ ] In progress, waiting, paused and resumed states never advance recurrence.
@@ -62,7 +62,7 @@ These are enduring baseline requirements. Preserve them in every change; verify 
 - [ ] Light, dark and system themes persist and do not flash on first paint.
 - [ ] WCAG 2.2 AA-oriented checks cover contrast, keyboard, focus, semantics, forms, errors, touch targets and reduced motion.
 - [ ] Empty, loading, error, permission and offline states work.
-- [ ] EVERY route/state, including admin and MCP, follows UX.md consistently, excludes unwanted Home/header marketing, and receives independent skeptical senior-design review and real beginner journeys, with findings fixed. Visual baselines follow UX "Production screenshot workflow". No claimed human approval without a human action.
+- [ ] All routes and states, including admin and MCP, remain consistent with UX.md and exclude unwanted Home/header marketing. Review affected UI and user journeys independently, with senior design review and real beginner journeys for substantial UX changes or when risk warrants it; fix blocking findings. Visual baselines follow UX "Production screenshot workflow". No claimed human approval without a human action.
 
 ### Lists, scale and history
 - [ ] Search, filters, counts and sorting operate on the full matching household dataset with cursor pagination (API_CONTRACT.md "Collections").
@@ -83,7 +83,7 @@ These are enduring baseline requirements. Preserve them in every change; verify 
 - [ ] Go race detector passes. Integration tests run against real PostgreSQL.
 - [ ] Playwright E2E runs against the production build and real PostgreSQL, covering TEST_STRATEGY.md primary journeys.
 - [ ] Test strength has not been reduced: no skipped, retried, weakened or over-mocked required test (TEST_STRATEGY.md "Quality bar").
-- [ ] Independent review has challenged assertions. Critical assertions were shown to fail when the behavior is deliberately broken in an isolated environment.
+- [ ] Independent review challenges meaningful assertions and regression evidence. Where a critical assertion's effectiveness is uncertain, use targeted negative or mutation evidence in an isolated environment; restore any deliberately modified code. No blanket mutation requirement.
 - [ ] Maintainability check passes with no new or worsened debt (CODE_QUALITY.md).
 - [ ] Full local verification passes with the pinned toolchain (AGENTS.md).
 - [ ] No known release-blocking defect, flaky test or ignored failure remains.
