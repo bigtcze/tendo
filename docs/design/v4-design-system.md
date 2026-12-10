@@ -1,6 +1,6 @@
 # V4 design system — modern everyday tokens (V4-02)
 
-> Historical record. It describes the V4 stage (released as `v4.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.autonomous/UX.md), [SECURITY](../../.autonomous/SECURITY.md).
+> Historical record. It describes the V4 stage (released as `v4.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.agents/UX.md), [SECURITY](../../.agents/SECURITY.md).
 
 status=V4-02_system_tokens
 issue=#410 (V4-02)

@@ -1,6 +1,6 @@
 # V3 baseline UX audit (shipped v2.1)
 
-> Historical record. It describes the V3 stage (released as `v3.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.autonomous/UX.md), [SECURITY](../../.autonomous/SECURITY.md).
+> Historical record. It describes the V3 stage (released as `v3.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.agents/UX.md), [SECURITY](../../.agents/SECURITY.md).
 
 status=V3-02_baseline_evidence_complete
 source_commit=9fe718e (main after v2.1.0 + V3 Issues migration; no UI change since v2.1.0)
