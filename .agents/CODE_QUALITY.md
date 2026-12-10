@@ -1,10 +1,5 @@
 # Code quality and maintainability policy
 
-status=canonical_version_independent
-source_of_truth=this_file
-applies=all_future_changes
-sources=go.dev/wiki/CodeReviewComments, google.github.io/styleguide/go/guide.html, react.dev/reference/rules, eslint.org/docs/latest/rules
-
 ## Core engineering principles
 - Optimize for future maintainers: readable, correct, cohesive, explicit code with minimal moving parts.
 - Prefer straightforward idiomatic code over clever abstractions, design-pattern ceremony, deep indirection or micro-files.
@@ -57,12 +52,3 @@ sources=go.dev/wiki/CodeReviewComments, google.github.io/styleguide/go/guide.htm
 - Test strength and layers: TEST_STRATEGY.md
 - Release gates including maintainability: DEFINITION_OF_DONE.md "Tests and quality"
 - Architecture boundaries: ARCHITECTURE.md
-
-## Engineering practice
-- Preserve the primary task failure when cleanup/reporting also fails.
-- Verify local `main` after merge; command success alone is not proof of merged repository state.
-- Reconcile dependency/tool failures to root cause; do not paper over them with repeated reinstalls.
-- A refactor regression test must fail on the faulty split AND pass on the original code; check both. Screen-level async ordering tests often depend on how many microtasks the code takes and fail on the original too, so pin the extracted helper's ordering invariant with a unit test and confirm it by reinserting the bad `await`.
-- Client text limits must count code points like the server (`frontend/src/lib/textLength.ts:codePointLength`), never `String.length` or HTML `maxlength` (UTF-16 units). In tests, set astral boundary values with `clear` + `paste`; `{Backspace}` deletes one UTF-16 unit and leaves a lone surrogate.
-- Triage multi-domain review findings by owning concern; keep implementation focused and validate the entire change. Before changing behavior identify the owning module, invariant, necessary test layers and API/schema impacts. Obtain independent architecture review for changes to auth/household boundaries, transaction semantics, schema migrations, concurrency or idempotency.
-- Review dependency licenses, maintenance, ownership and simpler alternatives before adding dependencies.

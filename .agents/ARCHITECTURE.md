@@ -1,7 +1,5 @@
 # Architecture
 
-status=canonical_version_independent
-source_of_truth=this_file
 recurrence_rules=RECURRENCE.md
 security_rules=SECURITY.md
 api_rules=API_CONTRACT.md
@@ -114,7 +112,7 @@ Rules:
 - React contains presentation and client-state logic only. It never contains recurrence, authorization or date-policy rules.
 - One responsive SPA serves phone, tablet and desktop. No native-mobile architecture.
 - Feature-oriented frontend structure. Shared components are generic presentation primitives only.
-- Localization from day one; Czech and English strings live in locale resources (UX.md "Language").
+- Localization is required; Czech and English strings live in locale resources (UX.md "Language").
 
 ## Reverse proxy / networking
 - Tendo serves plain HTTP only. No certificate issuance, ACME, TLS key handling or HTTPS listener in app.

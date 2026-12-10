@@ -1,7 +1,5 @@
 # REST API contract
 
-status=canonical_version_independent
-source_of_truth=this_file + api/openapi.yaml
 style=resource_oriented
 versioning=path_prefix
 base=/api/v1

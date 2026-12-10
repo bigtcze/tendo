@@ -1,12 +1,7 @@
 # Documentation
 
-status=locked
-primary_audience=self_hosting_households
-readme_role=short_product_entry_and_quick_start
-tone=human_concise_specific
-
 ## README
-README is for a person deciding/installing Tendo, not for the autonomous agent.
+README is for self-hosting households deciding whether to install and use Tendo. Keep product internals in the engineering documentation, not the public entry point.
 
 README structure:
 1. product name + one-sentence purpose
@@ -21,13 +16,15 @@ README structure:
 
 Rules:
 - keep README short; detailed configuration belongs under `docs/`.
-- no architecture dump, internal package list, autonomous-agent details, roadmap essay, or generated changelog in README.
+- no architecture dump, internal package list, development orchestration details, roadmap essay, or generated changelog in README.
 - no marketing filler: avoid "powerful", "seamless", "revolutionary", "robust", "next-generation", "effortlessly".
 - short paragraphs, concrete headings, exact commands.
 - never claim unimplemented features.
 - screenshots reflect current release.
 - instructions state prerequisites first and use copy-pasteable verified commands.
 - README must be understandable by a non-developer comfortable with Docker/self-hosting.
+
+`AGENTS.md` is the tool-independent entry point; enduring product and engineering contracts belong in `.agents/`, and public documentation belongs in `docs/`.
 
 ## Documentation tree
 docs/user/

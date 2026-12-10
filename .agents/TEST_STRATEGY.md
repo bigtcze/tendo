@@ -1,14 +1,8 @@
 # Test strategy
 
-status=canonical_version_independent
-source_of_truth=this_file
-principle=tests_prove_behavior_not_presence
-required_layers=unit,integration,e2e,contract,build,security,migration
-recurrence_cases=RECURRENCE.md "Mandatory test coverage" (single source; not repeated here)
-toolchain=`bash scripts/dev-exec.sh -- <command>` (pinned mise toolchain; see docs/development/testing.md for setup)
-full_gate=`bash scripts/dev-exec.sh -- bash scripts/verify-local.sh`
+Use the pinned toolchain and complete local gate described in `AGENTS.md` and `docs/development/testing.md`. Required recurrence cases are defined in `RECURRENCE.md`.
 
-## Quality bar (strength is not relaxed)
+## Quality bar
 - A test must be capable of failing when the behavior it protects is broken.
 - Do not write tests only to raise coverage. Coverage is diagnostic, not a substitute for invariant review.
 - Do not mock the thing under test. Do not over-mock.
@@ -130,7 +124,6 @@ Primary journeys:
 - Validate search/count/pagination/navigation with empty/1/10/30/100/500/1000+ records, Unicode and concurrent changes, using deterministic API/query budgets plus measured production browser evidence.
 - Use risk-based boundaries, state-machine/model/property tests and pairwise combinations for large state spaces; document uncovered risks rather than claim mathematical exhaustiveness. Mutation checks on representative critical assertions strengthen independent test-quality review. Check browser interoperability beyond mandatory Chromium where practical and state unavailable coverage honestly.
 - Accessibility requires automated checks and meaningful production keyboard/semantic review, real screen-reader checks where feasible, honest limitations and remediation of blocking defects. AI review is not human accessibility auditing.
-- Preserve historical incident uncertainty: CI incident 39872577652 was subject to diagnostic-artifact retention proof, three complete successful E2E CI runs and twenty targeted reproduction runs after diagnostic hardening, with no new unexplained failures. Historical evidence stays historical; do not invent a root cause or require owner approval merely because an old artifact or human reviewer is unavailable. New unexplained failures remain blockers.
 
 ## Deterministic browser and security scope
 - Seeded fixtures; controlled clock and timezone; isolated database per run; stable data.
@@ -169,15 +162,3 @@ Every behavior PR answers:
 - Are failure, edge, concurrency and security-negative paths covered?
 - Did test code accidentally reimplement production logic?
 - Is any assertion weaker than before? If yes, why, and is it justified?
-
-## Reliable test and evidence practices
-- Playwright specs are independent: each test owns a runner-seeded household (`scripts/e2e_db_fixtures.py`, `ownedHouseholdTest`), navigates to its own start screen and keeps an exact failure ledger; in the required `e2e`/`e2e-identity` projects only onboarding a–d and `journey.spec.ts` n9→n31 are serial on purpose. Installation-wide resources (bootstrap administrator, AI-app policy, per-IP sign-in and new-account acceptance throttles, the 50-row admin household page) are shared, so wait throttles out with the `appPage.ts` helpers and verify with the full `scripts/e2e-smoke.sh`.
-- Playwright `getByRole` name matching is substring by default; use `exact: true` for short accessible names (e.g. `Sign in`) that later controls may extend.
-- Host lacks native psql and a PG test service: run disposable `postgres:<toolchain pin>` container on 127.0.0.1 with `CREATE ROLE tendo NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`, keep the admin URL in a private 0600 env file outside the repo, and set `PSQL` to a Docker `psql` shim forwarding `PG*` env; prefer `docker exec -i <pg container> psql` (with `PGHOST=127.0.0.1 PGPORT=5432`) over `docker run --rm`, because per-call container start can exceed the default 10-second psql deadline (CREATE DATABASE has its own 20-second bound); then `verify-local.sh` and `setup-integration.sh` run unchanged.
-- Visual/scale evidence captures must set the viewport before every capture and assert `window.innerWidth`, stop timing before screenshots/`networkidle`, and apply fixture mutations in generator order (not concurrent completion order); record claims only for what was actually captured.
-- Shared chrome (nav, header) adds links and listitems to every screen: scope row/list/link queries in Vitest and Playwright to `main` or a named landmark, never count unscoped `listitem`; and update the opt-in `ux-audit.spec.ts` in the same PR as any UI change it drives, since it is not in required CI and silently drifts.
-- Never run two `verify-local.sh`/`e2e-smoke.sh`/ux-audit runs concurrently against the shared PostgreSQL test cluster: harness tests snapshot cluster-wide `tendo_m_/tendo_r_` roles and fail on another run's per-run roles; serialize gates (one script looping worktrees) and re-run alone before treating such a failure as real.
-- Non-superuser test cleanup must not rely on `DROP DATABASE ... WITH (FORCE)` alone: autovacuum workers run as the bootstrap superuser and FORCE then fails 42501; fall back to plain `DROP DATABASE` and retry only 55006 within a deadline.
-- Never run any `orca --replace` (ad-hoc reproducer, second harness) while an Orca harness or release-qualification run is active on the host: Orca's --replace SIGKILLs every same-user `orca` process before checking its display, so separate Xvfb displays give no isolation; serialize Orca work.
-- After a dialog-confirmed async action, assert the `<dialog>` is gone with `await waitFor(...)`, never a synchronous `queryByRole('dialog')` right after `findByText(notice)`: the controlled `Dialog` closes in a passive effect, so a synchronous check is a scheduling-dependent flake under full-suite load. The same applies to any part rendered from a separate request (for example Account's household section, fed by the household read): wait for it, never `querySelector` it once after an unrelated `findBy*`; reproduce such a race deterministically by delaying that route in the fake server. Run focused Vitest via `npm --prefix frontend run -s test -- <paths>` (or from `frontend/`), not `npm --prefix frontend exec vitest`, which loses the jsdom config.
-- A dialog's trigger must not be `disabled` by a quiet list reload that the dialog's own success starts: the reload and the close land in one batch, the native focus return hits a disabled button, and focus falls to `body` in Chromium while jsdom passes by microtask luck. Disable triggers only for user actions in flight, and pin it with a held-reload test plus an E2E `toBeFocused()`.

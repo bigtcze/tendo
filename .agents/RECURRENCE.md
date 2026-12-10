@@ -1,9 +1,6 @@
 # Recurrence contract
 
-status=canonical_version_independent
-source_of_truth=this_file
-priority=P0
-scope=domain,application,storage,API,frontend,MCP
+This product-critical contract applies to domain, application, storage, API, frontend and MCP behavior.
 
 ## Definitions
 - Household timezone is an IANA zone. Recurrence uses household-local CALENDAR DATES, never UTC-hour arithmetic.

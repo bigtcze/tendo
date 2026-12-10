@@ -1,7 +1,5 @@
 # Guardrails
 
-status=locked
-
 ## Git safety
 - `main` changes only through pull requests.
 - Never commit or push directly to `main`.

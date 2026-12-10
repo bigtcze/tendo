@@ -1,20 +1,6 @@
 # Product contract
 
-status=canonical_version_independent
-source_of_truth=this_file
-scope=household_life_backlog
-multiuser=yes
-household_scoped=yes
-external_integrations_required=no
-auth=local_plus_optional_oidc
-oidc_target=PocketID_and_standards_compliant_OIDC
-registration_default=closed_after_initial_admin; new access by explicit invitation
-native_mobile_app=no
-web=responsive
-product_thesis=CHARTER.md
-recurrence_rules=RECURRENCE.md (single source for all schedule, completion and undo semantics)
-security_rules=SECURITY.md
-visual_rules=UX.md
+Tendo is a responsive, self-hosted, multi-user household backlog. Basic use requires no external integration. Local authentication works without an identity provider; optional standards-compliant OIDC includes Pocket ID. Registration closes after initial administration; further access requires explicit invitation. See `CHARTER.md`, `SECURITY.md`, `RECURRENCE.md` and `UX.md` for the corresponding contracts.
 
 ## Identity and households
 UserAccount
@@ -137,7 +123,7 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 - Practical performance with 1000+ items is required (TEST_STRATEGY.md, UX.md "Scale").
 
 ## Localization
-- Czech and English UI from day one. Strings live in locale resources, not in backend business logic.
+- Czech and English UI. Strings live in locale resources, not in backend business logic.
 - Human wording only (UX.md "Language").
 
 ## MCP access
@@ -156,43 +142,3 @@ Not part of the product unless an explicitly owner-authorized change modifies it
 - Analytics, telemetry, gamification, charts, dashboards
 - Unrelated authentication methods, native mobile app, framework rewrites
 - Future work and release scope are tracked in GitHub issues; see ROADMAP.md. Do not implement deferred capabilities without explicit authorization.
-
-## Deferred capability boundaries
-
-These design constraints apply only if an authorized future change implements the capability; they are not planned work, implementation claims or permission to build it.
-
-### AI provider
-- Configurable provider abstraction.
-- OpenAI API plus OpenAI-compatible custom base URL and key support. No vendor identity in domain code.
-- AI extracts and suggests; it is not a general autonomous household agent.
-- Consequential extracted items and dates require human review.
-
-### Documents
-- Upload a file.
-- Extract candidate dates, obligations, recurrence hints, names and a summary.
-- Preserve provenance between a suggestion or item and its source document.
-- Attach or link a document to an item or its history.
-
-### Nextcloud
-- Optional per-user connection.
-- The user chooses and authorizes the destination.
-- An uploaded document can be offered for storage in the user's Nextcloud.
-- Tendo stores a durable reference and metadata after a successful transfer.
-- Credentials and tokens are user-scoped and protected.
-
-### Calendar
-- Optional, never required for the backlog.
-- Tendo remains the source of truth for the obligation.
-- From an item that needs attention, the user may explicitly choose a date and time and create a calendar event.
-- If a concrete appointment already exists, the user may create or sync that event directly.
-- Calendar event creation never completes, resets or advances the Tendo item.
-- Candidate providers: CalDAV or Nextcloud, Google Calendar, Microsoft 365.
-
-### Family inbox
-- Email, message or source intake proposes items and events.
-- The inbox is an input channel, not the product core.
-
-### Notifications
-- Future reminders surface Tendo state; they are not a second state store.
-- Notification settings and delivery are not in the current product and need explicit owner authorization.
-

@@ -1,12 +1,8 @@
 # Security and identity contract
 
-status=canonical_version_independent
-source_of_truth=this_file
-authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this file is the technical contract
-
 ## Identity model
 - UserAccount is a GLOBAL identity. It may have a local login/password, an OIDC identity, or both.
-- Household membership is many-to-many: user <-> household, one household-scoped role per membership. Roles are `admin` and `member`. The former V1 `owner` role is retired in favour of household admin (see "Migration").
+- Household membership is many-to-many: user <-> household, one household-scoped role per membership. Roles are `admin` and `member`. The former V1 `owner` role is retired in favour of household admin (see "Migration compatibility").
 - Instance administrator is an independent, explicitly granted, installation-wide capability. It is NOT implied by household admin and is never granted by invitation, OIDC claims or household role edits.
 - Household admin has no implicit cross-household authority.
 - A tracked person subject needs no login.
