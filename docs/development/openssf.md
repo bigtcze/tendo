@@ -32,6 +32,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | Gap | Criteria | Kind |
 |---|---|---|
 | Project not registered on bestpractices.dev; no badge | `achieve_passing` (MUST, not met) | External, maintainer only |
+| Current statement coverage has not been remeasured since the diagnostic policy change | `test_statement_coverage80` (MUST, unverifiable) | Fresh diagnostic evidence; no mandatory coverage quota |
 | One maintainer; nobody else can administer the repository or the image | `access_continuity` (MUST), `bus_factor` (SHOULD) | External, maintainer only ([governance](../../GOVERNANCE.md#continuity)) |
 | Two-factor authentication on the account that owns the repository cannot be read through the API | Baseline OSPS-AC-01.01 | Unverifiable |
 | No published release is signed yet; release tags are not signed | `signed_releases` (MUST, not met; fixed on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
@@ -103,10 +104,10 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `build_common_tools` | SUGGESTED | Met | Go, npm, Docker |
 | `build_floss_tools` | SHOULD | Met | All build tools are FLOSS |
 | `test` | MUST | Met | [Development and tests](testing.md) |
-| `test_invocation` | SHOULD | Met | `go test ./...`, `npm test`; complete gate `scripts/verify-local.sh` |
-| `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage, plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
+| `test_invocation` | SHOULD | Met | `go test ./...`, `npm test`; complete gate `mise run verify` |
+| `test_most` | SUGGESTED | Met | Go 88.7% and TypeScript 93.8% statement coverage measured 2026-11-28 (historical), plus E2E and smokes ([test coverage](testing.md#test-coverage)) |
 | `test_continuous_integration` | SUGGESTED | Met | [`required.yml`](../../.github/workflows/required.yml) on every pull request and push to `main` |
-| `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.autonomous/TESTING.md) |
+| `test_policy` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 2; [TESTING](../../.agents/TEST_STRATEGY.md) |
 | `tests_are_added` | MUST | Met | Major features add tests: test files grew from 143 at v3.0.0 to 180 at v4.0.0 and 336 on `main`, including 76 MCP test files (68 Go, 8 frontend) for the 5.0 MCP feature; the bug-fix ratio is under `regression_tests_added50` |
 | `tests_documented_added` | SUGGESTED | Met | CONTRIBUTING item 2 |
 | `warnings` | MUST | Met | `go vet` (all analyzers), staticcheck, gosec, ESLint, `tsc --strict` |
@@ -159,13 +160,13 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `roles_responsibilities` | MUST | Met | [Roles and who holds them](../../GOVERNANCE.md#roles-and-who-holds-them) |
 | `access_continuity` | MUST | Not met | [Continuity](../../GOVERNANCE.md#continuity): one maintainer; repository and image owned by a personal account |
 | `bus_factor` | SHOULD | Not met | Bus factor 1 |
-| `documentation_roadmap` | MUST | Met | [Roadmap to the end of 2027](../../GOVERNANCE.md#roadmap-to-the-end-of-2027) |
-| `documentation_architecture` | MUST | Met | [ARCHITECTURE](../../.autonomous/ARCHITECTURE.md), [ADRs](../adr/), [runtime](runtime.md) |
-| `documentation_security` | MUST | Met | [Security requirements](../../.autonomous/SECURITY.md), [assurance case](assurance-case.md), [security policy scope](../../.github/SECURITY.md#scope) |
+| `documentation_roadmap` | MUST | Met | [Future work](../../GOVERNANCE.md#future-work) and [GitHub issues](https://github.com/bigtcze/tendo/issues) |
+| `documentation_architecture` | MUST | Met | [ARCHITECTURE](../../.agents/ARCHITECTURE.md), [ADRs](../adr/), [runtime](runtime.md) |
+| `documentation_security` | MUST | Met | [Security requirements](../../.agents/SECURITY.md), [assurance case](assurance-case.md), [security policy scope](../../.github/SECURITY.md#scope) |
 | `documentation_quick_start` | MUST | Met | [README quick start](../../README.md#quick-start), checked by `scripts/quickstart-smoke.sh` in required CI |
 | `documentation_current` | MUST | Met | Behavior changes must update their guide ([release rules](release.md#compatibility-rules-for-every-change)); install, backup and signature commands are run by CI smokes; no known documentation defect is open |
 | `documentation_achievements` | MUST | Met (no achievements yet) | There is nothing to link yet. Once a badge is granted, the README must link to it within 48 hours (maintainer step) |
-| `accessibility_best_practices` | SHOULD | Met | WCAG 2.2 AA target ([UX](../../.autonomous/UX.md)); axe in E2E; Orca screen-reader check in [release qualification](release-qualification.md) |
+| `accessibility_best_practices` | SHOULD | Met | WCAG 2.2 AA target ([UX](../../.agents/UX.md)); axe in E2E; Orca screen-reader check in [release qualification](release-qualification.md) |
 | `internationalization` | SHOULD | Met | English and Czech interface (`frontend/src/i18n/`) |
 | `sites_password_security` | MUST | N/A | Project sites are on GitHub; the project stores no passwords for its sites |
 | `maintenance_or_update` | MUST | Met | [Supported versions](../../.github/SECURITY.md#supported-versions) and an upgrade path from every major version ([update](../admin/update.md)); required CI (`upgrade-smoke`) tests the upgrade from the newest release (v4.0.0) to every change, and release qualification tests upgrades from every published release (v1.0.0 to v4.0.0) before a release publishes |
@@ -180,15 +181,15 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `build_repeatable` | MUST | Met | Rebuilding `v4.0.0` from its tag (`linux/amd64`) gave a binary byte-identical to the one in the published image (SHA-256 `a47efdb4…1e583602`); the build uses `-trimpath` and pinned toolchains |
 | `installation_common` | MUST | Met | Container image plus Docker Compose; [install](../admin/install.md) and [remove](../admin/install.md#remove-tendo) |
 | `installation_standard_variables` | MUST | N/A | Installed as a container; nothing is written to host paths |
-| `installation_development_quick` | MUST | Met | mise with checksum-verified pins and `scripts/dev-exec.sh` ([development and tests](testing.md)) |
+| `installation_development_quick` | MUST | Met | mise with checksum-verified pins and native tasks ([development and tests](testing.md)) |
 | `external_dependencies` | MUST | Met | `backend/go.mod`, `frontend/package.json`, `api/package.json` and their lock files; toolchains in `mise.toml` and `mise.lock` |
 | `dependency_monitoring` | MUST | Met | Dependabot alerts (0 open), Renovate, `npm audit` in the gate, gosec; scanner runs recorded below |
 | `updateable_reused_components` | MUST | Met | Everything comes through Go modules, npm and pinned images, with no vendored copies |
 | `interfaces_current` | SHOULD | Met | staticcheck reports deprecated APIs; Renovate keeps dependencies current |
 | `automated_integration_testing` | MUST | Met | `required.yml` runs unit, PostgreSQL, E2E, visual and deployment tests on every pull request and push to `main` |
 | `regression_tests_added50` | MUST | Met | 58 of 61 bug fixes in the last six months (95%) included test changes |
-| `test_statement_coverage80` | MUST | Met | Go 88.7%, TypeScript 93.8%; an 80% floor fails CI ([test coverage](testing.md#test-coverage)) |
-| `test_policy_mandated` | MUST | Met | [TESTING](../../.autonomous/TESTING.md); CONTRIBUTING item 2 |
+| `test_statement_coverage80` | MUST | Unverifiable | Go 88.7%, TypeScript 93.8% measured 2026-11-28; repeat the diagnostic for current evidence; no CI quota ([test coverage](testing.md#test-coverage)) |
+| `test_policy_mandated` | MUST | Met | [TESTING](../../.agents/TEST_STRATEGY.md); CONTRIBUTING item 2 |
 | `tests_documented_added` | MUST | Met | CONTRIBUTING item 2 |
 | `warnings_strict` | MUST | Met | See `warnings_strict` above |
 | `implement_secure_design` | MUST | Met | [Secure design principles](assurance-case.md#secure-design-principles) |

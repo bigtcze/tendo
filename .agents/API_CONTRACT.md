@@ -1,7 +1,5 @@
 # REST API contract
 
-status=canonical_version_independent
-source_of_truth=this_file + api/openapi.yaml
 style=resource_oriented
 versioning=path_prefix
 base=/api/v1
@@ -14,7 +12,7 @@ errors=RFC_9457_application_problem_json
 - OpenAPI is edited with or just before implementation; code and spec land in the same PR.
 - Go transport types and server interfaces are generated where practical with a maintained generator.
 - TypeScript API types and client are generated from the same contract.
-- CI fails on invalid OpenAPI or generated drift (TESTING "Contract tests").
+- CI fails on invalid OpenAPI or generated drift (TEST_STRATEGY "Contract tests").
 - Every operation has a stable `operationId`, tags, auth requirements, request and response schemas, documented errors and useful examples.
 - Breaking changes inside `/api/v1` are forbidden except unavoidable security or correctness fixes with migration guidance.
 - Every implemented public endpoint is in OpenAPI.
@@ -104,7 +102,7 @@ Clients never parse human `detail` text for logic.
 - Completion semantics for MCP are the same as for the API and call the same service.
 
 ## Completion idempotency
-- Completion creation supports `Idempotency-Key` (API.md "HTTP semantics"). A retry with the same key returns the original result and never advances the item twice (RECURRENCE.md "Completion, idempotency, undo").
+- Completion creation supports `Idempotency-Key` (API_CONTRACT.md "HTTP semantics"). A retry with the same key returns the original result and never advances the item twice (RECURRENCE.md "Completion, idempotency, undo").
 - Simultaneous conflicting requests never advance the item twice.
 - Preserve the existing `api/openapi.yaml` completion contract: keys are item-scoped; fingerprints include actor and submitted-date presence/value, excluding If-Match and resolved today. Identical retries replay the original receipt/Location without incrementing item version across local midnight and after undo (the receipt then reports undone; no re-completion). Reuse with a different fingerprint returns 422 `idempotency_key_reused`. Keys are case-sensitive printable ASCII, 1–128 bytes, without normalization, and required alongside If-Match. OpenAPI specifies validation order and errors. Do not reopen these decisions in an ordinary implementation PR; any necessary compatibility change requires reviewed migration guidance and regression evidence. Any retention policy must preserve promised replay behavior.
 

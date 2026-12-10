@@ -1,15 +1,13 @@
 # Architecture
 
-status=canonical_version_independent
-source_of_truth=this_file
 recurrence_rules=RECURRENCE.md
 security_rules=SECURITY.md
-api_rules=API.md
+api_rules=API_CONTRACT.md
 
 ## Stack and style
 style=modular_monolith
 backend=Go
-api=REST_contract_first (API.md)
+api=REST_contract_first (API_CONTRACT.md)
 api_version=v1
 db=PostgreSQL
 query_layer=sqlc
@@ -33,7 +31,7 @@ mcp_transport=Streamable_HTTP, hosted inside app (or a deliberately justified co
 - Future connectors do not write core tables directly.
 - Prefer explicit dependency injection over service locators or global state.
 - No cyclic package dependencies. No generic `utils` dumping ground.
-- No speculative plugin frameworks, brokers, Redis or microservices. Do not create empty tables/services for future features (ROADMAP "Platform constraint").
+- No speculative plugin frameworks, brokers, Redis or microservices. Do not create empty tables/services for future features ("Extension boundaries").
 
 ## Backend module boundaries
 backend/cmd/tendo/ - process wiring, config, startup only
@@ -43,7 +41,7 @@ backend/internal/household/ - households, memberships, roles, authorization poli
 backend/internal/subject/ - person/home/vehicle/pet/custom subjects
 backend/internal/item/ - backlog items, lifecycle commands, completion/history, item application services
 backend/internal/schedule/ - attention scheduling and recurrence; pure deterministic date logic; all month/year arithmetic is centralized here (RECURRENCE.md)
-backend/internal/integration/ - reserved for real post-V1 connectors only; do not scaffold fake integrations
+backend/internal/integration/ - reserved for real authorized connectors only; do not scaffold fake integrations
 
 Per-module adapters:
 - Each business module owns its repository contract.
@@ -69,7 +67,7 @@ Rules:
 - UserAccount <-> Household is a membership relation with a role per membership. Schema, API and authorization support many households.
 - UserAccount may store `default_household_id` as a selection hint; it is not an access control source.
 - Subject-person linkage to an account is optional.
-- Persons who are existing household members are first-class people: the member IS the person. No second manual identity; no auto-merge by name (see PRODUCT "Identity and households").
+- Persons who are existing household members are first-class people: the member IS the person. No second manual identity; no auto-merge by name (see PRODUCT_SCOPE "Identity and households").
 
 ## Time
 - Audit timestamps are UTC RFC3339.
@@ -84,11 +82,11 @@ Rules:
 - Completion history stores enough cycle and policy facts to explain history and to undo or correct the latest completion safely.
 - A policy edit never mutates historical completion facts.
 - Completion, history and next-cycle state changes are ONE DB transaction (RECURRENCE.md "Completion, idempotency, undo").
-- Optimistic concurrency uses resource versions/ETags at the API boundary (API.md "Concurrency").
+- Optimistic concurrency uses resource versions/ETags at the API boundary (API_CONTRACT.md "Concurrency").
 - Accidental or retried completion requests are idempotent and cannot advance two cycles.
 - Concurrent edits fail explicitly; updates are never silently lost.
 - Migrations are ordered, reproducible and tested from an empty DB and from upgrade fixtures. No destructive schema change without an explicit migration and data-preservation path.
-- Migration paths include: V1-V4 populated data, household membership backfill, V4 OIDC email provenance, invitation purge (SECURITY.md "Migration from v4").
+- Migration paths include: V1-V4 populated data, household membership backfill, V4 OIDC email provenance, invitation purge (SECURITY.md "Migration compatibility").
 - Stable public IDs, OIDC issuer/sub bindings and history survive migrations.
 
 ## Deployment and startup
@@ -114,7 +112,7 @@ Rules:
 - React contains presentation and client-state logic only. It never contains recurrence, authorization or date-policy rules.
 - One responsive SPA serves phone, tablet and desktop. No native-mobile architecture.
 - Feature-oriented frontend structure. Shared components are generic presentation primitives only.
-- Localization from day one; Czech and English strings live in locale resources (UX.md "Language").
+- Localization is required; Czech and English strings live in locale resources (UX.md "Language").
 
 ## Reverse proxy / networking
 - Tendo serves plain HTTP only. No certificate issuance, ACME, TLS key handling or HTTPS listener in app.
@@ -127,7 +125,7 @@ Rules:
 - Deployment assumes URL-root hosting. Hostname or subdomain reverse proxies are supported. Subpath hosting is not required.
 - Health endpoints are proxy and container friendly and expose no private data.
 
-### Secure host IP (V5)
+### Secure host IP
 - Compose publishes the app port as `${TENDO_HOST_IP:-127.0.0.1}:${TENDO_HOST_PORT:-8080}:8080`.
 - Default is localhost only. Network-wide bind is an explicit documented opt-in (`TENDO_HOST_IP=0.0.0.0` or a specific interface) in `.env.example`, installation docs and tests.
 - Upgrading must never expose a previously local app to the network by accident.
@@ -150,7 +148,7 @@ frontend/
 api/openapi.yaml, api/paths/, api/components/
 deploy/
 docs/ (user/, admin/, development/, adr/, design/, releases/)
-.autonomous/
+.agents/
 scripts/
 
 ## ADR policy
@@ -161,3 +159,13 @@ Short ADRs only for decisions that would otherwise be re-argued:
 - UI starter or template
 - unusual dependency
 No ADRs for routine implementation details.
+
+## Extension boundaries
+- Future modules never read or write core PostgreSQL tables directly.
+- Internal features call application services.
+- External or independently deployable features use public REST API, webhook or event contracts available at that time.
+- Future API or service credentials are scoped principals (household, user, capabilities), never DB credentials or shared admin secrets.
+- Core domain may emit typed internal events at meaningful state changes; handlers may remain synchronous.
+- Do not build a broker, plugin marketplace or outbox before a real integration requires it. When async delivery becomes necessary, add a transactional outbox behind the existing event boundary without changing domain semantics.
+
+- Do not create empty tables, services or plugins to anticipate future features. Preserve seams, not speculative infrastructure.

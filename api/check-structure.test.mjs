@@ -4,7 +4,7 @@ import test from 'node:test'
 import { parse } from 'yaml'
 import { httpMethods, operationParameters, resolve } from './openapi-doc.mjs'
 
-// Structural rules from .autonomous/API.md that every operation must keep.
+// Structural rules from .agents/API_CONTRACT.md that every operation must keep.
 // Each exception names its operation or value and why it is allowed; an
 // exception that is no longer needed fails the sweep, so the list cannot go
 // stale.

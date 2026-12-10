@@ -1,14 +1,9 @@
 # Documentation
 
-status=locked
-primary_audience=self_hosting_households
-readme_role=short_product_entry_and_quick_start
-tone=human_concise_specific
-
 ## README
-README is for a person deciding/installing Tendo, not for the autonomous agent.
+README is for self-hosting households deciding whether to install and use Tendo. Keep product internals in the engineering documentation, not the public entry point.
 
-Target structure once V1 is usable:
+README structure:
 1. product name + one-sentence purpose
 2. screenshot
 3. "What Tendo does" with 4-6 concrete bullets
@@ -21,13 +16,15 @@ Target structure once V1 is usable:
 
 Rules:
 - keep README short; detailed configuration belongs under `docs/`.
-- no architecture dump, internal package list, autonomous-agent details, roadmap essay, or generated changelog in README.
+- no architecture dump, internal package list, development orchestration details, roadmap essay, or generated changelog in README.
 - no marketing filler: avoid "powerful", "seamless", "revolutionary", "robust", "next-generation", "effortlessly".
 - short paragraphs, concrete headings, exact commands.
-- never claim unimplemented features.
+- never claim unimplemented features; document actual functionality, supported configurations and known limitations accurately.
 - screenshots reflect current release.
 - instructions state prerequisites first and use copy-pasteable verified commands.
 - README must be understandable by a non-developer comfortable with Docker/self-hosting.
+
+`AGENTS.md` is the tool-independent entry point; enduring product and engineering contracts belong in `.agents/`, and public documentation belongs in `docs/`.
 
 ## Documentation tree
 docs/user/
@@ -76,7 +73,7 @@ Never tell users to expose PostgreSQL publicly.
 - sample `.env.example` contains no secrets and is kept synchronized/testable where practical
 
 ## Writing quality
-- documentation changes ship with behavior changes
+- documentation changes ship with behavior changes; disclose compatibility constraints, unverified claims and known limitations in the relevant user, admin or developer guide
 - no duplicate contradictory instructions across README/docs
 - prefer task-oriented docs ("Back up Tendo") over component prose
 - troubleshooting: observable symptom -> checks -> fix

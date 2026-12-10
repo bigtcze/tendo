@@ -1,10 +1,6 @@
 # Recurrence contract
 
-status=canonical_version_independent
-source_of_truth=this_file
-consolidates=V1 PRODUCT/UX/TESTING/DEFINITION_OF_DONE recurrence content; V5_RECURRENCE_CONTRACT (migrated here); V2.1/V3/V4 recurrence and item-lifecycle scope and DoD bullets
-priority=P0
-scope=domain,application,storage,API,frontend,MCP
+This product-critical contract applies to domain, application, storage, API, frontend and MCP behavior.
 
 ## Definitions
 - Household timezone is an IANA zone. Recurrence uses household-local CALENDAR DATES, never UTC-hour arithmetic.
@@ -34,7 +30,7 @@ scope=domain,application,storage,API,frontend,MCP
 - Switching fixed <-> fluid does not rewrite completion history or silently move the current attention date.
 
 ## Completion, idempotency, undo
-- A completion requires a stable item/version/idempotency-key contract (API.md "Completion idempotency").
+- A completion requires a stable item/version/idempotency-key contract (API_CONTRACT.md "Completion idempotency").
 - An accepted command writes exactly one CompletionEvent and exactly one schedule transition in ONE DB transaction.
 - Duplicate identical requests return the original result. Conflicting simultaneous requests must not advance twice.
 - Undo/correct restores the EXACT previous due/attention state, recurrence anchor and completion-ledger semantics, recomputed from recorded facts, never from current UI values.
@@ -60,7 +56,7 @@ scope=domain,application,storage,API,frontend,MCP
 | daily fixed | due 2026-11-11, complete 2026-11-11 | 2026-11-12 |
 | weekly fixed | due 2026-12-30, complete 2026-12-30 | 2027-01-06 |
 
-These sample dates are REQUIRED behavioral decisions for v5, not unverified claims about the currently implemented engine. If a collision with an existing critical invariant is found, document it with a failing test and a reviewed compatibility/migration decision; never silently override historical data.
+These sample dates are REQUIRED behavioral decisions, not unverified claims about the currently implemented engine. If a collision with an existing critical invariant is found, document it with a failing test and a reviewed compatibility/migration decision; never silently override historical data.
 
 Additional examples (from product semantics, kept as tests):
 - Yearly item scheduled 2026-09-01, completed 2026-09-20 -> next 2027-09-01 (fixed).
@@ -82,14 +78,14 @@ Additional examples (from product semantics, kept as tests):
 - Date serialization and API contracts.
 - Property/randomized calendar tests enumerating intervals 1, 2, 3, 6, 12 months and 1, 7, 14 days, asserting strict progress and no anchor drift.
 - Explicit January/December year crossing.
-- Layers, all required in stable `required` CI (TESTING "Required CI target"):
+- Keep the following distinct verification layers in stable `required` CI (TEST_STRATEGY "Required CI target"). Cover every golden case at the smallest appropriate layer and exercise each relevant boundary for its own invariant; do not repeat the entire calendar table at every layer:
   - pure calendar function table-driven tests;
   - API/service tests;
   - real-PostgreSQL transactional, idempotency and concurrency tests;
   - Playwright actual Done/Undo flows;
   - MCP tool path.
 - Inject clock and timezone. No real time, no sleeps.
-- Property-based coverage per TESTING "Unit tests".
+- Property-based coverage per TEST_STRATEGY "Unit tests".
 
 ## Regression rule
 - The same-date monthly Done failure (completion retained the same date instead of advancing) is reproduced by a regression test that FAILS on pre-fix code before any implementation change. The fix is at the canonical application service, shared by UI, API and MCP.
@@ -98,8 +94,8 @@ Additional examples (from product semantics, kept as tests):
 - CZ/EN examples explain fixed vs after-completion cadence in simple household terms. No "policy", "anchor", "fluid", "after_completion" or ETag vocabulary in UI (UX.md "Language").
 
 ## Links
-- Lifecycle states and item states: see PRODUCT.md "Lifecycle".
-- Idempotency and ETag wire rules: API.md "Concurrency" and "Completions".
+- Lifecycle states and item states: see PRODUCT_SCOPE.md "Lifecycle".
+- Idempotency and ETag wire rules: API_CONTRACT.md "Concurrency" and "Completions".
 - Persistence transaction rules: ARCHITECTURE.md "Persistence and concurrency".
-- Test layers: TESTING.md.
+- Test layers: TEST_STRATEGY.md.
 - Done/undo acceptance: DEFINITION_OF_DONE.md "Items, recurrence and lifecycle".

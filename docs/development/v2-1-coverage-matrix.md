@@ -1,6 +1,6 @@
 # V2.1 requirements-to-tests coverage matrix
 
-> Historical record. It describes the V2.1 stage (released as `v2.1.0`) and is not the current UX or security contract. Current contracts: [UX](../../.autonomous/UX.md), [SECURITY](../../.autonomous/SECURITY.md).
+> Historical record. It describes the V2.1 stage (released as `v2.1.0`) and is not the current UX or security contract. Current contracts: [UX](../../.agents/UX.md), [SECURITY](../../.agents/SECURITY.md).
 
 **Snapshot:** inventory produced at `ba8cad1b114900463106a182b4c116468738c113`; historical reference check at `6e99e11`; gap statuses reconciled through `503c1c9` below. **Status:** living document; residuals are explicitly identified in row-specific notes and G12. **Produced:** source/spec/API/CI inventory; test symbols and UI/E2E titles below were checked by source grep/read. This document itself does not run suites: “present” means the test exists and is registered in the stated required layer; pass evidence is recorded only in the verification table at the end. Required-gate membership checked in `.github/workflows/required.yml` and `scripts/verify-local.sh`. CI=required job/layer, not claim that a specific named scenario is independently gated.
 

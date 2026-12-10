@@ -1,6 +1,6 @@
 # V3 design system — foundation (V3-06)
 
-> Historical record. It describes the V3 stage (released as `v3.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.autonomous/UX.md), [SECURITY](../../.autonomous/SECURITY.md).
+> Historical record. It describes the V3 stage (released as `v3.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.agents/UX.md), [SECURITY](../../.agents/SECURITY.md).
 
 > Superseded for visual tokens, typography, radii and control styling by [v4-design-system.md](v4-design-system.md) (V4-02). This document remains the V3 history and behavior reference.
 

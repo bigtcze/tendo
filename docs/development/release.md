@@ -5,13 +5,15 @@
 ## How a change reaches `main`
 
 1. Work on a focused branch; `main` is protected and accepts changes only through pull requests.
-2. Run the complete local gate: `bash scripts/dev-exec.sh -- bash scripts/verify-local.sh` (see [testing](testing.md)).
+2. Run the complete local gate: `mise run verify` (see [testing](testing.md)).
 3. Open a pull request. The `required` GitHub Actions workflow (`.github/workflows/required.yml`) must pass, and the branch must be current with `main`, before merge. It covers backend unit, race, and real-PostgreSQL integration tests; sqlc and API generation drift; OpenAPI validation; frontend checks; and production-image smokes for runtime, setup, database startup, OIDC, all three reverse proxies, backup and restore, the documented quick start, and the Playwright browser journeys.
 4. After merge, the same workflow runs on `main`. A red `main` is fixed before other work.
 
 The deployment smokes build the app from the checkout with `deploy/compose.build.yaml` layered over `compose.yaml`. Use the same override to run a local build: `docker compose -f compose.yaml -f deploy/compose.build.yaml up -d --build --wait`.
 
 ## Cut a release
+
+Release scheduling, approval and permission to publish are external to the repository. The following is the technical qualification and publication procedure for an authorized release. Never publish an empty or documentation-only release; releases must have meaningful user-facing, dependency, security or compatibility changes. Independently review notes and candidate evidence; review outstanding PRs and document any genuine unresolved prerequisite before publication.
 
 1. Choose the version with [semantic versioning](https://semver.org/). A change that needs manual action from self-hosters, or breaks `/api/v1` clients, is a new major version.
 2. In a pull request, add the release notes as `docs/releases/vX.Y.Z.md`. Write them for the people who run Tendo: what changed for them, anything they must do when updating, and known limitations. Do not paste the commit list. Under a **Security** heading, list every publicly known vulnerability that the release fixes in Tendo's own code or in what the image ships (Go toolchain, modules, npm packages built into the frontend, the runtime base image), by its CVE or Go vulnerability ID, with one line on who is affected. Find them with `govulncheck -mode=binary` on the previous release's binary and a container scanner on its image, and compare with the new build. Development-only tools are not listed.

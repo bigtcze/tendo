@@ -1,6 +1,6 @@
 # V2 UX and scale audit
 
-> Historical record. It describes the V2 stage (released as `v2.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.autonomous/UX.md), [SECURITY](../../.autonomous/SECURITY.md).
+> Historical record. It describes the V2 stage (released as `v2.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../.agents/UX.md), [SECURITY](../../.agents/SECURITY.md).
 
 status=baseline_2026-10-16
 source_commit=e802241 (v1.0.0 + V2 authorization)

@@ -5,7 +5,7 @@ source_commit=5bd7647 (application code identical to published v4.0.0 UI; the ba
 harness committed alongside this document, and its frontend and backend are unchanged from 5bd7647)
 approval=none. No human has reviewed, approved or user-tested anything in this document. The chosen direction is an
 agent decision based on the evidence below and stays open to the owner's override.
-governing=`.autonomous/UX.md` ("Production screenshot workflow", "Visual direction"; it carries the former V5 design
+governing=`.agents/UX.md` ("Production screenshot workflow", "Visual direction"; it carries the former V5 design
 brief). Historical V4 reference PNGs are not evidence here.
 
 ## 1. Method
@@ -385,14 +385,14 @@ above, not taste.
 **Maturity benchmark (brief step 2).** The former brief asked to benchmark the information-architecture discipline
 of mature task apps (Things 3) and dense but clear tools (Linear), principles only. No such app was opened or measured
 for this audit, so no claim is made about how either direction compares to them. The principles used as the yardstick
-in this section are the ones `.autonomous/UX.md` states directly: one obvious primary action per context; compact
+in this section are the ones `.agents/UX.md` states directly: one obvious primary action per context; compact
 title with the primary action on the same line and no promotional heading or tagline; no repeated status words or
 pills on every row; no decorative cards or generic AI dashboard visuals; 44 px touch targets; no phone-width column
 in a wide empty canvas. Each row of the table above applies one of these to a measured or visible difference.
 
 **B's strengths:** it keeps every v4 accessibility guarantee intact (no target regressions), its header search is a
 real usability gain on desktop, it is the smaller, safer diff, and its admin rows read well. **B's weakness:** it
-restyles v4 rather than restructuring it. The grammar `.autonomous/UX.md` rejects survives on every screen B covers:
+restyles v4 rather than restructuring it. The grammar `.agents/UX.md` rejects survives on every screen B covers:
 bordered panels around facts, actions and history; icon tiles, per-row outlined Done buttons and the pill row on Home;
 uppercase eyebrows and decorative subtitles on detail and admin; and People, Members and Account are untouched. The
 wide 1920 rows are harder to scan than v4's, and the Czech switcher truncates to one letter at 320 px.

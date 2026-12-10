@@ -1,11 +1,5 @@
 # Code quality and maintainability policy
 
-status=canonical_version_independent
-source_of_truth=this_file
-applies=all_future_changes
-sources=go.dev/wiki/CodeReviewComments, google.github.io/styleguide/go/guide.html, react.dev/reference/rules, eslint.org/docs/latest/rules
-historical_evidence=docs/development/v2-1-maintainability-audit.md (V2.1 findings; read-only history, not an ongoing authority)
-
 ## Core engineering principles
 - Optimize for future maintainers: readable, correct, cohesive, explicit code with minimal moving parts.
 - Prefer straightforward idiomatic code over clever abstractions, design-pattern ceremony, deep indirection or micro-files.
@@ -52,9 +46,9 @@ historical_evidence=docs/development/v2-1-maintainability-audit.md (V2.1 finding
 - Significant high-risk smells and tangled oversized files are actually refactored and verified through reviewed PRs. A report, TODO list or formatting pass is not enough.
 - Release-blocking maintainability findings are fixed, not relabeled as low severity to claim completion. Remaining minor debt is documented with a justification.
 - Cleanup never changes intended behavior and never weakens tests to pass CI.
-- Existing contracts, migrations and user outcomes are preserved during refactoring (TESTING.md "Quality bar").
+- Existing contracts, migrations and user outcomes are preserved during refactoring (TEST_STRATEGY.md "Quality bar").
 
 ## Links
-- Test strength and layers: TESTING.md
+- Test strength and layers: TEST_STRATEGY.md
 - Release gates including maintainability: DEFINITION_OF_DONE.md "Tests and quality"
 - Architecture boundaries: ARCHITECTURE.md

@@ -1,6 +1,6 @@
 # V4 design references
 
-> Historical record. It describes the V4 stage (released as `v4.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../../.autonomous/UX.md), [SECURITY](../../../.autonomous/SECURITY.md).
+> Historical record. It describes the V4 stage (released as `v4.0.0`) and is not the current UX or security contract. Current contracts: [UX](../../../.agents/UX.md), [SECURITY](../../../.agents/SECURITY.md).
 
 The two images here are the human-approved V4 Modern Everyday design references. Both are AI visual concepts. Neither is a screenshot of Tendo, so do not use them as evidence of an implemented feature, and do not use them in the README or release notes.
 

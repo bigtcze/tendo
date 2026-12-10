@@ -1,13 +1,8 @@
 # Security and identity contract
 
-status=canonical_version_independent
-source_of_truth=this_file
-sources_consolidated=V1 PRODUCT/DEFINITION_OF_DONE identity and security items; V2.1 identity scenario families; V4_SCOPE and V4_DEFINITION_OF_DONE identity, OIDC, password-reset and admin items; V5_SECURITY_AND_MCP; V5_SCOPE account and MCP items
-authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this file is the technical contract
-
 ## Identity model
 - UserAccount is a GLOBAL identity. It may have a local login/password, an OIDC identity, or both.
-- Household membership is many-to-many: user <-> household, one household-scoped role per membership. Roles are `admin` and `member`. The former V1 `owner` role is retired in favour of household admin (see "Migration").
+- Household membership is many-to-many: user <-> household, one household-scoped role per membership. Roles are `admin` and `member`. The former V1 `owner` role is retired in favour of household admin (see "Migration compatibility").
 - Instance administrator is an independent, explicitly granted, installation-wide capability. It is NOT implied by household admin and is never granted by invitation, OIDC claims or household role edits.
 - Household admin has no implicit cross-household authority.
 - A tracked person subject needs no login.
@@ -18,7 +13,7 @@ authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this fil
 - The current household MUST be explicitly selected and validated on the server, regardless of frontend state.
 - Route IDs, SQL filters, search, subject references, completion history and counts MUST enforce the household boundary.
 - Stale sessions, stale roles and membership removal are tested and take effect on the next request.
-- 404/403 policy is consistent and must not leak inaccessible resource details (API.md "Security").
+- 404/403 policy is consistent and must not leak inaccessible resource details (API_CONTRACT.md "Security").
 - Protection is enforced in the backend. UI disabled buttons do not count as protection.
 - Last-admin protection (atomic under concurrency):
   - the last active instance administrator cannot be demoted, removed or deleted;
@@ -29,16 +24,16 @@ authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this fil
 - Passwords use a modern password hash. Never reversible or plaintext.
 - Browser auth uses secure HttpOnly cookies. No long-lived bearer token in localStorage.
 - Local password sign-in keeps working when OIDC is unavailable.
-- Local password change (V5):
+- Local password change:
   - requires a LOCAL authenticated session, the current password, CSRF/origin protection and rate limiting;
   - a session established via OIDC cannot use this flow, even if the account also has a local password;
   - on success, other sessions and tokens are invalidated as appropriate.
-- Admin CLI password reset (V5):
+- Admin CLI password reset:
   - target command shape `tendo users set-password --login ...`, interactive; the implemented command and its usage are documented in admin docs when shipped;
   - no password in argv, `ps`, shell history or logs; no cleartext in logs;
   - admin access is restricted through container/SSH access;
   - resets and revokes sessions and tokens.
-- Admin-initiated password reset for local-password accounts (V4):
+- Admin-initiated password reset for local-password accounts:
   - only instance/household admins acting within the same household; only accounts with a local password;
   - single-use, time-limited reset token stored hashed, shown ONCE; no email service;
   - throttled; audited; CSRF/authorization checked;
@@ -52,7 +47,7 @@ authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this fil
 - OIDC login alone never grants household membership. Membership requires an explicit invitation.
 - OIDC never grants instance-admin or household-admin rights by default or from claims.
 - Just-in-time (JIT) account creation: a first successful OIDC login creates an account idempotently, bound to (issuer, subject). The user then sees a working signed-in state and, if not yet a member, a "join household by invitation" screen.
-- Email matching (V4 provenance model):
+- Email matching and provenance:
   - Email is an optional, provenance-tracked attribute with a verification flag.
   - Obtain `email` and `email_verified` claims, or validated userinfo with the identical `sub`.
   - When BOTH sides have established email ownership, the match is unique and no conflicting identity binding exists, verified matching email MUST automatically attach OIDC to the existing account instead of creating a duplicate. Automatic attachment is permitted ONLY under these conditions; JIT creation must not bypass this resolution or unsafe-case recovery.
@@ -73,7 +68,7 @@ authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this fil
 ## Household operations and account lifecycle
 - Instance admin creates households, assigns and removes members, changes scoped roles and can delete accounts.
 - Household admin manages only their own household within granted permissions.
-- User account deletion (V5):
+- User account deletion:
   - an explicit, confirmed, destructive action;
   - revokes sessions, OIDC links and MCP credentials;
   - removes or anonymizes personal fields while retaining required non-identifying household completion history and references;
@@ -81,14 +76,14 @@ authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this fil
   - transaction and retention decisions are documented and tested.
 - Stable historical task references are preserved.
 
-## Invitations (V5 cleanup)
+## Invitations
 - Cancelled or revoked invitations must not persist as secret-bearing rows. Remove the active token and optionally record a minimal redacted audit event.
 - Expired invitations are purged by bounded-retention cleanup that handles the concurrent accept/revoke race.
 - Migration purges existing cancelled/revoked rows with secrets while preserving history separately from invite tokens.
 - Expired invitations are hidden from all frontend lists, pages and counts, even when backend cursor pagination includes them. Audit history stays intact.
 - Invitation acceptance is race-tested against revocation.
 
-## MCP (per-user OAuth, V5)
+## MCP (per-user OAuth)
 - MCP runs over HTTPS (deployment terminates TLS at the reverse proxy) using Streamable HTTP. Use standard libraries; no speculative identity framework.
 - Protocol: validate the MCP authorization revision appropriate to supported clients. Advertise Protected Resource Metadata and OAuth Authorization Server Metadata as required. Issue OAuth codes with PKCE. Use correct redirect and client-registration strategy. Access tokens are short-lived and audience-bound. Support refresh, rotation, revocation and replay protection where provided.
 - OIDC login authenticates the human at the authorization step only. Never accept an upstream OIDC ID token as a Tendo MCP bearer token.
@@ -118,17 +113,22 @@ authority=AGENTS "Authority" and GUARDRAILS remain binding for process; this fil
 - Config validation fails clearly on unsafe production settings.
 - Container runs non-root with explicit writable paths.
 
-## Migration from v4 (V5)
+## Migration compatibility
 - Preserve stable v4 user IDs, household IDs, OIDC issuer/sub bindings, login credentials, tasks, persons/subjects and ledger entries.
 - Initial instance administrator: identify the existing v4 owner/bootstrap authority using documented evidence. Do NOT grant instance-wide rights to every household admin by assumption.
 - If an unambiguous mapping is not possible, FAIL CLOSED and provide a safe explicit CLI setup/recovery path.
 - The migration is reviewed; no silent data overrides.
 
+## Supply chain and vulnerability response
+- Keep dependency and toolchain locks synchronized; review dependency provenance, licenses, maintenance and security advisories. Use the existing pinned and checksum-verified tooling, least-privilege CI and dependency checks; do not bypass security checks or weaken protections to get green CI.
+- Release artifacts require verified build provenance as specified in RELEASE_QUALITY.md. Never expose signing credentials or grant remote permissions without explicit owner authorization.
+- Report vulnerabilities privately using `.github/SECURITY.md`; never disclose exploitable details in public issues or PRs before coordinated disclosure. Follow the documented maintainer response and release process.
+
 ## Required review
 - A security design review is required before any schema or OAuth change. It documents trust boundaries, refusal cases and the no-surprise migration from released v4.0.0.
 
 ## Links
-- Household scoping in storage and API: ARCHITECTURE "Identity and data scoping", API.md "Resource hierarchy".
-- Session and CSRF HTTP rules: API.md "Security".
-- Negative test requirements: TESTING.md "Security and identity tests".
+- Household scoping in storage and API: ARCHITECTURE "Identity and data scoping", API_CONTRACT.md "Resource hierarchy".
+- Session and CSRF HTTP rules: API_CONTRACT.md "Security".
+- Negative test requirements: TEST_STRATEGY.md "Security and identity tests".
 - Acceptance: DEFINITION_OF_DONE.md "Identity, household and security".

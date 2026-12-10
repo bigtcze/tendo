@@ -26,7 +26,7 @@ func policy(unit schedule.Unit, n int, mode schedule.Mode) *schedule.Policy {
 	return &schedule.Policy{Enabled: true, Interval: schedule.Interval{Value: n, Unit: unit}, Mode: mode}
 }
 
-// Golden is the golden-case table of .autonomous/V5_RECURRENCE_CONTRACT.md, row for row.
+// Golden is the golden-case table of .agents/RECURRENCE.md, row for row.
 func Golden() []Case {
 	monthly := policy(schedule.UnitMonth, 1, schedule.ModeFixed)
 	return []Case{

@@ -1,19 +1,12 @@
 # UX contract
 
-status=canonical_version_independent
-source_of_truth=this_file
-target=consumer_family_app
-style=calm_simple_responsive_professional
-reference=mature_consumer_task_apps_and_disciplined_admin_UI_principles_only; no cloning of proprietary design
-native_mobile_app=no
-visual_direction=this_file "Visual direction"
+Tendo is a calm, simple, responsive consumer household application, not a native mobile app. Learn from mature consumer task apps and disciplined admin interfaces without copying proprietary designs.
 
 ## North star
 Complexity belongs in the system, not in the interface. Tendo is a household tool, not work software. A normal user does not need to understand recurrence engines, states, APIs or integrations.
 
 ## Visual direction
 - This contract incorporates the owner-authorized refined household visual direction and governs every new visual decision. Earlier briefs and reference images remain historical context in Git only, never current visual targets or production evidence.
-- Older palette, font and layout values (for example the V4 Inter/petrol-teal reference palette) are historical. They are not new targets. A future change of them needs its own reviewed decision.
 - Tokens: a small shared system. Typography, spacing scale 4/8/12/16/24/32, color roles (text, surface, border, accent, semantic statuses), radius, focus, hover, pressed, disabled, loading, error and success states, system/light/dark.
 - No gradients, glassmorphism, decorative cards, KPI tiles, charts, gamification, emoji UI, random icons, badge clutter, fake analytics or "generic AI dashboard" visuals.
 - Color communicates status. Status is always also conveyed by text, icon or shape.
@@ -55,7 +48,7 @@ Default path: 1 title, 2 subject, 3 optional attention date, 4 Repeat toggle, 5 
 
 ## Scale
 - Realistic states to verify: empty, 1, 10, 100, 1000+ items.
-- Search, filters and sort operate on the complete matching dataset, not the loaded page (API.md "Collections").
+- Search, filters and sort operate on the complete matching dataset, not the loaded page (API_CONTRACT.md "Collections").
 - Practical performance with 1000+ items on ordinary commodity and mobile devices: no unbounded DOM, no eager fetching of all records, no N+1 requests.
 - Measure realistic large-backlog behavior before optimizing.
 
@@ -116,8 +109,8 @@ Default path: 1 title, 2 subject, 3 optional attention date, 4 Repeat toggle, 5 
 - Starter or template source and license are documented.
 
 ## Links
-- Product behavior: PRODUCT.md
+- Product behavior: PRODUCT_SCOPE.md
 - Recurrence wording and mechanics: RECURRENCE.md
 - Code structure of UI: CODE_QUALITY.md
-- Visual regression and accessibility tests: TESTING.md
+- Visual regression and accessibility tests: TEST_STRATEGY.md
 - UX acceptance: DEFINITION_OF_DONE.md "User experience"

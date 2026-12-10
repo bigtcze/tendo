@@ -1,20 +1,6 @@
 # Product contract
 
-status=canonical_version_independent
-source_of_truth=this_file
-scope=household_life_backlog
-multiuser=yes
-household_scoped=yes
-external_integrations_required=no
-auth=local_plus_optional_oidc
-oidc_target=PocketID_and_standards_compliant_OIDC
-registration_default=closed_after_initial_admin; new access by explicit invitation
-native_mobile_app=no
-web=responsive
-product_thesis=CHARTER.md
-recurrence_rules=RECURRENCE.md (single source for all schedule, completion and undo semantics)
-security_rules=SECURITY.md
-visual_rules=UX.md
+Tendo is a responsive, self-hosted, multi-user household backlog. Basic use requires no external integration. Local authentication works without an identity provider; optional standards-compliant OIDC includes Pocket ID. Registration closes after initial administration; further access requires explicit invitation. See `CHARTER.md`, `SECURITY.md`, `RECURRENCE.md` and `UX.md` for the corresponding contracts.
 
 ## Identity and households
 UserAccount
@@ -31,10 +17,10 @@ Household
 HouseholdMembership
 - Many-to-many: a user may belong to several households, each with a household-scoped role.
 - Roles: `admin` (manages the household within granted permissions) and `member`.
-- The former V1 `owner` role is the household admin role after migration (SECURITY.md "Migration from v4").
+- The former V1 `owner` role is the household admin role after migration (SECURITY.md "Migration compatibility").
 - Instance administrator is an installation-wide capability, not a membership role. It is granted explicitly, never by invitation, OIDC claims or household role edits (SECURITY.md "Identity model").
 
-Contract (v5 target; implementation status is evidence in release Issues, not claimed here):
+Contract (implementation status must be established by actual evidence, not by this document):
 - The app lets a user switch the active household. The active household is always validated on the server.
 - Instance admin creates households, assigns and removes members, changes scoped roles and can delete accounts.
 - Household admin manages only their own household.
@@ -134,14 +120,14 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 
 ## Search, filters and scale
 - Search and filters operate on the full matching household collection, with stable cursor pagination and truthful counts.
-- Practical performance with 1000+ items is required (TESTING.md, UX.md "Scale").
+- Practical performance with 1000+ items is required (TEST_STRATEGY.md, UX.md "Scale").
 
 ## Localization
-- Czech and English UI from day one. Strings live in locale resources, not in backend business logic.
+- Czech and English UI. Strings live in locale resources, not in backend business logic.
 - Human wording only (UX.md "Language").
 
 ## MCP access
-- Per-user, OAuth-protected MCP. Full rules in SECURITY.md "MCP (per-user OAuth, V5)".
+- Per-user, OAuth-protected MCP. Full rules in SECURITY.md "MCP (per-user OAuth)".
 
 ## Deployment
 - Docker Compose with exactly two services (ARCHITECTURE "Deployment and startup").
@@ -149,10 +135,10 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 - Backup and restore are documented and smoke-tested (DOCUMENTATION).
 
 ## Explicitly deferred or excluded
-Not part of the product unless a future release explicitly authorizes it:
+Not part of the product unless an explicitly owner-authorized change modifies its scope:
 - AI provider, document upload and extraction, OCR, chat, automation rules, templates marketplace
 - Nextcloud per-user storage, calendar sync, email inbox
 - Notification configuration, delivery and channels, push
 - Analytics, telemetry, gamification, charts, dashboards
 - Unrelated authentication methods, native mobile app, framework rewrites
-- Post-V1 directions: ROADMAP.md (direction only, not permission)
+- Future work and release scope are tracked in GitHub issues; see ROADMAP.md. Do not implement deferred capabilities without explicit authorization.
