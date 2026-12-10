@@ -95,7 +95,7 @@ The table mirrors `backend/go.mod` (rows re-synchronized on 2026-11-20 when the 
 
 The test-provider Dockerfile under `backend/test/` is explicitly included by overriding the recommended test-directory exclusions. Compose overrides without images still remain supported package-file locations. Documentation versions, shell installer comparisons, PostgreSQL client-major assertions and generated headers are not rewritten automatically. Different datasources may publish at different times, so grouping does **not** promise a complete synchronized upgrade.
 
-Hosted Renovate cannot safely be assumed to execute arbitrary `postUpgradeTasks`; none are configured. Renovate treats `mise lock` as an unsafe execution, so a `mise.toml` proposal may arrive without a refreshed `mise.lock`; required CI then fails at `mise install --locked` until the developer refreshes the lock, which is the intended fail-closed boundary. The autonomous developer finishes incomplete proposals following `.autonomous/FLOW.md` **Dependency maintenance** and the [Dependency PR procedure](#dependency-pr-procedure) below, which require open-PR triage, candidate-branch toolchain provisioning, migration/release-note review, the complete native local gate, protected merge and green main CI. Agent/controller instructions are unchanged.
+Hosted Renovate cannot safely be assumed to execute arbitrary `postUpgradeTasks`; none are configured. Renovate treats `mise lock` as an unsafe execution, so a `mise.toml` proposal may arrive without a refreshed `mise.lock`; required CI then fails at `mise install --locked` until the developer refreshes the lock, which is the intended fail-closed boundary. Incomplete proposals are finished following the [Dependency PR procedure](#dependency-pr-procedure) below, which require open-PR triage, candidate-branch toolchain provisioning, migration/release-note review, the complete native local gate, protected merge and green main CI.
 
 ### Merge policy
 
@@ -115,16 +115,18 @@ For extraction/lookup diagnostics, use the official Renovate CLI with `--platfor
 
 ## Dependency PR procedure
 
-Agent-facing procedure for every dependency PR (human, Renovate or self-opened). Priority rules (when a dependency PR goes first, P0/red `main`/security exceptions) live in `.autonomous/FLOW.md` "Dependency maintenance".
+Procedure for every dependency PR (human, Renovate or self-opened). Scheduling and prioritization are external. Red main and security defects must not be hidden by unrelated dependency updates.
 
-1. Run every tool through `scripts/dev-exec.sh`; it installs the checked-out branch's `mise.toml` pins, verified against `mise.lock`, in a private user cache. Never install candidate versions globally, edit shell profiles, or change controller/OpenCode runtimes.
+1. Run every tool through `scripts/dev-exec.sh`; it installs the checked-out branch's `mise.toml` pins, verified against `mise.lock`, in a private user cache. Never install candidate versions globally, edit shell profiles, or change unrelated runtime services.
 2. Read the upstream release notes for every bumped version; for a major, read the migration guide and record behavior changes under a migration-notes heading in this file.
 3. Keep `mise.toml`, `mise.lock` and the matching image/workflow pins in sync ("Upgrading a pin" above). Verify new lock or mise checksums against the upstream published digests, never a local download alone.
 4. Diagnose each failing required check to root cause: read the failing job log, reproduce locally through the wrapper, then fix code/tests/generated output. Never weaken tests, pin backwards silently, or retry to green.
 5. Run the complete gate: `scripts/dev-exec.sh -- bash scripts/verify-local.sh`.
-6. Merge only through normal protection; afterwards verify green `main` CI (`.autonomous/FLOW.md` Work step 15).
+6. Merge only through normal protection; afterwards verify green `main` CI.
 
 ### Renovate PRs
+
+- When Renovate reports an npm "artifact update problem" (e.g. EALLOWREMOTE), `npm ci` fails on the stale lockfile: sync only the bumped packages' lock entries via the wrapper (`npm install --package-lock-only`, then drop unrelated churn such as newly materialized optional bundle deps), confirm `npm ci` and `npm ls`, run the full gate, push to the Renovate branch.
 
 - Patch/minor with green required CI: review the diff and release notes, then merge normally.
 - Renovate stops updating a branch once it has non-Renovate commits. If a migration needs code changes, push fixes to the Renovate branch only when that PR is the single focused change; otherwise close it and open a focused migration PR that supersedes it, and reference it.
