@@ -124,7 +124,7 @@ describe('Account household section', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Váš účet' })).toBeVisible();
     const section = await householdSection();
     expect(within(section).getByRole('heading', { level: 2, name: 'Domácnost' })).toBeVisible();
-    expect(within(section).getByText('Jste členem domácnosti Veselí. Pokud ji opustíte, ztratíte přístup ke všemu v ní.')).toBeVisible();
+    expect(within(section).getByText('Jste členem domácnosti Veselí. Opuštěním domácnosti ztratíte přístup ke všem jejím datům.')).toBeVisible();
     expect(within(section).getByRole('button', { name: 'Opustit domácnost' })).toBeVisible();
   });
 });

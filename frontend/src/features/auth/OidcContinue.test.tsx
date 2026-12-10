@@ -235,7 +235,7 @@ describe('OIDC continue interstitial', () => {
     installFakeServer({ ...signedOut, ...provider, 'GET /api/v1/auth/oidc/pending': pendingStatus() });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Dokončete přihlášení přes Pocket ID' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Vytvořit nový účet v Tendu' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Vytvořit účet' })).toBeVisible();
   });
 });
 

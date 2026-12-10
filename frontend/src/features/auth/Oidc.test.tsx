@@ -339,7 +339,7 @@ describe('account screen', () => {
   it('offers an in-page language switch in English and Czech', async () => {
     for (const [locale, title, body, activeLabel, nextLabel] of [
         ['en', 'Language', 'Choose the language you’d like to use in Tendo.', 'English', 'Čeština'],
-      ['cs', 'Jazyk', 'Vyberte si jazyk, ve kterém chcete Tendo používat.', 'Čeština', 'English'],
+      ['cs', 'Jazyk', 'Jazyk uživatelského rozhraní.', 'Čeština', 'English'],
     ]) {
       localStorage.setItem('tendo.locale', locale);
       window.history.replaceState(null, '', '/account');

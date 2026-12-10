@@ -1747,7 +1747,7 @@ describe('Czech', () => {
     const form = await screen.findByRole('form', { name: 'Upravit: Anna' });
     expect(within(form).queryByRole('combobox')).not.toBeInTheDocument();
     expect(within(form).queryByRole('radiogroup')).not.toBeInTheDocument();
-    expect(within(form).getByText(/členem domácnosti/)).toBeVisible();
+    expect(within(form).getByText(/člena domácnosti/)).toBeVisible();
     await userEvent.click(within(form).getByRole('button', { name: 'Zrušit' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Přidat' }));
     expect(within(await screen.findByRole('form', { name: 'Přidat osobu nebo věc' })).queryByRole('combobox')).not.toBeInTheDocument();
@@ -1761,7 +1761,7 @@ describe('Czech', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Přidat' }));
     await userEvent.type(screen.getByLabelText('Jméno nebo název'), 'Anna');
     await userEvent.click(within(screen.getByRole('form', { name: 'Přidat osobu nebo věc' })).getByRole('button', { name: 'Přidat' }));
-    expect(await screen.findByText('Nepodařilo se ověřit, že se to uložilo.')).toBeVisible();
+    expect(await screen.findByText('Uložení se nepodařilo ověřit.')).toBeVisible();
   });
 
   it('renders the screen, types and actions in Czech', async () => {

@@ -161,12 +161,12 @@ describe('members and invitations', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 
-  it('lets the long Czech invite action wrap on a narrow screen', async () => {
+  it('lets the Czech invite action wrap on a narrow screen', async () => {
     localStorage.setItem('tendo.locale', 'cs');
     installFakeServer(defaults());
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Členové domácnosti' }));
     const main = screen.getByRole('main');
-    const action = await within(main).findByRole('button', { name: 'Vytvořit odkaz s pozvánkou' });
+    const action = await within(main).findByRole('button', { name: 'Vytvořit pozvánku' });
     expect(action).toHaveClass('whitespace-normal', 'w-full');
   });
 

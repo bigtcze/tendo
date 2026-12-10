@@ -760,7 +760,7 @@ describe('localization', () => {
       [householdPath]: json(200, household),
     });
     renderApp();
-    expect(await screen.findByText('Teď nic nevyžaduje pozornost.')).toBeVisible();
+    expect(await screen.findByText('Momentálně není co řešit')).toBeVisible();
     expect(await findSignOut('Odhlásit se')).toBeVisible();
   });
 });

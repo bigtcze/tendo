@@ -1430,15 +1430,15 @@ describe('item details', () => {
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Draft title');
     await act(async () => { setterRef.current?.('cs'); });
     expect(await screen.findByRole('form', { name: 'Upravit položku' })).toBeVisible();
-    expect(screen.getByLabelText('Co je potřeba zařídit?')).toHaveValue('Draft title');
+    expect(screen.getByLabelText('Název položky')).toHaveValue('Draft title');
     await userEvent.click(screen.getByRole('button', { name: 'Uložit změny' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
     await act(async () => release(json(200, item({ title: 'Draft title' }))));
-    await screen.findByText('Položka byla změněna.');
-    expect(screen.getByText('Položka byla změněna.')).toHaveFocus();
+    await screen.findByText('Změny byly uloženy.');
+    expect(screen.getByText('Změny byly uloženy.')).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Upravit' }));
     const secondForm = await screen.findByRole('form', { name: 'Upravit položku' });
-    await userEvent.clear(screen.getByLabelText('Co je potřeba zařídit?')); await userEvent.type(screen.getByLabelText('Co je potřeba zařídit?'), 'Second changed title');
+    await userEvent.clear(screen.getByLabelText('Název položky')); await userEvent.type(screen.getByLabelText('Název položky'), 'Second changed title');
     await userEvent.click(within(secondForm).getByRole('button', { name: 'Uložit změny' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[1]!.body)).toEqual({ title: 'Second changed title' });
@@ -1462,7 +1462,7 @@ describe('item details', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Otevřít položku Renew passport' }));
     expect(await screen.findByRole('heading', { name: 'Renew passport' })).toBeVisible();
     const lastDone = document.querySelector('[data-item-fact="lastDone"]')!;
-    expect(lastDone.querySelector('dt')).toHaveTextContent('Naposledy hotovo');
+    expect(lastDone.querySelector('dt')).toHaveTextContent('Naposledy dokončeno');
     const lastDoneValue = lastDone.querySelector('dd')!;
     expect(lastDoneValue).toHaveTextContent('10. 10. 2025');
     expect(lastDoneValue).toBeVisible();

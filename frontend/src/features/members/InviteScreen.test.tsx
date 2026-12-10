@@ -265,7 +265,7 @@ describe('invitation acceptance', () => {
 
   it('renders invite screen text in Czech', async () => {
     localStorage.setItem('tendo.locale', 'cs'); window.history.replaceState(null, '', `/invite#${token}`); installFakeServer(signedOutRoutes()); renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Někdo vás pozval do Tenda' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pozvánka do domácnosti' })).toBeVisible();
   });
 
   it('empty login shows and focuses the login field error without accepting', async () => {

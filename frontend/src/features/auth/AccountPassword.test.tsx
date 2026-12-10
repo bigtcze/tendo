@@ -271,7 +271,7 @@ describe('Account password section', () => {
     expect(within(main()).getByRole('heading', { level: 2, name: 'Heslo' })).toBeVisible();
     expect(within(main()).getByLabelText('Současné heslo')).toBeVisible();
     expect(within(main()).getByLabelText('Nové heslo')).toBeVisible();
-    expect(within(main()).getByLabelText('Zadejte nové heslo znovu')).toBeVisible();
+    expect(within(main()).getByLabelText('Potvrzení nového hesla')).toBeVisible();
     expect(within(main()).getByText('Použijte 15 až 128 znaků.')).toBeVisible();
     expect(within(main()).getByRole('button', { name: 'Změnit heslo' })).toBeVisible();
   });

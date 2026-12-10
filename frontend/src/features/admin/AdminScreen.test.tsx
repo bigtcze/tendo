@@ -694,7 +694,7 @@ describe('Admin center', () => {
     const navCs = screen.getByRole('navigation', { name: 'Navigace domácnosti' });
     await waitFor(() => expect(within(navCs).getByRole('link', { name: 'Správa' })).toHaveAttribute('href', '/admin'));
     await waitFor(() => expect(rowOf('petr')).toHaveTextContent('Člen'));
-    expect(screen.getByRole('button', { name: 'Jmenovat správcem: petr' })).toHaveTextContent('Jmenovat správcem');
+    expect(screen.getByRole('button', { name: 'Nastavit jako správce: petr' })).toHaveTextContent('Nastavit jako správce');
     // Membership actions speak Czech too: removal for someone else, leaving for the viewer's own row.
     expect(screen.getByRole('button', { name: 'Odebrat z domácnosti: petr' })).toHaveTextContent('Odebrat z domácnosti');
     expect(screen.getByRole('button', { name: 'Opustit domácnost: anna' })).toHaveTextContent('Opustit domácnost');

@@ -380,6 +380,6 @@ describe('one account’s AI apps', () => {
     renderAt({ [readPath]: answer(policy({ enabled: false, effectiveScopes: [] }), 1) });
     expect(await screen.findByRole('radio', { name: 'Nepovoleno' })).toBeChecked();
     expect(screen.getByRole('heading', { level: 1, name: 'AI aplikace tohoto účtu' })).toBeVisible();
-    expect(screen.getByText('Nic. Aplikace teď s Tendem pro tento účet pracovat nemohou.')).toBeVisible();
+    expect(screen.getByText('Žádný přístup. AI aplikace tohoto účtu nyní nemohou Tendo používat.')).toBeVisible();
   });
 });
