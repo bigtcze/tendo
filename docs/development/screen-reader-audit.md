@@ -4,7 +4,7 @@ Run an additional, opt-in production-build screen-reader check with
 `source ~/.config/tendo-test/env` (private file; do not print it), then:
 
 ```bash
-TENDO_SR_AUDIT_DIR=/tmp/opencode/tendo-orca-audit bash scripts/dev-exec.sh -- bash scripts/e2e-smoke.sh
+TENDO_SR_AUDIT_DIR=/tmp/tendo-orca-audit bash scripts/dev-exec.sh -- bash scripts/e2e-smoke.sh
 ```
 
 The mode is mutually exclusive with `TENDO_README_SCREENSHOT` and

@@ -6,7 +6,7 @@ import test from 'node:test'
 import { parse } from 'yaml'
 import { httpMethods, operationParameters, resolve } from './openapi-doc.mjs'
 
-// The /api/v1 contract may only grow (.autonomous/API.md "Contract-first").
+// The /api/v1 contract may only grow (.agents/API_CONTRACT.md "Contract-first").
 // The baseline is the published v4.0.0 contract, vendored byte for byte so the
 // check runs in a shallow CI checkout without tags. Its git blob ID pins it to
 // `git rev-parse v4.0.0:api/openapi.yaml`; after a release, add that release's
