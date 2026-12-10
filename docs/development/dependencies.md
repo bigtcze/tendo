@@ -35,7 +35,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | `github.com/apapsch/go-jsonmerge/v2` | v2.0.0 | indirect; required by `oapi-codegen/runtime`; MIT |
 | `github.com/google/jsonschema-go` | v0.4.3 | direct; MCP SDK tool schemas, imported by the MCP tool packages; MIT |
 | `github.com/google/uuid` | v1.6.0 | indirect; required by `oapi-codegen/runtime`; BSD-3-Clause |
-| `github.com/jackc/puddle/v2` | v2.2.3 | indirect |
+| `github.com/jackc/puddle/v2` | v2.2.4 | indirect |
 | `github.com/segmentio/asm` | v1.1.3 | indirect; MCP SDK JSON decoding; MIT |
 | `github.com/segmentio/encoding` | v0.5.4 | indirect; MCP SDK JSON decoding; MIT |
 | `github.com/yosida95/uritemplate/v3` | v3.0.2 | indirect; MCP SDK resource templates (unused by Tendo); BSD-3-Clause |
