@@ -64,6 +64,10 @@ describe('shell brand assets', () => {
       if (expected.type) expect(attribute(link!, 'type'), `rel="${expected.rel}" type`).toBe(expected.type);
       expect(() => readPublic(expected.href), `public${expected.href}`).not.toThrow();
     }
+    // Browsers fetch the manifest with credentials omitted unless the link asks for them, so an authenticating
+    // reverse proxy would never see its session cookie on this same-origin request.
+    const manifestLink = links.find((candidate) => attribute(candidate, 'rel') === 'manifest')!;
+    expect(attribute(manifestLink, 'crossorigin'), 'rel="manifest" crossorigin').toBe('use-credentials');
   });
 
   it('declares light and dark theme colours from the paper token', () => {
