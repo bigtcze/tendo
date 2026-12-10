@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-The complete local gate targets Go 1.27.5, a C compiler (`gcc`) for race-enabled tests, Python 3, Node.js 26.13.0 with npm, native PostgreSQL `psql` 18, native `sqlc` 1.31.1, and Playwright 1.64.1 with its matching Chromium, Firefox and WebKit browsers. Repository-pinned generators and test tools include oapi-codegen v2.8.2 (run by `api/Makefile` with `go run`), openapi-typescript 7.13.0 and `@playwright/test` 1.64.1. Node 22.22.2+ remains compatible with package engines; CI and the Docker web build use Node 26.13.0. See [dependency and toolchain inventory](dependencies.md).
+The complete local gate targets Go 1.27.5, a C compiler (`gcc`) for race-enabled tests, Python 3, Node.js 26.13.0 with npm, native PostgreSQL `psql` 18, native `sqlc` 1.31.1, and Playwright 1.64.1 with its matching Chromium, Firefox and WebKit browsers. Repository-pinned generators and test tools include oapi-codegen v2.9.0 (run by `api/Makefile` with `go run`), openapi-typescript 7.13.0 and `@playwright/test` 1.64.1. Node 22.22.2+ remains compatible with package engines; CI and the Docker web build use Node 26.13.0. See [dependency and toolchain inventory](dependencies.md).
 
 ## Pinned toolchain
 

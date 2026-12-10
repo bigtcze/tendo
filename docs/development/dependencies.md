@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20, Go toolchain row checked 2026-12-09; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -14,7 +14,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20, Go toolcha
 | golangci-lint | 2.15.0 | 2.15.0 | Current; GPL-3.0 developer/CI tool, not linked into Tendo; release archive SHA-256 verified against the release's `checksums.txt` |
 | actionlint, ShellCheck | 1.7.12, 0.11.0 | 1.7.12, 0.11.0 | Current; workflow lint, MIT and GPL-3.0 developer/CI tools, not linked into Tendo; release archive SHA-256 verified against the GitHub release asset digests |
 | mise (CI via `jdx/mise-action` v5.5.0; local minimum via `min_version`) | 2026.11.0 | 2026.11.0 | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
-| oapi-codegen | v2.8.2 | v2.8.2 | Current; see migration notes below |
+| oapi-codegen | v2.9.0 | v2.9.0 | Current; see migration notes below |
 | Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
 | Proxy smoke images | Caddy 2.11.9, Nginx 1.30.5 (stable), Traefik v3.7.14 | same | Current within supported lines |
 | GitHub Actions | checkout v7.0.1, cache v6.1.0, jdx/mise-action v5.5.0, upload-artifact v7.0.2, attest v4.2.2 (release signing; MIT) | same | Current; exact release tags; actions run on Node 24 (runner ≥ 2.327.1) |
@@ -27,12 +27,15 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20, Go toolcha
 | `github.com/go-chi/chi/v5` | v5.5.0 | direct |
 | `github.com/jackc/pgx/v5` | v5.12.0 | direct |
 | `github.com/modelcontextprotocol/go-sdk` | v1.8.0 | direct; official MCP SDK serving `POST /mcp` (stateless Streamable HTTP, ADR 0023). Apache-2.0, with older contributions MIT during the project's relicensing |
+| `github.com/oapi-codegen/runtime` | v1.10.0 | direct; JSON helpers that the generated `apimodel` package calls (oapi-codegen v2.9.0 requires v1.9.1 or newer); Apache-2.0 |
 | `golang.org/x/crypto` | v0.58.0 | direct |
 | `golang.org/x/oauth2` | v0.37.0 | direct |
 | `golang.org/x/term` | v0.47.0 | direct; reads the new password without echo in `tendo users set-password` |
 | `github.com/go-jose/go-jose/v4` | v4.1.9 | indirect |
-| `github.com/google/jsonschema-go` | v0.4.3 | indirect; MCP SDK tool schemas; MIT |
-| `github.com/jackc/puddle/v2` | v2.2.3 | indirect |
+| `github.com/apapsch/go-jsonmerge/v2` | v2.0.0 | indirect; required by `oapi-codegen/runtime`; MIT |
+| `github.com/google/jsonschema-go` | v0.4.3 | direct; MCP SDK tool schemas, imported by the MCP tool packages; MIT |
+| `github.com/google/uuid` | v1.6.0 | indirect; required by `oapi-codegen/runtime`; BSD-3-Clause |
+| `github.com/jackc/puddle/v2` | v2.2.4 | indirect |
 | `github.com/segmentio/asm` | v1.1.3 | indirect; MCP SDK JSON decoding; MIT |
 | `github.com/segmentio/encoding` | v0.5.4 | indirect; MCP SDK JSON decoding; MIT |
 | `github.com/yosida95/uritemplate/v3` | v3.0.2 | indirect; MCP SDK resource templates (unused by Tendo); BSD-3-Clause |
@@ -41,7 +44,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-11-20, Go toolcha
 | `golang.org/x/text` | v0.43.0 | direct |
 | `golang.org/x/time` | v0.15.0 | indirect; MCP SDK; BSD-3-Clause |
 
-The table mirrors `backend/go.mod` (rows re-synchronized on 2026-11-20 when the MCP SDK and its modules were added). Newer releases of these modules arrive through Renovate dependency PRs, not through feature work; the go-sdk pin brings in `segmentio/asm` v1.1.3 by minimum version selection. The SDK reads no `MCPGODEBUG` setting that Tendo supports; `MCPGODEBUG=allowsessionsinstateless=1` is unsupported (ADR 0023, A4a).
+The table mirrors `backend/go.mod` (rows re-synchronized on 2026-12-10 when the oapi-codegen runtime and its modules were added; on 2026-11-20 the MCP SDK and its modules were added). Newer releases of these modules arrive through Renovate dependency PRs, not through feature work; the go-sdk pin brings in `segmentio/asm` v1.1.3 by minimum version selection. The SDK reads no `MCPGODEBUG` setting that Tendo supports; `MCPGODEBUG=allowsessionsinstateless=1` is unsupported (ADR 0023, A4a).
 
 `govulncheck` (x/vuln v1.9.0, Go 1.27.5): no reachable vulnerabilities. It reports GO-2026-5932 in `golang.org/x/crypto/openpgp`, which Tendo does not import or call; it is fixed only in an untagged pseudo-version of x/crypto, which Tendo does not adopt.
 
@@ -150,6 +153,15 @@ Procedure for every dependency PR (human, Renovate or self-opened). Scheduling a
 - **Removed or deprecated APIs** (Node 25/26): `http.ServerResponse.prototype.writeHeader()` (use `writeHead()`), legacy `_stream_*` modules, `--experimental-transform-types`, `fs.F_OK`/`R_OK`/`W_OK`/`X_OK` aliases and `SlowBuffer` removed; `module.register()` runtime-deprecated; Corepack no longer bundled. Repository scripts use none of these and Tendo does not use Corepack.
 - **libatomic**: since Node 25 official Linux binaries link against `libatomic`. The official `node:*-bookworm-slim` image, GitHub-hosted runners and the mise-installed binary all run it; the Docker web build and every deployment smoke pass. Native Linux developer machines without it must install the distribution package (Debian/Ubuntu `libatomic1`).
 - Sources: [v26.0.0](https://nodejs.org/en/blog/release/v26.0.0), [v25.0.0](https://nodejs.org/en/blog/release/v25.0.0), [v26.13.0](https://nodejs.org/en/blog/release/v26.13.0).
+
+## oapi-codegen v2.9.0 notes
+
+- Upstream: [v2.9.0 release notes](https://github.com/oapi-codegen/oapi-codegen/releases/tag/v2.9.0). Go 1.26 is required to build the generator and the generated code. The `go` directive in `backend/go.mod` is already 1.26.0.
+- Generated code requires `github.com/oapi-codegen/runtime` v1.9.1 or newer; the module is pinned at v1.10.0 in `backend/go.mod`. The generated `apimodel` package calls `runtime.JSONMarshal` and `runtime.JSONUnmarshal`.
+- Nullable fields no longer get `omitempty` (upstream #2505). `Item.lastCompletedOn` was already always set by the adapter, so its wire format is unchanged. The `McpPolicyEventList` last page now serializes `"nextCursor": null` instead of omitting it; the contract allows "Absent or null". The nullable request models also drop `omitempty`, but requests are decoded by `httpx.ReadObject`, so this has no effect.
+- Remote `$ref`s are refused by default, and overlay targets use RFC 9535 JSONPath. Neither applies: `api/openapi.yaml` uses only local `#/components` references and there are no overlays.
+- The default `compatibility.schema-merging-behavior` stays `v2`; `api/oapi-codegen.yaml` does not set it.
+- Runtime v1.10.0 sends spaces in query parameters as `%20`. Tendo does not set `runtime.DefaultQueryEncoder` or `runtime.SetJSONCodec`, and its generated code is models only, so this changes nothing in Tendo.
 
 ## oapi-codegen v2.8.2 notes
 
