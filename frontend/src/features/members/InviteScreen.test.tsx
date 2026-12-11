@@ -149,6 +149,18 @@ describe('invitation acceptance', () => {
     rendered.unmount();
   });
 
+  it('sits in the sign-in family column: centred title, raised card and a full-width submit', async () => {
+    window.history.replaceState(null, '', `/invite#${token}`); installFakeServer(signedOutRoutes()); renderApp();
+    const title = await screen.findByRole('heading', { level: 1, name: 'You’ve been invited to Tendo' });
+    expect(title).toHaveClass('text-center', 'text-balance', 'text-h1');
+    const column = title.closest('section')!;
+    expect(column).toHaveClass('mx-auto', 'w-full', 'max-w-md', 'lg:mt-10');
+    expect(column).not.toHaveClass('max-w-xl');
+    expect(document.querySelector('[data-invite-panel]')).toHaveClass('rounded-2xl', 'border-line', 'bg-raised');
+    expect(screen.getByRole('button', { name: 'Create account and join' })).toHaveClass('w-full');
+    expect(screen.getByRole('button', { name: 'Create account and join' })).not.toHaveClass('sm:w-auto');
+  });
+
   it('new account invalid link focuses notice and hides form', async () => {
     window.history.replaceState(null, '', `/invite#${token}`); installFakeServer(signedOutRoutes({ 'POST /api/v1/auth/invitations/accept': problem(404) })); renderApp();
     await userEvent.type(await screen.findByLabelText('Login'), 'newuser'); await userEvent.type(screen.getByLabelText('Password'), 'long enough password'); await userEvent.click(screen.getByRole('button', { name: 'Create account and join' }));

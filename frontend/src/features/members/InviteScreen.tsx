@@ -1,5 +1,5 @@
 import type { FormEvent, RefObject } from 'react';
-import { Heading } from '../../app/Heading';
+import { AUTH_TITLE_CLASS, Heading } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -62,7 +62,7 @@ function NewAccountForm(props: FormProps & { onSubmit: (event: FormEvent) => voi
       <p id="invite-password-hint" className="text-small text-muted">{t('onboarding.password.hint')}</p>
     </div>
     {isFieldError(error) ? <div id="invite-error" role="alert" className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-small text-danger">{message}</div> : null}
-    <Button type="submit" disabled={pending} className="w-full sm:w-auto">{pending ? t('invite.creating') : t('invite.create')}</Button>
+    <Button type="submit" disabled={pending} className="w-full">{pending ? t('invite.creating') : t('invite.create')}</Button>
   </form>;
 }
 
@@ -70,7 +70,7 @@ function SignedInForm({ pending, onSubmit, t }: {
   pending: boolean; onSubmit: (event: FormEvent) => void; t: Translate;
 }) {
   return <form onSubmit={onSubmit}>
-    <Button type="submit" disabled={pending} className="w-full whitespace-normal text-center sm:w-auto">
+    <Button type="submit" disabled={pending} className="w-full whitespace-normal text-center">
       {pending ? t('invite.joining') : t('invite.join')}
     </Button>
   </form>;
@@ -81,11 +81,11 @@ function HomeLink({ t }: { t: Translate }) {
 }
 
 function IncompleteInvite({ t }: { t: Translate }) {
-  return <div className="rounded-2xl border border-line bg-raised p-5 sm:p-7">
-    <Heading className="text-h1 leading-8 font-semibold text-balance text-ink">{t('invite.incomplete')}</Heading>
-    <p className="mt-3 text-base text-muted">{t('invite.incomplete.body')}</p>
-    <HomeLink t={t} />
-  </div>;
+  return <>
+    <Heading className={AUTH_TITLE_CLASS}>{t('invite.incomplete')}</Heading>
+    <p className="mt-3 text-center text-base text-muted text-pretty">{t('invite.incomplete.body')}</p>
+    <div className="mt-4 flex justify-center"><HomeLink t={t} /></div>
+  </>;
 }
 
 export function InviteScreen({ token, session, onSignedIn, onSignedOut, onAccountReady, onJoinedSignedOut, focusLogin = false }: ScreenProps) {
@@ -104,15 +104,15 @@ export function InviteScreen({ token, session, onSignedIn, onSignedOut, onAccoun
     passwordRef: flow.passwordRef,
   };
 
-  return <Layout><section className="settle mx-auto w-full max-w-xl">
+  return <Layout><section className="settle mx-auto w-full max-w-md lg:mt-10">
     {flow.valid ? <>
-      <Heading className={`text-h1 leading-8 font-semibold text-balance text-ink ${flow.currentSession ? '[overflow-wrap:anywhere]' : ''}`}>{title}</Heading>
+      <Heading className={`${AUTH_TITLE_CLASS} ${flow.currentSession ? '[overflow-wrap:anywhere]' : ''}`}>{title}</Heading>
       {/* Signed in, the title names only the account: this sentence is what says the screen is an invitation. */}
-      {flow.currentSession ? <p className="mt-3 max-w-prose text-base text-muted">{t('invite.signedIn.intro')}</p> : null}
+      {flow.currentSession ? <p className="mt-3 text-center text-base text-muted text-pretty">{t('invite.signedIn.intro')}</p> : null}
       <InviteNotice error={flow.error} accepted={flow.accepted} noticeRef={flow.noticeRef} t={t} />
-      {flow.error === 'alreadyMember' || flow.error === 'invalid' ? <div><HomeLink t={t} /></div> : null}
+      {flow.error === 'alreadyMember' || flow.error === 'invalid' ? <div className="mt-4 flex justify-center"><HomeLink t={t} /></div> : null}
       {flow.accepted || !flow.invalidLink ? (
-        <div data-invite-panel className="mt-5 rounded-2xl border border-line bg-raised p-5 sm:p-6">
+        <div data-invite-panel className="mt-8 w-full rounded-2xl border border-line bg-raised p-5 sm:p-7">
           {flow.accepted
             ? <Button disabled={flow.pending} onClick={() => void flow.retrySession()}>
               {t('invite.continue')}
