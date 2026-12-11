@@ -40,7 +40,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | Earlier release notes did not name fixed CVEs | `release_notes_vulns` (MUST, not met for v2.0.0) | Process fixed for the next release |
 | No DCO or CLA | `dco` (SHOULD) | Not adopted |
 | Database passwords and the setup code cannot come from separate secret files | `crypto_credential_agility` (MUST, partly met) | Product change, not part of this assessment |
-| No minimum size for identity-provider signing keys; RSA keys from 1024 bits are accepted | `crypto_keylength` (MUST, partly met) | Product change, not part of this assessment |
+| RSA identity-provider signing keys below 2048 bits are refused on `main`; released versions up to `v5.0.0` accept RSA keys from 1024 bits | `crypto_keylength` (MUST, partly met; fixed on `main`) | Next release |
 | Plain HTTP by default on loopback; PostgreSQL on the private Compose network without TLS | `crypto_used_network` (SHOULD, partly met) | Design choice for local installations |
 | Knowledge of secure design and common errors, and whether any vulnerability report arrived by email | `know_secure_design`, `know_common_errors` (MUST, owner attestation), `vulnerability_report_response` (MUST, N/A pending owner attestation) | Maintainer statement |
 | Token digests fixed to SHA-256 | `crypto_algorithm_agility` (SHOULD, partly met) | Design choice |
@@ -123,7 +123,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `crypto_published` | MUST | Met | Argon2id, SHA-256, TLS, OAuth 2.0 with PKCE S256, OpenID Connect |
 | `crypto_call` | SHOULD | Met | Go standard library, `golang.org/x/crypto/argon2`, `go-oidc`; no own primitives |
 | `crypto_floss` | MUST | Met | All FLOSS |
-| `crypto_keylength` | MUST | Partly met | Tendo's own secrets are 256-bit random tokens with 16-byte password salts. ID-token signatures use the identity provider's keys, and Tendo sets no minimum size: Go's `crypto/rsa` accepts RSA keys from 1024 bits, below the NIST minimum of 2048, and smaller keys cannot be turned off by configuration |
+| `crypto_keylength` | MUST | Partly met (fixed on `main`) | Tendo's own secrets are 256-bit random tokens with 16-byte password salts. ID-token signatures use the identity provider's keys, and RSA keys (RS and PS algorithms) below 2048 bits are refused: they are dropped from every JWKS response before the key set can cache them, so tokens signed with them fail verification. ES256/384/512 and EdDSA keys are not size-checked here, because go-jose only admits the standard curves. The rule is enforced in code with no configuration switch ([OIDC](../admin/oidc.md#pocket-id-setup)). Released versions up to `v5.0.0` set no minimum, so the criterion is fully met from the next release |
 | `crypto_working` | MUST | Met | No broken algorithms in production code; ID tokens accept only asymmetric algorithms (RS, PS and ES at 256/384/512, and EdDSA), never HS or `none` |
 | `crypto_weaknesses` | SHOULD | Met | No MD5, SHA-1, DES or RC4 in production code |
 | `crypto_pfs` | SHOULD | Met | Outbound TLS uses Go's defaults (ECDHE only). Inbound TLS ends at the operator's reverse proxy; the documented Caddy, Nginx and Traefik setups use their forward-secret defaults |

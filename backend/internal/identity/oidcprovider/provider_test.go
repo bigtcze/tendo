@@ -37,6 +37,7 @@ func TestProviderValidation(t *testing.T) {
 		{name: "non-ascii subject", fault: testoidc.Faults{SubjectNonASCII: true}},
 		{name: "long subject", fault: testoidc.Faults{SubjectTooLong: true}},
 		{name: "disallowed algorithm", fault: testoidc.Faults{DisallowedAlgorithm: true}},
+		{name: "undersized RSA signing key", fault: testoidc.Faults{WeakRSAKey: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
