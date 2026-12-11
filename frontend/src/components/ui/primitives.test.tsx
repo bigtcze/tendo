@@ -131,6 +131,14 @@ describe('UI primitive behavior', () => {
     expect(button.className).toContain('focus-visible:outline-focus');
     expect(button).toHaveAttribute('type', 'button');
   });
+  it('danger is an outlined destructive look that keeps the 44px target, focus ring and disabled state', () => {
+    render(<Button variant="danger" disabled>Delete</Button>);
+    const button = screen.getByRole('button', { name: 'Delete' });
+    expect(button).toHaveAttribute('data-variant', 'danger');
+    expect(button).toHaveClass('min-h-11', 'border-danger', 'bg-raised', 'text-danger', 'focus-visible:outline-focus', 'disabled:opacity-60');
+    expect(button).not.toHaveClass('bg-accent');
+  });
+
   it('a link drawn as a button carries the same look and variant marker as the button', () => {
     render(<>
       <Button variant="secondary" size="small">Open</Button>

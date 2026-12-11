@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Notice } from '../../components/ui/notice';
@@ -146,10 +146,10 @@ function AdminField({ create, error, uid, fieldRef }: FieldProps & { fieldRef: R
 /** Cancel leaves everything as it was; Create waits until a name, a zone and an account are all there. */
 function Footer({ create }: { create: HouseholdCreate }) {
   const { t } = useI18n();
-  return <div className="flex flex-wrap justify-end gap-2">
-    <Button variant="quiet" disabled={create.busy} onClick={create.cancel}>{t('admin.action.cancel')}</Button>
+  return <DialogActions>
     <Button disabled={create.busy || !create.canSubmit} onClick={() => { void create.submit(); }}>
       {create.busy ? t('install.create.creating') : t('install.create.submit')}
     </Button>
-  </div>;
+    <Button variant="quiet" disabled={create.busy} onClick={create.cancel}>{t('admin.action.cancel')}</Button>
+  </DialogActions>;
 }

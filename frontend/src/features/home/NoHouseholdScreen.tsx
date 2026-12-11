@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Heading } from '../../app/Heading';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useDiscardAccount, type DiscardFailure } from '../auth/useDiscardAccount';
@@ -47,14 +47,14 @@ export function NoHouseholdScreen({ onSignedOut, onDiscarded }: { onSignedOut: (
         triggerRef={triggerRef}
       >
         <p className="text-body text-muted">{t('home.noHousehold.discard.confirmBody')}</p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button disabled={discard.pending} onClick={discard.confirm}>
+        <DialogActions className="mt-5">
+          <Button variant="danger" disabled={discard.pending} onClick={discard.confirm}>
             {discard.pending ? t('home.noHousehold.discard.pending') : t('home.noHousehold.discard.confirm')}
           </Button>
           <Button variant="quiet" disabled={discard.pending} onClick={discard.closeDialog}>
             {t('home.noHousehold.discard.cancel')}
           </Button>
-        </div>
+        </DialogActions>
       </Dialog>
     </section>
   );

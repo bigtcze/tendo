@@ -161,9 +161,10 @@ function HistoricalCompletion({ id, errorId, state, historyDisabled }: FieldProp
   const { t, locale } = useI18n();
   return <div>
     <Button
-      type="button" variant="quiet" size="small" disabled={historyDisabled}
+      type="button" variant="secondary" disabled={historyDisabled}
       aria-expanded={state.historicalOpen} onClick={state.toggleHistorical}
     >
+      <Glyph className="size-4">{state.historicalOpen ? <path d="m6 14 6-6 6 6" /> : <path d="m6 10 6 6 6-6" />}</Glyph>
       {t(state.historicalOpen ? 'items.historical.hide' : 'items.historical.show')}
     </Button>
     {state.historicalOpen ? <div className="mt-2">

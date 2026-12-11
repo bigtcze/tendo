@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider, type MessageKey } from '../../i18n';
+import { en } from '../../i18n/en';
 import { RemoveAccountDialog } from './RemoveAccountDialog';
 import { RoleChangeDialog } from './RoleChangeDialog';
 import type { RemovalTarget } from './useAccountRemoval';
@@ -41,6 +42,27 @@ function roleDialog(pending: PendingChange, viewerId: string, selfDemoteBody?: M
     {...(selfDemoteBody ? { selfDemoteBody } : {})}
   />;
 }
+
+describe('confirmation rows: the confirm comes first and a removal is danger', () => {
+  it('removing someone puts the danger confirm first, quiet Cancel after it', async () => {
+    renderDialog(removalDialog(target('petr'), 'anna', 'Veselí'));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove petr from Veselí?' });
+    const buttons = within(dialog).getAllByRole('button');
+    const confirm = within(dialog).getByRole('button', { name: en['admin.remove.confirm'] });
+    expect(confirm).toHaveAttribute('data-variant', 'danger');
+    expect(buttons.indexOf(confirm)).toBeLessThan(buttons.indexOf(within(dialog).getByRole('button', { name: en['admin.action.cancel'] })));
+    expect(confirm.parentElement).toHaveAttribute('data-dialog-actions');
+  });
+
+  it('changing a role is an ordinary primary confirm, not danger', async () => {
+    const promotion: PendingChange = { account: target('petr'), nextRole: 'admin' };
+    renderDialog(roleDialog(promotion, 'anna'));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: en['admin.action.promote'] });
+    expect(confirm).toHaveAttribute('data-variant', 'primary');
+    expect(within(dialog).getByRole('button', { name: en['admin.action.cancel'] })).toHaveAttribute('data-variant', 'quiet');
+  });
+});
 
 describe('RemoveAccountDialog without a household name', () => {
   it('removes someone else from “this household” instead of an empty name', async () => {

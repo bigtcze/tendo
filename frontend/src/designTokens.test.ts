@@ -59,6 +59,8 @@ const designedPairs: Pair[] = [
   { label: 'Paused / subtle', foreground: 'paused', background: 'pausedBg', minimum: 5 },
   { label: 'Done / subtle', foreground: 'done', background: 'doneBg', minimum: 4.5 },
   { label: 'Error / subtle', foreground: 'danger', background: 'dangerBg', minimum: 4.5 },
+  // The danger button's resting face: outlined in the danger token on the raised dialog surface.
+  { label: 'Error / raised', foreground: 'danger', background: 'raised', minimum: 4.5 },
   { label: 'Success / subtle', foreground: 'success', background: 'successBg', minimum: 4.5 },
   // Flat member/invitation rows print status as plain toned text directly on paper, without a subtle chip.
   { label: 'Waiting / paper', foreground: 'waiting', background: 'paper', minimum: 4.5 },

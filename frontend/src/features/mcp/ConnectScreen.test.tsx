@@ -270,6 +270,19 @@ describe('sign-out while deciding', () => {
 });
 
 describe('load and session states', () => {
+  it('while the request is checked, the loading line sits in the signed-out sign-in column, not the household column', async () => {
+    let release!: (value: Response) => void;
+    const held = new Promise<Response>((resolve) => { release = resolve; });
+    installFakeServer({ [`GET ${path}`]: () => held });
+    renderConnect();
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent(en['connect.loading']);
+    const column = status.parentElement!;
+    expect(column).toHaveClass('mx-auto', 'w-full', 'max-w-md', 'text-center');
+    expect(column).not.toHaveClass('max-w-2xl');
+    await act(async () => { release(json(404, { title: 'x', status: 404 })); });
+  });
+
   it('a 404 on load says the request is gone and links Home', async () => {
     installFakeServer({ [`GET ${path}`]: json(404, { title: 'x', status: 404 }) });
     const onHome = vi.fn();

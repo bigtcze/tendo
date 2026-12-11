@@ -11,6 +11,8 @@ const buttonVariants = cva(
         primary: 'bg-accent text-on-accent hover:bg-accent-strong active:bg-accent-strong',
         secondary: 'border border-control-border bg-raised text-ink hover:bg-sand active:bg-line',
         quiet: 'text-muted hover:bg-sand hover:text-ink active:bg-line',
+        // The confirming control of a destructive or irreversible action: outlined in the danger token, never filled.
+        danger: 'border border-danger bg-raised text-danger hover:bg-danger-bg active:bg-danger-bg',
       },
       size: {
         default: '',

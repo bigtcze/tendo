@@ -120,7 +120,10 @@ describe('text loading lines', () => {
     expect(status).toHaveClass('text-body', 'text-muted');
     expect(status).toHaveTextContent(en['app.loading']);
     expect(status.parentElement?.tagName).toBe('SECTION');
-    expect(status.parentElement).toHaveClass('mx-auto', 'w-full', 'max-w-2xl');
+    // Signed in, the loading line opens in the same top-left column as the states that follow it.
+    expect(status.parentElement).toHaveClass('w-full', 'max-w-2xl');
+    expect(status.parentElement).not.toHaveClass('mx-auto');
+    expect(status.parentElement).not.toHaveClass('min-h-[55vh]');
     expect(container.querySelector('.rounded-2xl')).toBeNull();
   });
 
@@ -287,7 +290,10 @@ describe('status screens', () => {
     expect(heading).toHaveClass('text-h1', 'font-semibold', 'text-ink');
     const column = heading.parentElement!;
     expect(column.tagName).toBe('SECTION');
-    expect(column).toHaveClass('settle', 'mx-auto', 'w-full', 'max-w-2xl');
+    expect(column).toHaveClass('settle', 'w-full', 'max-w-2xl');
+    expect(column).not.toHaveClass('mx-auto');
+    expect(column).not.toHaveClass('min-h-[55vh]');
+    expect(column).not.toHaveClass('justify-center');
     expect(column.firstElementChild).toBe(heading);
     expect(container.querySelector('.rounded-2xl')).toBeNull();
     expect(container.querySelector('.bg-raised')).toBeNull();

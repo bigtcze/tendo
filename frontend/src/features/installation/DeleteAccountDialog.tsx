@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Notice } from '../../components/ui/notice';
@@ -104,11 +104,11 @@ export function DeleteAccountDialog({ deletion }: { deletion: AccountDeletion })
         </Notice>
         : null}
     </div>
-    <div className="mt-4 flex flex-wrap justify-end gap-2">
-      <Button variant="quiet" disabled={deletion.busy} onClick={deletion.cancel}>{t('admin.action.cancel')}</Button>
-      <Button disabled={deletion.busy || !matched} onClick={() => { void deletion.confirm(); }}>
+    <DialogActions className="mt-4">
+      <Button variant="danger" disabled={deletion.busy || !matched} onClick={() => { void deletion.confirm(); }}>
         {deletion.busy ? t('install.accounts.delete.working') : t('install.accounts.delete.action')}
       </Button>
-    </div>
+      <Button variant="quiet" disabled={deletion.busy} onClick={deletion.cancel}>{t('admin.action.cancel')}</Button>
+    </DialogActions>
   </Dialog>;
 }

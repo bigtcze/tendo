@@ -200,6 +200,21 @@ const title = () => screen.getByLabelText('What needs doing?');
     expect(screen.getByLabelText('Notes')).toBeVisible();
   });
 
+  it('gives the previous-completion reveal the same look and chevron as notes', async () => {
+    renderForm({ initialValues: values });
+    await userEvent.click(screen.getByRole('switch', { name: 'Repeat' }));
+    const notes = screen.getByRole('button', { name: 'Add notes (optional)' });
+    const previous = screen.getByRole('button', { name: 'Add a previous completion' });
+    expect(previous).toHaveAttribute('data-variant', 'secondary');
+    expect(previous).toHaveAttribute('aria-expanded', 'false');
+    expect(previous).toHaveClass('min-h-11');
+    expect(previous.className).toBe(notes.className);
+    expect(previous.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(previous.querySelector('svg')!.innerHTML).toMatch(/m6 10 6 6 6-6/);
+    await userEvent.click(previous);
+    expect(screen.getByRole('button', { name: 'Hide previous completion' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('prevents double submission while request is pending', async () => {
     let resolve!: (value: { kind: 'done' }) => void;
     const onSubmit = vi.fn(() => new Promise<{ kind: 'done' }>((done) => { resolve = done; }));
