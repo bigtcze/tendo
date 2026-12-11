@@ -864,7 +864,7 @@ st,_,unknown_admin=aareq('POST',ADM_HOUSEHOLDS,ADM_HOUSEHOLDS,{'name':'No Admin'
 assert st==503 and unknown_admin['code']=='unavailable',('unknown administrator account is not 404',st,unknown_admin)
 assert psql(f"SELECT count(*) FROM households WHERE name='No Admin'")=='0','unknown administrator created a household'
 st,gh_created,read_household=aareq('GET',f"/api/v1/admin/households/{created_household['id']}",ADM_HOUSEHOLD,headers=cookie_header)
-assert st==200 and read_household.pop('deletable') is True and read_household==created_household and gh_created['ETag']=='"1"' and gh_created['Cache-Control']=='no-store',('read admin household',st,read_household,dict(gh_created))
+assert st==200 and 'deletable' in read_household and read_household['deletable'] is True and {k:v for k,v in read_household.items() if k!='deletable'}==created_household and gh_created['ETag']=='"1"' and gh_created['Cache-Control']=='no-store',('read admin household',st,read_household,dict(gh_created))
 st,_,missing_household=aareq('GET',f'/api/v1/admin/households/{random_id}',ADM_HOUSEHOLD,headers=cookie_header)
 assert st==404 and missing_household['code']=='not_found',('unknown admin household',st,missing_household)
 # Household rename and deletion (ADR 0025): throwaway households owned by the owner capture the
