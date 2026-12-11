@@ -7,8 +7,8 @@ runs:
     # actionlint and ShellCheck archive must match its recorded SHA-256, exactly as native mise tasks do locally.
     - uses: jdx/mise-action@v5.6.0
       with:
-        version: v2026.11.0
-        sha256: 71eb4f1b66b8bd69eb44cedcf0b22205859ea1ae2b2f557e48b35656079a94a9
+        version: v2026.12.5
+        sha256: 144e9d71401f86e975375a1b466e8ee419f2e0c3f7a5d5d217e436545e1cc624
     - name: Keep Go on the pinned toolchain
       shell: bash
       run: |
