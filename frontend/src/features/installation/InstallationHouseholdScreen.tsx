@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { useRef, type MouseEvent, type RefObject } from 'react';
 import { AccountActions } from '../../app/AccountActions';
 import { Heading } from '../../app/Heading';
 import { useHouseholdData } from '../../app/HouseholdData';
@@ -11,6 +11,7 @@ import { LoadError } from '../../components/ui/load-error';
 import { Notice } from '../../components/ui/notice';
 import { useI18n, type Translate } from '../../i18n';
 import { signInMethod } from '../admin/adminApi';
+import { HouseholdSettingsSection } from '../admin/HouseholdSettingsSection';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { RemoveAccountDialog } from '../admin/RemoveAccountDialog';
 import { RoleChangeDialog } from '../admin/RoleChangeDialog';
@@ -18,9 +19,9 @@ import { useAccountRemoval, type RemovalTarget } from '../admin/useAccountRemova
 import { useRoleChange, type NoticeSpec } from '../admin/useRoleChange';
 import { AddAccountDialog } from './AddAccountDialog';
 import {
-  changeAdminHouseholdAccountRole, readAdminHouseholdAccount, removeAdminHouseholdAccount,
-  type AdminHouseholdAccount,
+  changeAdminHouseholdAccountRole, readAdminHouseholdAccount, removeAdminHouseholdAccount, type AdminHouseholdAccount,
 } from './instanceAdminApi';
+import { useHouseholdRecord, useInstallationHouseholdLifecycle, useLiveNotice } from './useInstallationHousehold';
 import { InstallationGone, InstallationOnlyAdmins, BACK_LINK_LOOK } from './InstallationStates';
 import { useAccountAssignment, type Assignment } from './useAccountAssignment';
 import { useAdminHouseholdAccounts, type InstanceList } from './useInstanceAdminList';
@@ -40,12 +41,13 @@ export type SelfChangeKind = 'role' | 'removal' | 'assignment';
  * themselves included; only when it did does this screen come back through a remount, and then `handoffNotice` carries
  * the notice and the heading the focus.
  *
- * `name` is only what the list already showed on the way in; a direct load or a reload shows the generic heading
- * instead of reading the list again to find it.
+ * The screen reads its own household record on every mount (name and `deletable`). The heading shows the record's name
+ * once it answers; until then, or when the read is refused or the household is gone, it shows `name` from the list
+ * when one was passed in, else the generic title.
  */
 export function InstallationHouseholdScreen({
   householdId, defaultHouseholdId, name, viewerId, login, handoffNotice, onSelfChange, onHandoffDone,
-  onSignedOut, onForbidden, onBack,
+  onSignedOut, onForbidden, onBack, onDeleted,
 }: {
   householdId: string;
   /** The household the shell is showing: the only one whose role the navigation rail follows. */
@@ -64,6 +66,8 @@ export function InstallationHouseholdScreen({
   onSignedOut: () => void;
   onForbidden: () => void;
   onBack: () => void;
+  /** The household was deleted here: the shell returns to the households list, with its notice. */
+  onDeleted: (name: string) => void;
 }) {
   const { t } = useI18n();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -71,6 +75,12 @@ export function InstallationHouseholdScreen({
   const list = useAdminHouseholdAccounts(householdId, { onSignedOut, onForbidden });
   const { change, removal, busy } = useMembershipActions({
     householdId, defaultHouseholdId, viewerId, list, announce, onSelfChange, onSignedOut, onForbidden,
+  });
+  const record = useHouseholdRecord(householdId, { onSignedOut, onForbidden });
+  const shownName = record.record?.name ?? name;
+  const lifecycle = useInstallationHouseholdLifecycle({
+    householdId, defaultHouseholdId, list, record, announce, onSignedOut, onForbidden,
+    onDeleted: () => onDeleted(shownName ?? ''),
   });
   const assignment = useAccountAssignment(householdId, {
     viewerId,
@@ -85,7 +95,7 @@ export function InstallationHouseholdScreen({
   return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
     <section className="settle">
       <Heading headingRef={headingRef} className="text-h1 font-semibold text-ink">
-        <span className="break-words">{name ?? t('install.household.title')}</span>
+        <span className="break-words">{shownName ?? t('install.household.title')}</span>
       </Heading>
       {/* The one live host, right under the heading, exactly as the household Admin center keeps it. */}
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
@@ -117,26 +127,9 @@ export function InstallationHouseholdScreen({
         t={t}
       /> : null}
     </section>
-    <ScreenDialogs viewerId={viewerId} householdName={name} change={change} removal={removal} assignment={assignment} />
+    {list.state === 'ready' && record.record ? <HouseholdSettingsSection household={record.record} lifecycle={lifecycle} headingId="install-household-settings-heading" /> : null}
+    <ScreenDialogs viewerId={viewerId} householdName={shownName} change={change} removal={removal} assignment={assignment} />
   </Layout>;
-}
-
-/**
- * The screen's live notice. An action that opened this screen — a self change whose session read moved the default
- * household, or a household just created — remounts or mounts it, so the shell hands the notice back with
- * `handoffNotice`: it is this screen's first notice, and the heading takes the focus the change left on the document.
- * Every other outcome is announced here directly.
- */
-function useLiveNotice(handoffNotice: NoticeSpec | null, headingRef: RefObject<HTMLHeadingElement | null>, onDone: () => void) {
-  const [notice, setNotice] = useState<NoticeSpec | null>(handoffNotice);
-  useEffect(() => {
-    if (!handoffNotice) return;
-    // The change took the focus with the element it lived on; the heading says where the reader still is.
-    const active = document.activeElement;
-    if (active === null || active === document.body) headingRef.current?.focus();
-    onDone();
-  }, [handoffNotice, onDone, headingRef]);
-  return { notice, announce: setNotice };
 }
 
 /**

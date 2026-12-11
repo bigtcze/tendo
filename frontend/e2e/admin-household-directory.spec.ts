@@ -279,8 +279,9 @@ test('n7d. the installation administrator lists every household and manages hous
     await foreignContext.close();
   }
   await page.goto(`/admin/households/${directoryHouseholdId}`);
-  // A direct load carries no name from the list, so the generic heading stands in for it.
-  await expect(page.getByRole('heading', { level: 1, name: en['install.household.title'] })).toBeVisible();
+  // A direct load carries no name from the list. The screen reads the household's own record and then shows its name,
+  // so the heading is asserted against the real name, which waits for that read instead of racing the generic title.
+  await expect(page.getByRole('heading', { level: 1, name: directoryHouseholdName, exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
   await waitForSettledAnimations(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px household detail overflow').toBeLessThanOrEqual(0);
@@ -290,7 +291,9 @@ test('n7d. the installation administrator lists every household and manages hous
   await expect(page.getByRole('heading', { level: 1, name: en['app.notFound.title'] })).toBeVisible();
 
   // A well-formed household that is gone is answered by the server and reported as such, with the way back.
+  // The screen also reads the household's own record (for its name and deletion state), which is refused the same way.
   const revokeNotFound = ledger.allow(unknownAccountsPath, 404);
+  const revokeRecordNotFound = ledger.allow(`${adminHouseholdsPath}/${unknownHouseholdId}`, 404);
   try {
     await page.goto(`/admin/households/${unknownHouseholdId}`);
     await expect(page.getByRole('heading', { level: 1, name: en['install.household.title'] })).toBeVisible();
@@ -298,7 +301,9 @@ test('n7d. the installation administrator lists every household and manages hous
     await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
     await expect(page.getByRole('link', { name: en['install.household.back'], exact: true })).toBeVisible();
     expect((await page.request.get(unknownAccountsPath)).status()).toBe(404);
-  } finally { revokeNotFound(); }
-  await waitForSettledHouseholdRequests(page);
-  ledger.assertClean([`GET ${unknownAccountsPath} 404`, ...foreignRefusalPaths.map((path) => `PATCH ${path} 409`)]);
+    // The record read is issued on mount and may still be in flight when the heading settles: wait for it here, while
+    // its 404 is still allowed, so no late refusal reaches the ledger after the allowance is revoked.
+    await waitForSettledHouseholdRequests(page);
+  } finally { revokeNotFound(); revokeRecordNotFound(); }
+  ledger.assertClean([`GET ${unknownAccountsPath} 404`, `GET ${adminHouseholdsPath}/${unknownHouseholdId} 404`, ...foreignRefusalPaths.map((path) => `PATCH ${path} 409`)]);
 });

@@ -13,6 +13,7 @@ const directoryPath = '/api/v1/admin/accounts';
 const deletionsPath = '/api/v1/admin/account-deletions';
 const accountsPath = '/api/v1/admin/households/{householdId}/accounts';
 const accountPath = '/api/v1/admin/households/{householdId}/accounts/{userId}';
+const householdPath = '/api/v1/admin/households/{householdId}';
 
 /**
  * One page of an installation-wide list. `forbidden` means the caller does not hold the installation grant right
@@ -271,6 +272,66 @@ export async function deleteAdminAccount(userId: string, confirmLogin: string): 
     if (response.status === 409) return deletionConflicts[problemCode(error) ?? ''] ?? { kind: 'rejected' };
     if (response.status === 422) return deletionValidation(error) ?? { kind: 'rejected' };
     if (response.status >= 400 && response.status < 500) return { kind: 'rejected' };
+  } catch { /* the common unavailable state */ }
+  return { kind: 'error' };
+}
+
+/** Reads one household for its strong resource version and its advisory `deletable`; the name and state live here. */
+export type AdminHouseholdRead =
+  | { kind: 'ok'; household: AdminHousehold; etag: string }
+  | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
+
+export async function readAdminHousehold(householdId: string): Promise<AdminHouseholdRead> {
+  try {
+    const { data, error, response } = await api.GET(householdPath, { params: { path: { householdId } } });
+    const etag = response.headers.get('ETag');
+    if (data && response.status === 200 && etag) return { kind: 'ok', household: data, etag };
+    return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
+  } catch { /* the common unavailable state */ }
+  return { kind: 'error' };
+}
+
+export type AdminHouseholdRename =
+  | { kind: 'ok'; household: AdminHousehold }
+  | { kind: 'invalid'; code: 'invalid_length' | 'invalid_characters' }
+  | { kind: 'stale' }
+  | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
+
+/** Renames a household with the required `If-Match`; the 422 is answered on the name field. */
+export async function renameAdminHousehold(householdId: string, name: string, etag: string): Promise<AdminHouseholdRename> {
+  try {
+    const { data, error, response } = await api.PATCH(householdPath, {
+      params: { path: { householdId }, header: { 'If-Match': etag } },
+      body: { name },
+    });
+    if (data && response.status === 200) return { kind: 'ok', household: data };
+    if (response.status === 422) {
+      const { field, code } = (error ?? {}) as { field?: unknown; code?: unknown };
+      if (field === 'name' && (code === 'invalid_length' || code === 'invalid_characters')) return { kind: 'invalid', code };
+      return { kind: 'rejected' };
+    }
+    if (response.status === 412) return { kind: 'stale' };
+    return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
+  } catch { /* the common unavailable state */ }
+  return { kind: 'error' };
+}
+
+export type AdminHouseholdDeletion =
+  | { kind: 'ok' }
+  | { kind: 'lastHousehold' }
+  | { kind: 'stale' }
+  | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
+
+/** Permanently deletes any household with the required `If-Match`; only the status comes back. */
+export async function deleteAdminHousehold(householdId: string, etag: string): Promise<AdminHouseholdDeletion> {
+  try {
+    const { error, response } = await api.DELETE(householdPath, {
+      params: { path: { householdId }, header: { 'If-Match': etag } },
+    });
+    if (response.status === 204) return { kind: 'ok' };
+    if (response.status === 409 && problemCode(error) === 'last_household') return { kind: 'lastHousehold' };
+    if (response.status === 412) return { kind: 'stale' };
+    return refusal(response.status, problemCode(error)) ?? (response.status === 409 ? { kind: 'rejected' } : { kind: 'error' });
   } catch { /* the common unavailable state */ }
   return { kind: 'error' };
 }

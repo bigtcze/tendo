@@ -1280,6 +1280,39 @@ func (e RecurrenceMode) Valid() bool {
 	}
 }
 
+// Defines values for RenameHouseholdProblemCode.
+const (
+	RenameHouseholdProblemCodeInvalidCharacters RenameHouseholdProblemCode = "invalid_characters"
+	RenameHouseholdProblemCodeInvalidLength     RenameHouseholdProblemCode = "invalid_length"
+)
+
+// Valid indicates whether the value is a known member of the RenameHouseholdProblemCode enum.
+func (e RenameHouseholdProblemCode) Valid() bool {
+	switch e {
+	case RenameHouseholdProblemCodeInvalidCharacters:
+		return true
+	case RenameHouseholdProblemCodeInvalidLength:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RenameHouseholdProblemField.
+const (
+	RenameHouseholdProblemFieldName RenameHouseholdProblemField = "name"
+)
+
+// Valid indicates whether the value is a known member of the RenameHouseholdProblemField enum.
+func (e RenameHouseholdProblemField) Valid() bool {
+	switch e {
+	case RenameHouseholdProblemFieldName:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionSignInMethod.
 const (
 	SessionSignInMethodLegacy   SessionSignInMethod = "legacy"
@@ -1737,8 +1770,11 @@ type AdminAccountList struct {
 // AdminHousehold defines model for AdminHousehold.
 type AdminHousehold struct {
 	CreatedAt time.Time `json:"createdAt"`
-	Id        string    `json:"id"`
-	Name      string    `json:"name"`
+
+	// Deletable Present only on the single-household GET and PATCH responses. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household.
+	Deletable *bool  `json:"deletable,omitempty"`
+	Id        string `json:"id"`
+	Name      string `json:"name"`
 
 	// Timezone Named IANA timezone.
 	Timezone string `json:"timezone"`
@@ -1905,8 +1941,11 @@ type EmptyObject = map[string]any
 // Household defines model for Household.
 type Household struct {
 	CreatedAt time.Time `json:"createdAt"`
-	Id        string    `json:"id"`
-	Name      string    `json:"name"`
+
+	// Deletable Present only when viewerRole is admin, on GET and PATCH. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household.
+	Deletable *bool  `json:"deletable,omitempty"`
+	Id        string `json:"id"`
+	Name      string `json:"name"`
 
 	// Timezone Named IANA timezone.
 	Timezone string `json:"timezone"`
@@ -2691,6 +2730,30 @@ type RecurrenceIntervalUnit string
 // RecurrenceMode fixed = Repeat ON, Fluid OFF: next cycle keeps the planned cadence from the current attention date. after_completion = Repeat ON, Fluid ON: next cycle is counted from the actual completion date. Recurrence only affects what happens at the next completion and never changes attentionOn.
 type RecurrenceMode string
 
+// RenameHouseholdProblem Household rename 422. Only name is validated here.
+type RenameHouseholdProblem struct {
+	Code                 RenameHouseholdProblemCode  `json:"code"`
+	Detail               *string                     `json:"detail,omitempty"`
+	Field                RenameHouseholdProblemField `json:"field"`
+	Instance             *string                     `json:"instance,omitempty"`
+	Status               int                         `json:"status"`
+	Title                string                      `json:"title"`
+	Type                 string                      `json:"type"`
+	AdditionalProperties map[string]any              `json:"-"`
+}
+
+// RenameHouseholdProblemCode defines model for RenameHouseholdProblem.Code.
+type RenameHouseholdProblemCode string
+
+// RenameHouseholdProblemField defines model for RenameHouseholdProblem.Field.
+type RenameHouseholdProblemField string
+
+// RenameHouseholdRequest defines model for RenameHouseholdRequest.
+type RenameHouseholdRequest struct {
+	// Name Trimmed before validation; the same rules as household creation.
+	Name string `json:"name"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	// DefaultHouseholdId Omitted when the account has no default household.
@@ -2933,6 +2996,9 @@ type Done = bool
 // HouseholdId defines model for HouseholdId.
 type HouseholdId = string
 
+// HouseholdIfMatch defines model for HouseholdIfMatch.
+type HouseholdIfMatch = string
+
 // InvitationId defines model for InvitationId.
 type InvitationId = string
 
@@ -3053,10 +3119,28 @@ type CreateAdminHouseholdParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// DeleteAdminHouseholdParams defines parameters for DeleteAdminHousehold.
+type DeleteAdminHouseholdParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// IfMatch Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+	IfMatch HouseholdIfMatch `json:"If-Match"`
+}
+
 // GetAdminHouseholdParams defines parameters for GetAdminHousehold.
 type GetAdminHouseholdParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// RenameAdminHouseholdParams defines parameters for RenameAdminHousehold.
+type RenameAdminHouseholdParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// IfMatch Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+	IfMatch HouseholdIfMatch `json:"If-Match"`
 }
 
 // ListAdminHouseholdAccountsParams defines parameters for ListAdminHouseholdAccounts.
@@ -3247,10 +3331,28 @@ type ListHouseholdsParams struct {
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 }
 
+// DeleteHouseholdParams defines parameters for DeleteHousehold.
+type DeleteHouseholdParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// IfMatch Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+	IfMatch HouseholdIfMatch `json:"If-Match"`
+}
+
 // GetHouseholdParams defines parameters for GetHousehold.
 type GetHouseholdParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// RenameHouseholdParams defines parameters for RenameHousehold.
+type RenameHouseholdParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// IfMatch Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+	IfMatch HouseholdIfMatch `json:"If-Match"`
 }
 
 // ListHouseholdAccountsParams defines parameters for ListHouseholdAccounts.
@@ -3698,6 +3800,9 @@ type UpdateAdminAccountMcpPolicyJSONRequestBody = McpAccountPolicyUpdate
 // CreateAdminHouseholdJSONRequestBody defines body for CreateAdminHousehold for application/json ContentType.
 type CreateAdminHouseholdJSONRequestBody = CreateAdminHouseholdRequest
 
+// RenameAdminHouseholdJSONRequestBody defines body for RenameAdminHousehold for application/json ContentType.
+type RenameAdminHouseholdJSONRequestBody = RenameHouseholdRequest
+
 // UpdateAdminHouseholdAccountRoleJSONRequestBody defines body for UpdateAdminHouseholdAccountRole for application/json ContentType.
 type UpdateAdminHouseholdAccountRoleJSONRequestBody = UpdateAccountRoleRequest
 
@@ -3724,6 +3829,9 @@ type RedeemPasswordResetJSONRequestBody = PasswordResetRedeemRequest
 
 // CreateInitialOwnerJSONRequestBody defines body for CreateInitialOwner for application/json ContentType.
 type CreateInitialOwnerJSONRequestBody = SetupRequest
+
+// RenameHouseholdJSONRequestBody defines body for RenameHousehold for application/json ContentType.
+type RenameHouseholdJSONRequestBody = RenameHouseholdRequest
 
 // UpdateHouseholdAccountRoleJSONRequestBody defines body for UpdateHouseholdAccountRole for application/json ContentType.
 type UpdateHouseholdAccountRoleJSONRequestBody = UpdateAccountRoleRequest
@@ -6006,6 +6114,154 @@ func (a QueryProblem) MarshalJSON() ([]byte, error) {
 		object["parameter"], err = runtime.JSONMarshal(a.Parameter)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'parameter': %w", err)
+		}
+	}
+
+	object["status"], err = runtime.JSONMarshal(a.Status)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'status': %w", err)
+	}
+
+	object["title"], err = runtime.JSONMarshal(a.Title)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'title': %w", err)
+	}
+
+	object["type"], err = runtime.JSONMarshal(a.Type)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'type': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for RenameHouseholdProblem. Returns the specified
+// element and whether it was found
+func (a RenameHouseholdProblem) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for RenameHouseholdProblem
+func (a *RenameHouseholdProblem) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for RenameHouseholdProblem to handle AdditionalProperties
+func (a *RenameHouseholdProblem) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["code"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Code)
+		if err != nil {
+			return fmt.Errorf("error reading 'code': %w", err)
+		}
+		delete(object, "code")
+	}
+
+	if raw, found := object["detail"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Detail)
+		if err != nil {
+			return fmt.Errorf("error reading 'detail': %w", err)
+		}
+		delete(object, "detail")
+	}
+
+	if raw, found := object["field"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Field)
+		if err != nil {
+			return fmt.Errorf("error reading 'field': %w", err)
+		}
+		delete(object, "field")
+	}
+
+	if raw, found := object["instance"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Instance)
+		if err != nil {
+			return fmt.Errorf("error reading 'instance': %w", err)
+		}
+		delete(object, "instance")
+	}
+
+	if raw, found := object["status"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Status)
+		if err != nil {
+			return fmt.Errorf("error reading 'status': %w", err)
+		}
+		delete(object, "status")
+	}
+
+	if raw, found := object["title"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Title)
+		if err != nil {
+			return fmt.Errorf("error reading 'title': %w", err)
+		}
+		delete(object, "title")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for RenameHouseholdProblem to handle AdditionalProperties
+func (a RenameHouseholdProblem) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["code"], err = runtime.JSONMarshal(a.Code)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'code': %w", err)
+	}
+
+	if a.Detail != nil {
+		object["detail"], err = runtime.JSONMarshal(a.Detail)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'detail': %w", err)
+		}
+	}
+
+	object["field"], err = runtime.JSONMarshal(a.Field)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'field': %w", err)
+	}
+
+	if a.Instance != nil {
+		object["instance"], err = runtime.JSONMarshal(a.Instance)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'instance': %w", err)
 		}
 	}
 

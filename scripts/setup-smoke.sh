@@ -174,9 +174,14 @@ assert status==200 and patched['defaultHouseholdId']==household and 'ETag' not i
 def hreq(hid,headers=None,record=True):
  return call('GET','/api/v1/households/'+hid,template='/api/v1/households/{householdId}',headers=headers,sink=fixtures if record else None)[:3]
 status,h,hb=hreq(household,cookie_header)
-assert status==200 and set(hb)=={'id','name','timezone','createdAt','viewerRole','viewerMembershipVersion'} and hb['viewerRole']=='admin' and hb['viewerMembershipVersion']==1 and hb['id']==household and hb['name']=='Veselí 家族' and hb['timezone']=='Europe/Prague' and hb['createdAt'].endswith('Z'),('get household',status,hb)
+assert status==200 and set(hb)=={'id','name','timezone','createdAt','viewerRole','viewerMembershipVersion','deletable'} and hb['deletable'] is False and hb['viewerRole']=='admin' and hb['viewerMembershipVersion']==1 and hb['id']==household and hb['name']=='Veselí 家族' and hb['timezone']=='Europe/Prague' and hb['createdAt'].endswith('Z'),('get household',status,hb)
 assert h['ETag']=='"1"' and h['Cache-Control']=='no-store' and h['Content-Type'].startswith('application/json'),dict(h)
 assert psql(f"SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS') FROM households WHERE id='{household}'")==hb['createdAt'].rstrip('Z').split('.')[0],('createdAt mismatch',hb)
+# The single household cannot be deleted: a correct If-Match reaches the last-household refusal (409), which changes nothing.
+status,dh,last_refused,_=call('DELETE','/api/v1/households/'+household,template='/api/v1/households/{householdId}',headers={**cookie_header,'Origin':origin,'If-Match':h['ETag']},sink=fixtures)
+assert status==409 and last_refused['code']=='last_household' and dh['Cache-Control']=='no-store',('delete last household',status,last_refused,dict(dh))
+status,_,hb_intact=hreq(household,cookie_header,record=False)
+assert status==200 and hb_intact==hb,('household intact after refused delete',status,hb_intact)
 status,h,b_anon=hreq(household);assert status==401 and b_anon['code']=='unauthenticated' and 'Set-Cookie' not in h,('household without cookie',status,b_anon)
 random_id=psql('SELECT uuidv7()')
 status,_,b_missing=hreq(random_id,cookie_header);assert status==404 and b_missing['code']=='not_found',('nonexistent household',status,b_missing)
@@ -859,9 +864,34 @@ st,_,unknown_admin=aareq('POST',ADM_HOUSEHOLDS,ADM_HOUSEHOLDS,{'name':'No Admin'
 assert st==503 and unknown_admin['code']=='unavailable',('unknown administrator account is not 404',st,unknown_admin)
 assert psql(f"SELECT count(*) FROM households WHERE name='No Admin'")=='0','unknown administrator created a household'
 st,gh_created,read_household=aareq('GET',f"/api/v1/admin/households/{created_household['id']}",ADM_HOUSEHOLD,headers=cookie_header)
-assert st==200 and read_household==created_household and gh_created['ETag']=='"1"' and gh_created['Cache-Control']=='no-store',('read admin household',st,read_household,dict(gh_created))
+assert st==200 and 'deletable' in read_household and read_household['deletable'] is True and {k:v for k,v in read_household.items() if k!='deletable'}==created_household and gh_created['ETag']=='"1"' and gh_created['Cache-Control']=='no-store',('read admin household',st,read_household,dict(gh_created))
 st,_,missing_household=aareq('GET',f'/api/v1/admin/households/{random_id}',ADM_HOUSEHOLD,headers=cookie_header)
 assert st==404 and missing_household['code']=='not_found',('unknown admin household',st,missing_household)
+# Household rename and deletion (ADR 0025): throwaway households owned by the owner capture the
+# success and refusal responses that the API coverage gate requires, without touching the
+# households later steps use. Each is created with the owner as its administrator.
+LIFE_ADMIN='/api/v1/admin/households/{householdId}'
+LIFE='/api/v1/households/{householdId}'
+def life_create(key,name):
+ st,lc_headers,lc_body=aareq('POST',ADM_HOUSEHOLDS,ADM_HOUSEHOLDS,{'name':name,'timezone':'UTC','adminUserId':owner_account_id},{**owner_mut,'Idempotency-Key':key})
+ assert st==201,('lifecycle household create',st,lc_body)
+ return lc_body['id'],lc_headers['ETag']
+life_admin,life_admin_etag=life_create('smoke-lifecycle-admin','Lifecycle Admin')
+st,rn_headers,rn_body=aareq('PATCH',f'/api/v1/admin/households/{life_admin}',LIFE_ADMIN,{'name':'Lifecycle Admin renamed'},{**owner_mut,'If-Match':life_admin_etag})
+assert st==200 and rn_body['name']=='Lifecycle Admin renamed' and rn_headers['ETag']=='"2"',('rename lifecycle household as instance administrator',st,rn_body,dict(rn_headers))
+st,_,stale_rename=aareq('PATCH',f'/api/v1/admin/households/{life_admin}',LIFE_ADMIN,{'name':'Stale'},{**owner_mut,'If-Match':life_admin_etag})
+assert st==412 and stale_rename['code']=='precondition_failed',('stale instance administrator rename',st,stale_rename)
+st,_,unknown_delete=aareq('DELETE',f'/api/v1/admin/households/{random_id}',LIFE_ADMIN,headers={**owner_mut,'If-Match':'"1"'})
+assert st==404 and unknown_delete['code']=='not_found',('unknown admin household delete',st,unknown_delete)
+st,_,admin_deleted=aareq('DELETE',f'/api/v1/admin/households/{life_admin}',LIFE_ADMIN,headers={**owner_mut,'If-Match':rn_headers['ETag']})
+assert st==204 and admin_deleted is None,('delete lifecycle household as instance administrator',st,admin_deleted)
+life_owner,life_owner_etag=life_create('smoke-lifecycle-owner','Lifecycle Owner')
+st,ro_headers,ro_body,_=call('PATCH','/api/v1/households/'+life_owner,template=LIFE,body={'name':'Lifecycle Owner renamed'},headers={**owner_mut,'If-Match':life_owner_etag},sink=fixtures)
+assert st==200 and ro_body['name']=='Lifecycle Owner renamed' and ro_body['deletable'] is True and ro_headers['ETag']=='"2"',('rename lifecycle household as household administrator',st,ro_body,dict(ro_headers))
+st,_,stale_owner_rename,_=call('PATCH','/api/v1/households/'+life_owner,template=LIFE,body={'name':'Stale'},headers={**owner_mut,'If-Match':life_owner_etag},sink=fixtures)
+assert st==412 and stale_owner_rename['code']=='precondition_failed',('stale household administrator rename',st,stale_owner_rename)
+st,_,owner_deleted,_=call('DELETE','/api/v1/households/'+life_owner,template=LIFE,headers={**owner_mut,'If-Match':ro_headers['ETag']},sink=fixtures)
+assert st==204 and owner_deleted is None,('delete lifecycle household as household administrator',st,owner_deleted)
 st,_,other_last_admin=aareq('PATCH',admin_account_path(free_user),ADM_ACCOUNT,{'role':'member'},{**owner_mut,'If-Match':'"1"'})
 assert st==409 and other_last_admin['code']=='last_admin',('sole admin of the other household',st,other_last_admin)
 assert psql(f"SELECT role FROM household_memberships WHERE household_id='{other_id}' AND user_id='{free_user}'")=='admin','last-admin rejection changed the other household role'

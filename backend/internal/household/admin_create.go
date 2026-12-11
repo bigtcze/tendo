@@ -166,15 +166,25 @@ func compareHouseholdCreation(existing AdminHousehold, version int64, stored, su
 // field "name" as the create contract does. Order is name, then timezone; the
 // caller validates adminUserId next.
 func validateHouseholdCreation(name, timezone string) (string, error) {
-	trimmed, err := Validate(name, timezone)
+	trimmed, err := validateHouseholdName(name)
 	if err != nil {
-		var validation *ValidationError
-		if errors.As(err, &validation) && validation.Field == "householdName" {
-			return "", &ValidationError{Field: "name", Code: validation.Code}
-		}
+		return "", err
+	}
+	if err := validateTimezone(timezone); err != nil {
 		return "", err
 	}
 	return trimmed, nil
+}
+
+// validateHouseholdName applies the household name rules with the field named
+// "name", the contract of the create and rename routes.
+func validateHouseholdName(name string) (string, error) {
+	trimmed, err := validateName(name)
+	var validation *ValidationError
+	if errors.As(err, &validation) {
+		return "", &ValidationError{Field: "name", Code: validation.Code}
+	}
+	return trimmed, err
 }
 
 // householdCreationFingerprint hashes the create intent over length-prefixed

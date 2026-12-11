@@ -15,6 +15,7 @@ const target = '0198a2f0-0000-7000-8000-000000000011';
 const elsewhere = '0198a2f0-0000-7000-8000-000000000021';
 const listPath = 'GET /api/v1/admin/households';
 const accountsLink = `/api/v1/admin/households/${target}/accounts`;
+const householdLink = `/api/v1/admin/households/${target}`;
 const accountsPath = `GET ${accountsLink}`;
 const accountLink = (userId: string) => `${accountsLink}/${userId}`;
 const readPath = (userId: string) => `GET ${accountLink(userId)}`;
@@ -138,23 +139,68 @@ describe('installation household detail', () => {
     expect(within(first!).queryAllByRole('link')).toHaveLength(0);
     expect(within(second!).queryAllByRole('link')).toHaveLength(0);
     expectNoHouseholdReads(fake);
+    // The one household read is the admin record (its name and advisory `deletable`), never the list read again.
     expect(fake.requests.map((request) => request.path).filter((path) => path.startsWith('/api/v1/admin/')))
-      .toEqual(['/api/v1/admin/households', accountsLink]);
+      .toEqual(['/api/v1/admin/households', accountsLink, householdLink]);
   });
 
-  it('falls back to a generic heading on a direct load instead of reading the list again', async () => {
-    const fake = renderAt({ [accountsPath]: json(200, { items: [anna], nextCursor: null }) });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
+  it('deletes the household through the admin route, returns to the list with the notice, and re-reads the session', async () => {
+    const remaining: AdminHousehold = { ...veseli, id: elsewhere, name: 'Chata' };
+    let listCalls = 0;
+    let sessionCalls = 0;
+    const fake = renderAt({
+      [listPath]: () => json(200, { items: ++listCalls === 1 ? [veseli, remaining] : [remaining], nextCursor: null }),
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: () => new Response(JSON.stringify({ ...veseli, deletable: true }), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"6"' },
+      }),
+      [`DELETE ${householdLink}`]: json(204),
+      'GET /api/v1/session': () => { sessionCalls += 1; return json(200, instanceAdminSession()); },
+    }, detailPath);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete household' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete household' }));
+
+    // Back on the installation households list, with the list's own success notice.
+    expect(await screen.findByText('Household Veselí was deleted.')).toBeVisible();
+    expect(window.location.pathname).toBe('/admin/households');
+    await waitFor(() => expect(sessionCalls).toBeGreaterThan(1));
+
+    const removal = fake.requests.find((request) => request.method === 'DELETE' && request.path === householdLink);
+    expect(removal?.headers.get('If-Match')).toBe('"6"');
+    // The deletion itself is the one household write; the screen never reads the household on the household routes.
+    expectNoHouseholdReads(fake);
+  });
+
+  it('reads the household record on a direct load and shows its name once it answers, never the list', async () => {
+    const fake = renderAt({
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: json(200, { ...veseli, deletable: true }, { ETag: '"4"' }),
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Veselí' })).toBeVisible();
     await waitFor(() => expect(accountRows()).toHaveLength(1));
     const paths = fake.requests.map((request) => request.path);
     expect(paths.filter((path) => path === '/api/v1/admin/households')).toHaveLength(0);
-    expect(paths.filter((path) => path.startsWith('/api/v1/admin/'))).toEqual([accountsLink]);
+    expect(paths.filter((path) => path.startsWith('/api/v1/admin/'))).toEqual([accountsLink, householdLink]);
+  });
+
+  it('shows the generic heading on a direct load while the record read is refused', async () => {
+    renderAt({
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: json(404, { title: 'Not found', status: 404, code: 'not_found' }),
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
+    await waitFor(() => expect(accountRows()).toHaveLength(1));
+    expect(screen.getByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
   });
 
   it('shows the generic heading again when history comes back to the detail', async () => {
     renderAt({
       [listPath]: json(200, { items: [veseli], nextCursor: null }),
       [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      // The record read is refused here, so the detail heading never has a name of its own to show.
+      [`GET ${householdLink}`]: json(404, { title: 'Not found', status: 404, code: 'not_found' }),
     }, '/admin/households');
     await userEvent.click(await screen.findByRole('link', { name: 'Veselí' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Veselí' })).toBeVisible();

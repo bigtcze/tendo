@@ -46,13 +46,14 @@ type instanceAdminService interface {
 // grant learns nothing about households or accounts. Responses never carry
 // household content.
 type AdminHandler struct {
-	service instanceAdminService
-	auth    func(http.Handler) http.Handler
-	userID  func(context.Context) (string, bool)
+	service   instanceAdminService
+	lifecycle lifecycleService
+	auth      func(http.Handler) http.Handler
+	userID    func(context.Context) (string, bool)
 }
 
-func NewAdmin(s instanceAdminService, auth func(http.Handler) http.Handler, userID func(context.Context) (string, bool)) *AdminHandler {
-	return &AdminHandler{s, auth, userID}
+func NewAdmin(s instanceAdminService, lifecycle lifecycleService, auth func(http.Handler) http.Handler, userID func(context.Context) (string, bool)) *AdminHandler {
+	return &AdminHandler{service: s, lifecycle: lifecycle, auth: auth, userID: userID}
 }
 
 func (h *AdminHandler) Register(r chi.Router) {
@@ -61,6 +62,8 @@ func (h *AdminHandler) Register(r chi.Router) {
 		r.Get("/api/v1/admin/households", h.listHouseholds)
 		r.Post("/api/v1/admin/households", h.createHousehold)
 		r.Get("/api/v1/admin/households/{householdId}", h.getHousehold)
+		r.Patch("/api/v1/admin/households/{householdId}", h.renameHousehold)
+		r.Delete("/api/v1/admin/households/{householdId}", h.deleteHousehold)
 		r.Get("/api/v1/admin/accounts", h.listDirectory)
 		r.Get("/api/v1/admin/households/{householdId}/accounts", h.listAccounts)
 		r.Get("/api/v1/admin/households/{householdId}/accounts/{userId}", h.getAccount)
@@ -154,12 +157,48 @@ func (h *AdminHandler) getHousehold(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
+	deletable, ok := deletableCapability(w, r, h.lifecycle)
+	if !ok {
+		return
+	}
 	w.Header().Set("ETag", httpx.ETag(version))
-	httpx.WriteJSON(w, http.StatusOK, adminHouseholdDTO(house))
+	httpx.WriteJSON(w, http.StatusOK, adminHouseholdWithDeletable(house, deletable))
+}
+
+// renameHousehold is the instance-administrator rename (ADR 0025). The
+// instance-admin pre-check has already run; the core re-checks the grant
+// under the lock.
+func (h *AdminHandler) renameHousehold(w http.ResponseWriter, r *http.Request) {
+	householdID := chi.URLParam(r, "householdId")
+	house, ok := renameHouseholdCore(w, r, h.lifecycle, h.actor(r), householdID, household.AuthorityInstanceAdmin)
+	if !ok {
+		return
+	}
+	deletable, ok := deletableCapability(w, r, h.lifecycle)
+	if !ok {
+		return
+	}
+	w.Header().Set("ETag", httpx.ETag(house.Version))
+	httpx.WriteJSON(w, http.StatusOK, adminHouseholdWithDeletable(household.AdminHousehold{ID: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt}, deletable))
+}
+
+func (h *AdminHandler) deleteHousehold(w http.ResponseWriter, r *http.Request) {
+	if !deleteHouseholdCore(w, r, h.lifecycle, h.actor(r), chi.URLParam(r, "householdId"), household.AuthorityInstanceAdmin) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func adminHouseholdDTO(house household.AdminHousehold) apimodel.AdminHousehold {
 	return apimodel.AdminHousehold{Id: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt.UTC()}
+}
+
+// adminHouseholdWithDeletable adds the advisory deletable capability to the
+// admin household representation. It is returned only on GET and PATCH.
+func adminHouseholdWithDeletable(house household.AdminHousehold, deletable *bool) apimodel.AdminHousehold {
+	out := adminHouseholdDTO(house)
+	out.Deletable = deletable
+	return out
 }
 
 func (h *AdminHandler) listDirectory(w http.ResponseWriter, r *http.Request) {

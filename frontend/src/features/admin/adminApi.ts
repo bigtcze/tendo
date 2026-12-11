@@ -166,6 +166,77 @@ export async function cancelPasswordReset(householdId: string, userId: string): 
   return { kind: 'unavailable' };
 }
 
+export type HouseholdEtagRead =
+  | { kind: 'ok'; household: components['schemas']['Household']; etag: string }
+  | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
+
+/** Reads the household for its strong resource version; a rename or delete quotes exactly that tag in If-Match. */
+export async function readHouseholdEtag(householdId: string): Promise<HouseholdEtagRead> {
+  try {
+    const { data, error, response } = await api.GET(householdPath, { params: { path: { householdId } } });
+    const etag = response.headers.get('ETag');
+    if (data && response.status === 200 && etag) return { kind: 'ok', household: data, etag };
+    if (response.status === 401) return { kind: 'unauthenticated' };
+    if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
+    if (response.status === 404) return { kind: 'notFound' };
+  } catch { /* fall through */ }
+  return { kind: 'error' };
+}
+
+export type HouseholdRename =
+  | { kind: 'ok'; household: components['schemas']['Household'] }
+  | { kind: 'invalid'; code: 'invalid_length' | 'invalid_characters' }
+  | { kind: 'stale' }
+  | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
+
+const renameCodes: readonly string[] = ['invalid_length', 'invalid_characters'];
+
+/** Renames a household; the name is trimmed by the server, and a 422 names the `name` field and its rule. */
+export async function renameHousehold(householdId: string, name: string, etag: string): Promise<HouseholdRename> {
+  try {
+    const { data, error, response } = await api.PATCH(householdPath, {
+      params: { path: { householdId }, header: { 'If-Match': etag } },
+      body: { name },
+    });
+    if (data && response.status === 200) return { kind: 'ok', household: data };
+    if (response.status === 401) return { kind: 'unauthenticated' };
+    if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
+    if (response.status === 404) return { kind: 'notFound' };
+    if (response.status === 412) return { kind: 'stale' };
+    if (response.status === 422) {
+      const code = problemCode(error);
+      const field = (error as { field?: string } | undefined)?.field;
+      if (field === 'name' && code && renameCodes.includes(code)) return { kind: 'invalid', code: code as 'invalid_length' | 'invalid_characters' };
+      return { kind: 'rejected' };
+    }
+  } catch { /* fall through */ }
+  return { kind: 'error' };
+}
+
+export type HouseholdDeletion =
+  | { kind: 'ok' }
+  /** The last remaining household cannot be deleted; nothing changed. */
+  | { kind: 'lastHousehold' }
+  | { kind: 'stale' }
+  | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
+
+/** Permanently deletes a household. Only the status comes back; a stale tag or the last household changes nothing. */
+export async function deleteHousehold(householdId: string, etag: string): Promise<HouseholdDeletion> {
+  try {
+    const { error, response } = await api.DELETE(householdPath, {
+      params: { path: { householdId }, header: { 'If-Match': etag } },
+    });
+    if (response.status === 204) return { kind: 'ok' };
+    if (response.status === 401) return { kind: 'unauthenticated' };
+    if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
+    if (response.status === 404) return { kind: 'notFound' };
+    if (response.status === 409 && problemCode(error) === 'last_household') return { kind: 'lastHousehold' };
+    if (response.status === 409) return { kind: 'rejected' };
+    if (response.status === 412) return { kind: 'stale' };
+  } catch { /* fall through */ }
+  return { kind: 'error' };
+}
+
 /** The one sign-in word a row states; both the household and the installation account shapes carry the facts. */
 export function signInMethod(account: Pick<Account, 'signInMethods'>): 'password' | 'oidc' | 'both' | 'none' {
   const { password, oidc } = account.signInMethods;
