@@ -35,7 +35,7 @@ The Admin center lists everyone in the household with their login, whether they 
 - **Make administrator** gives that person the same abilities you have: inviting people, managing invitations and changing roles.
 - **Make member** takes those abilities away. The person keeps using the household and its items.
 
-Tendo asks for confirmation before a change and names the person and what will change. A household must always keep at least one administrator, so the last administrator cannot be demoted; Tendo explains this and changes nothing. If you demote yourself while someone else is an administrator, you become a member straight away and the Admin center disappears from your navigation.
+Tendo asks for confirmation before a change and names the person and what will change. A household must always keep at least one administrator, so the last administrator cannot be demoted; Tendo shows **Make member** as unavailable with a note that another administrator must be made first, and changes nothing. Make someone else an administrator first, then the action becomes available again. If you demote yourself while someone else is an administrator, you become a member straight away and the Admin center disappears from your navigation.
 
 Members never see the Admin center, and opening its address directly shows a short explanation instead of the account list. Only administrators can change roles; Tendo checks this on the server for every request.
 
@@ -53,7 +53,7 @@ Tendo asks for confirmation first and names the household, and the person when i
 
 Removal is from one household only. The account keeps working normally and stays in the person's other households; deleting the account everywhere is a different action that only an installation administrator can take, see [Delete an account](#delete-an-account-installation-administrators).
 
-A household always needs at least one administrator, so the last administrator cannot be removed and cannot leave. Tendo says so and changes nothing; make someone else an administrator first.
+A household always needs at least one administrator, so the last administrator cannot be removed and cannot leave. Tendo shows **Remove from household** and **Leave household** as unavailable with a note that another administrator must be made first, and changes nothing; make someone else an administrator first. If the household changed while you were looking at it, Tendo refuses the change and shows the current state.
 
 After you leave from **Account** or your household’s Admin center, Tendo opens Home in another household you belong to; if you belong to no household now, it explains that you can join one with an invitation.
 

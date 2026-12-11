@@ -49,7 +49,7 @@ func (f *fakeService) Get(_ context.Context, userID, householdID string) (househ
 	if userID != callerID || householdID != memberID {
 		return household.Household{}, household.ErrNotFound
 	}
-	return household.Household{ID: memberID, Name: "Veselí 家族", Timezone: "Europe/Prague", CreatedAt: time.Date(2026, 10, 6, 10, 0, 0, 0, time.UTC), Version: 42, ViewerRole: f.role(), ViewerMembershipVersion: 4}, nil
+	return household.Household{ID: memberID, Name: "Veselí 家族", Timezone: "Europe/Prague", CreatedAt: time.Date(2026, 10, 6, 10, 0, 0, 0, time.UTC), Version: 42, ViewerRole: f.role(), ViewerMembershipVersion: 4, AdminCount: 2}, nil
 }
 
 func (f *fakeService) ListForMember(_ context.Context, userID, cursor string, limit int) ([]household.ListedHousehold, string, error) {
@@ -107,12 +107,12 @@ func TestGetHouseholdReturnsExactBodyAndHeaders(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body)
 	}
-	if got, want := strings.TrimSpace(w.Body.String()), `{"createdAt":"2026-10-06T10:00:00Z","deletable":false,"id":"`+memberID+`","name":"Veselí 家族","timezone":"Europe/Prague","viewerMembershipVersion":4,"viewerRole":"admin"}`; !jsonEqual(t, got, want) {
+	if got, want := strings.TrimSpace(w.Body.String()), `{"adminCount":2,"createdAt":"2026-10-06T10:00:00Z","deletable":false,"id":"`+memberID+`","name":"Veselí 家族","timezone":"Europe/Prague","viewerMembershipVersion":4,"viewerRole":"admin"}`; !jsonEqual(t, got, want) {
 		t.Fatalf("body=%s want=%s", got, want)
 	}
 	var keys map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &keys)
-	if len(keys) != 7 {
+	if len(keys) != 8 {
 		t.Fatalf("unexpected fields (resource version must not leak): %v", keys)
 	}
 	if _, ok := keys["version"]; ok {
@@ -133,6 +133,9 @@ func TestGetHouseholdReportsMemberViewerRole(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != 200 || body.ViewerRole != "member" || body.ViewerMembershipVersion != 4 {
 		t.Fatalf("status=%d body=%s err=%v", w.Code, w.Body, err)
+	}
+	if strings.Contains(w.Body.String(), "adminCount") {
+		t.Fatalf("member GET must omit adminCount: %s", w.Body)
 	}
 }
 

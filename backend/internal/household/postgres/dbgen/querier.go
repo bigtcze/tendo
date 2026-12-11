@@ -35,6 +35,8 @@ type Querier interface {
 	// The target's live grant, read after installation_state is locked, so the
 	// last-instance-administrator decision cannot race a grant or revoke.
 	FindInstanceAdminGrant(ctx context.Context, userID pgtype.UUID) (FindInstanceAdminGrantRow, error)
+	// admin_count is the advisory navigation hint read in the same statement, so
+	// the one snapshot covers both the viewer and the count.
 	FindMemberHousehold(ctx context.Context, arg FindMemberHouseholdParams) (FindMemberHouseholdRow, error)
 	GetHousehold(ctx context.Context, id pgtype.UUID) (GetHouseholdRow, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (string, error)
@@ -107,7 +109,8 @@ type Querier interface {
 	LockUserMemberships(ctx context.Context, userID pgtype.UUID) ([]LockUserMembershipsRow, error)
 	// Runs after the caller's authority is established and the household row is
 	// locked (see household_lifecycle.go). The version bump is the only change to
-	// the row besides the name; memberships are untouched.
+	// the row besides the name; memberships are untouched. admin_count is the
+	// advisory count after the rename, returned for the PATCH response.
 	RenameHousehold(ctx context.Context, arg RenameHouseholdParams) (RenameHouseholdRow, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) (int64, error)
 }

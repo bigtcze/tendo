@@ -12,7 +12,8 @@ import (
 )
 
 const findMemberHousehold = `-- name: FindMemberHousehold :one
-SELECT h.id::text AS id, h.name, h.timezone, h.created_at, h.version, m.role AS viewer_role, m.version AS viewer_membership_version
+SELECT h.id::text AS id, h.name, h.timezone, h.created_at, h.version, m.role AS viewer_role, m.version AS viewer_membership_version,
+  (SELECT count(*) FROM household_memberships a WHERE a.household_id = h.id AND a.role = 'admin') AS admin_count
 FROM households h
 JOIN household_memberships m ON m.household_id = h.id
 WHERE h.id = $1 AND m.user_id = $2
@@ -31,8 +32,11 @@ type FindMemberHouseholdRow struct {
 	Version                 int64
 	ViewerRole              string
 	ViewerMembershipVersion int64
+	AdminCount              int64
 }
 
+// admin_count is the advisory navigation hint read in the same statement, so
+// the one snapshot covers both the viewer and the count.
 func (q *Queries) FindMemberHousehold(ctx context.Context, arg FindMemberHouseholdParams) (FindMemberHouseholdRow, error) {
 	row := q.db.QueryRow(ctx, findMemberHousehold, arg.ID, arg.UserID)
 	var i FindMemberHouseholdRow
@@ -44,6 +48,7 @@ func (q *Queries) FindMemberHousehold(ctx context.Context, arg FindMemberHouseho
 		&i.Version,
 		&i.ViewerRole,
 		&i.ViewerMembershipVersion,
+		&i.AdminCount,
 	)
 	return i, err
 }

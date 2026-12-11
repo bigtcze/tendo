@@ -23,6 +23,11 @@ type Outcomes<A extends MemberTarget> = {
   onNotice: (notice: NoticeSpec) => void;
   onReload: () => void;
   onAccount: (account: A) => void;
+  /**
+   * The household's admin count may have moved: the caller re-reads the household after an accepted change and after
+   * a `last_admin` refusal, so the disabled controls follow the server's count.
+   */
+  onHouseholdChanged: () => void;
   onForbidden: () => void;
   /**
    * The viewer changed their own role and the server accepted it. The caller owns what that means on its screen
@@ -70,7 +75,7 @@ export function useRoleChange<A extends MemberTarget = MemberTarget>(outcomes: O
   async function confirm() {
     if (!pending || busyRef.current) return;
     const { account, nextRole } = pending;
-    const { viewerId, onSignedOut, onNotice, onReload, onAccount, onForbidden, onSelfChanged, read, change } = outcomesRef.current;
+    const { viewerId, onSignedOut, onNotice, onReload, onAccount, onHouseholdChanged, onForbidden, onSelfChanged, read, change } = outcomesRef.current;
     busyRef.current = true;
     setBusy(true);
     const finish = () => {
@@ -93,6 +98,7 @@ export function useRoleChange<A extends MemberTarget = MemberTarget>(outcomes: O
     finish();
     const login = account.login;
     if (result.kind === 'ok') {
+      onHouseholdChanged();
       if (self) {
         onSelfChanged(result.account, nextRole);
         return;
@@ -105,7 +111,7 @@ export function useRoleChange<A extends MemberTarget = MemberTarget>(outcomes: O
       });
       return;
     }
-    if (result.kind === 'lastAdmin') onNotice({ key: 'admin.error.lastAdmin', tone: 'neutral' });
+    if (result.kind === 'lastAdmin') { onHouseholdChanged(); onNotice({ key: 'admin.error.lastAdmin', tone: 'neutral' }); }
     else if (result.kind === 'stale') { onNotice({ key: 'admin.error.changedElsewhere', tone: 'neutral' }); onReload(); }
     else if (result.kind === 'notFound') { onNotice({ key: 'admin.error.noLongerMember', tone: 'neutral' }); onReload(); }
     else if (result.kind === 'forbidden') onForbidden();

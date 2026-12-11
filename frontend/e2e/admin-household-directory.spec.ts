@@ -35,7 +35,6 @@ test('n7d. the installation administrator lists every household and manages hous
   const adminHouseholdsPath = '/api/v1/admin/households';
   const unknownAccountsPath = `${adminHouseholdsPath}/${unknownHouseholdId}/accounts`;
   const foreignAccountsPath = `${adminHouseholdsPath}/${foreignHouseholdId}/accounts`;
-  const foreignRefusalPaths: string[] = [];
   const promoteLabel = (login: string) => en['admin.action.promoteLabel'].replace('{login}', login);
   const demoteLabel = (login: string) => en['admin.action.demoteLabel'].replace('{login}', login);
   const removeLabel = (login: string) => en['admin.action.removeLabel'].replace('{login}', login);
@@ -196,21 +195,28 @@ test('n7d. the installation administrator lists every household and manages hous
     const foreignUserId = await soleAdminRow.getAttribute('data-install-account-id');
     if (!foreignUserId) throw new Error('the foreign household row carries no account id');
 
-    // Demoting the only administrator is refused: the row and this screen stay exactly as they were.
+    // Demoting the only administrator is disabled before any request, with the reason visible and attached to the
+    // control: the row and this screen stay exactly as they were.
+    const soleDemote = soleAdminRow.getByRole('button', { name: demoteLabel(foreignAdminLogin), exact: true });
+    await expect(soleDemote).toBeDisabled();
+    const soleReason = soleAdminRow.getByText(en['admin.error.lastAdmin'], { exact: true });
+    await expect(soleReason).toBeVisible();
+    const soleReasonId = await soleReason.getAttribute('id');
+    expect(soleReasonId, 'the visible reason has an id the control describes').toBeTruthy();
+    await expect(soleDemote).toHaveAttribute('aria-describedby', soleReasonId!);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: foreignHouseholdName })).toBeVisible();
+    // The server keeps the guard: a direct demotion is refused with last_admin. This is a page.request call, which
+    // the page ledger does not record, so it needs no allowance.
     const refusalPath = `${foreignAccountsPath}/${foreignUserId}`;
-    foreignRefusalPaths.push(refusalPath);
-    // Chromium logs a console error for the refused change; expectation is the exact path and status.
-    const revokeRefusal = ledger.allow(refusalPath, 409);
-    try {
-      await soleAdminRow.getByRole('button', { name: demoteLabel(foreignAdminLogin), exact: true }).click();
-      const foreignDialog = page.getByRole('dialog');
-      await expect(foreignDialog).toContainText(en['admin.dialog.demote.body'].replace('{login}', foreignAdminLogin));
-      await foreignDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
-      await expect(page.getByText(en['admin.error.lastAdmin'])).toBeVisible();
-      await expect(soleAdminRow).toContainText(en['members.role.admin']);
-      await expect(page.getByRole('heading', { level: 1, name: foreignHouseholdName })).toBeVisible();
-      // Only a refusal the test has just proven joins the response ledger.
-    } finally { revokeRefusal(); }
+    const currentForeign = await page.request.get(refusalPath);
+    expect(currentForeign.status()).toBe(200);
+    const refusedDemotion = await page.request.patch(refusalPath, {
+      headers: { Origin: baseURL, 'If-Match': currentForeign.headers()['etag']! },
+      data: { role: 'member' },
+    });
+    expect(refusedDemotion.status()).toBe(409);
+    expect((await refusedDemotion.json()).code).toBe('last_admin');
     // The refusal changed nothing in the installation's own read either, not just in the rendered row.
     const foreignAfterRefusal = await page.request.get(`${foreignAccountsPath}?limit=50`);
     expect(foreignAfterRefusal.status()).toBe(200);
@@ -305,5 +311,5 @@ test('n7d. the installation administrator lists every household and manages hous
     // its 404 is still allowed, so no late refusal reaches the ledger after the allowance is revoked.
     await waitForSettledHouseholdRequests(page);
   } finally { revokeNotFound(); revokeRecordNotFound(); }
-  ledger.assertClean([`GET ${unknownAccountsPath} 404`, `GET ${adminHouseholdsPath}/${unknownHouseholdId} 404`, ...foreignRefusalPaths.map((path) => `PATCH ${path} 409`)]);
+  ledger.assertClean([`GET ${unknownAccountsPath} 404`, `GET ${adminHouseholdsPath}/${unknownHouseholdId} 404`]);
 });

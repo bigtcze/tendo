@@ -1681,7 +1681,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminHousehold' }
-              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', deletable: true }
+              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', deletable: true, adminCount: 2 }
         '400': { description: 'Malformed trusted forwarded metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_forwarded_request } } } }
         '401': { description: 'No valid session cookie; a stale single cookie is cleared. An MCP token is never accepted on administrative resources.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
         '403':
@@ -1722,7 +1722,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminHousehold' }
-              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí home, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', deletable: true }
+              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí home, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', deletable: true, adminCount: 2 }
         '400': { description: 'Malformed JSON, unknown or duplicate keys, null values, wrong value types, or malformed trusted forwarded metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, examples: { invalid_request: { value: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_request } }, invalid_forwarded_request: { value: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_forwarded_request } } } } } }
         '401': { description: 'No valid session cookie; a stale single cookie is cleared.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
         '403': { description: 'The caller does not currently hold the instance-administrator grant, or Origin is malformed, duplicated, or foreign.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, examples: { instanceAdminRequired: { value: { type: 'about:blank', title: Forbidden, status: 403, code: instance_admin_required } }, originRejected: { value: { type: 'about:blank', title: Forbidden, status: 403 } } } } } }
@@ -2458,7 +2458,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Household' }
-              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', viewerRole: admin, viewerMembershipVersion: 1, deletable: true }
+              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', viewerRole: admin, viewerMembershipVersion: 1, deletable: true, adminCount: 2 }
         '400': { description: 'Trusted forwarded request metadata is malformed or inconsistent.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_forwarded_request } } } }
         '401': { description: 'No valid session cookie. When a single session cookie names an unknown, expired, or revoked session, the response also clears that cookie.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
         '403': { description: 'Request Origin is foreign, malformed, or duplicated.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Forbidden, status: 403, code: forbidden_origin } } } }
@@ -2491,7 +2491,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Household' }
-              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí home, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', viewerRole: admin, viewerMembershipVersion: 1, deletable: true }
+              example: { id: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61, name: Veselí home, timezone: Europe/Prague, createdAt: '2026-10-06T10:00:00Z', viewerRole: admin, viewerMembershipVersion: 1, deletable: true, adminCount: 2 }
         '400': { description: 'Malformed JSON, unknown or duplicate keys, null values, wrong value types, or malformed trusted forwarded request metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, examples: { invalid_request: { value: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_request } }, invalid_forwarded_request: { value: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_forwarded_request } } } } } }
         '401': { description: 'No valid session cookie.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
         '403': { description: 'The caller is a household member but not an admin, or Origin is malformed, duplicated, or foreign.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, examples: { adminRequired: { value: { type: 'about:blank', title: Forbidden, status: 403, code: admin_required } }, originRejected: { value: { type: 'about:blank', title: Forbidden, status: 403 } } } } } }
@@ -4437,6 +4437,7 @@ components:
         viewerRole: { $ref: '#/components/schemas/MemberRole', description: 'The caller''s membership role in this household. A navigation hint only; admin operations always re-authorize.' }
         viewerMembershipVersion: { type: integer, format: int64, minimum: 1, description: 'The caller''s strong membership version for this household, read with the household. A plain member quotes it as If-Match when leaving; a navigation hint only, because every mutation re-checks the version and the caller''s authority.' }
         deletable: { type: boolean, description: 'Present only when viewerRole is admin, on GET and PATCH. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household.' }
+        adminCount: { type: integer, format: int64, minimum: 0, description: 'Present only when viewerRole is admin, on GET and PATCH. Advisory navigation hint: the number of admins of this household when read. When it is 1, the UI may disable demoting, removing or leaving that admin; role changes and removals still refuse leaving the household without an admin with 409 last_admin.' }
     HouseholdList:
       type: object
       additionalProperties: false
@@ -4547,6 +4548,7 @@ components:
         timezone: { type: string, description: Named IANA timezone. }
         createdAt: { type: string, format: date-time }
         deletable: { type: boolean, description: 'Present only on the single-household GET and PATCH responses. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household.' }
+        adminCount: { type: integer, format: int64, minimum: 0, description: 'Present only on the single-household GET and PATCH responses. Advisory navigation hint: the number of admins of this household when read. When it is 1, the UI may disable demoting, removing or leaving that admin; role changes and removals still refuse leaving the household without an admin with 409 last_admin.' }
     AdminHouseholdList:
       type: object
       additionalProperties: false

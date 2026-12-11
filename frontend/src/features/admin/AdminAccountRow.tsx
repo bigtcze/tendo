@@ -1,6 +1,7 @@
 import { Button } from '../../components/ui/button';
 import type { Translate } from '../../i18n';
 import { signInMethod, type Account } from './adminApi';
+import { isSoleAdmin } from './soleAdmin';
 import type { RemovalTarget } from './useAccountRemoval';
 
 type ResetHandlers = {
@@ -16,11 +17,14 @@ type ResetHandlers = {
  * signs in, then the role, password and membership actions. No avatar tile and no pill: the header already shows the
  * viewer's initial, and the role is a fact, not a badge. Password reset appears only for a local password that is not
  * the viewer's own; single sign-on accounts keep a short explanation instead so the missing action never looks broken.
- * Removal comes last and, on the viewer's own row, asks about leaving instead.
+ * Removal comes last and, on the viewer's own row, asks about leaving instead. When the household's advisory admin count
+ * says this is its only administrator, demoting and removing wait on a visible explanation instead of a server refusal.
  */
-export function AdminAccountRow({ account, viewerId, busy, formatExpiry, onChange, onReset, onCancelReset, onRemove, t }: {
+export function AdminAccountRow({ account, viewerId, adminCount, busy, formatExpiry, onChange, onReset, onCancelReset, onRemove, t }: {
   account: Account;
   viewerId: string;
+  /** The household's admin count as last read; unknown (absent) disables nothing. */
+  adminCount: number | undefined;
   busy: boolean;
   formatExpiry: (iso: string) => string;
   onChange: (account: Account, trigger: HTMLElement) => void;
@@ -33,6 +37,9 @@ export function AdminAccountRow({ account, viewerId, busy, formatExpiry, onChang
   const isAdmin = account.role === 'admin';
   const self = account.userId === viewerId;
   const reset = account.passwordReset;
+  const soleAdmin = isSoleAdmin(account.role, adminCount);
+  const explanationId = `${account.userId}-last-admin`;
+  const describedBy = soleAdmin ? explanationId : undefined;
   return <li data-account-id={account.userId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
     <div className="min-w-0 flex-1 basis-40">
       <p className="min-w-0 break-words text-row-title font-semibold text-ink">
@@ -52,13 +59,15 @@ export function AdminAccountRow({ account, viewerId, busy, formatExpiry, onChang
       {!account.signInMethods.password
         ? <p className="mt-1 max-w-prose text-small text-muted">{t('admin.reset.oidcOnly')}</p>
         : null}
+      <LastAdminNote id={explanationId} show={soleAdmin} t={t} />
     </div>
     <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
       <ResetControls account={account} self={self} busy={busy} onReset={onReset} onCancelReset={onCancelReset} t={t} />
       <Button
         variant="secondary"
         size="small"
-        disabled={busy}
+        disabled={busy || soleAdmin}
+        aria-describedby={describedBy}
         aria-label={t(isAdmin ? 'admin.action.demoteLabel' : 'admin.action.promoteLabel', { login: account.login })}
         onClick={(event) => onChange(account, event.currentTarget)}
       >
@@ -68,7 +77,8 @@ export function AdminAccountRow({ account, viewerId, busy, formatExpiry, onChang
         ? <Button
           variant="secondary"
           size="small"
-          disabled={busy}
+          disabled={busy || soleAdmin}
+          aria-describedby={describedBy}
           aria-label={t(self ? 'admin.action.leaveLabel' : 'admin.action.removeLabel', { login: account.login })}
           onClick={(event) => onRemove({ userId: account.userId, login: account.login, role: account.role }, event.currentTarget)}
         >
@@ -77,6 +87,15 @@ export function AdminAccountRow({ account, viewerId, busy, formatExpiry, onChang
         : null}
     </div>
   </li>;
+}
+
+/**
+ * The visible reason the only administrator's demote and removal are unavailable, read by those controls through
+ * `aria-describedby`. The same sentence fits demoting and leaving, so it does not depend on whose row it is.
+ */
+function LastAdminNote({ id, show, t }: { id: string; show: boolean; t: Translate }) {
+  if (!show) return null;
+  return <p id={id} className="mt-1 max-w-prose text-small text-muted">{t('admin.error.lastAdmin')}</p>;
 }
 
 /** Only a local password can be reset, and never the viewer's own; a pending reset can be cancelled instead. */

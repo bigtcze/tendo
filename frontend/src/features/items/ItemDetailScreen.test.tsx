@@ -518,6 +518,26 @@ describe('item details', () => {
     expect(requestsOf(fake.requests, 'PATCH', path).map((request) => JSON.parse(request.body))).toEqual([{ archived: true }, { archived: false }]);
   });
 
+  it('keeps the completion status but offers no Undo or Retry once the item is archived', async () => {
+    let done = false;
+    let archived = false;
+    installFakeServer(common({
+      [`GET ${path}`]: () => json(200, item({ done, archived, workflowState: 'open' }), { ETag: '"1"' }),
+      [`GET ${historyPath}`]: json(200, { items: [], nextCursor: null }),
+      [`POST ${historyPath}`]: () => {
+        done = true;
+        archived = true;
+        return json(201, completion('archived-completion', '2026-05-14', { nextAttentionOn: null }));
+      },
+    }));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    await userEvent.click(await screen.findByRole('button', { name: 'Done: Renew passport' }));
+    // The outcome text stays; the item is archived, so the completion has nothing to undo or retry.
+    expect(await screen.findByText('“Renew passport” is done.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('keeps archived item details/history and hides workflow controls', async () => {
     installFakeServer(common({ [`GET ${path}`]: json(200, item({ archived: true, done: true } ), { ETag: '"1"' }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();

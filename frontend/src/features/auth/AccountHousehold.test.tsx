@@ -74,6 +74,23 @@ describe('Account household section', () => {
     expect(fake.requests.some((request) => request.method === 'GET' && request.path === accountPath(member.userId))).toBe(false);
   });
 
+  it('disables leaving when the viewer is the only administrator, with the reason shown and no request', async () => {
+    const soleAdmin = { ...memberHousehold, viewerRole: 'admin' as const, adminCount: 1 };
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: json(200, soleAdmin),
+    });
+    app();
+    const section = await householdSection();
+
+    const leave = within(section).getByRole('button', { name: 'Leave household' });
+    expect(leave).toBeDisabled();
+    const reason = within(section).getByText('A household always needs at least one administrator. Make someone else an administrator before you leave.');
+    expect(reason).toBeVisible();
+    expect(leave).toHaveAttribute('aria-describedby', reason.id);
+    expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
+  });
+
   it('asks nothing when the dialog is dismissed and keeps the membership', async () => {
     const fake = installFakeServer({
       'GET /api/v1/session': json(200, session()),

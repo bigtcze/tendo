@@ -100,6 +100,23 @@ func TestFindForMemberAgainstPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("admin count counts admins only, read with the household", func(t *testing.T) {
+		// A separate household keeps the shared fixture memberships unchanged.
+		countHome := newHousehold("Count home", "UTC")
+		owner, memberOnly, second := newUser("count-owner"), newUser("count-member"), newUser("count-second")
+		join(owner, countHome, "admin")
+		join(memberOnly, countHome, "member")
+		got, err := repo.FindForMember(ctx, owner, countHome)
+		if err != nil || got.AdminCount != 1 {
+			t.Fatalf("sole admin with a member: admin count=%d err=%v want 1", got.AdminCount, err)
+		}
+		join(second, countHome, "admin")
+		got, err = repo.FindForMember(ctx, owner, countHome)
+		if err != nil || got.AdminCount != 2 {
+			t.Fatalf("two admins: admin count=%d err=%v want 2", got.AdminCount, err)
+		}
+	})
+
 	t.Run("version reflects the stored column", func(t *testing.T) {
 		if _, err := admin.Exec(ctx, `UPDATE households SET version=7 WHERE id=$1::uuid`, homeA); err != nil {
 			t.Fatal(err)

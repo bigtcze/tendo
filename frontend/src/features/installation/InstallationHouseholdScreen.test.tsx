@@ -650,6 +650,43 @@ describe('installation household detail', () => {
     await waitFor(() => expect(reads).toBe(2));
   });
 
+  it('disables demoting and removing the only administrator with a visible reason, and sends no request', async () => {
+    const fake = renderAt({
+      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
+      [`GET ${householdLink}`]: json(200, { ...veseli, adminCount: 1 }, { ETag: '"1"' }),
+    });
+    // The count comes from the household record, which answers separately from the account list: wait for both.
+    await waitFor(() => expect(accountRows()).toHaveLength(2));
+    await waitFor(() => expect(within(rowOf('anna')).getByRole('button', { name: 'Make member: anna' })).toBeDisabled());
+
+    const demote = within(rowOf('anna')).getByRole('button', { name: 'Make member: anna' });
+    const leave = within(rowOf('anna')).getByRole('button', { name: 'Leave household: anna' });
+    expect(leave).toBeDisabled();
+    const reason = within(rowOf('anna')).getByText('A household needs at least one administrator. Make someone else an administrator first.');
+    expect(reason).toBeVisible();
+    expect(demote).toHaveAttribute('aria-describedby', reason.id);
+    expect(leave).toHaveAttribute('aria-describedby', reason.id);
+    // Promoting or removing someone else is not blocked by the viewer's sole administratorship.
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Make administrator: petr' })).toBeEnabled();
+    expect(fake.requests.some((request) => request.method === 'DELETE' || request.method === 'PATCH')).toBe(false);
+  });
+
+  it('re-reads the household record after a last-admin refusal so the stale count is corrected', async () => {
+    let records = 0;
+    const fake = renderAt({
+      [accountsPath]: json(200, { items: [anna, petrAsAdmin], nextCursor: null }),
+      [`GET ${householdLink}`]: () => json(200, { ...veseli, adminCount: ++records === 1 ? 2 : 1 }, { ETag: '"1"' }),
+      [readPath(petr.userId)]: json(200, petrAsAdmin, { ETag: '"1"' }),
+      [removalPath(petr.userId)]: problem(409, 'last_admin'),
+    });
+    await waitFor(() => expect(accountRows()).toHaveLength(2));
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
+
+    await confirm('Remove from household: petr', 'Remove from household');
+    expect(await screen.findByText('A household needs at least one administrator. Make someone else an administrator first.', { selector: '[role="status"] *' })).toBeVisible();
+    await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === householdLink)).toHaveLength(2));
+  });
+
   it('says a household needs an administrator when the last one cannot be removed', async () => {
     renderAt({
       [accountsPath]: json(200, { items: [anna, petrAsAdmin], nextCursor: null }),

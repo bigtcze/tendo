@@ -5,9 +5,11 @@ import { AdminAccountRow } from './AdminAccountRow';
 import type { Account } from './adminApi';
 import type { RemovalTarget } from './useAccountRemoval';
 
-export function AdminAccountList({ accounts, viewerId, busy, headingRef, stack, nextCursor, onPrevious, onNext, onChange, onReset, onCancelReset, onRemove, formatExpiry, t }: {
+export function AdminAccountList({ accounts, viewerId, adminCount, busy, headingRef, stack, nextCursor, onPrevious, onNext, onChange, onReset, onCancelReset, onRemove, formatExpiry, t }: {
   accounts: Account[];
   viewerId: string;
+  /** The household's advisory admin count; unknown disables nothing. */
+  adminCount: number | undefined;
   busy: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
   stack: string[];
@@ -26,7 +28,7 @@ export function AdminAccountList({ accounts, viewerId, busy, headingRef, stack, 
     {accounts.length
       ? <ul aria-labelledby="admin-accounts-heading" className="mt-2 divide-y divide-line border-t border-line">
         {accounts.map((account) => (
-          <AdminAccountRow key={account.userId} account={account} viewerId={viewerId} busy={busy} formatExpiry={formatExpiry}
+          <AdminAccountRow key={account.userId} account={account} viewerId={viewerId} adminCount={adminCount} busy={busy} formatExpiry={formatExpiry}
             onChange={onChange} onReset={onReset} onCancelReset={onCancelReset} onRemove={onRemove} t={t} />
         ))}
       </ul>

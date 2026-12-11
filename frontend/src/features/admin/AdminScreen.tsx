@@ -48,7 +48,7 @@ export function AdminScreen({ householdId, viewerId, login, onSignedOut, onSelfL
   const forbidden = () => { list.markForbidden(); household?.refresh(); };
   // The routes are injected, so the installation Admin center reuses both state machines with its own reads.
   const change = useRoleChange({
-    viewerId, onSignedOut, onNotice: setNotice, onReload: list.reload, onAccount: list.replaceItem,
+    viewerId, onSignedOut, onNotice: setNotice, onReload: list.reload, onAccount: list.replaceItem, onHouseholdChanged: () => household?.refresh(),
     onForbidden: forbidden,
     // Demoting yourself closes this household's Admin center; a promotion (only reachable through a stale row) is an
     // ordinary row update.
@@ -68,7 +68,7 @@ export function AdminScreen({ householdId, viewerId, login, onSignedOut, onSelfL
     householdId, onSignedOut, onNotice: setNotice, onReload: list.reload, onAccount: list.replaceItem, onForbidden: forbidden,
   });
   const removal = useAccountRemoval({
-    viewerId, onSignedOut, onNotice: setNotice, onReload: list.reload, onForbidden: forbidden,
+    viewerId, onSignedOut, onNotice: setNotice, onReload: list.reload, onForbidden: forbidden, onHouseholdChanged: () => household?.refresh(),
     onSelfLeft: (alreadyGone) => { if (householdName !== null) onSelfLeft(householdName, alreadyGone); },
     read: (target, self) => (self ? readViewerMembership(householdId) : readAccount(householdId, target.userId)),
     remove: (userId, etag) => removeAccount(householdId, userId, etag),
@@ -95,6 +95,7 @@ export function AdminScreen({ householdId, viewerId, login, onSignedOut, onSelfL
         <AdminAccountList
           accounts={list.accounts}
           viewerId={viewerId}
+          adminCount={householdRecord?.adminCount}
           busy={busy}
           headingRef={list.headingRef}
           stack={list.stack}

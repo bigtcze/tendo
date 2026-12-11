@@ -36,6 +36,10 @@ type Household struct {
 	// quote the strong If-Match for leaving without calling an admin-only
 	// account route; it is a navigation hint and every mutation re-checks it.
 	ViewerMembershipVersion int64
+	// AdminCount is the number of admins of the household, read in the same
+	// statement as the household. It is an advisory navigation hint: role
+	// changes and removals still refuse leaving no admin (ErrLastAdmin).
+	AdminCount int64
 }
 
 // Repository loads households visible to a member. FindForMember returns

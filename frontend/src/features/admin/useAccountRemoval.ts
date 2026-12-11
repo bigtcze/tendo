@@ -15,6 +15,11 @@ type Outcomes = {
   /** Read the screen's data again: the server, not this dialog, decides what the list holds now. */
   onReload: () => void;
   onForbidden: () => void;
+  /**
+   * The household's admin count may have moved: called after a removal of someone else and after a `last_admin`
+   * refusal. A viewer's own accepted leave is settled by `onSelfLeft`, which moves the shell away from the household.
+   */
+  onHouseholdChanged?: () => void;
   /** The viewer's own membership is gone; the shell reads the fresh session and opens Home. */
   onSelfLeft: (alreadyGone: boolean) => void;
   /** A fresh membership version for the target; the caller owns which route reads it (own leave included). */
@@ -115,6 +120,7 @@ export function useAccountRemoval(outcomes: Outcomes) {
     }
     const result = await out.remove(target.userId, read.etag);
     finish();
+    if (result.kind === 'lastAdmin' || (result.kind === 'ok' && !self)) out.onHouseholdChanged?.();
     announceRemoval(result, out, self, target.login);
   }
 

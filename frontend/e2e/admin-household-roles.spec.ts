@@ -147,16 +147,27 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
       await memberContext.close();
     }
 
-    // The administrator is the only one now: demoting themselves is refused and changes nothing.
-    // Chromium logs a console error for the refused change; the allowance is the exact path and status.
-    adminLedger.allow(ownerAccountPath, 409);
-    await main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', adminLogin) }).click();
-    const lastAdminDialog = page.getByRole('dialog');
-    await expect(lastAdminDialog).toContainText(en['admin.dialog.selfDemote.body']);
-    await lastAdminDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
-    await expect(page.getByText(en['admin.error.lastAdmin'])).toBeVisible();
+    // The administrator is the only one now: demoting themselves is disabled before any request, with the reason
+    // visible and attached to the control. The server still refuses it if asked directly (checked below).
+    const soleDemote = main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', adminLogin) });
+    await expect(soleDemote).toBeDisabled();
+    const soleReason = main.getByText(en['admin.error.lastAdmin'], { exact: true });
+    await expect(soleReason).toBeVisible();
+    const reasonId = await soleReason.getAttribute('id');
+    expect(reasonId, 'the visible reason has an id the control describes').toBeTruthy();
+    await expect(soleDemote).toHaveAttribute('aria-describedby', reasonId!);
     await expect(main.getByRole('listitem').filter({ hasText: adminLogin })).toContainText(en['members.role.admin']);
     await expect(householdNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeVisible();
+    // The server keeps the guard: a direct demotion is refused with last_admin and changes nothing. This is a
+    // page.request call, which the page ledger does not record, so no allowance is needed.
+    const currentOwner = await page.request.get(ownerAccountPath);
+    expect(currentOwner.status()).toBe(200);
+    const directDemotion = await page.request.patch(ownerAccountPath, {
+      headers: { Origin: baseURL, 'If-Match': currentOwner.headers()['etag']! },
+      data: { role: 'member' },
+    });
+    expect(directDemotion.status()).toBe(409);
+    expect((await directDemotion.json()).code).toBe('last_admin');
     const stillAdmin = await page.request.get(accountsPath);
     expect(stillAdmin.status()).toBe(200);
     const roles = (await stillAdmin.json() as { items: Array<{ userId: string; login: string; role: string }> }).items;
@@ -165,5 +176,5 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
   } finally {
     if (originalViewport) await page.setViewportSize(originalViewport);
   }
-  adminLedger.assertClean([`PATCH ${ownerAccountPath} 409`]);
+  adminLedger.assertClean([]);
 });

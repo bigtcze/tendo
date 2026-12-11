@@ -680,13 +680,13 @@ func TestAdminCreateHouseholdRequiredBodyFields(t *testing.T) {
 
 func TestAdminGetHouseholdBodyShape(t *testing.T) {
 	created := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
-	service := &instanceAdminFake{household: household.AdminHousehold{ID: adminHouseholdID, Name: "Home", Timezone: "UTC", CreatedAt: created}, version: 3}
+	service := &instanceAdminFake{household: household.AdminHousehold{ID: adminHouseholdID, Name: "Home", Timezone: "UTC", CreatedAt: created, AdminCount: 2}, version: 3}
 	w := serve(t, adminRouter(service, "instance-admin", true), http.MethodGet, "/api/v1/admin/households/"+adminHouseholdID, "", nil)
 	requireStatus(t, w, http.StatusOK)
 	if got := w.Header().Get("ETag"); got != `"3"` {
 		t.Fatalf("etag=%q body=%s", got, w.Body)
 	}
-	if keys := jsonKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"createdAt", "deletable", "id", "name", "timezone"}) {
+	if keys := jsonKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"adminCount", "createdAt", "deletable", "id", "name", "timezone"}) {
 		t.Fatalf("keys=%v body=%s", keys, w.Body)
 	}
 	if service.lastHousehold != adminHouseholdID {
