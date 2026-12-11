@@ -200,6 +200,29 @@ describe('Admin center', () => {
     expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled();
   });
 
+  it('re-reads the household when the Admin center opens, so an administrator added elsewhere enables the controls', async () => {
+    // The shell read the household before another administrator was added: its first read says one administrator.
+    let householdReads = 0;
+    const promotedElsewhere: Account = { ...petr, role: 'admin' };
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 1 : 2 }),
+      ...itemRoutes(base, []),
+      [accountsPath]: json(200, { items: [owner, promotedElsewhere], nextCursor: null }),
+    });
+    app('/');
+    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('href', '/admin'));
+    await userEvent.click(within(nav()).getByRole('link', { name: 'Admin center' }));
+    await waitFor(() => expect(rowOf('petr')).toBeVisible());
+
+    // The account list shows two administrators, so both rows' demotion and removal are offered again.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Make member: petr' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
+    expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
+  });
+
   it('refreshes the household after a last-admin refusal so the stale count is corrected', async () => {
     let householdReads = 0;
     const fake = installFakeServer({

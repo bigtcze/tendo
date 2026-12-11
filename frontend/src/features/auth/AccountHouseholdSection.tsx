@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { NoticeRegion } from '../../components/ui/notice';
 import { useHouseholdData } from '../../app/HouseholdData';
@@ -25,6 +25,8 @@ function MembershipSection({ session, household, role, adminCount, refresh, onSi
 }) {
   const { t } = useI18n();
   const [notice, setNotice] = useState<NoticeSpec | null>(null);
+  // The shell's admin count can be stale when this section opens; re-read it once so Leave follows the server.
+  useEffect(() => { refresh(); }, [refresh]);
   const removal = useAccountRemoval({
     viewerId: session.userId,
     onSignedOut,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccountActions } from '../../app/AccountActions';
 import { Layout } from '../../app/Layout';
 import { useHouseholdData } from '../../app/HouseholdData';
@@ -24,6 +24,19 @@ function readyHousehold(household: ReturnType<typeof useHouseholdData>) {
 }
 
 /**
+ * The shell's household, re-read once when the Admin center opens over a household it has already read, so an admin
+ * count changed since then (by another administrator) reaches the controls. A cold open is skipped: the shell's own
+ * first read is still in flight.
+ */
+function useHouseholdOnOpen() {
+  const household = useHouseholdData();
+  const [knownOnOpen] = useState(() => readyHousehold(household) !== null);
+  const refresh = household?.refresh;
+  useEffect(() => { if (knownOnOpen) refresh?.(); }, [knownOnOpen, refresh]);
+  return household;
+}
+
+/**
  * Admin center. The account list itself is the authorization probe: the server decides, and a member's
  * refusal shows the calm only-administrators state without any account data.
  */
@@ -38,7 +51,7 @@ export function AdminScreen({ householdId, viewerId, login, onSignedOut, onSelfL
   onDeleted: (household: string) => void;
 }) {
   const { t, locale } = useI18n();
-  const household = useHouseholdData();
+  const household = useHouseholdOnOpen();
   const householdRecord = readyHousehold(household);
   const householdName = householdRecord?.name ?? null;
   const list = useAccountList(householdId, onSignedOut, () => household?.refresh());

@@ -91,6 +91,21 @@ describe('Account household section', () => {
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
   });
 
+  it('re-reads the household when Account opens, so an administrator added since the shell read it enables Leave', async () => {
+    // The shell's first read says the viewer is the only administrator; a later read, taken when Account opens, says two.
+    let householdReads = 0;
+    const soleAdmin = { ...memberHousehold, viewerRole: 'admin' as const, adminCount: 1 };
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: () => json(200, ++householdReads === 1 ? soleAdmin : { ...soleAdmin, adminCount: 2 }),
+    });
+    app();
+    const section = await householdSection();
+
+    await waitFor(() => expect(within(section).getByRole('button', { name: 'Leave household' })).toBeEnabled());
+    expect(within(section).queryByText('A household always needs at least one administrator. Make someone else an administrator before you leave.')).not.toBeInTheDocument();
+  });
+
   it('asks nothing when the dialog is dismissed and keeps the membership', async () => {
     const fake = installFakeServer({
       'GET /api/v1/session': json(200, session()),
