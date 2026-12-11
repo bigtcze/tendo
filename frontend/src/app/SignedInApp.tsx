@@ -12,10 +12,6 @@ import { SubjectsScreen } from '../features/subjects/SubjectsScreen';
 import { MembersScreen } from '../features/members/MembersScreen';
 import { InviteScreen } from '../features/members/InviteScreen';
 import { AdminScreen } from '../features/admin/AdminScreen';
-import { InstallationHouseholdsScreen } from '../features/installation/InstallationHouseholdsScreen';
-import { InstallationHouseholdScreen, type SelfChangeKind } from '../features/installation/InstallationHouseholdScreen';
-import type { AdminHousehold } from '../features/installation/instanceAdminApi';
-import { rereadInstanceAdminSession } from '../features/installation/installationSession';
 import { ScreenTransitionContext } from './Heading';
 import { HouseholdSwitchProvider } from './HouseholdSwitchProvider';
 import { Layout } from './Layout';
@@ -25,11 +21,11 @@ import { AccountActions } from './AccountActions';
 import { HouseholdDataProvider } from './HouseholdData';
 import { HouseholdNavigationContext, type NavigationActions } from './HouseholdNavigation';
 import { householdNavRoute, type Route } from './routes';
-import { renderAccountSections } from './installationSections';
 import type { Session } from '../features/auth/sessionApi';
 import type { NoticeSpec } from '../features/admin/useRoleChange';
+import { renderInstallation, type InstallHandoff, type InstallHandoffState } from './installationRoutes';
 
-type Props = {
+export type Props = {
   route: Route;
   session: Session;
   inviteVisit: string | null;
@@ -51,6 +47,9 @@ export function SignedInApp(props: Props) {
   // lives here, above the household keys, because a re-read session can move the default household and remount the
   // screen that reported it.
   const [installHandoff, setInstallHandoff] = useState<InstallHandoff | null>(null);
+  // The households list's notice after a household was deleted from its own screen; spoken once, then cleared.
+  const [listNotice, setListNotice] = useState<NoticeSpec | null>(null);
+  const clearListNoticeState = useCallback(() => setListNotice(null), []);
   const clearInstallHandoff = useCallback(() => setInstallHandoff(null), []);
   const householdId = session.defaultHouseholdId;
   // A handoff belongs to the visit that reported it: leaving that visit — another route, or another household —
@@ -87,6 +86,16 @@ export function SignedInApp(props: Props) {
     if (result.kind === 'signedOut') { sessionActions.sessionEnded(); return; }
     sessionActions.retry();
   };
+  /**
+   * The household this shell shows was deleted by its administrator. The server already moved every default membership,
+   * so the fresh session decides where Home opens: a remaining household, or none. A failed read re-boots instead.
+   */
+  const householdDeleted = async (household: string) => {
+    const result = await fetchSession();
+    if (result.kind === 'signedIn') { sessionActions.householdDeleted(result.session, household); return; }
+    if (result.kind === 'signedOut') { sessionActions.sessionEnded(); return; }
+    sessionActions.retry();
+  };
   if (route.kind === 'invite') return renderInvite(props);
   // The bar's household requests live here, above every screen, so a switch is still adopted when the menu that
   // asked for it was replaced on the way. The key restarts them with the new session: the list read for the account
@@ -99,8 +108,9 @@ export function SignedInApp(props: Props) {
     >
       {route.kind === 'notFound'
         ? renderNotFound(props, householdId ?? null, navigationActions)
-        : renderHouseholdScreens(props, householdId ?? null, navRoute, navigationActions, selfLeft, {
+        : renderHouseholdScreens(props, householdId ?? null, navRoute, navigationActions, selfLeft, householdDeleted, {
           handoff: installHandoff, setHandoff: setInstallHandoff, clearHandoff: clearInstallHandoff,
+          listNotice, setListNotice, clearListNotice: clearListNoticeState,
         })}
     </HouseholdSwitchProvider>
     {/* WCAG 4.1.3: one polite host sits beside the screens and never remounts, so a switch is spoken once Home has
@@ -108,14 +118,6 @@ export function SignedInApp(props: Props) {
     <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
   </>;
 }
-
-type InstallHandoff = { householdId: string; notice: NoticeSpec };
-type InstallHandoffState = {
-  handoff: InstallHandoff | null;
-  setHandoff: (next: InstallHandoff | null) => void;
-  /** Stable for the screen's hand-off effect, which calls it once per noticed visit. */
-  clearHandoff: () => void;
-};
 
 /** Unknown pages keep the signed-in shell (account actions and navigation); Home is the nearest destination. */
 function renderNotFound(props: Props, householdId: string | null, navigationActions: NavigationActions) {
@@ -192,6 +194,7 @@ function renderRouteScreen(
   props: Props,
   householdId: string | null,
   onSelfLeft: (household: string, alreadyGone: boolean) => void,
+  onDeleted: (household: string) => void,
   install: InstallHandoffState,
 ) {
   const { route, session, navigation, sessionActions } = props;
@@ -207,7 +210,7 @@ function renderRouteScreen(
   if (installation) return installation;
   if (route.kind === 'admin' && householdId) {
     return <AdminScreen householdId={householdId} viewerId={session.userId} login={session.login}
-      onSignedOut={sessionActions.sessionEnded} onSelfLeft={onSelfLeft} />;
+      onSignedOut={sessionActions.sessionEnded} onSelfLeft={onSelfLeft} onDeleted={onDeleted} />;
   }
   const records = householdId ? renderHouseholdRecords(props, householdId) : null;
   if (records) return records;
@@ -226,112 +229,6 @@ function renderRouteScreen(
 }
 
 /**
- * The installation-wide side of the Admin center. It belongs to the account, not to a household, so it renders
- * without one; the household list is also what a household-less /admin really means on its first render, before the
- * canonical correction replaces the route with the list's own.
- */
-function renderInstallation(props: Props, install: InstallHandoffState) {
-  const { route, session, navigation, sessionActions } = props;
-  const shared = {
-    login: session.login,
-    onSignedOut: sessionActions.sessionEnded,
-    // A refused installation read means the grant hint is stale; the re-read follows whatever the account really is.
-    onForbidden: () => {
-      void rereadInstanceAdminSession({
-        viewerId: session.userId,
-        onSession: sessionActions.updateSession,
-        onSignedOut: sessionActions.sessionEnded,
-        onReboot: sessionActions.retry,
-      });
-    },
-  };
-  /**
-   * A household was just created, with the viewer themselves or someone else as its first administrator. The reader
-   * lands on the new household, which carries the notice like any page the shell opens on their behalf.
-   *
-   * A first administrator who is the viewer may also have just been given their first household, so the session is
-   * read again before moving: only a fresh session can say where Home opens now, and setting the notice in the same
-   * step as the adopted session keeps it with the page even when that read remounts the subtree. Someone else's
-   * membership moves nothing about the session, so that path goes straight to the new household.
-   */
-  const onCreated = (created: AdminHousehold, asSelf: boolean) => {
-    const notice: NoticeSpec = { key: 'install.notice.created', params: { household: created.name }, tone: 'success' };
-    if (!asSelf) {
-      install.setHandoff({ householdId: created.id, notice });
-      navigation.openAdminHousehold(created.id, created.name);
-      return;
-    }
-    void rereadInstanceAdminSession({
-      viewerId: session.userId,
-      onSession: (next) => {
-        install.setHandoff({ householdId: created.id, notice });
-        sessionActions.updateSession(next);
-        navigation.openAdminHousehold(created.id, created.name);
-      },
-      onSignedOut: sessionActions.sessionEnded,
-      // A create can hand a household-less shell its first household, so a read that failed is not trusted.
-      onError: sessionActions.retry,
-      onReboot: sessionActions.retry,
-    });
-  };
-  const householdList = () => <InstallationHouseholdsScreen
-    {...shared}
-    viewerId={session.userId}
-    onOpenHousehold={navigation.openAdminHousehold}
-    onCreated={onCreated}
-  />;
-  if (route.kind === 'adminHouseholds') return householdList();
-  const accountSection = renderAccountSections(route, shared, session.userId, navigation);
-  if (accountSection) return accountSection;
-  if (route.kind === 'admin') {
-    return session.instanceAdmin && !session.defaultHouseholdId ? householdList() : null;
-  }
-  if (route.kind !== 'adminHousehold') return null;
-  const name = navigation.adminTargetNameFor(route.householdId);
-  const target = route.householdId;
-  /**
-   * The viewer's own membership in this household changed. The screen stays where it is — it never opens the
-   * household or treats this as leaving it — but the server may have moved the default household, so the session is
-   * read again for the same account.
-   *
-   * The notice only travels through here when that read really moved the default, because only then does the
-   * household subtree remount and take the notice the screen was showing with it. It is set in the same callback as
-   * the adopted session, so the remount and the notice happen together; and because the visit is still the current
-   * one at that moment, a notice can never outlive the household page that reported it.
-   */
-  const onSelfChange = (notice: NoticeSpec, kind: SelfChangeKind) => {
-    void rereadInstanceAdminSession({
-      viewerId: session.userId,
-      onSession: (next) => {
-        const moved = next.defaultHouseholdId !== session.defaultHouseholdId;
-        if (moved) install.setHandoff({ householdId: target, notice });
-        sessionActions.updateSession(next);
-      },
-      onSignedOut: sessionActions.sessionEnded,
-      // An assignment never takes a household away from the viewer (ADR 0020), so a failed read changes nothing about
-      // a membership they already had. It may, however, have given a household-less shell its first household, and a
-      // shell that keeps trusting "no household" is worse than a re-boot from the server. A role change can move
-      // nothing at all, so only a failure after an assignment or a removal re-boots.
-      onError: kind === 'role' ? undefined : sessionActions.retry,
-      onReboot: sessionActions.retry,
-    });
-  };
-  const handoff = install.handoff?.householdId === target ? install.handoff.notice : null;
-  return <InstallationHouseholdScreen
-    key={target}
-    householdId={target}
-    defaultHouseholdId={session.defaultHouseholdId ?? null}
-    name={name}
-    viewerId={session.userId}
-    {...shared}
-    handoffNotice={handoff}
-    onSelfChange={onSelfChange}
-    onHandoffDone={install.clearHandoff}
-    onBack={navigation.openAdminHouseholds}
-  />;
-}
-
-/**
  * The household subtree (and its data) is keyed by the household it shows: after a switch it mounts again with the
  * new household's own requests, and nothing keeps reading the household that was left behind.
  */
@@ -341,6 +238,7 @@ function renderHouseholdScreens(
   navRoute: ReturnType<typeof householdNavRoute>,
   navigationActions: NavigationActions,
   onSelfLeft: (household: string, alreadyGone: boolean) => void,
+  onDeleted: (household: string) => void,
   install: InstallHandoffState,
 ) {
   const { sessionActions, navigation } = props;
@@ -350,7 +248,7 @@ function renderHouseholdScreens(
         route: navRoute, actions: navigationActions, household: Boolean(householdId), instanceAdmin: props.session.instanceAdmin,
         archivedView: navigation.archivedView, itemOrigin: navigation.itemOrigin,
       }}>
-        <ScreenTransitionContext value={props.transitioned}>{renderRouteScreen(props, householdId, onSelfLeft, install)}</ScreenTransitionContext>
+        <ScreenTransitionContext value={props.transitioned}>{renderRouteScreen(props, householdId, onSelfLeft, onDeleted, install)}</ScreenTransitionContext>
       </HouseholdNavigationContext>
     </HouseholdDataProvider>
   </SignOutContext>;

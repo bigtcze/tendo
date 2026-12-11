@@ -290,7 +290,9 @@ test('n7d. the installation administrator lists every household and manages hous
   await expect(page.getByRole('heading', { level: 1, name: en['app.notFound.title'] })).toBeVisible();
 
   // A well-formed household that is gone is answered by the server and reported as such, with the way back.
+  // The screen also reads the household's own record (for its name and deletion state), which is refused the same way.
   const revokeNotFound = ledger.allow(unknownAccountsPath, 404);
+  const revokeRecordNotFound = ledger.allow(`${adminHouseholdsPath}/${unknownHouseholdId}`, 404);
   try {
     await page.goto(`/admin/households/${unknownHouseholdId}`);
     await expect(page.getByRole('heading', { level: 1, name: en['install.household.title'] })).toBeVisible();
@@ -298,7 +300,7 @@ test('n7d. the installation administrator lists every household and manages hous
     await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
     await expect(page.getByRole('link', { name: en['install.household.back'], exact: true })).toBeVisible();
     expect((await page.request.get(unknownAccountsPath)).status()).toBe(404);
-  } finally { revokeNotFound(); }
+  } finally { revokeNotFound(); revokeRecordNotFound(); }
   await waitForSettledHouseholdRequests(page);
-  ledger.assertClean([`GET ${unknownAccountsPath} 404`, ...foreignRefusalPaths.map((path) => `PATCH ${path} 409`)]);
+  ledger.assertClean([`GET ${unknownAccountsPath} 404`, `GET ${adminHouseholdsPath}/${unknownHouseholdId} 404`, ...foreignRefusalPaths.map((path) => `PATCH ${path} 409`)]);
 });

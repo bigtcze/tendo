@@ -66,6 +66,19 @@ type Deps = {
   setHouseholdLeftNotice: (notice: NoticeMessage | null) => void;
 };
 
+/** A household deleted by its administrator reads the same as a left one, with its own words. */
+function deletedNoticeKey(remaining: boolean): MessageKey {
+  return remaining ? 'home.notice.deleted.households' : 'home.notice.deleted.none';
+}
+
+/** A membership that ended lands on Home with the fresh session, never the one the shell held before. */
+function landOnHome(deps: Deps, session: Session, notice: NoticeMessage): void {
+  deps.advanceSessionGeneration();
+  deps.setHouseholdLeftNotice(notice);
+  deps.setState({ kind: 'signedIn', session });
+  enterHome(deps.transitionedRef, deps.setRoute);
+}
+
 type LeaveOptions = { path: string; route?: Route; expired?: boolean; sessionEnded?: boolean };
 
 /**
@@ -100,7 +113,7 @@ export function useSessionTransitions(deps: Deps) {
   const {
     setRoute, transitionedRef, setOidcOutcome, entry, setState, advanceSessionGeneration,
     setAccountReadyNotice, setSessionEndedNotice, setOidcContinueExpired, setInviteFocusLogin,
-    setLoginPrefill, setPasswordResetNotice, setHouseholdLeftNotice,
+    setLoginPrefill, setPasswordResetNotice,
   } = deps;
   const { clearContinue, requestContinue, clearNotice, showNotice } = entry;
   // Latest dependencies without making every callback change identity on each render.
@@ -175,12 +188,13 @@ export function useSessionTransitions(deps: Deps) {
    * remaining household, or the no-household state when none is left. Home carries the explanation.
    */
   const householdLeft = useCallback((session: Session, household: string, alreadyGone = false) => {
-    const key = leftNoticeKey(Boolean(session.defaultHouseholdId), alreadyGone);
-    advanceSessionGeneration();
-    setHouseholdLeftNotice({ key, params: { household } });
-    setState({ kind: 'signedIn', session });
-    enterHome(transitionedRef, setRoute);
-  }, [advanceSessionGeneration, setHouseholdLeftNotice, setRoute, setState, transitionedRef]);
+    landOnHome(depsRef.current, session, { key: leftNoticeKey(Boolean(session.defaultHouseholdId), alreadyGone), params: { household } });
+  }, []);
+
+  /** The household was deleted by its administrator: the same landing as a left household, with its own words. */
+  const householdDeleted = useCallback((session: Session, household: string) => {
+    landOnHome(depsRef.current, session, { key: deletedNoticeKey(Boolean(session.defaultHouseholdId)), params: { household } });
+  }, []);
 
   const signedIn = useCallback((session: Session, notice: MessageKey | null = null) => {
     advanceSessionGeneration();
@@ -199,6 +213,6 @@ export function useSessionTransitions(deps: Deps) {
 
   return {
     inviteSignedOut, accountReady, signedOut, sessionEnded, pendingSignedOut, continueCancelled, continueExpired,
-    passwordResetCompleted, signedIn, householdLeft, connectSignedOut,
+    passwordResetCompleted, signedIn, householdLeft, householdDeleted, connectSignedOut,
   };
 }

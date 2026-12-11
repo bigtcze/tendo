@@ -15,6 +15,7 @@ const target = '0198a2f0-0000-7000-8000-000000000011';
 const elsewhere = '0198a2f0-0000-7000-8000-000000000021';
 const listPath = 'GET /api/v1/admin/households';
 const accountsLink = `/api/v1/admin/households/${target}/accounts`;
+const householdLink = `/api/v1/admin/households/${target}`;
 const accountsPath = `GET ${accountsLink}`;
 const accountLink = (userId: string) => `${accountsLink}/${userId}`;
 const readPath = (userId: string) => `GET ${accountLink(userId)}`;
@@ -138,8 +139,9 @@ describe('installation household detail', () => {
     expect(within(first!).queryAllByRole('link')).toHaveLength(0);
     expect(within(second!).queryAllByRole('link')).toHaveLength(0);
     expectNoHouseholdReads(fake);
+    // The one household read is the admin record (its name and advisory `deletable`), never the list read again.
     expect(fake.requests.map((request) => request.path).filter((path) => path.startsWith('/api/v1/admin/')))
-      .toEqual(['/api/v1/admin/households', accountsLink]);
+      .toEqual(['/api/v1/admin/households', accountsLink, householdLink]);
   });
 
   it('falls back to a generic heading on a direct load instead of reading the list again', async () => {
@@ -148,7 +150,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(accountRows()).toHaveLength(1));
     const paths = fake.requests.map((request) => request.path);
     expect(paths.filter((path) => path === '/api/v1/admin/households')).toHaveLength(0);
-    expect(paths.filter((path) => path.startsWith('/api/v1/admin/'))).toEqual([accountsLink]);
+    expect(paths.filter((path) => path.startsWith('/api/v1/admin/'))).toEqual([accountsLink, householdLink]);
   });
 
   it('shows the generic heading again when history comes back to the detail', async () => {

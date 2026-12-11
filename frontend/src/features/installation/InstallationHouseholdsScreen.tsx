@@ -1,4 +1,4 @@
-import type { MouseEvent, RefObject } from 'react';
+import { useEffect, useState, type MouseEvent, type RefObject } from 'react';
 import { AccountActions } from '../../app/AccountActions';
 import { Heading } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
@@ -7,6 +7,8 @@ import { Button } from '../../components/ui/button';
 import { CursorPager } from '../../components/ui/cursor-pager';
 import { ListSkeleton } from '../../components/ui/list-skeleton';
 import { LoadError } from '../../components/ui/load-error';
+import { Notice } from '../../components/ui/notice';
+import type { NoticeSpec } from '../admin/useRoleChange';
 import { useI18n, type Translate } from '../../i18n';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { CreateHouseholdDialog } from './CreateHouseholdDialog';
@@ -29,9 +31,13 @@ function formatCreated(iso: string, locale: string): string {
  * shows only what a household is (name, timezone, when it was created) and never its contents, so opening one is
  * a plain drill-down, not a household switch.
  */
-export function InstallationHouseholdsScreen({ login, viewerId, onSignedOut, onForbidden, onOpenHousehold, onCreated }: {
+export function InstallationHouseholdsScreen({ login, viewerId, notice, onNoticeDone, onSignedOut, onForbidden, onOpenHousehold, onCreated }: {
   login: string;
   viewerId: string;
+  /** A notice the shell hands over from an action that ended here, such as a household deleted from its own screen. */
+  notice: NoticeSpec | null;
+  /** The notice has been taken onto this screen; the shell drops its copy so it is spoken once. */
+  onNoticeDone: () => void;
   onSignedOut: () => void;
   onForbidden: () => void;
   onOpenHousehold: (householdId: string, name: string) => void;
@@ -40,6 +46,9 @@ export function InstallationHouseholdsScreen({ login, viewerId, onSignedOut, onF
 }) {
   const { t, locale } = useI18n();
   const list = useAdminHouseholdList({ onSignedOut, onForbidden });
+  // The handed-over notice is taken on mount and then owned here, so the shell's copy is dropped and it is spoken once.
+  const [shown] = useState<NoticeSpec | null>(notice);
+  useEffect(() => { if (notice) onNoticeDone(); }, [notice, onNoticeDone]);
   const create = useHouseholdCreate({
     viewerId,
     onSignedOut,
@@ -52,6 +61,9 @@ export function InstallationHouseholdsScreen({ login, viewerId, onSignedOut, onF
     <section className="settle">
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       <AdminSectionSwitcher current="households" />
+      <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
+        {shown ? <Notice tone={shown.tone === 'success' ? 'success' : 'neutral'} role={null}>{t(shown.key, shown.params)}</Notice> : null}
+      </div>
       {list.state === 'loading' ? <ListSkeleton label={t('install.loading')} /> : null}
       {/* A household list is never missing; an unexpected 404 still gets the message that can be retried. */}
       {list.state === 'error' || list.state === 'notFound'

@@ -7,6 +7,7 @@ import { AdminAccountList } from './AdminAccountList';
 import { AdminIntro, AdminLoadError, AdminListSkeleton, AdminOnlyAdmins, formatResetExpiry } from './AdminStates';
 import { AdminSectionSwitcher } from './AdminSectionSwitcher';
 import { changeAccountRole, readAccount, readViewerMembership, removeAccount } from './adminApi';
+import { AdminHouseholdSettings } from './AdminHouseholdSettings';
 import { PasswordResetDialog } from './PasswordResetDialog';
 import { RemoveAccountDialog } from './RemoveAccountDialog';
 import { RoleChangeDialog } from './RoleChangeDialog';
@@ -17,21 +18,29 @@ import { useRoleChange, type NoticeSpec, type RoleChange } from './useRoleChange
 
 type ChangeState = Pick<RoleChange, 'pending' | 'busy' | 'triggerRef' | 'confirm' | 'cancel'>;
 
+/** The household record once the shell has read it; nothing while it loads or has failed. */
+function readyHousehold(household: ReturnType<typeof useHouseholdData>) {
+  return household?.data.kind === 'ready' ? household.data.household : null;
+}
+
 /**
  * Admin center. The account list itself is the authorization probe: the server decides, and a member's
  * refusal shows the calm only-administrators state without any account data.
  */
-export function AdminScreen({ householdId, viewerId, login, onSignedOut, onSelfLeft }: {
+export function AdminScreen({ householdId, viewerId, login, onSignedOut, onSelfLeft, onDeleted }: {
   householdId: string;
   viewerId: string;
   login: string;
   onSignedOut: () => void;
   /** The viewer's own membership is gone: the shell adopts the fresh session and opens Home. */
   onSelfLeft: (household: string, alreadyGone: boolean) => void;
+  /** This household was deleted by its administrator: the shell re-reads the session and opens Home. */
+  onDeleted: (household: string) => void;
 }) {
   const { t, locale } = useI18n();
   const household = useHouseholdData();
-  const householdName = household?.data.kind === 'ready' ? household.data.household.name : null;
+  const householdRecord = readyHousehold(household);
+  const householdName = householdRecord?.name ?? null;
   const list = useAccountList(householdId, onSignedOut, () => household?.refresh());
   const [notice, setNotice] = useState<NoticeSpec | null>(null);
   // An authoritative `admin_required` means the viewerRole hint may be stale (another admin demoted the viewer),
@@ -73,6 +82,15 @@ export function AdminScreen({ householdId, viewerId, login, onSignedOut, onSelfL
       {list.state === 'loading' ? <AdminListSkeleton label={t('admin.loading')} /> : null}
       {list.state === 'error' ? <AdminLoadError notice={t('admin.error.load')} onRetry={list.retry} t={t} /> : null}
       {list.state === 'forbidden' ? <AdminOnlyAdmins t={t} /> : null}
+      {/* Only after the account list has confirmed admin access: a member's refusal shows no settings at all. */}
+      {list.state === 'ready' && householdRecord ? <AdminHouseholdSettings
+        household={householdRecord}
+        onSignedOut={onSignedOut}
+        onNotice={setNotice}
+        onForbidden={forbidden}
+        onRefresh={() => household?.refresh()}
+        onDeleted={onDeleted}
+      /> : null}
       {list.state === 'ready' ? <>
         <AdminAccountList
           accounts={list.accounts}
