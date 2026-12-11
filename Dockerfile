@@ -14,7 +14,8 @@ ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
-RUN go mod download
+# Retry: the Go module proxy can drop streams with transient INTERNAL_ERROR, and go mod download does not retry them.
+RUN for i in 1 2 3; do go mod download && exit 0; echo "go mod download failed (attempt $i/3)" >&2; [ "$i" -lt 3 ] && sleep $((i * 5)); done; exit 1
 COPY backend/ ./
 COPY --from=web /src/backend/internal/platform/webui/dist/ ./internal/platform/webui/dist/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/tendo ./cmd/tendo
