@@ -33,7 +33,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | `golang.org/x/term` | v0.47.0 | direct; reads the new password without echo in `tendo users set-password` |
 | `github.com/go-jose/go-jose/v4` | v4.1.9 | indirect |
 | `github.com/apapsch/go-jsonmerge/v2` | v2.0.0 | indirect; required by `oapi-codegen/runtime`; MIT |
-| `github.com/google/jsonschema-go` | v0.4.3 | direct; MCP SDK tool schemas, imported by the MCP tool packages; MIT |
+| `github.com/google/jsonschema-go` | v0.4.4 | direct; MCP SDK tool schemas, imported by the MCP tool packages; MIT |
 | `github.com/google/uuid` | v1.6.0 | indirect; required by `oapi-codegen/runtime`; BSD-3-Clause |
 | `github.com/jackc/puddle/v2` | v2.2.4 | indirect |
 | `github.com/segmentio/asm` | v1.1.3 | indirect; MCP SDK JSON decoding; MIT |
