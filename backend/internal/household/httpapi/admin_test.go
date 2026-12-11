@@ -126,7 +126,7 @@ func (f *instanceAdminFake) DeleteAccount(_ context.Context, actorID, targetUser
 
 func adminRouter(service instanceAdminService, userID string, present bool) *chi.Mux {
 	r := chi.NewRouter()
-	NewAdmin(service, func(next http.Handler) http.Handler { return next }, func(context.Context) (string, bool) { return userID, present }).Register(r)
+	NewAdmin(service, &lifecycleFake{}, func(next http.Handler) http.Handler { return next }, func(context.Context) (string, bool) { return userID, present }).Register(r)
 	return r
 }
 
@@ -139,7 +139,7 @@ func adminRouterRejectingAuth(service instanceAdminService) *chi.Mux {
 			httpx.ProblemResponse(w, http.StatusUnauthorized, "unauthenticated")
 		})
 	}
-	NewAdmin(service, reject, func(context.Context) (string, bool) { return "", false }).Register(r)
+	NewAdmin(service, &lifecycleFake{}, reject, func(context.Context) (string, bool) { return "", false }).Register(r)
 	return r
 }
 
@@ -686,7 +686,7 @@ func TestAdminGetHouseholdBodyShape(t *testing.T) {
 	if got := w.Header().Get("ETag"); got != `"3"` {
 		t.Fatalf("etag=%q body=%s", got, w.Body)
 	}
-	if keys := jsonKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"createdAt", "id", "name", "timezone"}) {
+	if keys := jsonKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"createdAt", "deletable", "id", "name", "timezone"}) {
 		t.Fatalf("keys=%v body=%s", keys, w.Body)
 	}
 	if service.lastHousehold != adminHouseholdID {

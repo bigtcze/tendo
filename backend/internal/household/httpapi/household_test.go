@@ -84,7 +84,7 @@ func newFixture(authorize bool) *fixture {
 	}
 	f.handler = func() http.Handler {
 		r := chi.NewRouter()
-		New(f.svc, auth, func(ctx context.Context) (string, bool) {
+		New(f.svc, &lifecycleFake{}, auth, func(ctx context.Context) (string, bool) {
 			v, ok := ctx.Value(userKey{}).(string)
 			return v, ok
 		}).Register(r)
@@ -107,12 +107,12 @@ func TestGetHouseholdReturnsExactBodyAndHeaders(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body)
 	}
-	if got, want := strings.TrimSpace(w.Body.String()), `{"createdAt":"2026-10-06T10:00:00Z","id":"`+memberID+`","name":"Veselí 家族","timezone":"Europe/Prague","viewerMembershipVersion":4,"viewerRole":"admin"}`; !jsonEqual(t, got, want) {
+	if got, want := strings.TrimSpace(w.Body.String()), `{"createdAt":"2026-10-06T10:00:00Z","deletable":false,"id":"`+memberID+`","name":"Veselí 家族","timezone":"Europe/Prague","viewerMembershipVersion":4,"viewerRole":"admin"}`; !jsonEqual(t, got, want) {
 		t.Fatalf("body=%s want=%s", got, want)
 	}
 	var keys map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &keys)
-	if len(keys) != 6 {
+	if len(keys) != 7 {
 		t.Fatalf("unexpected fields (resource version must not leak): %v", keys)
 	}
 	if _, ok := keys["version"]; ok {
@@ -187,7 +187,7 @@ func TestUnauthenticatedShortCircuitsBeforeService(t *testing.T) {
 func TestMissingPrincipalAfterAuthIsUnauthorizedNotPanic(t *testing.T) {
 	svc := &fakeService{}
 	r := chi.NewRouter()
-	New(svc, func(next http.Handler) http.Handler { return next }, func(context.Context) (string, bool) { return "", false }).Register(r)
+	New(svc, &lifecycleFake{}, func(next http.Handler) http.Handler { return next }, func(context.Context) (string, bool) { return "", false }).Register(r)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/households/"+memberID, nil))
 	if w.Code != 401 || svc.calls != 0 {

@@ -57,6 +57,16 @@ A household always needs at least one administrator, so the last administrator c
 
 After you leave from **Account** or your household’s Admin center, Tendo opens Home in another household you belong to; if you belong to no household now, it explains that you can join one with an invitation.
 
+## Rename or delete a household (administrators)
+
+**Rename household** changes a household's name, which must be 1 to 100 characters with no hidden or control characters. Renaming changes only the name: members, items and history stay as they are.
+
+**Delete household** is permanent and cannot be undone from Tendo. It removes the household's items, completion history, people and things, invitations and password reset links. Members keep their accounts and their other households. If the household was a member's default, that member's default moves to another household they belong to, or to none.
+
+The last remaining household cannot be deleted; Tendo refuses and changes nothing. An installation administrator can rename or delete any household, with the same rules.
+
+Before you delete a household, check that you still need what it contains. Tendo has no undo; the only way back is a backup taken before the deletion (see [Backup and restore](../admin/backup-restore.md)).
+
 ## Reset a password (administrators)
 
 In the Admin center, open a member who signs in with a password and choose **Reset password**. Tendo shows a private reset link once. Copy it and send it to the person through a private channel, such as a direct message; anyone who has the link can set a new password.

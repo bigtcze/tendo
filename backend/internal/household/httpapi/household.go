@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
 	"github.com/bigtcze/tendo/backend/internal/platform/httpx"
@@ -18,23 +17,40 @@ type service interface {
 	ListForMember(ctx context.Context, userID, cursor string, limit int) ([]household.ListedHousehold, string, error)
 }
 
+// lifecycleService is the rename and deletion core shared with the
+// instance-administrator routes (ADR 0025). authority selects who may act.
+type lifecycleService interface {
+	Rename(ctx context.Context, actorID, householdID, authority, name string, expectedVersion int64) (household.Household, error)
+	Delete(ctx context.Context, actorID, householdID, authority string, expectedVersion int64) error
+	Deletable(ctx context.Context) (bool, error)
+}
+
+// renameHouseholdFields is the rename body. The name rules are applied by the
+// service, so the transport checks only the shape.
+var renameHouseholdFields = map[string]httpx.Field{
+	"name": {Kind: httpx.KindString, Required: true},
+}
+
 // Handler serves household resources. Authentication is injected so this
 // package does not depend on the identity adapter.
 type Handler struct {
-	service service
-	auth    func(http.Handler) http.Handler
-	userID  func(context.Context) (string, bool)
+	service   service
+	lifecycle lifecycleService
+	auth      func(http.Handler) http.Handler
+	userID    func(context.Context) (string, bool)
 }
 
 // New builds the handler. auth must reject unauthenticated requests and make the
 // caller identity available to userID.
-func New(s service, auth func(http.Handler) http.Handler, userID func(context.Context) (string, bool)) *Handler {
-	return &Handler{service: s, auth: auth, userID: userID}
+func New(s service, lifecycle lifecycleService, auth func(http.Handler) http.Handler, userID func(context.Context) (string, bool)) *Handler {
+	return &Handler{service: s, lifecycle: lifecycle, auth: auth, userID: userID}
 }
 
 func (h *Handler) Register(r chi.Router) {
 	r.With(h.auth).Get("/api/v1/households", h.list)
 	r.With(h.auth).Get("/api/v1/households/{householdId}", h.get)
+	r.With(h.auth, noStore).Patch("/api/v1/households/{householdId}", h.rename)
+	r.With(h.auth, noStore).Delete("/api/v1/households/{householdId}", h.delete)
 }
 
 // list returns the caller's own memberships in household ID order. There is no
@@ -84,8 +100,69 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusServiceUnavailable, "unavailable")
 		return
 	}
-	w.Header().Set("ETag", `"`+strconv.FormatInt(found.Version, 10)+`"`)
-	writeJSON(w, http.StatusOK, apimodel.Household{Id: found.ID, Name: found.Name, Timezone: found.Timezone, CreatedAt: found.CreatedAt.UTC(), ViewerRole: apimodel.MemberRole(found.ViewerRole), ViewerMembershipVersion: found.ViewerMembershipVersion})
+	deletable, ok := h.deletable(w, r, found.ViewerRole)
+	if !ok {
+		return
+	}
+	w.Header().Set("ETag", httpx.ETag(found.Version))
+	writeJSON(w, http.StatusOK, householdResponse(found, deletable))
+}
+
+// rename applies a household-admin rename. The rename does not return the
+// caller's viewer fields, so they are read after the commit. A failed read
+// after a committed rename returns 503 rather than a partial body.
+func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.userID(r.Context())
+	if !ok {
+		problem(w, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
+	householdID := chi.URLParam(r, "householdId")
+	house, ok := renameHouseholdCore(w, r, h.lifecycle, userID, householdID, household.AuthorityHouseholdAdmin)
+	if !ok {
+		return
+	}
+	viewer, err := h.service.Get(r.Context(), userID, householdID)
+	if err != nil {
+		// The rename already committed, so any read failure, including a
+		// membership removed in the meantime, is 503 rather than a 404 for a
+		// change that happened.
+		problem(w, http.StatusServiceUnavailable, "unavailable")
+		return
+	}
+	house.ViewerRole, house.ViewerMembershipVersion = viewer.ViewerRole, viewer.ViewerMembershipVersion
+	deletable, ok := h.deletable(w, r, house.ViewerRole)
+	if !ok {
+		return
+	}
+	w.Header().Set("ETag", httpx.ETag(house.Version))
+	writeJSON(w, http.StatusOK, householdResponse(house, deletable))
+}
+
+func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
+	userID, ok := h.userID(r.Context())
+	if !ok {
+		problem(w, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
+	if !deleteHouseholdCore(w, r, h.lifecycle, userID, chi.URLParam(r, "householdId"), household.AuthorityHouseholdAdmin) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// deletable is the advisory capability, present only when the viewer is a
+// household admin. Members omit it.
+func (h *Handler) deletable(w http.ResponseWriter, r *http.Request, viewerRole string) (*bool, bool) {
+	if viewerRole != household.RoleAdmin {
+		return nil, true
+	}
+	return deletableCapability(w, r, h.lifecycle)
+}
+
+// householdResponse is the single Household representation for GET and PATCH.
+func householdResponse(house household.Household, deletable *bool) apimodel.Household {
+	return apimodel.Household{Id: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt.UTC(), ViewerRole: apimodel.MemberRole(house.ViewerRole), ViewerMembershipVersion: house.ViewerMembershipVersion, Deletable: deletable}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

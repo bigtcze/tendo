@@ -153,6 +153,11 @@ administrator) is answered by rows read under these locks, and a snapshot could
 return a stale answer that the locks were meant to prevent. ADR 0022 implements
 it with exactly this order.
 
+Household rename and permanent deletion ([ADR 0025](0025-household-rename-and-deletion.md))
+follow this order too. Deletion takes `installation_state` first as its
+serialization point, which is how the last-household invariant holds under
+concurrency.
+
 ## Consequences
 
 - Removal and leave share one implementation, so their effects cannot drift.

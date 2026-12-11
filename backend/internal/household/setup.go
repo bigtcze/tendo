@@ -46,7 +46,21 @@ func invalidTimezoneName(timezone string) bool {
 		strings.HasPrefix(timezone, "+") || strings.HasPrefix(timezone, "-")
 }
 
+// Validate applies the household name and timezone rules used by setup. The
+// create and rename routes share validateName and validateTimezone.
 func Validate(name, timezone string) (string, error) {
+	trimmed, err := validateName(name)
+	if err != nil {
+		return "", err
+	}
+	if err := validateTimezone(timezone); err != nil {
+		return "", err
+	}
+	return trimmed, nil
+}
+
+// validateName returns the trimmed name or a householdName ValidationError.
+func validateName(name string) (string, error) {
 	if !utf8.ValidString(name) {
 		return "", &ValidationError{"householdName", "invalid_characters"}
 	}
@@ -61,11 +75,16 @@ func Validate(name, timezone string) (string, error) {
 			return "", &ValidationError{"householdName", "invalid_characters"}
 		}
 	}
+	return name, nil
+}
+
+// validateTimezone returns a timezone ValidationError for an unknown IANA name.
+func validateTimezone(timezone string) error {
 	if invalidTimezoneName(timezone) {
-		return "", &ValidationError{"timezone", "invalid_iana_timezone"}
+		return &ValidationError{"timezone", "invalid_iana_timezone"}
 	}
 	if _, err := time.LoadLocation(timezone); err != nil {
-		return "", &ValidationError{"timezone", "invalid_iana_timezone"}
+		return &ValidationError{"timezone", "invalid_iana_timezone"}
 	}
-	return name, nil
+	return nil
 }

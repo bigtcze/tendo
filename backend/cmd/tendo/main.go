@@ -132,7 +132,8 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return principal.UserID, ok
 	}
 	householdService := household.NewService(householdpostgres.NewRepository(pool))
-	householdhttp.New(householdService, sessionHandler.RequireSession, principalID).Register(routes)
+	lifecycleService := household.NewLifecycleService(householdpostgres.NewHouseholdLifecycleRepository(pool), time.Now)
+	householdhttp.New(householdService, lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
 	membershipService := householdpostgres.MembershipServiceFor(pool, identityRepository)
 	householdhttp.NewMembers(membershipService, sessionHandler.RequireSession, principalID).Register(routes)
 	passwordResetRepository := identitypostgres.NewPasswordResetRepository(pool, func(tx householddb.DBTX) identitypostgres.PasswordResetHouseholdService {
@@ -141,7 +142,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	accountService := householdpostgres.AccountServiceFor(pool, identityRepository, identityRepository, passwordResetRepository, time.Now)
 	memberRemovalService := newMemberRemovalService(pool)
 	householdhttp.NewAccounts(household.NewAccountCenter(accountService, memberRemovalService), sessionHandler.RequireSession, principalID).Register(routes)
-	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository), sessionHandler.RequireSession, principalID).Register(routes)
+	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository), lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
 	invitationRepo := identitypostgres.NewInvitationRepository(pool, func(tx householddb.DBTX) identitypostgres.InvitationHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx, identityRepository)
 	}, memberPersonFactory)

@@ -488,7 +488,10 @@ DO $$ BEGIN
     RAISE EXCEPTION 'restored runtime role unexpectedly truncated completions';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
-  -- Migration 033: a household delete would cascade into its history and audits.
+  -- Migration 033: a raw household delete would cascade into its history and
+  -- audits. Permanent deletion goes only through the audited
+  -- public.delete_household function (migration 034, ADR 0025), so this refusal
+  -- is still the runtime role's own boundary.
   BEGIN
     DELETE FROM households;
     RAISE EXCEPTION 'restored runtime role unexpectedly deleted households';
