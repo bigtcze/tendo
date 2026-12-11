@@ -308,6 +308,28 @@ func TestHouseholdDeleteAgainstPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("instance administrator is refused while setup is required, like the Go gate", func(t *testing.T) {
+		f.prepare()
+		target := f.newHousehold("setup target")
+		other := f.newHousehold("setup other")
+		instance := f.newUser()
+		f.join(instance, target, household.RoleMember)
+		f.grantInstanceAdmin(instance)
+		before := householdCascadeCounts(t, ctx, f.admin, target)
+		f.setSetupRequired(true)
+		err := f.repository.DeleteHousehold(ctx, instance, target, household.AuthorityInstanceAdmin, 1, f.clock())
+		if !errors.Is(err, household.ErrInstanceAdminRequired) {
+			t.Fatalf("setup-required err=%v want ErrInstanceAdminRequired", err)
+		}
+		if got := householdCascadeCounts(t, ctx, f.admin, target); fmt.Sprint(got) != fmt.Sprint(before) {
+			t.Fatalf("setup-required refusal changed rows: %v want %v", got, before)
+		}
+		if f.deletionRecords(target) != 0 || f.scalarInt(`SELECT count(*) FROM households WHERE id=$1::uuid`, other) != 1 {
+			t.Fatal("setup-required refusal wrote a record or removed a household")
+		}
+		f.setSetupRequired(false)
+	})
+
 	t.Run("the runtime role cannot delete households directly", func(t *testing.T) {
 		f.prepare()
 		target := f.newHousehold("target")
@@ -427,6 +449,14 @@ func TestMigrationThirtyFourDeleteHouseholdLifecycle(t *testing.T) {
 	if _, err := admin.Exec(ctx, `INSERT INTO instance_admins(user_id, granted_at, grant_source) VALUES ($1::uuid, now(), 'cli')`, actor); err != nil {
 		t.Fatal(err)
 	}
+	// Setup must be complete for an instance-admin deletion (the Go gate refuses
+	// otherwise), so refuse first while setup is required, then complete it.
+	if _, err := admin.Exec(ctx, `SELECT public.delete_household($1::uuid,$2::uuid,'instance_admin',1,now())`, target, actor); err == nil || !strings.Contains(err.Error(), "instance administrator required") {
+		t.Fatalf("instance deletion during setup err=%v want refusal", err)
+	}
+	if _, err := admin.Exec(ctx, `UPDATE installation_state SET setup_required=false`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := admin.Exec(ctx, `SELECT public.delete_household($1::uuid,$2::uuid,'instance_admin',1,now())`, target, actor); err != nil {
 		t.Fatalf("delete with other household present: %v", err)
 	}
@@ -436,5 +466,105 @@ func TestMigrationThirtyFourDeleteHouseholdLifecycle(t *testing.T) {
 	requireSchemaVersion(t, ctx, admin, 34)
 	if got := migrationInt(t, ctx, admin, `SELECT count(*) FROM households WHERE id=$1::uuid`, other); got != 1 {
 		t.Fatalf("surviving household count=%d", got)
+	}
+}
+
+// TestHouseholdDeleteAgainstInvitationAcceptance reproduces the accept-vs-delete
+// interleaving that ADR 0019 orders. Acceptance locks the invitation FOR UPDATE,
+// then the account FOR NO KEY UPDATE, then inserts the membership (KEY SHARE on
+// the household), then updates the default and the invitation, then commits.
+// The deletion starts while acceptance holds the invitation. It must wait for
+// acceptance to commit rather than deadlock, and it must then include the new
+// member in the reassignment.
+//
+// The acceptance side replays the exact statements of invitations.sql and
+// AddInvitedMember/SetDefaultHousehold on one runtime-role transaction, because
+// the service does not expose a pause point between those steps.
+func TestHouseholdDeleteAgainstInvitationAcceptance(t *testing.T) {
+	ctx, f := newLifecycleFixture(t)
+	for round := 0; round < 8; round++ {
+		f.prepare()
+		target := f.newHousehold(fmt.Sprintf("accept target %d", round))
+		other := f.newHousehold(fmt.Sprintf("accept other %d", round))
+		deleter := f.newUser()
+		joiner := f.newUser()
+		f.join(deleter, target, household.RoleAdmin)
+		f.join(deleter, other, household.RoleAdmin)
+		f.grantInstanceAdmin(deleter)
+		f.join(joiner, other, household.RoleMember)
+		invitation := f.addInvitation(target, deleter, fmt.Sprintf("accept-race-%d", round))
+
+		accepter, err := f.app.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Acceptance, in its real order: invitation, account, membership, default, accept.
+		if _, err := accepter.Exec(ctx, `SELECT id FROM household_invitations WHERE token_hash IS NOT NULL AND id=$1::uuid FOR UPDATE`, invitation); err != nil {
+			t.Fatalf("round %d lock invitation: %v", round, err)
+		}
+		if _, err := accepter.Exec(ctx, `SELECT login FROM user_accounts WHERE id=$1::uuid AND deleted_at IS NULL FOR NO KEY UPDATE`, joiner); err != nil {
+			t.Fatalf("round %d lock account: %v", round, err)
+		}
+
+		deleted := make(chan error, 1)
+		go func() {
+			deleted <- f.repository.DeleteHousehold(ctx, deleter, target, household.AuthorityInstanceAdmin, 1, f.clock())
+		}()
+		waitForAppLockWaiters(t, ctx, f.app, 1)
+
+		// Acceptance resumes. Its membership insert takes KEY SHARE on the
+		// household, which must not wait on a deletion that has not yet taken
+		// the household row for an UPDATE.
+		var acceptErr error
+		acceptDone := make(chan struct{})
+		go func() {
+			defer close(acceptDone)
+			steps := []struct {
+				sql  string
+				args []any
+			}{
+				{`INSERT INTO household_memberships(user_id, household_id, role) VALUES ($1::uuid, $2::uuid, 'member')`, []any{joiner, target}},
+				{`UPDATE user_accounts SET default_household_id=$2::uuid WHERE id=$1::uuid`, []any{joiner, target}},
+				{`UPDATE household_invitations SET accepted_at=now(), token_hash=NULL WHERE id=$1::uuid`, []any{invitation}},
+			}
+			for _, step := range steps {
+				if _, acceptErr = accepter.Exec(ctx, step.sql, step.args...); acceptErr != nil {
+					// An aborted transaction keeps its locks until it ends, so
+					// roll it back before the deletion can make progress.
+					_ = accepter.Rollback(ctx)
+					return
+				}
+			}
+			acceptErr = accepter.Commit(ctx)
+		}()
+
+		select {
+		case <-acceptDone:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("round %d: acceptance still blocked after 10s", round)
+		}
+		var deleteErr error
+		select {
+		case deleteErr = <-deleted:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("round %d: deletion still blocked 10s after acceptance finished", round)
+		}
+		if pgCode(deleteErr) == "40P01" || pgCode(acceptErr) == "40P01" {
+			t.Fatalf("round %d: lock-order deadlock (delete=%v accept=%v)", round, deleteErr, acceptErr)
+		}
+		if acceptErr != nil {
+			t.Fatalf("round %d: acceptance failed: %v", round, acceptErr)
+		}
+		if deleteErr != nil {
+			t.Fatalf("round %d: deletion failed: %v", round, deleteErr)
+		}
+		if got := f.scalarInt(`SELECT count(*) FROM households WHERE id=$1::uuid`, target); got != 0 {
+			t.Fatalf("round %d: target survived", round)
+		}
+		// The member who accepted during the deletion's wait was in the member
+		// set, so the deletion reassigned their default to their remaining household.
+		if got := f.defaultHousehold(joiner); got == nil || *got != other {
+			t.Fatalf("round %d: joiner default=%v want %s", round, got, other)
+		}
 	}
 }

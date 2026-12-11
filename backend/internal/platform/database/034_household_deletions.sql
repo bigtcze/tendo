@@ -19,8 +19,14 @@ GRANT SELECT, INSERT ON household_deletions TO tendo;
 
 -- Lock order (ADR 0019): installation_state FOR UPDATE first, so deletions
 -- serialize with each other and with instance-administrator grants; then the
--- household row; then the authorization and last-household checks under those
--- locks; then the member accounts FOR NO KEY UPDATE in ascending id order.
+-- household row FOR NO KEY UPDATE (ADR 0019 step 2; FOR UPDATE would block the
+-- KEY SHARE an acceptance's membership insert takes), with the version,
+-- authority and last-household checks under it; then the household's
+-- invitations FOR UPDATE, so an
+-- acceptance in flight (which locks its invitation before the account and
+-- before its KEY SHARE on the household) finishes or waits here first; then the
+-- member accounts FOR NO KEY UPDATE in ascending id order, collected after the
+-- invitation lock so a member who just accepted is included.
 CREATE FUNCTION public.delete_household(p_household uuid, p_actor uuid, p_authority text, p_expected_version bigint, p_at timestamptz)
 RETURNS void
 LANGUAGE plpgsql
@@ -31,12 +37,13 @@ AS $$
 DECLARE
  v_version bigint;
  v_role text;
+ v_setup_required boolean;
  v_members uuid[];
  v_member uuid;
 BEGIN
- PERFORM 1 FROM public.installation_state WHERE singleton FOR UPDATE;
+ SELECT s.setup_required INTO v_setup_required FROM public.installation_state s WHERE s.singleton FOR UPDATE;
 
- SELECT h.version INTO v_version FROM public.households h WHERE h.id = p_household FOR UPDATE;
+ SELECT h.version INTO v_version FROM public.households h WHERE h.id = p_household FOR NO KEY UPDATE;
  IF NOT FOUND THEN
   RAISE EXCEPTION 'household not found' USING ERRCODE = 'TD404';
  END IF;
@@ -51,7 +58,7 @@ BEGIN
    RAISE EXCEPTION 'household administrator required' USING ERRCODE = 'TD403';
   END IF;
  ELSIF p_authority = 'instance_admin' THEN
-  IF NOT EXISTS (SELECT 1 FROM public.instance_admins g WHERE g.user_id = p_actor) THEN
+  IF v_setup_required OR NOT EXISTS (SELECT 1 FROM public.instance_admins g WHERE g.user_id = p_actor) THEN
    RAISE EXCEPTION 'instance administrator required' USING ERRCODE = 'TD403';
   END IF;
  ELSE
@@ -65,6 +72,9 @@ BEGIN
  IF (SELECT count(*) FROM public.households) <= 1 THEN
   RAISE EXCEPTION 'last household cannot be deleted' USING ERRCODE = 'TD409';
  END IF;
+
+ PERFORM 1 FROM public.household_invitations i
+ WHERE i.household_id = p_household ORDER BY i.id FOR UPDATE;
 
  SELECT coalesce(array_agg(m.user_id ORDER BY m.user_id), ARRAY[]::uuid[]) INTO v_members
  FROM public.household_memberships m WHERE m.household_id = p_household;

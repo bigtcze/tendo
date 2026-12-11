@@ -76,31 +76,57 @@ content.
 ### Lock order
 
 Deletion follows the ADR 0019 global order as implemented in
-`public.delete_household`:
+`public.delete_household` (migration 034). Each step takes the lock named, in
+this order, and every check that depends on a lock runs under that lock:
 
 1. `installation_state FOR UPDATE`, taken first by every deletion. It is the
    serialization point for deletions: two deletions, of the same or different
-   households, queue here.
-2. The household row, `FOR UPDATE`. A missing row is `TD404`.
+   households, queue here. The `setup_required` flag is read under this lock, so
+   an instance administrator is refused while setup is required, as the Go gate
+   refuses it (`ADR 0020`).
+2. The household row, `FOR NO KEY UPDATE` (ADR 0019 step 2). A missing row is
+   `TD404`. `NO KEY UPDATE` is deliberate: a `FOR UPDATE` here would block the
+   `KEY SHARE` that an invitation acceptance takes when it inserts the
+   membership, and acceptance holds the invitation before it reaches the
+   household, so the two would deadlock.
 3. The authority: for a household admin, the caller's membership role; for an
    instance administrator, the live `instance_admins` grant.
 4. The version check against the expected `If-Match` version (`TD412`).
 5. The last-household count (`TD409`).
-6. Member accounts, `FOR NO KEY UPDATE`, in ascending id order (ADR 0022).
-7. The `household_deletions` record, then the default-household reassignment,
-   then the cascading `DELETE`.
+6. The household's invitations, `FOR UPDATE`, in ascending id order (ADR 0019
+   step 3). An acceptance in flight locks its invitation before its account and
+   before its `KEY SHARE` on the household, so the deletion waits for it here
+   rather than after the household lock it cannot get.
+7. The member accounts, `FOR NO KEY UPDATE`, in ascending id order (ADR 0019
+   step 4). The member set is read after step 6, so a member who has just
+   accepted is included.
+8. The `household_deletions` record, then the default-household reassignment,
+   then the cascading `DELETE`. The `DELETE` upgrades the household lock from
+   step 2 to a full row lock. The acceptance cycle is excluded by steps 6 and 7,
+   which take the invitation and the account before the `DELETE`. Item, subject
+   and completion inserts take `KEY SHARE` on the household through their
+   foreign key and wait on no lock the deletion holds, so they do not form a
+   cycle. The regression test covers the acceptance cycle; the item and subject
+   case is argued from the lock modes, not separately tested.
 
 Rename runs in `household_lifecycle.go`. It checks authority through the shared
-`RequireAdmin` protocol, then locks the household with
-`LockHouseholdForNameChange`, which is `FOR NO KEY UPDATE`. The rename changes
-no column that a foreign key references, so this mode is the one ADR 0019 step 2
-calls for. The membership check `LockHouseholdForMembership` also takes the
-household row `FOR NO KEY UPDATE`, so the two paths share one mode and do not
-block each other's key-share inserts. Rename is the step-2 row without the
-accounts or the cascade.
+`RequireAdmin` protocol, which takes the household row `FOR NO KEY UPDATE`
+through the caller's membership, then locks the household with
+`LockHouseholdForNameChange`, also `FOR NO KEY UPDATE`. A rename changes no
+column that a foreign key references, so this is the mode ADR 0019 step 2 calls
+for. Rename stops after step 2 and does not touch invitations, accounts or the
+cascade.
 
 Both paths read every invariant under these locks and never at
 `REPEATABLE READ`, as ADR 0019 requires.
+
+Retry: the deletion does not retry on `40P01`. Its only waits are on locks
+ordered before any lock it holds, so a deadlock with it needs a transaction that
+holds an invitation, an account or a household lock the deletion has not yet
+taken and then waits on the deletion's rows. The acceptance race is the case
+that did, and it is removed by the order above. A deadlock still surfaces as
+`503 unavailable`; the client retries the whole request, and the version check
+makes a repeated deletion safe.
 
 ### Last-household invariant under concurrency
 
@@ -165,7 +191,16 @@ would hide a capability the server still enforces.
   restore documentation states that a raw `DELETE` on `households` is refused
   for the runtime role and that deletion happens only through the audited
   function.
-- The rename's viewer read after commit is a separate read. If that read fails
-  after a committed rename, the response is `503` even though the rename
-  happened. The client re-reads the household before retrying, which is safe
-  because the rename is idempotent on the new version.
+- The PATCH routes read after the commit, so a failure there is `503` even
+  though the rename happened. There are two such reads, and each one answers
+  `503 unavailable`:
+  - On the household `PATCH`, the viewer row (`ViewerRole`,
+    `ViewerMembershipVersion`) is read after the commit, and for an admin the
+    `deletable` count is read after it too. Either failing answers `503`, even
+    though the new name is stored.
+  - On the admin `PATCH`, only the `deletable` count is read after the commit.
+    A failure answers `503` even though the new name is stored.
+  The client must not assume the rename failed. It re-reads the household,
+  which shows the new name and version, before deciding whether to rename
+  again. A retry with the old `If-Match` is refused with `412`, because the
+  version has moved; it is not a second rename.

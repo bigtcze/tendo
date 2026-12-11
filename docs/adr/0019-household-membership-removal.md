@@ -156,7 +156,9 @@ it with exactly this order.
 Household rename and permanent deletion ([ADR 0025](0025-household-rename-and-deletion.md))
 follow this order too. Deletion takes `installation_state` first as its
 serialization point, which is how the last-household invariant holds under
-concurrency.
+concurrency. It takes the household row `FOR NO KEY UPDATE` (step 2) and then the
+household's invitations `FOR UPDATE` (step 3) before any member account (step 4),
+so an invitation acceptance in flight is ordered before the deletion's `DELETE`.
 
 ## Consequences
 

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
@@ -154,6 +155,6 @@ func mapDeleteHouseholdError(err error, authority string) error {
 	case "TD409":
 		return household.ErrLastHousehold
 	default:
-		return errors.New("household persistence failed")
+		return fmt.Errorf("household persistence failed (SQLSTATE %s): %w", pgErr.Code, pgErr)
 	}
 }
