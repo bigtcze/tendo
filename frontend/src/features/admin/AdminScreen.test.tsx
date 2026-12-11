@@ -108,9 +108,12 @@ describe('Admin center', () => {
 
   it('promotes a member by reading a fresh version and quoting it exactly in the change, then updates the row', async () => {
     const promoted: Account = { ...petr, role: 'admin' };
+    // Starts as the sole administrator, so the owner's demotion is disabled; the household re-read after the
+    // accepted promotion says two admins, so the same control and its explanation must come back.
+    let householdReads = 0;
     const fake = installFakeServer({
       'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+      [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 1 : 2 }),
       ...itemRoutes(base, []),
       [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
@@ -118,6 +121,8 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeDisabled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
     const dialog = await screen.findByRole('dialog');
@@ -131,6 +136,12 @@ describe('Admin center', () => {
     expect(screen.getByRole('button', { name: 'Make member: petr' })).toHaveFocus();
     expect(screen.queryByRole('dialog', { name: 'Make petr an administrator?' })).not.toBeInTheDocument();
     await waitFor(() => expect(rowOf('petr')).toHaveTextContent('Administrator'));
+    // Re-enable: with a second administrator the owner's demotion and removal are offered again, and the reason is gone.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeEnabled();
+    expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Make member: anna' })).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).not.toHaveAttribute('aria-describedby');
 
     const read = fake.requests.find((request) => request.method === 'GET' && request.path === `${base}/accounts/${petr.userId}`);
     const change = fake.requests.find((request) => request.method === 'PATCH' && request.path === `${base}/accounts/${petr.userId}`);
@@ -139,6 +150,102 @@ describe('Admin center', () => {
     expect(JSON.parse(change!.body)).toEqual({ role: 'admin' });
     // The fresh read must precede the change it authorizes.
     expect(fake.requests.indexOf(read!)).toBeLessThan(fake.requests.indexOf(change!));
+  });
+
+  it('disables demoting the only administrator with a visible reason, and sends no request', async () => {
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: json(200, { ...household, adminCount: 1 }),
+      ...itemRoutes(base, []),
+      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
+    });
+    app('/admin');
+    await waitFor(() => expect(rowOf('anna')).toBeVisible());
+
+    const demote = screen.getByRole('button', { name: 'Make member: anna' });
+    expect(demote).toBeDisabled();
+    // The reason is on screen (not hover-only) and is what the disabled control describes.
+    const reason = screen.getByText('A household needs at least one administrator. Make someone else an administrator first.');
+    expect(reason).toBeVisible();
+    expect(demote).toHaveAttribute('aria-describedby', reason.id);
+    // A promotion of someone else stays enabled: it adds an administrator.
+    expect(screen.getByRole('button', { name: 'Make administrator: petr' })).toBeEnabled();
+    expect(fake.requests.some((request) => request.method === 'PATCH')).toBe(false);
+  });
+
+  it('leaves the controls enabled while the household admin count is unknown', async () => {
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: json(200, household),
+      ...itemRoutes(base, []),
+      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
+    });
+    app('/admin');
+    await waitFor(() => expect(rowOf('anna')).toBeVisible());
+
+    expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled();
+    expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
+  });
+
+  it('keeps demoting enabled when the household has two administrators', async () => {
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: json(200, { ...household, adminCount: 2 }),
+      ...itemRoutes(base, []),
+      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
+    });
+    app('/admin');
+    await waitFor(() => expect(rowOf('anna')).toBeVisible());
+
+    expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled();
+  });
+
+  it('re-reads the household when the Admin center opens, so an administrator added elsewhere enables the controls', async () => {
+    // The shell read the household before another administrator was added: its first read says one administrator.
+    let householdReads = 0;
+    const promotedElsewhere: Account = { ...petr, role: 'admin' };
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 1 : 2 }),
+      ...itemRoutes(base, []),
+      [accountsPath]: json(200, { items: [owner, promotedElsewhere], nextCursor: null }),
+    });
+    app('/');
+    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('href', '/admin'));
+    await userEvent.click(within(nav()).getByRole('link', { name: 'Admin center' }));
+    await waitFor(() => expect(rowOf('petr')).toBeVisible());
+
+    // The account list shows two administrators, so both rows' demotion and removal are offered again.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Make member: petr' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
+    expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
+  });
+
+  it('refreshes the household after a last-admin refusal so the stale count is corrected', async () => {
+    let householdReads = 0;
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      // The stale read still says two admins; the refreshed read says one.
+      [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 2 : 1 }),
+      ...itemRoutes(base, []),
+      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
+      [accountPath(owner.userId)]: json(200, owner, { ETag: '"2"' }),
+      [changePath(owner.userId)]: json(409, { type: 'about:blank', title: 'Conflict', status: 409, code: 'last_admin' }),
+    });
+    app('/admin');
+    await waitFor(() => expect(rowOf('anna')).toBeVisible());
+    expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Make member: anna' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
+
+    // The refusal's notice says the reason; after the refresh the row says it too, so the notice region is checked on its own.
+    const notice = await screen.findByText('A household needs at least one administrator. Make someone else an administrator first.', { selector: '[role="status"] *' });
+    expect(notice).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeDisabled());
+    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2);
   });
 
   it('explains that a household needs an administrator and leaves the role untouched', async () => {
@@ -242,8 +349,10 @@ describe('Admin center', () => {
     await waitFor(() => expect(rowOf('anna')).toHaveTextContent('Administrator'));
     expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(2);
-    // The viewer's role was not re-read as a demotion: the household stays trusted after a promotion.
-    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(1);
+    // The household is re-read after the accepted change (its admin count moved), and the re-read still says admin:
+    // the viewer's role is not misread as a demotion, so the Admin center stays open.
+    await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2));
+    expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument();
 
     const change = fake.requests.find((request) => request.method === 'PATCH' && request.path === `${base}/accounts/${owner.userId}`);
     expect(change?.headers.get('If-Match')).toBe('"11"');

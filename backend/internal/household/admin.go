@@ -32,6 +32,9 @@ type AdminHousehold struct {
 	Name      string
 	Timezone  string
 	CreatedAt time.Time
+	// AdminCount is the advisory admin count read with a single household
+	// (GET and PATCH). Listings and creation do not populate it.
+	AdminCount int64
 }
 
 // AdminAccount is one household membership as seen by an instance

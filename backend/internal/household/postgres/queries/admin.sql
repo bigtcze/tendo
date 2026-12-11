@@ -56,4 +56,6 @@ FROM household_creations c JOIN households h ON h.id = c.household_id
 WHERE c.actor_user_id = $1 AND c.creation_key = $2;
 
 -- name: GetHousehold :one
-SELECT id::text AS id, name, timezone, created_at, version FROM households WHERE id = $1;
+SELECT id::text AS id, name, timezone, created_at, version,
+  (SELECT count(*) FROM household_memberships a WHERE a.household_id = households.id AND a.role = 'admin') AS admin_count
+FROM households WHERE id = $1;

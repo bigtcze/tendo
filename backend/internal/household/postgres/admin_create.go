@@ -75,5 +75,5 @@ func (t *instanceAdminTx) GetHousehold(ctx context.Context, householdID string) 
 	if err != nil {
 		return household.AdminHousehold{}, 0, err
 	}
-	return household.AdminHousehold{ID: row.ID, Name: row.Name, Timezone: row.Timezone, CreatedAt: row.CreatedAt.Time}, row.Version, nil
+	return household.AdminHousehold{ID: row.ID, Name: row.Name, Timezone: row.Timezone, CreatedAt: row.CreatedAt.Time, AdminCount: row.AdminCount}, row.Version, nil
 }

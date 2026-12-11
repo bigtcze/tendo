@@ -63,7 +63,7 @@ func (r *HouseholdLifecycleRepository) RenameHousehold(ctx context.Context, acto
 	if err = tx.Commit(ctx); err != nil {
 		return household.Household{}, errors.New("household persistence failed")
 	}
-	return household.Household{ID: row.ID, Name: row.Name, Timezone: row.Timezone, CreatedAt: row.CreatedAt.Time.UTC(), Version: row.Version}, nil
+	return household.Household{ID: row.ID, Name: row.Name, Timezone: row.Timezone, CreatedAt: row.CreatedAt.Time.UTC(), Version: row.Version, AdminCount: row.AdminCount}, nil
 }
 
 // DeleteHousehold calls the migration 034 function. Its SQLSTATEs are the only

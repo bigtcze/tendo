@@ -12,6 +12,7 @@ import { Notice } from '../../components/ui/notice';
 import { useI18n, type Translate } from '../../i18n';
 import { signInMethod } from '../admin/adminApi';
 import { HouseholdSettingsSection } from '../admin/HouseholdSettingsSection';
+import { isSoleAdmin } from '../admin/soleAdmin';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { RemoveAccountDialog } from '../admin/RemoveAccountDialog';
 import { RoleChangeDialog } from '../admin/RoleChangeDialog';
@@ -73,10 +74,10 @@ export function InstallationHouseholdScreen({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { notice, announce } = useLiveNotice(handoffNotice, headingRef, onHandoffDone);
   const list = useAdminHouseholdAccounts(householdId, { onSignedOut, onForbidden });
-  const { change, removal, busy } = useMembershipActions({
-    householdId, defaultHouseholdId, viewerId, list, announce, onSelfChange, onSignedOut, onForbidden,
-  });
   const record = useHouseholdRecord(householdId, { onSignedOut, onForbidden });
+  const { change, removal, busy } = useMembershipActions({
+    householdId, defaultHouseholdId, viewerId, list, record, announce, onSelfChange, onSignedOut, onForbidden,
+  });
   const shownName = record.record?.name ?? name;
   const lifecycle = useInstallationHouseholdLifecycle({
     householdId, defaultHouseholdId, list, record, announce, onSignedOut, onForbidden,
@@ -87,6 +88,7 @@ export function InstallationHouseholdScreen({
     onSignedOut,
     onNotice: announce,
     onReload: list.reload,
+    onHouseholdChanged: record.reload,
     // The viewer added themselves: whether this became their household is the session's answer, not this screen's.
     onSelfAssigned: (next) => { announce(next); onSelfChange(next, 'assignment'); },
     onForbidden: () => { list.markForbidden(); onForbidden(); },
@@ -112,6 +114,7 @@ export function InstallationHouseholdScreen({
       {list.state === 'ready' ? <Accounts
         accounts={list.items}
         viewerId={viewerId}
+        adminCount={record.record?.adminCount}
         stack={list.stack}
         nextCursor={list.nextCursor}
         busy={busy}
@@ -139,11 +142,13 @@ export function InstallationHouseholdScreen({
  * is showing is followed by a refresh of that household, so the navigation rail shows the role the viewer really
  * holds; that is the provider's read of the default household, never a read this screen makes of the one it shows.
  */
-function useMembershipActions({ householdId, defaultHouseholdId, viewerId, list, announce, onSelfChange, onSignedOut, onForbidden }: {
+function useMembershipActions({ householdId, defaultHouseholdId, viewerId, list, record, announce, onSelfChange, onSignedOut, onForbidden }: {
   householdId: string;
   defaultHouseholdId: string | null;
   viewerId: string;
   list: InstanceList<AdminHouseholdAccount>;
+  /** This household's record: re-read after a change so its advisory admin count follows the server. */
+  record: ReturnType<typeof useHouseholdRecord>;
   announce: (notice: NoticeSpec) => void;
   onSelfChange: (notice: NoticeSpec, kind: 'role' | 'removal') => void;
   onSignedOut: () => void;
@@ -162,6 +167,7 @@ function useMembershipActions({ householdId, defaultHouseholdId, viewerId, list,
     onNotice: announce,
     onReload: list.reload,
     onAccount: list.replaceItem,
+    onHouseholdChanged: record.reload,
     onForbidden: denied,
     // Staying here is the point: the installation grant, not this household role, is what opened this screen.
     onSelfChanged: (account, nextRole) => {
@@ -182,10 +188,12 @@ function useMembershipActions({ householdId, defaultHouseholdId, viewerId, list,
     onSignedOut,
     onNotice: announce,
     onReload: list.reload,
+    onHouseholdChanged: record.reload,
     onForbidden: denied,
     // The viewer's own row leaves this household, not the Admin center: the list is read again and this screen stays.
     onSelfLeft: (alreadyGone) => {
       list.reload();
+      record.reload();
       selfChanged({ key: 'install.notice.selfRemoved', tone: alreadyGone ? 'neutral' : 'success' }, 'removal');
     },
     read: (target) => readAdminHouseholdAccount(householdId, target.userId),
@@ -230,9 +238,11 @@ function ScreenDialogs({ viewerId, householdName, change, removal, assignment }:
 }
 
 /** The member list: the same flat divided rows and pager the household Admin center uses, with its three actions. */
-function Accounts({ accounts, viewerId, stack, nextCursor, busy, addBusy, headingRef, onPrevious, onNext, onAdd, onChange, onRemove, pageFailure, onRetryPage, t }: {
+function Accounts({ accounts, viewerId, adminCount, stack, nextCursor, busy, addBusy, headingRef, onPrevious, onNext, onAdd, onChange, onRemove, pageFailure, onRetryPage, t }: {
   accounts: AdminHouseholdAccount[];
   viewerId: string;
+  /** The household's advisory admin count from its record; unknown disables nothing. */
+  adminCount: number | undefined;
   stack: string[];
   nextCursor: string | null;
   /** A row's action or the list itself is working: the rows wait for it. */
@@ -269,6 +279,7 @@ function Accounts({ accounts, viewerId, stack, nextCursor, busy, addBusy, headin
             key={account.userId}
             account={account}
             self={account.userId === viewerId}
+            adminCount={adminCount}
             busy={busy}
             onChange={onChange}
             onRemove={onRemove}
@@ -291,15 +302,19 @@ function Accounts({ accounts, viewerId, stack, nextCursor, busy, addBusy, headin
  * muted line that states the role and the sign-in method, then the two actions. Removal comes last, and the viewer's
  * own row asks about leaving instead.
  */
-function AccountRow({ account, self, busy, onChange, onRemove, t }: {
+function AccountRow({ account, self, adminCount, busy, onChange, onRemove, t }: {
   account: AdminHouseholdAccount;
   self: boolean;
+  adminCount: number | undefined;
   busy: boolean;
   onChange: (account: AdminHouseholdAccount, trigger: HTMLElement) => void;
   onRemove: (target: RemovalTarget, trigger: HTMLElement) => void;
   t: Translate;
 }) {
   const isAdmin = account.role === 'admin';
+  // The only administrator: demoting and removing (or leaving) wait on a visible reason; the server stays the authority.
+  const soleAdmin = isSoleAdmin(account.role, adminCount);
+  const explanationId = `${account.userId}-install-last-admin`;
   return <li data-install-account-id={account.userId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
     <div className="min-w-0 flex-1 basis-40">
       <p className="min-w-0 break-words text-row-title font-semibold text-ink">
@@ -311,12 +326,16 @@ function AccountRow({ account, self, busy, onChange, onRemove, t }: {
         {' '}<span aria-hidden="true" className="select-none">·</span>{' '}
         <span>{t(`admin.signIn.${signInMethod(account)}`)}</span>
       </p>
+      {soleAdmin
+        ? <p id={explanationId} className="mt-1 max-w-prose text-small text-muted">{t('admin.error.lastAdmin')}</p>
+        : null}
     </div>
     <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
       <Button
         variant="secondary"
         size="small"
-        disabled={busy}
+        disabled={busy || soleAdmin}
+        aria-describedby={soleAdmin ? explanationId : undefined}
         aria-label={t(isAdmin ? 'admin.action.demoteLabel' : 'admin.action.promoteLabel', { login: account.login })}
         onClick={(event) => onChange(account, event.currentTarget)}
       >
@@ -325,7 +344,8 @@ function AccountRow({ account, self, busy, onChange, onRemove, t }: {
       <Button
         variant="secondary"
         size="small"
-        disabled={busy}
+        disabled={busy || soleAdmin}
+        aria-describedby={soleAdmin ? explanationId : undefined}
         aria-label={t(self ? 'admin.action.leaveLabel' : 'admin.action.removeLabel', { login: account.login })}
         onClick={(event) => onRemove({ userId: account.userId, login: account.login, role: account.role }, event.currentTarget)}
       >

@@ -1769,7 +1769,9 @@ type AdminAccountList struct {
 
 // AdminHousehold defines model for AdminHousehold.
 type AdminHousehold struct {
-	CreatedAt time.Time `json:"createdAt"`
+	// AdminCount Present only on the single-household GET and PATCH responses. Advisory navigation hint: the number of admins of this household when read. When it is 1, the UI may disable demoting, removing or leaving that admin; role changes and removals still refuse leaving the household without an admin with 409 last_admin.
+	AdminCount *int64    `json:"adminCount,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
 
 	// Deletable Present only on the single-household GET and PATCH responses. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household.
 	Deletable *bool  `json:"deletable,omitempty"`
@@ -1940,7 +1942,9 @@ type EmptyObject = map[string]any
 
 // Household defines model for Household.
 type Household struct {
-	CreatedAt time.Time `json:"createdAt"`
+	// AdminCount Present only when viewerRole is admin, on GET and PATCH. Advisory navigation hint: the number of admins of this household when read. When it is 1, the UI may disable demoting, removing or leaving that admin; role changes and removals still refuse leaving the household without an admin with 409 last_admin.
+	AdminCount *int64    `json:"adminCount,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
 
 	// Deletable Present only when viewerRole is admin, on GET and PATCH. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household.
 	Deletable *bool  `json:"deletable,omitempty"`

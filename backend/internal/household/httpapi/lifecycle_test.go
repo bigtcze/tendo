@@ -58,7 +58,7 @@ func householdRouter(svc *fakeService, lifecycle lifecycleService) *chi.Mux {
 }
 
 func TestRenameHouseholdHTTPContractAndDeletable(t *testing.T) {
-	lifecycle := &lifecycleFake{deletable: true, renamed: household.Household{ID: memberID, Name: "Veselí home", Timezone: "Europe/Prague", Version: 2}}
+	lifecycle := &lifecycleFake{deletable: true, renamed: household.Household{ID: memberID, Name: "Veselí home", Timezone: "Europe/Prague", Version: 2, AdminCount: 2}}
 	svc := &fakeService{viewerRole: household.RoleAdmin}
 	r := householdRouter(svc, lifecycle)
 	target := "/api/v1/households/" + memberID
@@ -72,7 +72,7 @@ func TestRenameHouseholdHTTPContractAndDeletable(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatalf("body=%s: %v", w.Body, err)
 	}
-	if body["deletable"] != true || body["viewerRole"] != "admin" || body["name"] != "Veselí home" {
+	if body["deletable"] != true || body["viewerRole"] != "admin" || body["name"] != "Veselí home" || body["adminCount"] != float64(2) {
 		t.Fatalf("admin PATCH body=%v", body)
 	}
 	if lifecycle.lastAuth != household.AuthorityHouseholdAdmin || lifecycle.lastName != "Veselí home" || lifecycle.lastExpected != 1 {
@@ -260,7 +260,7 @@ func bytesContains(data []byte, s string) bool {
 // The admin routes share the rename and delete core. Each route runs the
 // instance-admin pre-check first, so a non-admin never reaches the lifecycle.
 func TestAdminRenameAndDeleteHTTPContract(t *testing.T) {
-	lifecycle := &lifecycleFake{deletable: true, renamed: household.Household{ID: adminHouseholdID, Name: "Home", Timezone: "UTC", Version: 4}}
+	lifecycle := &lifecycleFake{deletable: true, renamed: household.Household{ID: adminHouseholdID, Name: "Home", Timezone: "UTC", Version: 4, AdminCount: 1}}
 	r := chi.NewRouter()
 	NewAdmin(&instanceAdminFake{}, lifecycle, func(next http.Handler) http.Handler { return next }, func(context.Context) (string, bool) { return "instance-admin", true }).Register(r)
 	target := "/api/v1/admin/households/" + adminHouseholdID
@@ -274,6 +274,9 @@ func TestAdminRenameAndDeleteHTTPContract(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
 	if body["deletable"] != true {
 		t.Fatalf("admin PATCH must carry deletable: %s", w.Body)
+	}
+	if body["adminCount"] != float64(1) {
+		t.Fatalf("admin PATCH must carry the rename's adminCount: %s", w.Body)
 	}
 	if lifecycle.lastAuth != household.AuthorityInstanceAdmin {
 		t.Fatalf("admin rename authority=%q", lifecycle.lastAuth)

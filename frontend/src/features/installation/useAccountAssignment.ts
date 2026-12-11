@@ -18,6 +18,8 @@ type Outcomes = {
   onNotice: (notice: NoticeSpec) => void;
   /** Read the screen's list again: the server, not this dialog, decides who belongs to the household now. */
   onReload: () => void;
+  /** The household's admin count may have moved with an added account: the screen re-reads the household record. */
+  onHouseholdChanged: () => void;
   /** The viewer added themselves, so the server may have made this their household: the shell reads the session. */
   onSelfAssigned: (notice: NoticeSpec) => void;
 };
@@ -30,12 +32,14 @@ function settleAssignment(
   switch (result.kind) {
     case 'created':
       out.onReload();
+      out.onHouseholdChanged();
       // The server only makes this household the viewer's own when they had none, so the shell has to look again.
       if (self) out.onSelfAssigned(selfNotice(role));
       else out.onNotice({ key: 'install.notice.added', params: { login: target.login }, tone: 'success' });
       return null;
     case 'unchanged':
       out.onReload();
+      out.onHouseholdChanged();
       // Their own membership reads in the second person; anyone else's needs the login to say who it is about.
       out.onNotice(self
         ? { key: 'install.notice.alreadyAssignedSelf', tone: 'neutral' }

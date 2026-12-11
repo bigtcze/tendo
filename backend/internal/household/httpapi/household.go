@@ -161,8 +161,13 @@ func (h *Handler) deletable(w http.ResponseWriter, r *http.Request, viewerRole s
 }
 
 // householdResponse is the single Household representation for GET and PATCH.
+// The advisory admin count, like deletable, is present only for an admin viewer.
 func householdResponse(house household.Household, deletable *bool) apimodel.Household {
-	return apimodel.Household{Id: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt.UTC(), ViewerRole: apimodel.MemberRole(house.ViewerRole), ViewerMembershipVersion: house.ViewerMembershipVersion, Deletable: deletable}
+	out := apimodel.Household{Id: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt.UTC(), ViewerRole: apimodel.MemberRole(house.ViewerRole), ViewerMembershipVersion: house.ViewerMembershipVersion, Deletable: deletable}
+	if house.ViewerRole == household.RoleAdmin {
+		out.AdminCount = &house.AdminCount
+	}
+	return out
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

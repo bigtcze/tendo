@@ -174,7 +174,7 @@ assert status==200 and patched['defaultHouseholdId']==household and 'ETag' not i
 def hreq(hid,headers=None,record=True):
  return call('GET','/api/v1/households/'+hid,template='/api/v1/households/{householdId}',headers=headers,sink=fixtures if record else None)[:3]
 status,h,hb=hreq(household,cookie_header)
-assert status==200 and set(hb)=={'id','name','timezone','createdAt','viewerRole','viewerMembershipVersion','deletable'} and hb['deletable'] is False and hb['viewerRole']=='admin' and hb['viewerMembershipVersion']==1 and hb['id']==household and hb['name']=='Veselí 家族' and hb['timezone']=='Europe/Prague' and hb['createdAt'].endswith('Z'),('get household',status,hb)
+assert status==200 and set(hb)=={'id','name','timezone','createdAt','viewerRole','viewerMembershipVersion','deletable','adminCount'} and hb['deletable'] is False and hb['adminCount']==1 and hb['viewerRole']=='admin' and hb['viewerMembershipVersion']==1 and hb['id']==household and hb['name']=='Veselí 家族' and hb['timezone']=='Europe/Prague' and hb['createdAt'].endswith('Z'),('get household',status,hb)
 assert h['ETag']=='"1"' and h['Cache-Control']=='no-store' and h['Content-Type'].startswith('application/json'),dict(h)
 assert psql(f"SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS') FROM households WHERE id='{household}'")==hb['createdAt'].rstrip('Z').split('.')[0],('createdAt mismatch',hb)
 # The single household cannot be deleted: a correct If-Match reaches the last-household refusal (409), which changes nothing.
@@ -502,7 +502,7 @@ assert st==200 and {(m['login'],m['role']) for m in owner_members['items']}=={('
 st,_,joined_members,_=xreq('GET',f'/api/v1/households/{household}/members',MEMBERS,headers=member_cookie)
 assert st==200 and {(m['login'],m['role']) for m in joined_members['items']}=={('owner_smoke','admin'),('member_smoke','member')},('member member list',st,joined_members)
 assert psql(f"SELECT m.role||'|'||(u.default_household_id=m.household_id)::text FROM household_memberships m JOIN user_accounts u ON u.id=m.user_id WHERE u.login='member_smoke' AND m.household_id='{household}'")=='member|true','membership/default household persistence'
-status,_,member_hb=hreq(household,member_cookie,record=False);assert status==200 and member_hb['viewerRole']=='member' and member_hb['viewerMembershipVersion']>=1 and member_hb['id']==household,('member household viewerRole',status,member_hb)
+status,_,member_hb=hreq(household,member_cookie,record=False);assert status==200 and member_hb['viewerRole']=='member' and 'adminCount' not in member_hb and 'deletable' not in member_hb and member_hb['viewerMembershipVersion']>=1 and member_hb['id']==household,('member household viewerRole',status,member_hb)
 # Admin account directory and role management: directory reads, optimistic concurrency, audit and last-admin guard.
 ACC='/api/v1/households/{householdId}/accounts'
 ACC_ITEM='/api/v1/households/{householdId}/accounts/{userId}'
@@ -864,7 +864,7 @@ st,_,unknown_admin=aareq('POST',ADM_HOUSEHOLDS,ADM_HOUSEHOLDS,{'name':'No Admin'
 assert st==503 and unknown_admin['code']=='unavailable',('unknown administrator account is not 404',st,unknown_admin)
 assert psql(f"SELECT count(*) FROM households WHERE name='No Admin'")=='0','unknown administrator created a household'
 st,gh_created,read_household=aareq('GET',f"/api/v1/admin/households/{created_household['id']}",ADM_HOUSEHOLD,headers=cookie_header)
-assert st==200 and 'deletable' in read_household and read_household['deletable'] is True and {k:v for k,v in read_household.items() if k!='deletable'}==created_household and gh_created['ETag']=='"1"' and gh_created['Cache-Control']=='no-store',('read admin household',st,read_household,dict(gh_created))
+assert st==200 and 'deletable' in read_household and read_household['deletable'] is True and read_household.get('adminCount')==1 and {k:v for k,v in read_household.items() if k not in ('deletable','adminCount')}==created_household and gh_created['ETag']=='"1"' and gh_created['Cache-Control']=='no-store',('read admin household',st,read_household,dict(gh_created))
 st,_,missing_household=aareq('GET',f'/api/v1/admin/households/{random_id}',ADM_HOUSEHOLD,headers=cookie_header)
 assert st==404 and missing_household['code']=='not_found',('unknown admin household',st,missing_household)
 # Household rename and deletion (ADR 0025): throwaway households owned by the owner capture the
@@ -887,7 +887,7 @@ st,_,admin_deleted=aareq('DELETE',f'/api/v1/admin/households/{life_admin}',LIFE_
 assert st==204 and admin_deleted is None,('delete lifecycle household as instance administrator',st,admin_deleted)
 life_owner,life_owner_etag=life_create('smoke-lifecycle-owner','Lifecycle Owner')
 st,ro_headers,ro_body,_=call('PATCH','/api/v1/households/'+life_owner,template=LIFE,body={'name':'Lifecycle Owner renamed'},headers={**owner_mut,'If-Match':life_owner_etag},sink=fixtures)
-assert st==200 and ro_body['name']=='Lifecycle Owner renamed' and ro_body['deletable'] is True and ro_headers['ETag']=='"2"',('rename lifecycle household as household administrator',st,ro_body,dict(ro_headers))
+assert st==200 and ro_body['name']=='Lifecycle Owner renamed' and ro_body['deletable'] is True and ro_body.get('adminCount')==1 and ro_headers['ETag']=='"2"',('rename lifecycle household as household administrator',st,ro_body,dict(ro_headers))
 st,_,stale_owner_rename,_=call('PATCH','/api/v1/households/'+life_owner,template=LIFE,body={'name':'Stale'},headers={**owner_mut,'If-Match':life_owner_etag},sink=fixtures)
 assert st==412 and stale_owner_rename['code']=='precondition_failed',('stale household administrator rename',st,stale_owner_rename)
 st,_,owner_deleted,_=call('DELETE','/api/v1/households/'+life_owner,template=LIFE,headers={**owner_mut,'If-Match':ro_headers['ETag']},sink=fixtures)

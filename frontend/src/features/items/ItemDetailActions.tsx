@@ -67,11 +67,12 @@ function LiveRow(props: Props) {
 }
 
 function CompletionNotice(props: Props) {
-  const { busy, t, completionNotice, undoAvailable, retryAvailable, stale, onReload, completionNoticeRef, onUndo, onRetry } = props;
+  const { item, busy, t, completionNotice, undoAvailable, retryAvailable, stale, onReload, completionNoticeRef, onUndo, onRetry } = props;
+  // An archived item cannot be changed, so the outcome stays as text and no Undo or Retry is offered for it.
   return <div className="space-y-2">
     <Notice role="status" ref={completionNoticeRef} tabIndex={-1}>{completionNotice}</Notice>
-    {undoAvailable ? <Button type="button" variant="secondary" disabled={busy} onClick={onUndo}>{t('items.undo')}</Button> : null}
-    {retryAvailable ? <Button type="button" variant="secondary" data-action="detail-retry" disabled={busy || stale} onClick={onRetry}>{t('items.retry')}</Button> : null}
+    {undoAvailable && !item.archived ? <Button type="button" variant="secondary" disabled={busy} onClick={onUndo}>{t('items.undo')}</Button> : null}
+    {retryAvailable && !item.archived ? <Button type="button" variant="secondary" data-action="detail-retry" disabled={busy || stale} onClick={onRetry}>{t('items.retry')}</Button> : null}
     {stale ? <StaleItemNotice busy={busy} onReload={onReload} t={t} /> : null}
   </div>;
 }

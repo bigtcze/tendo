@@ -14,8 +14,8 @@ const member: Account = {
   userId: session().userId, login: 'anna', role: 'member', signInMethods: { password: true, oidc: false }, passwordReset: null,
 };
 
-function app() {
-  window.history.replaceState(null, '', '/account');
+function app(path = '/account') {
+  window.history.replaceState(null, '', path);
   return render(<I18nProvider><App /></I18nProvider>);
 }
 const main = () => screen.getByRole('main');
@@ -74,6 +74,41 @@ describe('Account household section', () => {
     expect(fake.requests.some((request) => request.method === 'GET' && request.path === accountPath(member.userId))).toBe(false);
   });
 
+  it('disables leaving when the viewer is the only administrator, with the reason shown and no request', async () => {
+    const soleAdmin = { ...memberHousehold, viewerRole: 'admin' as const, adminCount: 1 };
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: json(200, soleAdmin),
+    });
+    app();
+    const section = await householdSection();
+
+    const leave = within(section).getByRole('button', { name: 'Leave household' });
+    expect(leave).toBeDisabled();
+    const reason = within(section).getByText('A household always needs at least one administrator. Make someone else an administrator before you leave.');
+    expect(reason).toBeVisible();
+    expect(leave).toHaveAttribute('aria-describedby', reason.id);
+    expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
+  });
+
+  it('re-reads the household when Account opens, so an administrator added since the shell read it enables Leave', async () => {
+    // The shell's first read says the viewer is the only administrator; a later read, taken when Account opens, says two.
+    let householdReads = 0;
+    const soleAdmin = { ...memberHousehold, viewerRole: 'admin' as const, adminCount: 1 };
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: () => json(200, ++householdReads === 1 ? soleAdmin : { ...soleAdmin, adminCount: 2 }),
+    });
+    // Open Account from the rail, after the shell has read the household: only then does Account re-read it.
+    app('/');
+    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: 'Your account' }));
+    const section = await householdSection();
+
+    await waitFor(() => expect(within(section).getByRole('button', { name: 'Leave household' })).toBeEnabled());
+    expect(within(section).queryByText('A household always needs at least one administrator. Make someone else an administrator before you leave.')).not.toBeInTheDocument();
+  });
+
   it('asks nothing when the dialog is dismissed and keeps the membership', async () => {
     const fake = installFakeServer({
       'GET /api/v1/session': json(200, session()),
@@ -88,6 +123,8 @@ describe('Account household section', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(section).toBeVisible();
+    // A cold open reads the household once: the shell's first read, with no duplicate from the section.
+    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(1);
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
     expect(fake.requests.some((request) => request.method === 'GET' && request.path === accountPath(member.userId))).toBe(false);
   });

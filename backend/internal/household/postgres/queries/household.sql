@@ -1,5 +1,8 @@
 -- name: FindMemberHousehold :one
-SELECT h.id::text AS id, h.name, h.timezone, h.created_at, h.version, m.role AS viewer_role, m.version AS viewer_membership_version
+-- admin_count is the advisory navigation hint read in the same statement, so
+-- the one snapshot covers both the viewer and the count.
+SELECT h.id::text AS id, h.name, h.timezone, h.created_at, h.version, m.role AS viewer_role, m.version AS viewer_membership_version,
+  (SELECT count(*) FROM household_memberships a WHERE a.household_id = h.id AND a.role = 'admin') AS admin_count
 FROM households h
 JOIN household_memberships m ON m.household_id = h.id
 WHERE h.id = $1 AND m.user_id = $2;

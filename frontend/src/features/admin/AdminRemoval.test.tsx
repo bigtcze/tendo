@@ -213,6 +213,46 @@ describe('Admin center membership removal', () => {
     expect(rowOf('anna')).toBeVisible();
   });
 
+  it('disables removing and leaving the only administrator with a visible reason, and sends no request', async () => {
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: json(200, { ...household, adminCount: 1 }),
+      ...itemRoutes(base, []),
+      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
+    });
+    app();
+    await waitFor(() => expect(rowOf('anna')).toBeVisible());
+
+    const leave = screen.getByRole('button', { name: 'Leave household: anna' });
+    expect(leave).toBeDisabled();
+    const reason = within(rowOf('anna')).getByText('A household needs at least one administrator. Make someone else an administrator first.');
+    expect(reason).toBeVisible();
+    expect(leave).toHaveAttribute('aria-describedby', reason.id);
+    // Removing a plain member is still allowed: the sole administrator is only the one who cannot go.
+    expect(screen.getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
+    expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
+  });
+
+  it('refreshes the household after a removal so the admin count follows the server', async () => {
+    let listCalls = 0;
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      [`GET ${base}`]: () => json(200, { ...household, adminCount: 2 }),
+      ...itemRoutes(base, []),
+      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [anna, petr] : [anna], nextCursor: null }),
+      [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
+      [removalPath(petr.userId)]: json(204),
+    });
+    app();
+    await waitFor(() => expect(rowOf('petr')).toBeVisible());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
+
+    await waitFor(() => expect(rowsOnScreen()).toBe(1));
+    await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2));
+  });
+
   it('settles the only-administrators state when the removal is refused as a member', async () => {
     let householdCalls = 0;
     installFakeServer({

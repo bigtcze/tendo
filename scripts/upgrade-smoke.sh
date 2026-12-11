@@ -301,6 +301,10 @@ def verify():
         # admin caller must see false after the upgrade. Sources never exposed it.
         assert 'deletable' not in household,('source release already exposed deletable',source,household.get('deletable'))
         household['deletable']=False
+        # adminCount (#721) is new in this checkout and shown to the admin caller. From v4.0.0 the
+        # populated fixture promotes a co-administrator, so the owner sees two; older sources one.
+        assert 'adminCount' not in household,('source release already exposed adminCount',source,household.get('adminCount'))
+        household['adminCount']=1 if PRE_V4 else 2
     def flatten(groups):
         return [item for page in groups for item in page['body']['items']]
     active_key='subjects archived=false'

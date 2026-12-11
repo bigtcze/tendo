@@ -68,7 +68,8 @@ func (q *Queries) LockHouseholdForNameChange(ctx context.Context, id pgtype.UUID
 
 const renameHousehold = `-- name: RenameHousehold :one
 UPDATE households SET name = $2, version = version + 1 WHERE id = $1
-RETURNING id::text AS id, name, timezone, created_at, version
+RETURNING id::text AS id, name, timezone, created_at, version,
+  (SELECT count(*) FROM household_memberships a WHERE a.household_id = households.id AND a.role = 'admin') AS admin_count
 `
 
 type RenameHouseholdParams struct {
@@ -77,16 +78,18 @@ type RenameHouseholdParams struct {
 }
 
 type RenameHouseholdRow struct {
-	ID        string
-	Name      string
-	Timezone  string
-	CreatedAt pgtype.Timestamptz
-	Version   int64
+	ID         string
+	Name       string
+	Timezone   string
+	CreatedAt  pgtype.Timestamptz
+	Version    int64
+	AdminCount int64
 }
 
 // Runs after the caller's authority is established and the household row is
 // locked (see household_lifecycle.go). The version bump is the only change to
-// the row besides the name; memberships are untouched.
+// the row besides the name; memberships are untouched. admin_count is the
+// advisory count after the rename, returned for the PATCH response.
 func (q *Queries) RenameHousehold(ctx context.Context, arg RenameHouseholdParams) (RenameHouseholdRow, error) {
 	row := q.db.QueryRow(ctx, renameHousehold, arg.ID, arg.Name)
 	var i RenameHouseholdRow
@@ -96,6 +99,7 @@ func (q *Queries) RenameHousehold(ctx context.Context, arg RenameHouseholdParams
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.Version,
+		&i.AdminCount,
 	)
 	return i, err
 }

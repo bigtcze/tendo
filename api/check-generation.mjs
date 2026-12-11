@@ -75,7 +75,7 @@ const tsMembership = generated.slice(generated.indexOf('Membership: {'), generat
 const tsInvitedAccount = generated.slice(generated.indexOf('InvitedAccount: {'), generated.indexOf('\n        };', generated.indexOf('InvitedAccount: {')))
 assert.ok(tsMembership.includes('householdId: string') && tsMembership.includes('role: "member"') && !tsMembership.includes('login:'), 'TS Membership must omit login')
 assert.ok(tsInvitedAccount.includes('login: string') && tsInvitedAccount.includes('householdId: string'), 'TS InvitedAccount must include login')
-assert.ok(/type Household struct \{[^}]*CreatedAt time\.Time[^}]*Id\s+string[^}]*Name\s+string[^}]*Timezone\s+string/s.test(goModels), 'Generated Go missing Household model with required fields')
+assert.ok(/type Household struct \{[^}]*CreatedAt\s+time\.Time[^}]*Id\s+string[^}]*Name\s+string[^}]*Timezone\s+string/s.test(goModels), 'Generated Go missing Household model with required fields')
 const householdStruct = goModels.match(/type Household struct \{[^}]*\}/s)?.[0] ?? ''
 assert.ok(!/\bVersion\s+int64/.test(householdStruct), 'Household response model must not expose the internal resource version')
 assert.ok(/ViewerMembershipVersion int64 `json:"viewerMembershipVersion"`/.test(householdStruct), 'Household response model must expose the caller membership version')

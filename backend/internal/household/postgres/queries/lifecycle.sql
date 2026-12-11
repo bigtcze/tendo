@@ -7,9 +7,11 @@ SELECT version FROM households WHERE id = $1 FOR NO KEY UPDATE;
 -- name: RenameHousehold :one
 -- Runs after the caller's authority is established and the household row is
 -- locked (see household_lifecycle.go). The version bump is the only change to
--- the row besides the name; memberships are untouched.
+-- the row besides the name; memberships are untouched. admin_count is the
+-- advisory count after the rename, returned for the PATCH response.
 UPDATE households SET name = $2, version = version + 1 WHERE id = $1
-RETURNING id::text AS id, name, timezone, created_at, version;
+RETURNING id::text AS id, name, timezone, created_at, version,
+  (SELECT count(*) FROM household_memberships a WHERE a.household_id = households.id AND a.role = 'admin') AS admin_count;
 
 -- name: DeleteHouseholdPermanently :exec
 -- The only path that removes a household (migration 034). The runtime role has

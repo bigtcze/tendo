@@ -179,7 +179,7 @@ func (h *AdminHandler) renameHousehold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", httpx.ETag(house.Version))
-	httpx.WriteJSON(w, http.StatusOK, adminHouseholdWithDeletable(household.AdminHousehold{ID: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt}, deletable))
+	httpx.WriteJSON(w, http.StatusOK, adminHouseholdWithDeletable(household.AdminHousehold{ID: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt, AdminCount: house.AdminCount}, deletable))
 }
 
 func (h *AdminHandler) deleteHousehold(w http.ResponseWriter, r *http.Request) {
@@ -193,11 +193,13 @@ func adminHouseholdDTO(house household.AdminHousehold) apimodel.AdminHousehold {
 	return apimodel.AdminHousehold{Id: house.ID, Name: house.Name, Timezone: house.Timezone, CreatedAt: house.CreatedAt.UTC()}
 }
 
-// adminHouseholdWithDeletable adds the advisory deletable capability to the
-// admin household representation. It is returned only on GET and PATCH.
+// adminHouseholdWithDeletable adds the advisory deletable capability and admin
+// count to the admin household representation. It is returned only on GET and
+// PATCH.
 func adminHouseholdWithDeletable(house household.AdminHousehold, deletable *bool) apimodel.AdminHousehold {
 	out := adminHouseholdDTO(house)
 	out.Deletable = deletable
+	out.AdminCount = &house.AdminCount
 	return out
 }
 

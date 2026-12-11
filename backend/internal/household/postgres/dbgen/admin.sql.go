@@ -48,15 +48,18 @@ func (q *Queries) FindHouseholdCreation(ctx context.Context, arg FindHouseholdCr
 }
 
 const getHousehold = `-- name: GetHousehold :one
-SELECT id::text AS id, name, timezone, created_at, version FROM households WHERE id = $1
+SELECT id::text AS id, name, timezone, created_at, version,
+  (SELECT count(*) FROM household_memberships a WHERE a.household_id = households.id AND a.role = 'admin') AS admin_count
+FROM households WHERE id = $1
 `
 
 type GetHouseholdRow struct {
-	ID        string
-	Name      string
-	Timezone  string
-	CreatedAt pgtype.Timestamptz
-	Version   int64
+	ID         string
+	Name       string
+	Timezone   string
+	CreatedAt  pgtype.Timestamptz
+	Version    int64
+	AdminCount int64
 }
 
 func (q *Queries) GetHousehold(ctx context.Context, id pgtype.UUID) (GetHouseholdRow, error) {
@@ -68,6 +71,7 @@ func (q *Queries) GetHousehold(ctx context.Context, id pgtype.UUID) (GetHousehol
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.Version,
+		&i.AdminCount,
 	)
 	return i, err
 }

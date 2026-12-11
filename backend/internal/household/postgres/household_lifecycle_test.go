@@ -142,6 +142,9 @@ func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 		if got.Name != "New name" || got.Version != 2 || got.ID != house {
 			t.Fatalf("renamed household=%+v", got)
 		}
+		if got.AdminCount != 1 {
+			t.Fatalf("rename admin count=%d want the one admin (the member does not count)", got.AdminCount)
+		}
 		if name, version, ok := f.householdRow(house); !ok || name != "New name" || version != 2 {
 			t.Fatalf("row name=%q version=%d ok=%t", name, version, ok)
 		}

@@ -5,9 +5,10 @@ import type { NoticeSpec } from '../admin/useRoleChange';
 import { deleteAdminHousehold, readAdminHousehold, renameAdminHousehold, type AdminHousehold } from './instanceAdminApi';
 
 /**
- * This household's own record: its current name and the advisory `deletable`. The list read cannot supply them, so
- * the screen reads them once per visit and takes the server's answer after a rename. A refusal here is left to the
- * list, which already answers the same grant and not-found cases.
+ * This household's own record: its current name, the advisory `deletable` and `adminCount`. The list read cannot supply
+ * them, so the screen reads them once per visit, takes the server's answer after a rename, and reads again after a role
+ * change or removal (`reload`) so the count stays current. A refusal here is left to the list, which already answers the
+ * same grant and not-found cases.
  */
 export function useHouseholdRecord(householdId: string, { onSignedOut, onForbidden }: { onSignedOut: () => void; onForbidden: () => void }) {
   const [record, setRecord] = useState<AdminHousehold | null>(null);

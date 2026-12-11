@@ -110,6 +110,9 @@ func TestInstanceAdminCreateHouseholdAgainstPostgres(t *testing.T) {
 		if err != nil || got.ID != house.ID || gotVersion != version {
 			t.Fatalf("get household=%+v version=%d err=%v", got, gotVersion, err)
 		}
+		if got.AdminCount != 1 {
+			t.Fatalf("admin count=%d want the one admin the creation assigned", got.AdminCount)
+		}
 	})
 
 	t.Run("same key with another intent is rejected", func(t *testing.T) {

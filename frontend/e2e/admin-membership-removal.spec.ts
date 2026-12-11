@@ -215,26 +215,28 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
       expect((await refused.json()).code).toBe('instance_admin_required');
     }
 
-    // 6. The only administrator cannot leave. The dialog carries the last-administrator warning for any administrator
-    //    target (member targets above and below never see it); the server is what refuses, and nothing changes.
+    // 6. The only administrator cannot leave. The Leave control is disabled before any request, with the reason
+    //    visible and attached to it; nothing is sent, and the server still refuses a direct leave with last_admin.
     await admin.page.goto('/admin');
     await expect(admin.page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-    await d1Rows.getByRole('button', { name: fill(en['admin.action.leaveLabel'], { login: adminLogin }), exact: true }).click();
-    const leaveDialog = admin.page.getByRole('dialog');
-    await expect(leaveDialog.getByRole('heading', { name: fill(en['admin.remove.dialog.leaveTitle'], { household: d1HouseholdName }) })).toBeVisible();
-    await expect(leaveDialog).toContainText(en['admin.remove.dialog.lastAdmin']);
-    await expectNoAxeViolations(admin.page, 'admin-last-admin-leave-dialog');
-    admin.allow(accountPath(d1HouseholdId, adminId), 409);
-    const refusedLeave = admin.page.waitForResponse((response) => response.request().method() === 'DELETE'
-      && new URL(response.url()).pathname === accountPath(d1HouseholdId, adminId));
-    await leaveDialog.getByRole('button', { name: en['admin.remove.leave'], exact: true }).click();
-    const refusal = await refusedLeave;
-    expect(refusal.status()).toBe(409);
-    expect((await refusal.json()).code).toBe('last_admin');
-    await expect(leaveDialog).toHaveCount(0);
-    await expect(admin.page.getByText(en['admin.error.lastAdminSelf'], { exact: true })).toBeVisible();
+    const soleLeave = d1Rows.getByRole('button', { name: fill(en['admin.action.leaveLabel'], { login: adminLogin }), exact: true });
+    await expect(soleLeave).toBeDisabled();
+    const soleReason = d1Rows.getByText(en['admin.error.lastAdmin'], { exact: true });
+    await expect(soleReason).toBeVisible();
+    const soleReasonId = await soleReason.getAttribute('id');
+    expect(soleReasonId, 'the visible reason has an id the control describes').toBeTruthy();
+    await expect(soleLeave).toHaveAttribute('aria-describedby', soleReasonId!);
+    await expectNoAxeViolations(admin.page, 'admin-sole-admin-leave-disabled-en');
+    await expect(admin.page.getByRole('dialog')).toHaveCount(0);
     await expect(d1Rows.getByRole('listitem')).toContainText(en['members.role.admin']);
     await expect(admin.page).toHaveURL(/\/admin$/);
+    const currentAdmin = await admin.page.request.get(accountPath(d1HouseholdId, adminId));
+    expect(currentAdmin.status()).toBe(200);
+    const refusal = await admin.page.request.delete(accountPath(d1HouseholdId, adminId), {
+      headers: { Origin: baseURL, 'If-Match': currentAdmin.headers()['etag']! },
+    });
+    expect(refusal.status()).toBe(409);
+    expect((await refusal.json()).code).toBe('last_admin');
     const stillAdmin = await admin.page.request.get(`/api/v1/households/${d1HouseholdId}`);
     expect(stillAdmin.status()).toBe(200);
     expect((await stillAdmin.json() as { viewerRole: string }).viewerRole).toBe('admin');
@@ -243,7 +245,6 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
       `GET /api/v1/households/${householdId}/members 404`,
       'GET /api/v1/admin/households 403',
       'GET /api/v1/admin/accounts 403',
-      `DELETE ${accountPath(d1HouseholdId, adminId)} 409`,
     ]);
 
     // 7. A plain member leaves on their own from Account, the one place a member can, and lands in the

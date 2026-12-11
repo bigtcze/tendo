@@ -1633,6 +1633,11 @@ export interface components {
             viewerMembershipVersion: number;
             /** @description Present only when viewerRole is admin, on GET and PATCH. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household. */
             deletable?: boolean;
+            /**
+             * Format: int64
+             * @description Present only when viewerRole is admin, on GET and PATCH. Advisory navigation hint: the number of admins of this household when read. When it is 1, the UI may disable demoting, removing or leaving that admin; role changes and removals still refuse leaving the household without an admin with 409 last_admin.
+             */
+            adminCount?: number;
         };
         HouseholdList: {
             items: components["schemas"]["Household"][];
@@ -1725,6 +1730,11 @@ export interface components {
             createdAt: string;
             /** @description Present only on the single-household GET and PATCH responses. Advisory: true when another household remains, so deletion may succeed. The server still refuses deleting the last household with 409 last_household. */
             deletable?: boolean;
+            /**
+             * Format: int64
+             * @description Present only on the single-household GET and PATCH responses. Advisory navigation hint: the number of admins of this household when read. When it is 1, the UI may disable demoting, removing or leaving that admin; role changes and removals still refuse leaving the household without an admin with 409 last_admin.
+             */
+            adminCount?: number;
         };
         AdminHouseholdList: {
             items: components["schemas"]["AdminHousehold"][];
@@ -8354,7 +8364,8 @@ export interface operations {
                      *       "name": "Veselí",
                      *       "timezone": "Europe/Prague",
                      *       "createdAt": "2026-10-06T10:00:00Z",
-                     *       "deletable": true
+                     *       "deletable": true,
+                     *       "adminCount": 2
                      *     }
                      */
                     "application/json": components["schemas"]["AdminHousehold"];
@@ -8722,7 +8733,8 @@ export interface operations {
                      *       "name": "Veselí home",
                      *       "timezone": "Europe/Prague",
                      *       "createdAt": "2026-10-06T10:00:00Z",
-                     *       "deletable": true
+                     *       "deletable": true,
+                     *       "adminCount": 2
                      *     }
                      */
                     "application/json": components["schemas"]["AdminHousehold"];
@@ -11843,7 +11855,8 @@ export interface operations {
                      *       "createdAt": "2026-10-06T10:00:00Z",
                      *       "viewerRole": "admin",
                      *       "viewerMembershipVersion": 1,
-                     *       "deletable": true
+                     *       "deletable": true,
+                     *       "adminCount": 2
                      *     }
                      */
                     "application/json": components["schemas"]["Household"];
@@ -12221,7 +12234,8 @@ export interface operations {
                      *       "createdAt": "2026-10-06T10:00:00Z",
                      *       "viewerRole": "admin",
                      *       "viewerMembershipVersion": 1,
-                     *       "deletable": true
+                     *       "deletable": true,
+                     *       "adminCount": 2
                      *     }
                      */
                     "application/json": components["schemas"]["Household"];
