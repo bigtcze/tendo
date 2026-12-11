@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AccountActions } from '../../app/AccountActions';
 import { Layout } from '../../app/Layout';
-import { useHouseholdData } from '../../app/HouseholdData';
+import { useHouseholdData, useHouseholdOnOpen } from '../../app/HouseholdData';
 import { useI18n } from '../../i18n';
 import { AdminAccountList } from './AdminAccountList';
 import { AdminIntro, AdminLoadError, AdminListSkeleton, AdminOnlyAdmins, formatResetExpiry } from './AdminStates';
@@ -21,19 +21,6 @@ type ChangeState = Pick<RoleChange, 'pending' | 'busy' | 'triggerRef' | 'confirm
 /** The household record once the shell has read it; nothing while it loads or has failed. */
 function readyHousehold(household: ReturnType<typeof useHouseholdData>) {
   return household?.data.kind === 'ready' ? household.data.household : null;
-}
-
-/**
- * The shell's household, re-read once when the Admin center opens over a household it has already read, so an admin
- * count changed since then (by another administrator) reaches the controls. A cold open is skipped: the shell's own
- * first read is still in flight.
- */
-function useHouseholdOnOpen() {
-  const household = useHouseholdData();
-  const [knownOnOpen] = useState(() => readyHousehold(household) !== null);
-  const refresh = household?.refresh;
-  useEffect(() => { if (knownOnOpen) refresh?.(); }, [knownOnOpen, refresh]);
-  return household;
 }
 
 /**

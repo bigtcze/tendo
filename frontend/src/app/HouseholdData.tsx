@@ -18,7 +18,8 @@ type HouseholdDataValue = {
    * Re-read quietly, e.g. after the viewer's own role changed; keeps the screen in place.
    * `viewerRole` is only a hint for the navigation and the Account admin card: it stays stale until the next
    * refresh, so an authoritative refusal (e.g. a `403 admin_required` because another admin demoted the viewer)
-   * must call this to correct the rail and the Account card.
+   * must call this to correct the rail and the Account card. Screens also call it when they open over a household
+   * the shell has already read (see `useHouseholdOnOpen`), so an admin count changed elsewhere reaches their controls.
    */
   refresh: () => void;
 };
@@ -28,6 +29,19 @@ const HouseholdDataContext = createContext<HouseholdDataValue | null>(null);
 /** Household name and the viewer's role, loaded once per signed-in household for the whole shell. */
 export function useHouseholdData(): HouseholdDataValue | null {
   return useContext(HouseholdDataContext);
+}
+
+/**
+ * The shell's household, re-read once when a screen opens over a household the shell has already read, so an admin
+ * count changed since then (by another administrator) reaches that screen's controls. A cold open is skipped on
+ * purpose: the shell's own first read is still in flight, and a duplicate request would supersede it.
+ */
+export function useHouseholdOnOpen(): HouseholdDataValue | null {
+  const value = useHouseholdData();
+  const [knownOnOpen] = useState(() => value?.data.kind === 'ready');
+  const refresh = value?.refresh;
+  useEffect(() => { if (knownOnOpen) refresh?.(); }, [knownOnOpen, refresh]);
+  return value;
 }
 
 /** The viewer's own membership role, or null until the household is known. A navigation hint only. */

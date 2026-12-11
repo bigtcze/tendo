@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { NoticeRegion } from '../../components/ui/notice';
-import { useHouseholdData } from '../../app/HouseholdData';
+import { useHouseholdOnOpen } from '../../app/HouseholdData';
 import { useI18n } from '../../i18n';
 import type { AccountRole } from '../admin/adminApi';
 import { readViewerMembership, removeAccount } from '../admin/adminApi';
@@ -25,8 +25,6 @@ function MembershipSection({ session, household, role, adminCount, refresh, onSi
 }) {
   const { t } = useI18n();
   const [notice, setNotice] = useState<NoticeSpec | null>(null);
-  // The shell's admin count can be stale when this section opens; re-read it once so Leave follows the server.
-  useEffect(() => { refresh(); }, [refresh]);
   const removal = useAccountRemoval({
     viewerId: session.userId,
     onSignedOut,
@@ -82,7 +80,8 @@ export function AccountHouseholdSection({ session, onSignedOut, onSelfLeft }: {
   onSignedOut: () => void;
   onSelfLeft: (household: string, alreadyGone: boolean) => void;
 }) {
-  const household = useHouseholdData();
+  // Opening over a known household re-reads it, so Leave follows the admin count as the server has it now.
+  const household = useHouseholdOnOpen();
   if (household?.data.kind !== 'ready') return null;
   const { id, name, viewerRole, adminCount } = household.data.household;
   return <MembershipSection

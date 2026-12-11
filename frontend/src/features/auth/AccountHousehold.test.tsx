@@ -14,8 +14,8 @@ const member: Account = {
   userId: session().userId, login: 'anna', role: 'member', signInMethods: { password: true, oidc: false }, passwordReset: null,
 };
 
-function app() {
-  window.history.replaceState(null, '', '/account');
+function app(path = '/account') {
+  window.history.replaceState(null, '', path);
   return render(<I18nProvider><App /></I18nProvider>);
 }
 const main = () => screen.getByRole('main');
@@ -99,7 +99,10 @@ describe('Account household section', () => {
       'GET /api/v1/session': json(200, session()),
       [`GET ${base}`]: () => json(200, ++householdReads === 1 ? soleAdmin : { ...soleAdmin, adminCount: 2 }),
     });
-    app();
+    // Open Account from the rail, after the shell has read the household: only then does Account re-read it.
+    app('/');
+    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: 'Your account' }));
     const section = await householdSection();
 
     await waitFor(() => expect(within(section).getByRole('button', { name: 'Leave household' })).toBeEnabled());
@@ -120,6 +123,8 @@ describe('Account household section', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(section).toBeVisible();
+    // A cold open reads the household once: the shell's first read, with no duplicate from the section.
+    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(1);
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
     expect(fake.requests.some((request) => request.method === 'GET' && request.path === accountPath(member.userId))).toBe(false);
   });
