@@ -84,7 +84,7 @@ function IncompleteInvite({ t }: { t: Translate }) {
   return <>
     <Heading className={AUTH_TITLE_CLASS}>{t('invite.incomplete')}</Heading>
     <p className="mt-3 text-center text-base text-muted text-pretty">{t('invite.incomplete.body')}</p>
-    <div className="mt-4 flex justify-center"><HomeLink t={t} /></div>
+    <div className="flex justify-center"><HomeLink t={t} /></div>
   </>;
 }
 
@@ -110,11 +110,11 @@ export function InviteScreen({ token, session, onSignedIn, onSignedOut, onAccoun
       {/* Signed in, the title names only the account: this sentence is what says the screen is an invitation. */}
       {flow.currentSession ? <p className="mt-3 text-center text-base text-muted text-pretty">{t('invite.signedIn.intro')}</p> : null}
       <InviteNotice error={flow.error} accepted={flow.accepted} noticeRef={flow.noticeRef} t={t} />
-      {flow.error === 'alreadyMember' || flow.error === 'invalid' ? <div className="mt-4 flex justify-center"><HomeLink t={t} /></div> : null}
+      {flow.error === 'alreadyMember' || flow.error === 'invalid' ? <div className="flex justify-center"><HomeLink t={t} /></div> : null}
       {flow.accepted || !flow.invalidLink ? (
         <div data-invite-panel className="mt-8 w-full rounded-2xl border border-line bg-raised p-5 sm:p-7">
           {flow.accepted
-            ? <Button disabled={flow.pending} onClick={() => void flow.retrySession()}>
+            ? <Button className="w-full" disabled={flow.pending} onClick={() => void flow.retrySession()}>
               {t('invite.continue')}
             </Button>
             : flow.currentSession
