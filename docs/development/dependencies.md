@@ -13,7 +13,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | sqlc | 1.31.1 | 1.31.1 | Current; release archive SHA-256 verified against the GitHub release asset digest |
 | golangci-lint | 2.15.0 | 2.15.0 | Current; GPL-3.0 developer/CI tool, not linked into Tendo; release archive SHA-256 verified against the release's `checksums.txt` |
 | actionlint, ShellCheck | 1.7.12, 0.11.0 | 1.7.12, 0.11.0 | Current; workflow lint, MIT and GPL-3.0 developer/CI tools, not linked into Tendo; release archive SHA-256 verified against the GitHub release asset digests |
-| mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | 2026.11.0 | 2026.11.0 | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
+| mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | CI binary 2026.12.5; local minimum `min_version` 2026.11.0 | 2026.12.6 (published upstream, not yet adopted; Renovate is holding it for stability days) | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
 | oapi-codegen | v2.9.0 | v2.9.0 | Current; see migration notes below |
 | Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
 | Proxy smoke images | Caddy 2.11.9, Nginx 1.30.5 (stable), Traefik v3.7.14 | same | Current within supported lines |
