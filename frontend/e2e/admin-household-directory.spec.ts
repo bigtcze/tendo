@@ -301,7 +301,9 @@ test('n7d. the installation administrator lists every household and manages hous
     await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
     await expect(page.getByRole('link', { name: en['install.household.back'], exact: true })).toBeVisible();
     expect((await page.request.get(unknownAccountsPath)).status()).toBe(404);
+    // The record read is issued on mount and may still be in flight when the heading settles: wait for it here, while
+    // its 404 is still allowed, so no late refusal reaches the ledger after the allowance is revoked.
+    await waitForSettledHouseholdRequests(page);
   } finally { revokeNotFound(); revokeRecordNotFound(); }
-  await waitForSettledHouseholdRequests(page);
   ledger.assertClean([`GET ${unknownAccountsPath} 404`, `GET ${adminHouseholdsPath}/${unknownHouseholdId} 404`, ...foreignRefusalPaths.map((path) => `PATCH ${path} 409`)]);
 });

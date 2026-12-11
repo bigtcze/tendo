@@ -41,9 +41,9 @@ export type SelfChangeKind = 'role' | 'removal' | 'assignment';
  * themselves included; only when it did does this screen come back through a remount, and then `handoffNotice` carries
  * the notice and the heading the focus.
  *
- * The heading shows `name` when the list passed one in on the way in. A direct load or a reload has none, so the
- * screen reads its own household record once (name and `deletable`) and shows the name it returns. Until that read
- * answers, and whenever it is refused or the household is gone, the generic title stands in.
+ * The screen reads its own household record on every mount (name and `deletable`). The heading shows the record's name
+ * once it answers; until then, or when the read is refused or the household is gone, it shows `name` from the list
+ * when one was passed in, else the generic title.
  */
 export function InstallationHouseholdScreen({
   householdId, defaultHouseholdId, name, viewerId, login, handoffNotice, onSelfChange, onHandoffDone,
