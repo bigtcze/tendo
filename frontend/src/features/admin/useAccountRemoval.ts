@@ -16,8 +16,8 @@ type Outcomes = {
   onReload: () => void;
   onForbidden: () => void;
   /**
-   * The household's admin count may have moved: called after a removal of someone else and after a `last_admin`
-   * refusal. A viewer's own accepted leave is settled by `onSelfLeft`, which moves the shell away from the household.
+   * The household's admin count may have moved: called after a removal of someone else, after a `last_admin`
+   * refusal, and when the target was changed or removed elsewhere (stale or not found). A viewer's own accepted leave is settled by `onSelfLeft`, which moves the shell away from the household.
    */
   onHouseholdChanged: () => void;
   /** The viewer's own membership is gone; the shell reads the fresh session and opens Home. */
