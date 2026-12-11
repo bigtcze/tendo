@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { useAppendedRowFocus } from '../../app/useAppendedRowFocus';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { LoadError } from '../../components/ui/load-error';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -125,12 +125,12 @@ export function DisconnectDialog({ disconnect, voice }: { disconnect: AppDisconn
       {dialogError ? <Notice tone="error">
         {t(DIALOG_ERRORS[dialogError])}
       </Notice> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="quiet" disabled={busy} onClick={cancel}>{t('admin.action.cancel')}</Button>
-        <Button disabled={busy} onClick={confirm}>
+      <DialogActions>
+        <Button variant="danger" disabled={busy} onClick={confirm}>
           {busy ? t('connectedApps.dialog.working') : t('connectedApps.dialog.confirm')}
         </Button>
-      </div>
+        <Button variant="quiet" disabled={busy} onClick={cancel}>{t('admin.action.cancel')}</Button>
+      </DialogActions>
     </div>
   </Dialog>;
 }

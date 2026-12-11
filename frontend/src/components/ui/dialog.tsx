@@ -143,8 +143,8 @@ export function Dialog({
  * (Repeat on, a 412 conflict) keeps Save in view; short viewports unpin it (see ACTIONS). It must be the dialog's
  * last content.
  */
-export function DialogActions({ children }: { children: ReactNode }) {
-  return <div data-dialog-actions className={ACTIONS}>{children}</div>;
+export function DialogActions({ children, className }: { children: ReactNode; className?: string }) {
+  return <div data-dialog-actions className={cn(ACTIONS, className)}>{children}</div>;
 }
 
 type CloseControlProps = { busy: boolean; onClose: () => void };

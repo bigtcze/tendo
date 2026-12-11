@@ -32,7 +32,7 @@ function RevokeControl({ inv, actions, t }: { inv: Invitation; actions: InviteAc
   // dates into a narrow column beside them.
   return <div className="flex min-h-11 basis-full flex-wrap items-center gap-2 md:basis-auto">
     <span id={questionId} className="text-small text-ink">{t('members.invitation.revokeConfirm')}</span>
-    <Button ref={track(yesButtonsRef, inv.id)} variant="secondary" size="small" disabled={busy}
+    <Button ref={track(yesButtonsRef, inv.id)} variant="danger" size="small" disabled={busy}
       aria-describedby={`${questionId} ${invitationDetailsId(inv.id)}`} onClick={() => void revoke(inv.id)}>
       {t('members.invitation.yes')}
     </Button>

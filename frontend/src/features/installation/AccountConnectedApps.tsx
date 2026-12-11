@@ -1,6 +1,6 @@
 import { useMemo, useRef, type MouseEvent } from 'react';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
 import { useI18n } from '../../i18n';
@@ -82,12 +82,12 @@ function DisconnectAllDialog({ all }: { all: DisconnectAll }) {
       <p className="max-w-prose text-body text-ink">{t('accountApps.all.body')}</p>
       <p className="max-w-prose text-body text-muted">{t('accountApps.all.again')}</p>
       {all.error ? <Notice tone="error">{t(DIALOG_ERRORS[all.error])}</Notice> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="quiet" disabled={all.busy} onClick={all.cancel}>{t('admin.action.cancel')}</Button>
-        <Button disabled={all.busy} onClick={all.confirm}>
+      <DialogActions>
+        <Button variant="danger" disabled={all.busy} onClick={all.confirm}>
           {all.busy ? t('connectedApps.dialog.working') : t('accountApps.all.confirm')}
         </Button>
-      </div>
+        <Button variant="quiet" disabled={all.busy} onClick={all.cancel}>{t('admin.action.cancel')}</Button>
+      </DialogActions>
     </div>
   </Dialog>;
 }

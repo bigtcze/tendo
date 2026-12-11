@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
 import { useI18n, type Translate } from '../../i18n';
 import type { RemovalTarget } from './useAccountRemoval';
@@ -43,14 +43,14 @@ export function RemoveAccountDialog({ pending, viewerId, householdName, busy, tr
         <li>{t(self ? 'admin.remove.dialog.householdsSelf' : 'admin.remove.dialog.households')}</li>
       </ul>
       {lastAdmin ? <Notice>{t('admin.remove.dialog.lastAdmin')}</Notice> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="quiet" disabled={busy} onClick={onCancel}>{t('admin.action.cancel')}</Button>
-        <Button disabled={busy} onClick={onConfirm}>
+      <DialogActions>
+        <Button variant="danger" disabled={busy} onClick={onConfirm}>
           {busy
             ? t(self ? 'admin.remove.leaving' : 'admin.remove.working')
             : t(self ? 'admin.remove.leave' : 'admin.remove.confirm')}
         </Button>
-      </div>
+        <Button variant="quiet" disabled={busy} onClick={onCancel}>{t('admin.action.cancel')}</Button>
+      </DialogActions>
     </div>
   </Dialog>;
 }

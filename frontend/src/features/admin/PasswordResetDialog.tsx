@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
 import { useI18n, type Translate } from '../../i18n';
 import type { IssuedReset, PendingReset } from './usePasswordReset';
@@ -18,12 +18,12 @@ function Confirmation({ pending, busy, onConfirm, onCancel, t }: {
       <li>{t('admin.reset.dialog.neverSee')}</li>
     </ul>
     {mode === 'renew' ? <Notice>{t('admin.reset.dialog.renewNote')}</Notice> : null}
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="quiet" disabled={busy} onClick={onCancel}>{t('admin.action.cancel')}</Button>
+    <DialogActions>
       <Button disabled={busy} onClick={onConfirm}>
         {busy ? t('admin.reset.dialog.creating') : t('admin.reset.dialog.confirm')}
       </Button>
-    </div>
+      <Button variant="quiet" disabled={busy} onClick={onCancel}>{t('admin.action.cancel')}</Button>
+    </DialogActions>
   </div>;
 }
 
@@ -68,9 +68,9 @@ function LinkShown({ issued, inputRef, onClose }: {
     <NoticeRegion message={copyMessage ?? ''} className="empty:contents" />
     <p className="text-small text-muted">{t('admin.reset.link.expires', { date: expires })}</p>
     <p className="max-w-prose text-small text-muted">{t('admin.reset.link.caveat')}</p>
-    <div className="flex flex-wrap justify-end">
+    <DialogActions>
       <Button onClick={onClose}>{t('admin.reset.link.done')}</Button>
-    </div>
+    </DialogActions>
   </div>;
 }
 

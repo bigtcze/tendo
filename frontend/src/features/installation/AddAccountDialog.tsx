@@ -1,6 +1,6 @@
 import { useId, useRef } from 'react';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
 import { cn } from '../../lib/cn';
 import { useI18n } from '../../i18n';
@@ -63,12 +63,12 @@ export function AddAccountDialog({ assignment, householdName }: {
         ? <Notice tone="error">{t('install.add.error.alreadyMember', { login: chosen.login })}</Notice>
         : null}
       {assignment.failure === 'failed' ? <Notice tone="error">{t('admin.error.action')}</Notice> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="quiet" disabled={busy} onClick={cancel}>{t('admin.action.cancel')}</Button>
+      <DialogActions>
         <Button disabled={busy || chosen === null} onClick={() => { void assignment.submit(); }}>
           {busy ? t('install.add.adding') : t('install.add.submit')}
         </Button>
-      </div>
+        <Button variant="quiet" disabled={busy} onClick={cancel}>{t('admin.action.cancel')}</Button>
+      </DialogActions>
     </div>
   </Dialog>;
 }

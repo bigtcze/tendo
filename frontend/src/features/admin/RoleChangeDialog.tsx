@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { Dialog } from '../../components/ui/dialog';
+import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { PendingChange } from './useRoleChange';
@@ -38,12 +38,12 @@ export function RoleChangeDialog({ pending, viewerId, busy, triggerRef, onConfir
       {self && !promote
         ? <Notice>{t(selfDemoteBody)}</Notice>
         : <p className="max-w-prose text-body text-ink">{t(promote ? 'admin.dialog.promote.body' : 'admin.dialog.demote.body', { login })}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="quiet" disabled={busy} onClick={onCancel}>{t('admin.action.cancel')}</Button>
+      <DialogActions>
         <Button disabled={busy} onClick={onConfirm}>
           {busy ? t('admin.action.saving') : t(promote ? 'admin.action.promote' : 'admin.action.demote')}
         </Button>
-      </div>
+        <Button variant="quiet" disabled={busy} onClick={onCancel}>{t('admin.action.cancel')}</Button>
+      </DialogActions>
     </div>
   </Dialog>;
 }
