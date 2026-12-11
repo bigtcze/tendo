@@ -173,19 +173,34 @@ describe('installation household detail', () => {
     expectNoHouseholdReads(fake);
   });
 
-  it('falls back to a generic heading on a direct load instead of reading the list again', async () => {
-    const fake = renderAt({ [accountsPath]: json(200, { items: [anna], nextCursor: null }) });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
+  it('reads the household record on a direct load and shows its name once it answers, never the list', async () => {
+    const fake = renderAt({
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: json(200, { ...veseli, deletable: true }, { ETag: '"4"' }),
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Veselí' })).toBeVisible();
     await waitFor(() => expect(accountRows()).toHaveLength(1));
     const paths = fake.requests.map((request) => request.path);
     expect(paths.filter((path) => path === '/api/v1/admin/households')).toHaveLength(0);
     expect(paths.filter((path) => path.startsWith('/api/v1/admin/'))).toEqual([accountsLink, householdLink]);
   });
 
+  it('shows the generic heading on a direct load while the record read is refused', async () => {
+    renderAt({
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: json(404, { title: 'Not found', status: 404, code: 'not_found' }),
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
+    await waitFor(() => expect(accountRows()).toHaveLength(1));
+    expect(screen.getByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
+  });
+
   it('shows the generic heading again when history comes back to the detail', async () => {
     renderAt({
       [listPath]: json(200, { items: [veseli], nextCursor: null }),
       [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      // The record read is refused here, so the detail heading never has a name of its own to show.
+      [`GET ${householdLink}`]: json(404, { title: 'Not found', status: 404, code: 'not_found' }),
     }, '/admin/households');
     await userEvent.click(await screen.findByRole('link', { name: 'Veselí' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Veselí' })).toBeVisible();
