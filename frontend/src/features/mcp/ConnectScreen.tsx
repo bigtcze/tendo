@@ -73,7 +73,7 @@ function ConsentRequest({ handle, session, onSignOut, onSessionEnded, onHome }: 
   const { state, decide, retry } = useConnectConsent(handle, { onSessionEnded });
   switch (state.kind) {
     case 'loading':
-      return <Layout><LoadingScreen message={t('connect.loading')} /></Layout>;
+      return <Layout><LoadingScreen message={t('connect.loading')} signedOut /></Layout>;
     case 'ready':
     case 'deciding':
       return <Decision state={state} session={session} onSignOut={onSignOut} decide={decide} />;

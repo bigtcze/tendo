@@ -4,8 +4,8 @@ import { useI18n } from '../i18n';
 import { Heading } from './Heading';
 
 /**
- * Signed in, a state opens at the top of the household page column, at its left edge, like every other household page
- * (the column itself is already centred by the shell); the reading measure keeps the sentence comfortable.
+ * Signed in in the household shell, a state opens at the top of the household page column, at its left edge, like every
+ * other household page (the shell already centres that column); the reading measure keeps the sentence comfortable.
  * Signed out, main follows its content and the language footer comes right after it, so the state opens at the top
  * and takes the sign-in family's narrow centred column (login, reset link, OIDC continue) instead of pushing the
  * footer into the middle of the page or hanging left of it. The centred heading is balanced and the sentence
