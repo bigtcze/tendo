@@ -108,9 +108,12 @@ describe('Admin center', () => {
 
   it('promotes a member by reading a fresh version and quoting it exactly in the change, then updates the row', async () => {
     const promoted: Account = { ...petr, role: 'admin' };
+    // Starts as the sole administrator, so the owner's demotion is disabled; the household re-read after the
+    // accepted promotion says two admins, so the same control and its explanation must come back.
+    let householdReads = 0;
     const fake = installFakeServer({
       'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+      [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 1 : 2 }),
       ...itemRoutes(base, []),
       [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
@@ -118,6 +121,8 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeDisabled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
     const dialog = await screen.findByRole('dialog');
@@ -131,6 +136,12 @@ describe('Admin center', () => {
     expect(screen.getByRole('button', { name: 'Make member: petr' })).toHaveFocus();
     expect(screen.queryByRole('dialog', { name: 'Make petr an administrator?' })).not.toBeInTheDocument();
     await waitFor(() => expect(rowOf('petr')).toHaveTextContent('Administrator'));
+    // Re-enable: with a second administrator the owner's demotion and removal are offered again, and the reason is gone.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeEnabled();
+    expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Make member: anna' })).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('button', { name: 'Leave household: anna' })).not.toHaveAttribute('aria-describedby');
 
     const read = fake.requests.find((request) => request.method === 'GET' && request.path === `${base}/accounts/${petr.userId}`);
     const change = fake.requests.find((request) => request.method === 'PATCH' && request.path === `${base}/accounts/${petr.userId}`);

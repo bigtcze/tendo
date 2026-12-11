@@ -226,6 +226,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     const soleReasonId = await soleReason.getAttribute('id');
     expect(soleReasonId, 'the visible reason has an id the control describes').toBeTruthy();
     await expect(soleLeave).toHaveAttribute('aria-describedby', soleReasonId!);
+    await expectNoAxeViolations(admin.page, 'admin-sole-admin-leave-disabled-en');
     await expect(admin.page.getByRole('dialog')).toHaveCount(0);
     await expect(d1Rows.getByRole('listitem')).toContainText(en['members.role.admin']);
     await expect(admin.page).toHaveURL(/\/admin$/);

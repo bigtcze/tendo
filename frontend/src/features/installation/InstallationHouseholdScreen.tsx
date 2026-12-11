@@ -88,6 +88,7 @@ export function InstallationHouseholdScreen({
     onSignedOut,
     onNotice: announce,
     onReload: list.reload,
+    onHouseholdChanged: record.reload,
     // The viewer added themselves: whether this became their household is the session's answer, not this screen's.
     onSelfAssigned: (next) => { announce(next); onSelfChange(next, 'assignment'); },
     onForbidden: () => { list.markForbidden(); onForbidden(); },

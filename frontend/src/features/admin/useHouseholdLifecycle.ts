@@ -2,11 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '../../i18n';
 import type { NoticeSpec } from './useRoleChange';
 
-/**
- * A household as the lifecycle needs it: its id and name, and the advisory `deletable` and `adminCount`, which the server
- * sends only to administrators.
- */
-export type HouseholdSummary = { id: string; name: string; deletable?: boolean; adminCount?: number };
+/** A household as the lifecycle needs it: its id and name, and the advisory `deletable`, which the server sends only to administrators. */
+export type HouseholdSummary = { id: string; name: string; deletable?: boolean };
 
 type Refusal = 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error';
 type ReadResult<H> = { kind: 'ok'; household: H; etag: string } | { kind: Refusal };

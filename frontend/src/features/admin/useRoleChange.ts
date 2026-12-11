@@ -90,7 +90,7 @@ export function useRoleChange<A extends MemberTarget = MemberTarget>(outcomes: O
       finish();
       if (current.kind === 'unauthenticated') onSignedOut();
       else if (current.kind === 'forbidden') onForbidden();
-      else if (current.kind === 'notFound') { onNotice({ key: 'admin.error.noLongerMember', tone: 'neutral' }); onReload(); }
+      else if (current.kind === 'notFound') { onHouseholdChanged(); onNotice({ key: 'admin.error.noLongerMember', tone: 'neutral' }); onReload(); }
       else onNotice({ key: 'admin.error.action', tone: 'neutral' });
       return;
     }
@@ -112,8 +112,8 @@ export function useRoleChange<A extends MemberTarget = MemberTarget>(outcomes: O
       return;
     }
     if (result.kind === 'lastAdmin') { onHouseholdChanged(); onNotice({ key: 'admin.error.lastAdmin', tone: 'neutral' }); }
-    else if (result.kind === 'stale') { onNotice({ key: 'admin.error.changedElsewhere', tone: 'neutral' }); onReload(); }
-    else if (result.kind === 'notFound') { onNotice({ key: 'admin.error.noLongerMember', tone: 'neutral' }); onReload(); }
+    else if (result.kind === 'stale') { onHouseholdChanged(); onNotice({ key: 'admin.error.changedElsewhere', tone: 'neutral' }); onReload(); }
+    else if (result.kind === 'notFound') { onHouseholdChanged(); onNotice({ key: 'admin.error.noLongerMember', tone: 'neutral' }); onReload(); }
     else if (result.kind === 'forbidden') onForbidden();
     else if (result.kind === 'unauthenticated') onSignedOut();
     else onNotice({ key: 'admin.error.action', tone: 'neutral' });

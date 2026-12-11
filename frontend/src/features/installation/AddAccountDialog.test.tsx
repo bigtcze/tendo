@@ -190,10 +190,16 @@ describe('installation household adding an account', () => {
   });
 
   it('adds the account as an administrator when that role is chosen', async () => {
+    // The viewer is the only administrator until this add: their demotion is disabled, and the household record read
+    // after the add says two, so the control and the reason come back to the screen's state.
+    let records = 0;
+    const veseli: AdminHousehold = { id: target, name: 'Veselí', timezone: 'Europe/Prague', createdAt: '2026-10-06T10:00:00Z' };
     const fake = renderAt({
+      [`GET /api/v1/admin/households/${target}`]: () => json(200, { ...veseli, adminCount: ++records === 1 ? 1 : 2 }, { ETag: '"1"' }),
       [directoryPath]: json(200, { items: [petr], nextCursor: null }),
       [assignmentPath(petr.userId)]: json(201, petrAsAdmin),
     });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeDisabled());
     const dialog = await openDialog();
 
     await choose(dialog, 'petr');
@@ -203,6 +209,8 @@ describe('installation household adding an account', () => {
     expect(await screen.findByText('petr was added to this household.')).toBeVisible();
     expect(JSON.parse(fake.requests.find((request) => request.method === 'PUT')!.body)).toEqual({ role: 'admin' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
+    expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
   });
 
   it('pages the directory without leaving the dialog', async () => {
