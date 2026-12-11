@@ -175,6 +175,33 @@ func TestDeleteHouseholdErrorMapping(t *testing.T) {
 	}
 }
 
+// The rename body is read by the shared core: a wrong media type is 415 and an
+// unknown key is 400 invalid_request, and neither reaches the lifecycle.
+func TestRenameHouseholdBodyRefusalsRunBeforeService(t *testing.T) {
+	lifecycle := &lifecycleFake{}
+	r := householdRouter(&fakeService{}, lifecycle)
+	target := "/api/v1/households/" + memberID
+	ifMatch := map[string]string{"If-Match": `"1"`}
+
+	if w := serve(t, r, http.MethodPatch, target, renameBody, withContentType(ifMatch, "text/plain")); w.Code != 415 || problemCode(t, w) != "unsupported_media_type" {
+		t.Fatalf("wrong media type status=%d body=%s", w.Code, w.Body)
+	}
+	if w := serve(t, r, http.MethodPatch, target, `{"name":"Home","extra":true}`, ifMatch); w.Code != 400 || problemCode(t, w) != "invalid_request" {
+		t.Fatalf("unknown field status=%d body=%s", w.Code, w.Body)
+	}
+	if len(lifecycle.calls) != 0 {
+		t.Fatalf("service called for a refused body: %v", lifecycle.calls)
+	}
+}
+
+func withContentType(headers map[string]string, contentType string) map[string]string {
+	out := map[string]string{"Content-Type": contentType}
+	for key, value := range headers {
+		out[key] = value
+	}
+	return out
+}
+
 // A membership removed after a committed rename must not turn the successful
 // rename into a 404: the read failure is reported as 503.
 func TestRenameHouseholdPostCommitReadFailureIsUnavailable(t *testing.T) {

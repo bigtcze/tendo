@@ -144,6 +144,35 @@ describe('installation household detail', () => {
       .toEqual(['/api/v1/admin/households', accountsLink, householdLink]);
   });
 
+  it('deletes the household through the admin route, returns to the list with the notice, and re-reads the session', async () => {
+    const remaining: AdminHousehold = { ...veseli, id: elsewhere, name: 'Chata' };
+    let listCalls = 0;
+    let sessionCalls = 0;
+    const fake = renderAt({
+      [listPath]: () => json(200, { items: ++listCalls === 1 ? [veseli, remaining] : [remaining], nextCursor: null }),
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: () => new Response(JSON.stringify({ ...veseli, deletable: true }), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"6"' },
+      }),
+      [`DELETE ${householdLink}`]: json(204),
+      'GET /api/v1/session': () => { sessionCalls += 1; return json(200, instanceAdminSession()); },
+    }, detailPath);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete household' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete household' }));
+
+    // Back on the installation households list, with the list's own success notice.
+    expect(await screen.findByText('Household Veselí was deleted.')).toBeVisible();
+    expect(window.location.pathname).toBe('/admin/households');
+    await waitFor(() => expect(sessionCalls).toBeGreaterThan(1));
+
+    const removal = fake.requests.find((request) => request.method === 'DELETE' && request.path === householdLink);
+    expect(removal?.headers.get('If-Match')).toBe('"6"');
+    // The deletion itself is the one household write; the screen never reads the household on the household routes.
+    expectNoHouseholdReads(fake);
+  });
+
   it('falls back to a generic heading on a direct load instead of reading the list again', async () => {
     const fake = renderAt({ [accountsPath]: json(200, { items: [anna], nextCursor: null }) });
     expect(await screen.findByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
