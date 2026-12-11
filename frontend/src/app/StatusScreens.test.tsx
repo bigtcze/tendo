@@ -51,11 +51,11 @@ describe('secondary status screens', () => {
     expect(action.parentElement).toHaveClass('flex', 'justify-center');
   });
 
-  it('signed-in states keep the start-aligned household column', () => {
+  it('signed-in states open at the top of the household column, left-aligned, not vertically centred', () => {
     renderInApp(<NotFoundScreen />);
     const column = screen.getByRole('heading', { level: 1 }).parentElement!;
     expect(column).toHaveClass('max-w-2xl');
-    expect(column).not.toHaveClass('text-center');
+    expect(column).not.toHaveClass('text-center', 'mx-auto', 'min-h-[55vh]', 'justify-center');
   });
 
   // #459 review: the sentence told people to "go back", but the page offers no back action; it must only point at the

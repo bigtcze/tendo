@@ -255,12 +255,13 @@ describe('status screens place the footer next to the state', () => {
     expectTopAlignedState('Tendo can’t be reached right now.');
   });
 
-  it('a signed-in unknown address still sits in the middle of the growing main', async () => {
+  it('a signed-in unknown address opens at the top of the household column, not the middle of main', async () => {
     installFakeServer(signedInRoutes());
     open('/somewhere-else');
     const section = (await screen.findByRole('heading', { level: 1, name: 'We couldn’t find that page.' })).closest('section');
     if (!section) throw new Error('status section missing');
-    expect(section.className).toContain('min-h-[55vh]');
+    expect(section.className).not.toContain('min-h-[55vh]');
+    expect(section.classList.contains('justify-center'), 'not vertically centred').toBe(false);
     expect(screen.getByRole('main').classList.contains('flex-1'), 'signed-in main still fills the shell').toBe(true);
   });
 });

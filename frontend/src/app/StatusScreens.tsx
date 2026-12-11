@@ -4,7 +4,8 @@ import { useI18n } from '../i18n';
 import { Heading } from './Heading';
 
 /**
- * Signed in, the shell's main fills the viewport, so a state sits in the vertical middle of the household column.
+ * Signed in, a state opens at the top of the household page column, at its left edge, like every other household page
+ * (the column itself is already centred by the shell); the reading measure keeps the sentence comfortable.
  * Signed out, main follows its content and the language footer comes right after it, so the state opens at the top
  * and takes the sign-in family's narrow centred column (login, reset link, OIDC continue) instead of pushing the
  * footer into the middle of the page or hanging left of it. The centred heading is balanced and the sentence
@@ -13,7 +14,7 @@ import { Heading } from './Heading';
 function stateColumn(signedOut: boolean) {
   return signedOut
     ? 'mx-auto w-full max-w-md text-center text-balance lg:mt-10'
-    : 'mx-auto flex min-h-[55vh] w-full max-w-2xl flex-col justify-center';
+    : 'w-full max-w-2xl';
 }
 
 /** Signed out the sentence fills the narrow column; signed in it keeps a readable measure in the wide one. */
