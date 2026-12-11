@@ -30,6 +30,13 @@ type HouseholdCreation struct {
 	CreatedAt          pgtype.Timestamptz
 }
 
+type HouseholdDeletion struct {
+	HouseholdID    pgtype.UUID
+	ActorUserID    pgtype.UUID
+	ActorAuthority string
+	DeletedAt      pgtype.Timestamptz
+}
+
 type HouseholdInvitation struct {
 	ID              pgtype.UUID
 	HouseholdID     pgtype.UUID

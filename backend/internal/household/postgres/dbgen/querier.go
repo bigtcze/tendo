@@ -15,10 +15,17 @@ type Querier interface {
 	AddInvitedMember(ctx context.Context, arg AddInvitedMemberParams) error
 	CountHouseholdAdmins(ctx context.Context, householdID pgtype.UUID) (int64, error)
 	CountHouseholdAdminsExcluding(ctx context.Context, arg CountHouseholdAdminsExcludingParams) (int64, error)
+	// Advisory deletability: a household is deletable only while another exists.
+	// The function re-counts under its locks before it deletes.
+	CountHouseholds(ctx context.Context) (int64, error)
 	// Only grants of live accounts count: a tombstoned account confers no
 	// authority (ADR 0019, defense in depth against a left-behind grant row).
 	CountLiveInstanceAdminsExcluding(ctx context.Context, userID pgtype.UUID) (int64, error)
 	CreateHousehold(ctx context.Context, arg CreateHouseholdParams) (string, error)
+	// The only path that removes a household (migration 034). The runtime role has
+	// no DELETE on households; the function runs with the migrator's rights and
+	// performs every check under the locks it takes.
+	DeleteHouseholdPermanently(ctx context.Context, arg DeleteHouseholdPermanentlyParams) error
 	// Exactly one grant row must disappear; the adapter refuses any other count.
 	DeleteInstanceAdminGrant(ctx context.Context, userID pgtype.UUID) (int64, error)
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) error
@@ -66,6 +73,10 @@ type Querier interface {
 	// is locked by its ID alone, in the same mode as LockHouseholdForMembership.
 	LockHouseholdByID(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockHouseholdForMembership(ctx context.Context, arg LockHouseholdForMembershipParams) (pgtype.UUID, error)
+	// FOR NO KEY UPDATE (ADR 0019 step 2): a rename changes no key a foreign key
+	// references, so it does not block key-share inserts. Returns the version the
+	// rename compares against.
+	LockHouseholdForNameChange(ctx context.Context, id pgtype.UUID) (int64, error)
 	// FOR SHARE: every instance-admin command takes the installation row in share
 	// mode so a future grant revoke, which must take it FOR UPDATE, serializes with
 	// in-flight commands (ADR 0020). Concurrent instance-admin commands do not
@@ -94,6 +105,10 @@ type Querier interface {
 	// deletion of each membership are answered under the same lock as a concurrent
 	// removal of the same member (ADR 0019 step 5).
 	LockUserMemberships(ctx context.Context, userID pgtype.UUID) ([]LockUserMembershipsRow, error)
+	// Runs after the caller's authority is established and the household row is
+	// locked (see household_lifecycle.go). The version bump is the only change to
+	// the row besides the name; memberships are untouched.
+	RenameHousehold(ctx context.Context, arg RenameHouseholdParams) (RenameHouseholdRow, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) (int64, error)
 }
 

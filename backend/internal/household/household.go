@@ -12,6 +12,10 @@ import (
 // or the caller has no membership. The cases are deliberately indistinguishable.
 var ErrNotFound = errors.New("household not found")
 
+// ErrLastHousehold means the installation has no other household to remain
+// after deleting this one, so the deletion is refused.
+var ErrLastHousehold = errors.New("last household")
+
 var errUnavailable = errors.New("household unavailable")
 
 const readTimeout = 5 * time.Second

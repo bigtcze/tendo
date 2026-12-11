@@ -1,0 +1,25 @@
+-- name: LockHouseholdForNameChange :one
+-- FOR NO KEY UPDATE (ADR 0019 step 2): a rename changes no key a foreign key
+-- references, so it does not block key-share inserts. Returns the version the
+-- rename compares against.
+SELECT version FROM households WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: RenameHousehold :one
+-- Runs after the caller's authority is established and the household row is
+-- locked (see household_lifecycle.go). The version bump is the only change to
+-- the row besides the name; memberships are untouched.
+UPDATE households SET name = $2, version = version + 1 WHERE id = $1
+RETURNING id::text AS id, name, timezone, created_at, version;
+
+-- name: DeleteHouseholdPermanently :exec
+-- The only path that removes a household (migration 034). The runtime role has
+-- no DELETE on households; the function runs with the migrator's rights and
+-- performs every check under the locks it takes.
+SELECT public.delete_household(
+  sqlc.arg(household_id)::uuid, sqlc.arg(actor_id)::uuid, sqlc.arg(authority)::text,
+  sqlc.arg(expected_version)::bigint, sqlc.arg(deleted_at)::timestamptz);
+
+-- name: CountHouseholds :one
+-- Advisory deletability: a household is deletable only while another exists.
+-- The function re-counts under its locks before it deletes.
+SELECT count(*) FROM households;

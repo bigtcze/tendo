@@ -92,7 +92,7 @@ func TestMigrationThirtyTwoUpAndPrivileges(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatal(err)
 	}
-	requireSchemaVersion(t, ctx, admin, 33)
+	requireSchemaVersion(t, ctx, admin, 34)
 	if got := migrationString(t, ctx, admin, `SELECT enabled::text||'|'||default_account_enabled::text||'|'||array_to_string(default_max_scopes,',')||'|'||version::text||'|'||(updated_at IS NULL)::text FROM mcp_installation_policy`); got != "true|true|tendo:read,tendo:write|1|true" {
 		t.Fatalf("installation row=%s", got)
 	}
@@ -221,7 +221,7 @@ func TestMigrationThirtyTwoUpgradeKeepsEffectiveScopes(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("migrate 31 to 32: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 33)
+	requireSchemaVersion(t, ctx, admin, 34)
 	if got := migrationString(t, ctx, admin, grantsQuery); got != grants {
 		t.Fatalf("grants changed by 032:\nbefore=%s\nafter=%s", grants, got)
 	}
@@ -290,7 +290,7 @@ func TestMigrationThirtyTwoDownRefusesOnceUsed(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "migration 032 cannot be reversed") {
 				t.Fatalf("Down err=%v want refusal", err)
 			}
-			requireSchemaVersion(t, ctx, admin, 33)
+			requireSchemaVersion(t, ctx, admin, 34)
 			if err := execWithArgs(ctx, admin, tc.reset, grant); err != nil {
 				t.Fatalf("reset: %v", err)
 			}
@@ -309,7 +309,7 @@ func TestMigrationThirtyTwoDownRefusesOnceUsed(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 032: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 33)
+	requireSchemaVersion(t, ctx, admin, 34)
 	if got := migrationInt(t, ctx, admin, `SELECT count(*) FROM mcp_account_policies WHERE user_id=$1::uuid`, user); got != 1 {
 		t.Fatalf("account row after re-apply=%d", got)
 	}
