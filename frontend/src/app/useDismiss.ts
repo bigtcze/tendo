@@ -24,9 +24,11 @@ export function useDismiss(open: boolean, close: () => void, root: RefObject<HTM
       pressedInside = Boolean(root.current?.contains(event.target as Node));
       if (!pressedInside) close();
     };
-    // Tab or Shift+Tab leaving the popover closes it; focus continues to wherever the user sent it. Only a focusout
-    // that names a destination outside the popover, or one with no destination after no press of its own, closes it:
-    // pressing the panel's text or padding keeps it open, while tabbing off the end of the page still closes it.
+    // Checks run in this order and the first that decides wins: (1) a focusout caused by a press inside the popover
+    // keeps it open, whatever focus lands on; (2) a focusout naming a destination inside the popover keeps it open,
+    // and one naming a destination outside closes it; (3) a focusout with no destination whose target the page has
+    // removed is ignored; (4) any other focusout closes it. Tab or Shift+Tab leaving the popover therefore closes it
+    // and focus continues to wherever the user sent it.
     const onFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget as Node | null;
       // A press on the popover's own padding moves focus to the nearest focusable ancestor (the page's <main>, for a
@@ -42,8 +44,7 @@ export function useDismiss(open: boolean, close: () => void, root: RefObject<HTM
       // A control the page itself removed from a popover (the last "more" row, once its page arrived) sends focus
       // nowhere. The page is about to hand focus to the reader's next place, so this is not the reader leaving.
       if (!(event.target as Node | null)?.isConnected) return;
-      if (pressedInside) pressedInside = false;
-      else close();
+      close();
     };
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);

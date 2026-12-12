@@ -559,6 +559,8 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Archive');
     expect(await screen.findByText(/This item stays here, and its history is still available\./)).toBeVisible();
+    // The trigger unmounts once the item is archived, so focus lands on the archive notice it announced.
+    expect(screen.getByText('This item was archived.')).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
     expect(requestsOf(fake.requests, 'PATCH', path).map((request) => JSON.parse(request.body))).toEqual([{ archived: true }, { archived: false }]);
@@ -1406,7 +1408,7 @@ describe('item details', () => {
     expect(requestsOf(fake.requests, 'GET', historyPath)).toHaveLength(1);
   });
 
-  it('returns focus to Edit on cancel and focuses the update notice after saving', async () => {
+  it('returns focus to the More actions trigger on cancel and focuses the update notice after saving', async () => {
     installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: json(200, item({ title: 'Changed title' })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit'); const form = await screen.findByRole('form', { name: 'Edit item' });
