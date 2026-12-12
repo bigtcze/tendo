@@ -16,7 +16,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | CI binary 2026.12.5; local minimum `min_version` 2026.11.0 | 2026.12.6 (published upstream, not yet adopted; Renovate is holding it for stability days) | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
 | oapi-codegen | v2.9.0 | v2.9.0 | Current; see migration notes below |
 | Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
-| Proxy smoke images | Caddy 2.11.9, Nginx 1.30.8 (stable), Traefik v3.7.16 | Caddy 2.11.9, Nginx 1.30.9, Traefik v3.7.22 (v3.8.2 latest) | Within supported lines; newer patches arrive through Renovate |
+| Proxy smoke images | Caddy 2.11.9, Nginx 1.30.9 (stable), Traefik v3.7.16 | Caddy 2.11.9, Nginx 1.30.9, Traefik v3.7.22 (v3.8.2 latest) | Within supported lines; newer patches arrive through Renovate |
 | GitHub Actions | checkout v7.0.1, cache v6.1.0, jdx/mise-action v5.6.0, upload-artifact v7.0.2, attest v4.2.2 (release signing; MIT) | same | Current; exact release tags; actions run on Node 24 (runner ≥ 2.327.1) |
 
 ## Go modules (`backend/go.mod`)
