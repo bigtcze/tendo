@@ -239,7 +239,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
     await page.getByRole('button', { name: en['allItems.searchButton'], exact: true }).click();
     const filterDisclosure = page.locator('[data-all-items-filter-disclosure]');
     if (await filterDisclosure.isVisible() && await filterDisclosure.getAttribute('aria-expanded') !== 'true') await filterDisclosure.click();
-    await page.getByLabel(en['allItems.repeat']).selectOption('true');
+    await page.getByRole('combobox', { name: new RegExp(`^${en['allItems.repeat']}\\b`) }).selectOption('true');
     await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: title })).toBeVisible();
     const allItemsSnapshot = await snapshot('all-items-search-and-filters');
     expect(allItemsSnapshot).toContain('searchbox');
@@ -249,7 +249,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
     const allItemsControls = async (where: string) => {
       if (await filterDisclosure.isVisible() && await filterDisclosure.getAttribute('aria-expanded') !== 'true') await filterDisclosure.click();
       await expect(page.getByRole('searchbox'), `search kept ${where}`).toHaveValue('balcony plants');
-      await expect(page.getByLabel(en['allItems.repeat']), `repeat filter kept ${where}`).toHaveValue('true');
+      await expect(page.getByRole('combobox', { name: new RegExp(`^${en['allItems.repeat']}\\b`) }), `repeat filter kept ${where}`).toHaveValue('true');
       for (const control of [page.getByRole('button', { name: en['allItems.searchButton'], exact: true }), page.getByRole('main').getByRole('link', { name: title, exact: true })]) {
         await control.scrollIntoViewIfNeeded();
         await expect(control, `All items control ${where}`).toBeInViewport();

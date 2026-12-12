@@ -16,7 +16,7 @@ Turn on **Repeat** and choose an interval. With **Count the next repeat from whe
 
 Turn that second switch on to count from the day you finish instead. In the same example, finishing on 20 September 2026 makes the next date 20 September 2027. Repeat is off by default, so an ordinary one-off item needs no recurrence settings. When adding a repeating item, you can open **Add a previous completion** and enter a past date you know. Tendo uses that date to set the first attention date; it does not guess one. This is only available when adding an item, not when editing it.
 
-In lists, a repeating item shows its interval and which kind it is: **stays on the planned dates** or **counted from when it’s done** (in Czech: *podle harmonogramu* or *od dokončení*).
+In lists, a repeating item shows a small repeat mark. Open the item to see its interval, whether it keeps the planned dates or counts from when you complete it, and when it was last done. List rows give the attention date the way you would say it (today, tomorrow, in 3 days, 2 days ago) and use the exact date when it is further away.
 
 ## Mark done and undo
 

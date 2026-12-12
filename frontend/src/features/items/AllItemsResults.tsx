@@ -4,24 +4,23 @@ import { Button } from '../../components/ui/button';
 import { EmptyState } from '../../components/ui/empty-state';
 import { useI18n, type Translate } from '../../i18n';
 import type { Member } from '../members/membersApi';
-import { SubjectTypeIcon } from '../subjects/SubjectTypeIcon';
-import type { SubjectType } from '../subjects/subjectsApi';
-import { formatDate } from './formatDate';
+import type { Subject } from '../subjects/subjectsApi';
+import { formatDate, formatRelativeAttention } from './formatDate';
+import { ItemRowMeta } from './ItemRowMeta';
 import { ItemStateIcon, itemState, itemStateLabel, itemStateTone } from './itemStateTone';
-import { repeatSummary } from './repeatSummary';
 import type { Item } from './itemsApi';
 import type { PageState } from './allItemsPageState';
 import { countFor, countKey, cursorStack, hasFilters, type Context } from './allItemsUrl';
 import type { AllItemsActions } from './useAllItems';
 
-// Same compact rhythm as a Home row: one text line in layout, a 44 px pointer target through compensated padding.
-// The focus outline is drawn inside the target box (-2px offset) so it never paints over the row divider, while
-// staying a real outline that focus-indicator tooling can measure.
-const titleLink = 'relative z-10 flex min-h-11 max-w-full items-center rounded-lg py-[11px] -my-[11px] '
-  + '[overflow-wrap:anywhere] text-row-title font-semibold text-ink hover:text-accent '
-  + 'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus';
-// The subject reads as on Home: its type icon beside its name, no filled pill or separate tile column.
-const subjectClass = 'inline-flex min-w-0 max-w-full items-center gap-1 font-medium text-ink [overflow-wrap:anywhere]';
+// The title link is its own 44 px pointer target, with no negative margin or vertical padding, so the row box always
+// encloses it and no target spills into a neighbouring row. Below lg the row has 8 px top and bottom padding around
+// the stacked title and metadata. From lg the row is one line: the 44 px target with 4 px of air above and below,
+// and the title and metadata centred on it. The focus outline is drawn inside the target box (-2px offset) so it
+// never paints over the row divider.
+const titleLink = 'relative z-10 flex min-h-11 max-w-full items-center rounded-lg [overflow-wrap:anywhere] '
+  + 'text-row-title font-semibold text-ink hover:text-accent '
+  + 'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus lg:min-w-0 lg:flex-1';
 
 export type ResultsView = 'hidden' | 'none' | 'noMatch' | 'rows';
 
@@ -49,74 +48,39 @@ export function outcomeText(view: ResultsView, context: Context, page: PageState
   return view === 'rows' ? rangeLabel(context, page, t, locale) : '';
 }
 
-// Same wording as Home rows: only an open needs-attention item is "since" a date; every other state names a
-// plain attention date, so the words always agree with the state icon.
-function attentionKey(item: Item): 'items.needsSince' | 'items.rowAttentionDate' {
-  const open = item.workflowState === 'open' && !item.done && !item.archived;
-  return open && item.attention === 'needs_attention' ? 'items.needsSince' : 'items.rowAttentionDate';
-}
-
-/** Home's wording: the viewer reads "you", another member their login, a departed account "Unknown member". */
-function responsibleText(item: Item, members: Member[], userId: string, t: Translate): string | null {
-  if (!item.responsibleUserId) return null;
-  if (item.responsibleUserId === userId) return t('items.responsible.you');
-  const login = members.find((member) => member.userId === item.responsibleUserId)?.login ?? t('items.responsible.unknown');
-  return t('items.responsible.read', { name: login });
-}
-
 /**
- * One fact with Home's decorative middle dot in a fixed 1rem box before it. Dot and fact wrap as one unit, and the
- * metadata line's -1rem shift into a clipped parent hides whichever dot starts a line.
+ * The state-and-date fact of an All items row, always led by its state icon so colour never carries the state alone.
+ * An open upcoming item says only its relative date: its calendar icon and tone already name it as upcoming. Every
+ * other live state names itself before the relative date. Done and archived rows keep the state wording with the
+ * medium attention date. Returns null when there is neither a state word nor a date to show.
  */
-function Parted({ children }: { children: ReactNode }) {
-  return <span data-item-meta-unit className="inline-flex min-w-0 max-w-full items-center">
-    <span aria-hidden="true" data-item-separator className="w-4 shrink-0 select-none text-center text-muted">·</span>
-    {children}
+function stateFact(item: Item, evaluatedOn: string, locale: string, t: Translate): ReactNode {
+  const state = itemState(item);
+  const finished = item.done || item.archived;
+  const date = item.attentionOn
+    ? finished ? t('items.rowAttentionDate', { date: formatDate(item.attentionOn, locale) }) : formatRelativeAttention(item.attentionOn, evaluatedOn, locale, t)
+    : null;
+  const label = state === 'upcoming' ? null : t(itemStateLabel(item));
+  const text = [label, date].filter(Boolean).join(' · ');
+  if (!text) return null;
+  return <span data-item-state data-item-state-kind={state}
+    className={`inline-flex min-w-0 items-center gap-1.5 font-semibold ${itemStateTone[state].text}`}>
+    <ItemStateIcon state={state} className="size-4 shrink-0" />
+    <span className="[overflow-wrap:anywhere]">{text}</span>
   </span>;
 }
 
-function ItemRow({ item, subjectName, subjectType, members, userId, onOpenItem }: {
-  item: Item; subjectName: string | undefined; subjectType: SubjectType | undefined; members: Member[]; userId: string;
+/** The title link and the shared metadata line; the line's order and wording are the same as Home's. */
+function ItemRow({ item, subject, evaluatedOn, members, membersLoaded, userId, onOpenItem }: {
+  item: Item; subject: Subject | undefined; evaluatedOn: string; members: Member[]; membersLoaded: boolean; userId: string;
   onOpenItem: (itemId: string, returnTo: string) => void;
 }) {
   const { t, locale } = useI18n();
-  const responsible = responsibleText(item, members, userId, t);
-  const attention = item.attentionOn ? t(attentionKey(item), { date: formatDate(item.attentionOn, locale) }) : null;
-  const state = itemState(item);
-  const tone = itemStateTone[state];
-  const status = attention && item.workflowState === 'open' && !item.done && !item.archived
-    ? attention
-    : [t(itemStateLabel(item)), attention].filter(Boolean).join(' · ');
-  const kind = subjectType ?? 'custom';
-  return <li data-item-id={item.id} className="px-4 pb-2 pt-[11px] xl:pb-0 xl:pt-2">
+  return <li data-item-id={item.id} className="px-4 py-2 lg:flex lg:items-center lg:gap-x-4 lg:py-1">
     <NavLink href={`/items/${encodeURIComponent(item.id)}`} onNavigate={() => onOpenItem(item.id, `/items${window.location.search}`)}
       className={titleLink}>{item.title}</NavLink>
-    {/* Every fact carries its own leading dot; the row shifts left by one dot box and clips it, so the dot that
-        would start any line (the first fact's, or one that wrapped) is hidden and none is left dangling. */}
-    <div className="overflow-hidden">
-      <div data-item-meta className="-ml-4 mt-0.5 flex flex-wrap items-center gap-y-1 text-meta leading-snug">
-        <Parted>
-          <span data-subject-pill className={subjectClass}>
-            <span aria-hidden="true" data-subject-icon={kind} className="inline-flex shrink-0 text-muted">
-              <SubjectTypeIcon type={kind} className="size-3.5" />
-            </span>
-            {subjectName ?? t('items.subject.unknown')}
-          </span>
-        </Parted>
-        <Parted>
-          <span data-item-state data-item-state-kind={state} className={`inline-flex min-w-0 items-center gap-1.5 font-semibold ${tone.text}`}>
-            <ItemStateIcon state={state} className="size-4 shrink-0" />
-            <span className="[overflow-wrap:anywhere]">{status}</span>
-          </span>
-        </Parted>
-        {responsible
-          ? <Parted><span data-item-responsible className="min-w-0 text-muted [overflow-wrap:anywhere]">{responsible}</span></Parted>
-          : null}
-        {item.recurrence
-          ? <Parted><span data-item-recurrence className="min-w-0 text-muted [overflow-wrap:anywhere]">{repeatSummary(t, item.recurrence, locale)}</span></Parted>
-          : null}
-      </div>
-    </div>
+    <ItemRowMeta item={item} subject={subject} subjectName={subject?.name ?? t('items.subject.unknown')} members={members}
+      membersLoaded={membersLoaded} userId={userId} date={stateFact(item, evaluatedOn, locale, t)} />
   </li>;
 }
 
@@ -140,9 +104,9 @@ function Pager({ context, nextCursor, goToCursor }: PagerProps) {
   </nav>;
 }
 
-export function AllItemsResults({ view, context, page, subjectNames, subjectTypes, members, userId, actions, resultRef, onOpenItem }: {
-  view: ResultsView; context: Context; page: PageState; subjectNames: Map<string, string>; subjectTypes: Map<string, SubjectType>;
-  members: Member[]; userId: string; actions: AllItemsActions;
+export function AllItemsResults({ view, context, page, subjects, members, membersLoaded, userId, actions, resultRef, onOpenItem }: {
+  view: ResultsView; context: Context; page: PageState; subjects: Map<string, Subject>;
+  members: Member[]; membersLoaded: boolean; userId: string; actions: AllItemsActions;
   resultRef: RefObject<HTMLElement | null>; onOpenItem: (itemId: string, returnTo: string) => void;
 }) {
   const { t, locale } = useI18n();
@@ -154,15 +118,16 @@ export function AllItemsResults({ view, context, page, subjectNames, subjectType
     (hasFilters(context) || context.status !== 'active') ? <Button data-all-items-clear type="button" variant="secondary"
       onClick={actions.clearFilters}>{t('allItems.clear')}</Button> : null
   } />;
-  if (view !== 'rows') return null;
+  // Rows only exist with a settled summary (resultsView), and its evaluatedOn is the server's business day for them.
+  if (view !== 'rows' || !page.summary) return null;
+  const { evaluatedOn } = page.summary;
   const range = rangeLabel(context, page, t, locale);
   return <section ref={resultRef} tabIndex={-1} aria-label={t('allItems.results')} className="min-w-0 space-y-3 outline-none">
     <h2 className="text-row-title font-semibold text-ink">{range}</h2>
     <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-raised">
       {page.items.map((item) =>
-        <ItemRow key={item.id} item={item} subjectName={subjectNames.get(item.subjectId)} members={members} userId={userId}
-          onOpenItem={onOpenItem}
-          subjectType={subjectTypes.get(item.subjectId)} />)}
+        <ItemRow key={item.id} item={item} subject={subjects.get(item.subjectId)}
+          evaluatedOn={evaluatedOn} members={members} membersLoaded={membersLoaded} userId={userId} onOpenItem={onOpenItem} />)}
     </ul>
     <Pager context={context} nextCursor={page.nextCursor} goToCursor={actions.goToCursor} />
   </section>;

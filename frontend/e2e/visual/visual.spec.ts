@@ -324,22 +324,27 @@ function referenceDate(iso: string, locale: 'en' | 'cs') {
     .format(new Date(`${iso}T00:00:00Z`));
 }
 // The needs-attention fact keeps one honest wording at every width: the group heading already says
-// "Needs attention", so the row adds only the date the item has been waiting since.
+// "Needs attention", so the row adds only the date the item has been waiting since. The business day is fixed at
+// 2026-05-14, so a date two days earlier reads relatively ("2 days ago"), never as "Needs attention" or "overdue".
 async function assertNeedsSinceWording(page: Page, locale: 'en' | 'cs', width: number) {
-  const catalog = locale === 'cs' ? cs : en;
-  const date = referenceDate('2026-05-12', locale);
   const row = page.locator('main li[data-item-id]').filter({ hasText: "Renew Tom's passport" });
-  const since = row.getByText(catalog['items.needsSinceCompact'].replace('{date}', date), { exact: true }).first();
+  const since = row.locator('[data-item-fact="attention"]').first();
   await expect(since, `needs-attention date at ${width}`).toBeVisible();
-  await expect(row).not.toContainText(catalog['items.needsSince'].replace('{date}', date));
+  await expect(since, `needs-attention relative date at ${width}`).toContainText(relativeDay(-2, locale));
+}
+/** The relative phrase the row shows for a day offset from the fixed business day, in the row's own locale. */
+function relativeDay(offset: number, locale: 'en' | 'cs') {
+  const phrase = new Intl.RelativeTimeFormat(locale === 'cs' ? 'cs-CZ' : 'en-US', { numeric: 'auto' }).format(offset, 'day');
+  return phrase.charAt(0).toLocaleUpperCase(locale === 'cs' ? 'cs-CZ' : 'en-US') + phrase.slice(1);
 }
 async function assertReferenceFactsAt390(page: Page, locale: 'en' | 'cs') {
   const catalog = locale === 'cs' ? cs : en;
   const tom = page.locator('main li[data-item-id]').filter({ hasText: "Renew Tom's passport" });
-  await expect(tom.getByText(catalog['items.needsSinceCompact'].replace('{date}', referenceDate('2026-05-12', locale)), { exact: true }).first()).toBeVisible();
+  await expect(tom.locator('[data-item-fact="attention"]')).toContainText(relativeDay(-2, locale));
   await expect(tom.getByText(catalog['items.responsible.read'].replace('{name}', 'anna_novak'), { exact: true }).first()).toBeVisible();
   const car = page.locator('main li[data-item-id]').filter({ hasText: 'Schedule the car inspection' });
-  await expect(car.getByText(referenceDate('2026-05-28', locale)).first()).toBeVisible();
+  // Fourteen days ahead is beyond the six-day window, so the row shows the bare date.
+  await expect(car.locator('[data-item-fact="attention"]')).toContainText(referenceDate('2026-05-28', locale));
   await expect(car.getByText(/anna_novak/).first()).toBeVisible();
 }
 // UX "Accessibility": no icon-only critical action. Every Home row's Done names itself in words at every width, inside
@@ -498,7 +503,7 @@ async function homeSettled(page: Page) {
   const main = page.getByRole('main');
   await expect(main.locator('li[data-item-id]')).toHaveCount(requiredFixture().items.length);
   await expect(main.getByText(en['items.subjectLabels.loading'], { exact: true })).toHaveCount(0);
-  await expect(main.locator('[data-item-fact="responsible"]')).toHaveText(seededResponsible());
+  await expect(main.locator('[data-item-responsible]')).toHaveText(seededResponsible());
 }
 
 /** All items with its rows, their subjects and responsible lines (separate facet reads) and the counted status. */
@@ -636,8 +641,8 @@ test('approved reference fixture at approved widths, locales and themes', async 
   const upcomingRow = page.locator('main li[data-item-id]').filter({ hasText: 'Schedule the car inspection' });
   await expect(upcomingRow).toBeVisible();
   await expect(upcomingRow.locator('[data-item-state]')).toHaveAttribute('data-item-state-kind', 'upcoming');
-  const carDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date('2026-05-28T00:00:00Z'));
-  await expect(upcomingRow.locator('[data-item-state]')).toContainText(en['items.rowAttentionDate'].replace('{date}', carDate));
+  // Fourteen days ahead of the fixed business day is beyond the six-day window: the same-year short date.
+  await expect(upcomingRow.locator('[data-item-state]')).toContainText(referenceDate('2026-05-28', 'en'));
   await expect(upcomingRow.locator('[data-item-state]')).not.toContainText('Needs attention');
   const upcomingRange = en['allItems.range'].replace('{from}', '1').replace('{to}', '3').replace('{total}', '3');
   await expect(page.getByRole('main').getByRole('heading', { level: 2, name: upcomingRange })).toBeVisible();
@@ -730,19 +735,35 @@ test('All items populated, no-match and dark', async ({ browser }) => {
     .filter({ has: page.locator('[data-item-meta] [data-item-state]') })
     .filter({ has: page.locator('[data-item-meta] [data-item-responsible]') })
     .first();
-  await expect(compactRow, 'a two-line All items row exists at 1440').toHaveCount(1);
-  const compactRowHeight = await compactRow.evaluate((row) => row.getBoundingClientRect().height);
-  console.info(`visual-all-items-row-height height=${compactRowHeight}`);
-  expect(compactRowHeight, 'two-line All items row height at 1440').toBeGreaterThanOrEqual(48);
-  expect(compactRowHeight, 'two-line All items row height at 1440').toBeLessThanOrEqual(58);
+  await expect(compactRow, 'a populated All items row exists at 1440').toHaveCount(1);
+  // From lg the title and metadata share one line. Each row must enclose its 44 px title target, so no target spills
+  // into a neighbouring row, and each row keeps a compact upper bound. Both checks run on the populated row and on
+  // a repeating row, whose glyph joins the same line.
   const repeatingRow = page.locator('main li[data-item-id]')
-    .filter({ has: page.locator('[data-item-meta] [data-item-recurrence]') })
+    .filter({ has: page.locator('[data-item-meta] [data-item-repeat]') })
     .first();
-  await expect(repeatingRow, 'a repeating All items row exists at 1440').toHaveCount(1);
-  const repeatingRowHeight = await repeatingRow.evaluate((row) => row.getBoundingClientRect().height);
-  console.info(`visual-all-items-repeating-row-height height=${repeatingRowHeight}`);
-  expect(repeatingRowHeight, 'repeating All items row height at 1440').toBeGreaterThanOrEqual(48);
-  expect(repeatingRowHeight, 'repeating All items row height at 1440').toBeLessThanOrEqual(58);
+  for (const [label, row] of [['populated', compactRow], ['repeating', repeatingRow]] as const) {
+    await expect(row, `a ${label} All items row exists at 1440`).toHaveCount(1);
+    const geometry = await row.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const link = element.querySelector('a')!.getBoundingClientRect();
+      const siblings = [...element.parentElement!.children].filter((node) => node !== element)
+        .map((node) => node.getBoundingClientRect());
+      return {
+        rowHeight: box.height,
+        linkHeight: link.height,
+        linkInside: link.top >= box.top - 0.5 && link.bottom <= box.bottom + 0.5
+          && link.left >= box.left - 0.5 && link.right <= box.right + 0.5,
+        overlapsSibling: siblings.some((sibling) => box.top < sibling.bottom - 0.5 && sibling.top < box.bottom - 0.5),
+      };
+    });
+    console.info(`visual-all-items-${label}-row height=${geometry.rowHeight} link=${geometry.linkHeight}`);
+    expect(geometry.linkHeight, `${label} All items title target height at 1440`).toBeGreaterThanOrEqual(44);
+    expect(geometry.linkInside, `${label} All items title target lies inside its row at 1440`).toBe(true);
+    expect(geometry.overlapsSibling, `${label} All items row does not overlap a neighbour at 1440`).toBe(false);
+    expect(geometry.rowHeight, `${label} All items row height at 1440`).toBeGreaterThanOrEqual(44);
+    expect(geometry.rowHeight, `${label} All items row height at 1440`).toBeLessThanOrEqual(58);
+  }
   // The desktop toolbar scans as one band: Show and the three refinements share a single row.
   const filterTops = await page.getByRole('main').getByRole('combobox')
     .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)));

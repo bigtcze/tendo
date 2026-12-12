@@ -518,7 +518,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         if (width >= 1024) {
           // The toolbar is one band above the results: results start below it and use the same content width.
           const searchRect = await page.getByRole('searchbox', { name: en['allItems.search'], exact: true }).evaluate((node) => node.getBoundingClientRect());
-          const lastFilterRect = await page.getByLabel(en['allItems.repeat']).evaluate((node) => node.getBoundingClientRect());
+          const lastFilterRect = await page.getByRole('combobox', { name: new RegExp(`^${en['allItems.repeat']}\\b`) }).evaluate((node) => node.getBoundingClientRect());
           const resultsRect = await page.locator('main li[data-item-id]').first().evaluate((node) => node.getBoundingClientRect());
           expect(resultsRect.top, 'Desktop results should sit below the whole toolbar').toBeGreaterThan(lastFilterRect.bottom);
           expect(resultsRect.left, 'Desktop results use the full content width').toBeLessThanOrEqual(searchRect.left + 1);

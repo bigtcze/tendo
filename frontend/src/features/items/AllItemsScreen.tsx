@@ -30,8 +30,7 @@ export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut,
   useEffect(() => { onArchivedViewChange?.(archived); }, [archived, onArchivedViewChange]);
   const facets = useAllItemsFacets(householdId, onSignedOut, onNoHousehold);
   const view = resultsView(context, page, buildQuery(context));
-  const subjectNames = new Map(facets.subjects.values.map((subject) => [subject.id, subject.name]));
-  const subjectTypes = new Map(facets.subjects.values.map((subject) => [subject.id, subject.type]));
+  const subjects = new Map(facets.subjects.values.map((subject) => [subject.id, subject]));
   return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
     <section className="settle min-w-0 space-y-6 max-sm:space-y-4">
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{outcomeText(view, context, page, t, locale)}</p>
@@ -53,8 +52,9 @@ export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut,
         {page.loading ? <LoadingLine>{t('items.loading')}</LoadingLine> : null}
         {page.error ? <LoadError role={null} message={t('app.error.body')} retryLabel={t('app.error.retry')}
           onRetry={actions.retry} retryProps={{ 'data-all-items-retry': true }} /> : null}
-        <AllItemsResults view={view} context={context} page={page} subjectNames={subjectNames} subjectTypes={subjectTypes}
-          members={facets.members.values} userId={userId} actions={actions} resultRef={resultRef} onOpenItem={onOpenItem} />
+        <AllItemsResults view={view} context={context} page={page} subjects={subjects}
+          members={facets.members.values} membersLoaded={facets.members.state === 'ready'} userId={userId} actions={actions}
+          resultRef={resultRef} onOpenItem={onOpenItem} />
       </div>
     </section>
   </Layout>;

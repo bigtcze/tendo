@@ -107,8 +107,8 @@ function useItemsScreen({ userId, householdId, onSignedOut }: Pick<ItemsScreenPr
     return t(state === 'queued' || state === 'loading' ? 'items.subjectLabels.loading' : 'items.subject.unknown');
   }
 
-  function subjectType(subjectId: string) {
-    return labels.subjects.get(subjectId)?.type;
+  function subject(subjectId: string) {
+    return labels.subjects.get(subjectId);
   }
 
   const showHome = !loading && summary;
@@ -116,7 +116,7 @@ function useItemsScreen({ userId, householdId, onSignedOut }: Pick<ItemsScreenPr
 
   return {
     t, busy, home, homeMembers, noticeRef, addRef, addInitialFocusRef, notice, visibleSubjectIDs, labels, labelRetry, add, recovering, completion,
-    cancelAddAndFocus, dismissNotice, subjectName, subjectType, emptyHome,
+    cancelAddAndFocus, dismissNotice, subjectName, subject, emptyHome,
   };
 }
 
@@ -128,7 +128,7 @@ export function ItemsScreen(props: ItemsScreenProps) {
     t, busy, home, homeMembers, noticeRef, addRef, addInitialFocusRef, notice,
     visibleSubjectIDs, labels, labelRetry, add, recovering, completion,
   } = screen;
-  const { cancelAddAndFocus, dismissNotice, subjectName, subjectType } = screen;
+  const { cancelAddAndFocus, dismissNotice, subjectName, subject } = screen;
   const emptyHome = Boolean(screen.emptyHome);
   const homeReady = home.itemsRequestComplete && (!home.error || !!home.summary);
   const { groupData, summary, loading, error, refresh, sectionHeadingRefs } = home;
@@ -185,7 +185,7 @@ export function ItemsScreen(props: ItemsScreenProps) {
       sectionHeadingRefs={sectionHeadingRefs}
       showMoreButtons={home.showMoreButtons}
       subjectName={subjectName}
-      subjectType={subjectType}
+      subject={subject}
       userId={userId}
       members={homeMembers.members}
       membersLoaded={homeMembers.loaded}

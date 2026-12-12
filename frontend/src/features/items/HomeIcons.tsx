@@ -22,6 +22,11 @@ export function CalendarIcon({ className }: { className?: string }) {
   return <Glyph className={className ?? 'size-4'}><rect x="4" y="5.5" width="16" height="14" rx="2" /><path d="M4 10h16M8 3.5v4M16 3.5v4" /></Glyph>;
 }
 
+/** Two opposed arrows on a loop: a repeating item, without any interval text. */
+export function RepeatIcon({ className }: { className?: string }) {
+  return <Glyph className={className ?? 'size-4'}><path d="M4.5 11.5V10a3.5 3.5 0 0 1 3.5-3.5h11M19.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H5" /><path d="m16.5 4.5 3 2-3 2M7.5 15.5l-3 2 3 2" /></Glyph>;
+}
+
 export function CheckIcon({ className }: { className?: string }) {
   return <Glyph className={className ?? 'size-5'}><path d="m5 12.5 4.5 4.5L19 7" /></Glyph>;
 }

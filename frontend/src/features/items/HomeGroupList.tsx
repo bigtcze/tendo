@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { useI18n } from '../../i18n';
 import type { Member } from '../members/membersApi';
-import type { SubjectType } from '../subjects/subjectsApi';
+import type { Subject } from '../subjects/subjectsApi';
 import type { ItemGroup, ItemSummary } from './itemsApi';
 import { countPluralKey } from './itemsScreenHelpers';
 import { groups, type GroupData } from './homeGroups';
@@ -14,7 +14,7 @@ type HomeGroupListProps = {
   sectionHeadingRefs: RefObject<Map<ItemGroup, HTMLHeadingElement>>;
   showMoreButtons: RefObject<Map<ItemGroup, HTMLButtonElement>>;
   subjectName: (subjectId: string) => string;
-  subjectType: (subjectId: string) => SubjectType | undefined;
+  subject: (subjectId: string) => Subject | undefined;
   userId: string;
   members: Member[];
   membersLoaded: boolean;
@@ -27,7 +27,7 @@ type HomeGroupListProps = {
 
 /** Attention first, then the quieter groups; one reading column, never a grid of cards. */
 export function HomeGroupList(props: HomeGroupListProps) {
-  const { summary, groupData, sectionHeadingRefs, showMoreButtons, subjectName, subjectType, userId, members, membersLoaded, busy } = props;
+  const { summary, groupData, sectionHeadingRefs, showMoreButtons, subjectName, subject, userId, members, membersLoaded, busy } = props;
   const { t, locale } = useI18n();
   const renderGroup = (group: (typeof groups)[number]) => {
     const state = groupData[group.id];
@@ -50,7 +50,7 @@ export function HomeGroupList(props: HomeGroupListProps) {
         group={group.id}
         evaluatedOn={summary.evaluatedOn}
         subjectName={subjectName(item.subjectId)}
-        subjectType={subjectType(item.subjectId)}
+        subject={subject(item.subjectId)}
         locale={locale}
         userId={userId}
         members={members}

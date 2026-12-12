@@ -366,7 +366,10 @@ test('n6. historical completion initializes recurring cycles, history, undo, and
   expect(await serverCompletions(page.request, householdId, fixed.id)).toHaveLength(1);
   expect(await serverCompletions(page.request, householdId, fixed.id)).toMatchObject([{ completedOn: '2025-10-31', cycleAttentionOn: null, nextAttentionOn: '2025-11-30', recurrence: { intervalValue: 1, intervalUnit: 'month', mode: 'fixed' }, undoneAt: null }]);
   await expect(group(page, en['items.group.needs']).getByRole('listitem').filter({ hasText: fixedTitle })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fixedTitle })).toContainText(`1 month · ${en['items.repeatMode.fixed']}`);
+  // The row marks a repeat with a glyph only; the interval and the fixed-or-fluid sentence live in the item detail.
+  const fixedRow = page.getByRole('main').getByRole('listitem').filter({ hasText: fixedTitle });
+  await expect(fixedRow.getByRole('img', { name: en['itemDetail.fact.repeat'] })).toBeVisible();
+  await expect(fixedRow).not.toContainText(en['itemDetail.repeat.fixed']);
 
   await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', fixedTitle) }).click();
   await expect(page.getByRole('heading', { level: 1, name: fixedTitle })).toBeVisible();
@@ -374,6 +377,7 @@ test('n6. historical completion initializes recurring cycles, history, undo, and
   // The detail states each fact once: a visible term and its bare value.
   await expect(page.locator('[data-item-fact="lastDone"] dt')).toHaveText(en['itemDetail.fact.lastDone']);
   await expect(page.locator('[data-item-fact="lastDone"] dd')).toHaveText(dateLabel('2025-10-31'));
+  await expect(page.locator('[data-item-fact="repeat"]')).toContainText(en['itemDetail.repeat.fixed']);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: fixedTitle })).toBeVisible();
   await expect(page.locator('ol').getByRole('listitem')).toHaveCount(1);
@@ -395,8 +399,14 @@ test('n6. historical completion initializes recurring cycles, history, undo, and
   const fluid = await serverItem(page.request, householdId, fluidTitle);
   expect(fluid).toMatchObject({ attentionOn: '2025-11-30', lastCompletedOn: '2025-10-31', recurrence: { intervalValue: 1, intervalUnit: 'month', mode: 'after_completion' } });
   expect(await serverCompletions(page.request, householdId, fluid.id)).toHaveLength(1);
-  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fluidTitle })).toContainText(`1 month · ${en['items.repeatMode.fluid']}`);
-  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fixedTitle })).not.toContainText(en['items.repeatMode.fluid']);
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fluidTitle }).getByRole('img', { name: en['itemDetail.fact.repeat'] })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fluidTitle })).not.toContainText('1 month');
+  // Fixed and fluid stay distinct where the item detail states the mode.
+  await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', fluidTitle) }).click();
+  await expect(page.locator('[data-item-fact="repeat"]')).toContainText(en['itemDetail.repeat.fluid']);
+  await expect(page.locator('[data-item-fact="repeat"]')).not.toContainText(en['itemDetail.repeat.fixed']);
+  await page.getByRole('link', { name: en['nav.home'], exact: true }).click();
+  await waitForSettledHome(page, cadenceHouseholdName);
   await row(page, fluidTitle).getByRole('button', { name: en['items.done'] }).click();
   await expect.poll(async () => (await serverCompletions(page.request, householdId, fluid.id)).length).toBe(2);
   expect(await serverItem(page.request, householdId, fluidTitle)).toMatchObject({ attentionOn: '2026-02-15', lastCompletedOn: today });
