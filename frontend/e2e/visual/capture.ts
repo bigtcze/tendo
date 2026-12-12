@@ -89,10 +89,11 @@ export async function assertDialogsUntransformed(page: Page, label: string) {
   }
 }
 
-export async function capture(page: Page, name: string, width: number, height = 900, fullPage = false, mask: Locator[] = []) {
+export async function capture(page: Page, name: string, width: number, height = 900, fullPage = false, mask: Locator[] = [], { keepFocus = false }: { keepFocus?: boolean } = {}) {
   await page.setViewportSize({ width, height });
   expect(await page.evaluate(() => window.innerWidth), `viewport for ${name}`).toBe(width);
-  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); window.scrollTo(0, 0); });
+  // keepFocus leaves focus where it is for a capture of an open popover: blurring it reads as the reader leaving.
+  await page.evaluate((keep) => { if (!keep && document.activeElement instanceof HTMLElement) document.activeElement.blur(); window.scrollTo(0, 0); }, keepFocus);
   await page.mouse.move(0, 0);
   // Self-hosted Inter must be the rendered font, and the face must be loaded before the pixels are taken.
   await assertInterReady(page, name);

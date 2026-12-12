@@ -81,6 +81,12 @@ export async function signOutFromMenu(page: Page) {
   await page.getByRole('banner').getByRole('button', { name: accountSignOutName }).click();
 }
 
+/** Opens a live item's More actions menu and chooses the row with this name (en `itemDetail.*` or `subjects.*` label). */
+export async function chooseDetailAction(page: Page, name: string, trigger: string = en['itemDetail.moreActions']) {
+  await page.getByRole('button', { name: trigger, exact: true }).click();
+  await page.getByRole('group', { name: trigger, exact: true }).getByRole('button', { name, exact: true }).click();
+}
+
 /**
  * Proves two page boxes never share a pixel: the floating notice must clear the bar it hovers over, and a
  * focused row control must stay clear of the notice. Both boxes come from the live layout, not from classes.

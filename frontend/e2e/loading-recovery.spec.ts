@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
-import { chooseLocale, escapeRegExp, ownedHouseholdTest, required, waitForSettledHouseholdRequests } from './appPage';
+import { chooseDetailAction, chooseLocale, escapeRegExp, ownedHouseholdTest, required, waitForSettledHouseholdRequests } from './appPage';
 import { addDays, linkedPersonId, pragueDate, serverItem } from './itemsApi';
 
 // n18: loading/recovery and household-route locale/layout behavior, on an isolated runner-seeded owner/household.
@@ -79,10 +79,10 @@ test('n18. loading states, no-match recovery, Account language and Czech phone l
     await expect(main.getByRole('heading', { level: 1, name: itemTitle })).toBeVisible();
     await waitForSettledHouseholdRequests(page);
     const editHold = await holdRequest(`**${itemPath}`);
-    await main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(page, en['itemDetail.edit.button']);
     await editHold.hit;
     await expectLoading(en['itemDetail.edit.loading']);
-    await expect(main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true })).toBeDisabled();
+    await expect(main.getByRole('button', { name: en['itemDetail.moreActions'], exact: true })).toHaveAttribute('aria-disabled', 'true');
     editHold.release();
     await expect(main.getByRole('form', { name: en['itemDetail.edit.formLabel'] })).toBeVisible();
     await main.getByRole('form', { name: en['itemDetail.edit.formLabel'] }).getByRole('button', { name: en['items.cancel'], exact: true }).click();

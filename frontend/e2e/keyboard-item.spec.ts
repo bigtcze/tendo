@@ -86,6 +86,9 @@ test('n16. keyboard only: add, complete, undo, open, edit and save an item', asy
   await expect(titleLink).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: originalTitle })).toBeFocused();
+  // Edit lives in the adjacent More actions menu: reach the trigger, open it, then reach Edit as its first row.
+  await pressTabUntil((name) => name === en['itemDetail.moreActions'], 'More actions');
+  await page.keyboard.press('Enter');
   await pressTabUntil((name) => name === en['itemDetail.edit.button'], 'Edit');
   await page.keyboard.press('Enter');
   const editForm = page.getByRole('main').getByRole('form', { name: en['itemDetail.edit.formLabel'] });

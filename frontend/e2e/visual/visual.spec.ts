@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { en } from '../../src/i18n/en';
+import { chooseDetailAction } from '../appPage';
 import { cs } from '../../src/i18n/cs';
 import { assertInterReady, capture } from './capture';
 import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
@@ -179,6 +180,20 @@ async function captureScreen(page: Page, base: string, fullPage = false) {
     await page.setViewportSize({ width, height: 900 });
     await capture(page, `${base}-${width}`, width, 900, fullPage);
   }
+}
+
+/**
+ * Opens the detail's More actions menu for a capture. The capture keeps focus on the trigger (keepFocus), so the
+ * open panel is what gets photographed. Asserts the open panel just before the shot so a closed menu can never be
+ * baselined as the open state.
+ */
+async function openDetailMenu(page: Page) {
+  const trigger = page.getByRole('button', { name: en['itemDetail.moreActions'], exact: true });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const panel = page.locator(`[id="${await trigger.getAttribute('aria-controls')}"]`);
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button', { name: en['itemDetail.edit.button'], exact: true })).toBeVisible();
 }
 
 /** Opens the top bar's account menu and pins it open through capture()'s blur, as openMoreSheet does for More. */
@@ -383,35 +398,49 @@ async function assertDoneInWords(page: Page, locale: 'en' | 'cs', width: number)
   }
 }
 
-// Item detail on a phone: Archive/Restore never floats alone at the right edge of a wrapped band. Below `sm` it
-// takes its own row at the band's left edge, at least 8 px below every other action, with a 44 px target.
-async function assertDetailArchiveRow(page: Page, locale: 'en' | 'cs', label: string) {
+// Item detail on a phone: the one primary and the adjacent action trigger each keep a 44 px target, sit inside the
+// viewport without horizontal overflow, and the open More actions panel keeps every row at 44 px inside the viewport.
+async function assertDetailActionGeometry(page: Page, locale: 'en' | 'cs', label: string, live: boolean) {
   const words = locale === 'cs' ? cs : en;
+  const primaryNames = [words['items.done'], words['subjects.archive'], words['subjects.restore']];
+  const triggerName = words['itemDetail.moreActions'];
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const band = page.locator('main [data-item-actions]');
     await expect(band).toBeVisible();
-    const geometry = await band.evaluate((node, names) => {
-      const box = node.getBoundingClientRect();
-      const buttons = [...node.querySelectorAll('button')].map((button) => ({
-        name: button.textContent?.trim() ?? '', rect: button.getBoundingClientRect(),
-      }));
-      const archive = buttons.find((button) => names.includes(button.name));
-      const others = buttons.filter((button) => button !== archive);
+    const at = `${label} ${locale} ${width}`;
+    const geometry = await band.evaluate((node, { names, trigger }) => {
+      const buttons = [...node.querySelectorAll('button')].filter((button) => button.getClientRects().length > 0);
+      const rects = buttons.map((button) => ({ name: button.textContent?.trim() ?? '', rect: button.getBoundingClientRect() }));
       return {
-        found: archive !== undefined,
-        leftOffset: archive ? Math.abs(archive.rect.left - box.left) : Number.NaN,
-        gapBelowOthers: archive && others.length > 0 ? archive.rect.top - Math.max(...others.map((other) => other.rect.bottom)) : null,
-        heights: buttons.map((button) => Math.round(button.rect.height * 100) / 100),
+        primary: rects.some((button) => names.includes(button.name)),
+        trigger: rects.some((button) => button.name === trigger),
+        heights: rects.map((button) => Math.round(button.rect.height * 100) / 100),
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       };
-    }, [words['subjects.archive'], words['subjects.restore']]);
-    const at = `${label} ${locale} ${width}`;
-    expect(geometry.found, `Archive or Restore in the band at ${at}`).toBe(true);
-    expect(geometry.leftOffset, `Archive starts at the band's left edge at ${at}`).toBeLessThanOrEqual(1);
-    if (geometry.gapBelowOthers !== null) expect(geometry.gapBelowOthers, `Archive sits on its own row below the other actions at ${at}`).toBeGreaterThanOrEqual(8);
+    }, { names: primaryNames, trigger: triggerName });
+    expect(geometry.primary, `primary action visible in the band at ${at}`).toBe(true);
+    // Only a live item has a More actions trigger; a finished or archived item has just its one primary.
+    expect(geometry.trigger, `More actions trigger presence at ${at}`).toBe(live);
     for (const height of geometry.heights) expect(height, `band target height at ${at}`).toBeGreaterThanOrEqual(44);
     expect(geometry.overflow, `no horizontal overflow at ${at}`).toBe(false);
+    if (geometry.trigger) {
+      await page.getByRole('button', { name: triggerName, exact: true }).click();
+      const panel = page.getByRole('group', { name: triggerName, exact: true });
+      const rows = await panel.evaluate((node) => {
+        const viewport = document.documentElement.clientWidth;
+        return [...node.querySelectorAll('button')].map((button) => {
+          const rect = button.getBoundingClientRect();
+          return { height: Math.round(rect.height * 100) / 100, insideViewport: rect.left >= 0 && rect.right <= viewport };
+        });
+      });
+      expect(rows.length, `More actions rows at ${at}`).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.height, `More actions row height at ${at}`).toBeGreaterThanOrEqual(44);
+        expect(row.insideViewport, `More actions row inside the viewport at ${at}`).toBe(true);
+      }
+      await page.keyboard.press('Escape');
+    }
   }
 }
 
@@ -868,8 +897,26 @@ test('Detail open, done and archived', async ({ browser }) => {
   const item = requiredFixture().items[0];
   await page.goto(`/items/${item.id}`);
   await expect(page.getByRole('heading', { level: 1, name: item.title })).toBeVisible();
-  await assertDetailArchiveRow(page, 'en', 'detail-open');
+  await assertDetailActionGeometry(page, 'en', 'detail-open', true);
   await captureScreen(page, 'detail-open', true);
+  // The open menu, captured at both phone and desktop widths: the panel must read as part of the page at each.
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openDetailMenu(page);
+    await capture(page, `detail-menu-${width}`, width, 900, true, [], { keepFocus: true });
+    await page.keyboard.press('Escape');
+  }
+  // The same open menu in the saved dark theme, at both widths.
+  await page.evaluate(() => localStorage.setItem('tendo.theme', 'dark'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openDetailMenu(page);
+    await capture(page, `detail-menu-dark-${width}`, width, 900, true, [], { keepFocus: true });
+    await page.keyboard.press('Escape');
+  }
+  await page.evaluate(() => localStorage.setItem('tendo.theme', 'light'));
   await darkScreen(browser, statePath, `/items/${item.id}`, 'detail', (page) => detailSettled(page, item));
   await page.goto(`/items/${item.id}`);
   const current = await api(page, 'get', `${requiredFixture().apiRoot}/items/${item.id}`);
@@ -878,16 +925,18 @@ test('Detail open, done and archived', async ({ browser }) => {
   const completion = await api(page, 'post', `${requiredFixture().apiRoot}/items/${item.id}/completions`, {}, { 'Idempotency-Key': crypto.randomUUID().replaceAll('-', ''), 'If-Match': etag ?? '' });
   expect(completion.status()).toBe(201);
   await page.reload();
+  // A finished item has no Done and no menu; Archive is its one primary.
   await expect(page.getByRole('button', { name: en['subjects.archive'], exact: true })).toBeVisible();
   await expect(page.locator('main [data-action="detail-done"]')).toHaveCount(0);
-  await assertDetailArchiveRow(page, 'en', 'detail-done-history');
+  await expect(page.getByRole('button', { name: en['itemDetail.moreActions'], exact: true })).toHaveCount(0);
+  await assertDetailActionGeometry(page, 'en', 'detail-done-history', false);
   await captureScreen(page, 'detail-done-history', true);
   const archiveCurrent = await api(page, 'get', `${requiredFixture().apiRoot}/items/${item.id}`);
   const archived = await api(page, 'patch', `${requiredFixture().apiRoot}/items/${item.id}`, { archived: true }, { 'If-Match': archiveCurrent.headers()['etag'] ?? '' });
   expect(archived.status()).toBe(200);
   await page.reload();
   await expect(page.getByRole('button', { name: en['subjects.restore'], exact: true })).toBeVisible();
-  await assertDetailArchiveRow(page, 'en', 'detail-archived');
+  await assertDetailActionGeometry(page, 'en', 'detail-archived', false);
   await captureScreen(page, 'detail-archived', true);
   await context.close();
 });
@@ -898,7 +947,7 @@ test('Edit form and optimistic conflict', async ({ browser }) => {
   await page.goto(`/items/${item.id}`);
   const openEdit = async () => {
     await page.goto(`/items/${item.id}`);
-    await page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(page, en['itemDetail.edit.button']);
     const form = page.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await expect(form).toBeVisible();
     return form;
@@ -1540,8 +1589,10 @@ test('Czech Home, add form and detail', async () => {
     expect(await assertDateOrderFollowsLanguage(page, 'add-cs'), 'Czech add form shows its date field').toBeGreaterThanOrEqual(1);
     // Cancel lives inside the form; the dialog's own close is a separate icon in the header, so no `.first()` is needed.
     await page.getByRole('dialog').getByRole('form').getByRole('button', { name: cs['items.cancel'], exact: true }).click();
-    await page.goto(`/items/${requiredFixture().items[0].id}`);
-    await assertDetailArchiveRow(page, 'cs', 'detail-cs');
+    // items[0] is archived by the English detail test and items[1] is edited by others, so this live item (never
+    // mutated) keeps the Czech guard on the open screen with Done as primary and the More actions trigger.
+    await page.goto(`/items/${requiredFixture().items[3].id}`);
+    await assertDetailActionGeometry(page, 'cs', 'detail-cs', true);
     await captureScreen(page, 'detail-cs', true);
     await context.close();
   } finally {

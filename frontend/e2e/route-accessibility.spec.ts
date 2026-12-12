@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { homeHeadings, ownedHouseholdTest, required, trackInFlightApiFetches } from './appPage';
+import { chooseDetailAction, homeHeadings, ownedHouseholdTest, required, trackInFlightApiFetches } from './appPage';
 import { linkedPersonId, pragueDate, serverCompletions, serverItem } from './itemsApi';
 import { auditContrast, contrastShortfalls, type ContrastAuditRow } from './contrastAudit';
 import { colorString, composite, contrastRatio, parseColor, passesContrastThreshold, type Color } from './contrast';
@@ -423,7 +423,7 @@ routeTest('n21. exploratory accessibility evidence: route semantics, target sizi
     await expectReady(auditPage, routes[1]);
     await openAccessibilityItem(auditPage).click();
     await expect(auditPage.getByRole('heading', { level: 1 })).toBeVisible();
-    await auditPage.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(auditPage, en['itemDetail.edit.button']);
     const editForm = auditPage.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await expect(editForm).toBeVisible();
     const editRows = await measureContrast(auditPage, 'item-edit-form', true);
@@ -433,7 +433,7 @@ routeTest('n21. exploratory accessibility evidence: route semantics, target sizi
     await expectReady(auditPage, routes[1]);
     await openAccessibilityItem(auditPage).click();
     await expect(auditPage.getByRole('heading', { level: 1 })).toBeVisible();
-    await auditPage.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(auditPage, en['itemDetail.edit.button']);
     const darkEditForm = auditPage.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await expect(darkEditForm).toBeVisible();
     await expect(auditPage.locator('html'), 'item edit form dark preference applied').toHaveAttribute('data-theme', 'dark');
@@ -447,7 +447,7 @@ routeTest('n21. exploratory accessibility evidence: route semantics, target sizi
     await expectReady(auditPage, routes[1]);
     await openAccessibilityItem(auditPage).click();
     await expect(auditPage.getByRole('heading', { level: 1 })).toBeVisible();
-    await auditPage.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(auditPage, en['itemDetail.edit.button']);
     const lightEditForm = auditPage.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await lightEditForm.getByRole('button', { name: en['items.cancel'], exact: true }).click();
     await expect(lightEditForm).toHaveCount(0);
