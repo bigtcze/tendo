@@ -236,6 +236,9 @@ async function assertAccountSettled(page: Page, locale: 'en' | 'cs', activeLangu
   const catalog = locale === 'cs' ? cs : en;
   await expect(page.getByRole('heading', { level: 1, name: catalog['account.title'] })).toBeVisible();
   const main = page.getByRole('main');
+  await expect(main.locator('[data-account-identity]')).toContainText(catalog['account.identity.password']);
+  await expect(main.getByRole('heading', { level: 2, name: catalog['account.group.preferences'] })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: catalog['account.group.security'] })).toBeVisible();
   const appearance = main.getByRole('group', { name: catalog['account.appearance.title'] });
   await expect(appearance.getByRole('button', { name: catalog[`account.appearance.${theme}`] })).toHaveAttribute('aria-pressed', 'true');
   await assertSegmentedLayout(appearance, 3);
@@ -1521,7 +1524,7 @@ test('Household pages share one content measure at 1920', async ({ browser }) =>
     ['item detail', `/items/${item.id}`, async () => { await expect(page.getByRole('heading', { level: 1, name: item.title })).toBeVisible(); }],
     ['People and things', '/people', async () => { await expect(page.getByRole('main').locator('[data-subject-name]').first()).toBeVisible(); }],
     ['Members', '/members', async () => { await expect(page.getByRole('main').getByRole('list', { name: en['members.list.title'] })).toBeVisible(); }],
-    ['Account', '/account', async () => { await expect(page.locator('#account-identity-heading')).toBeVisible(); }],
+    ['Account', '/account', async () => { await expect(page.locator('[data-account-identity]')).toBeVisible(); }],
   ];
   const spans: Record<string, { start: number; end: number }> = {};
   const expected: Record<string, { start: number; end: number }> = {};

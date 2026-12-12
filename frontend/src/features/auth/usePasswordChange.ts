@@ -55,6 +55,15 @@ export function usePasswordChange({ signInMethod, onChanged, onSignedOut, onRefu
     if (field === 'confirm') confirmRef.current?.focus();
   }
 
+  /** Empties the entries and the last refusal, so a closed form keeps no typed password and no stale message. */
+  function reset() {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirm('');
+    setFailure(null);
+    setSuccess(false);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pendingRef.current || signInMethod !== 'password') return;
@@ -88,6 +97,6 @@ export function usePasswordChange({ signInMethod, onChanged, onSignedOut, onRefu
 
   return {
     currentPassword, setCurrentPassword, newPassword, setNewPassword, confirm, setConfirm,
-    failure, success, pending, currentRef, newRef, confirmRef, submit,
+    failure, success, pending, currentRef, newRef, confirmRef, submit, reset,
   };
 }

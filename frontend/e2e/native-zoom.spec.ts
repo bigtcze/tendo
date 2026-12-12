@@ -204,7 +204,7 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
       { path: `/items/${itemId}`, name: 'item detail', heading: renamed, ready: deepMain.getByRole('heading', { level: 2, name: en['itemDetail.history'] }), action: deepMain.getByRole('button', { name: en['itemDetail.moreActions'], exact: true }) },
       { path: '/people', name: 'People and things', heading: en['subjects.title'], ready: deepMain.getByRole('listitem').first(), action: deepMain.getByRole('button', { name: en['subjects.add'], exact: true }) },
       { path: '/members', name: 'Members', heading: en['members.title'], ready: deepMain.getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').filter({ hasText: zoomLogin }).first(), action: deepMain.getByRole('button', { name: en['members.invite.action'], exact: true }) },
-      { path: '/account', name: 'Account', heading: en['account.title'], ready: deepMain.getByRole('heading', { level: 2, name: en['account.preferences.title'] }) },
+      { path: '/account', name: 'Account', heading: en['account.title'], ready: deepMain.getByRole('heading', { level: 2, name: en['account.group.preferences'] }) },
     ];
     for (const route of routes) {
       await deep.goto(route.path);

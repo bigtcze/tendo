@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -6,6 +6,8 @@ import { useI18n } from '../../i18n';
 import { fieldFailure, formMessageKey } from './passwordChangeModel';
 import type { Session } from './sessionApi';
 import { usePasswordChange } from './usePasswordChange';
+
+const PANEL_ID = 'account-password-panel';
 
 /** One password entry: the message under it is the only description, and the hint stays in front of the error. */
 function PasswordField({ id, label, name, autoComplete, value, onChange, inputRef, invalid, hint, error }: {
@@ -42,18 +44,19 @@ function PasswordField({ id, label, name, autoComplete, value, onChange, inputRe
   );
 }
 
-/** The local change form. It is only mounted for a password session, so the server can honour every submit. */
-function PasswordForm({ signInMethod, onChanged, onSignedOut, onRefused }: {
-  signInMethod: Session['signInMethod'];
-  onChanged: (session: Session) => void;
-  onSignedOut: () => void;
-  onRefused: () => void;
-}) {
+type Change = ReturnType<typeof usePasswordChange>;
+
+/**
+ * The change form inside the open panel. It mounts when the panel opens, so the current-password field takes focus
+ * first; collapsing unmounts it, and the section clears the entries it held.
+ */
+function PasswordForm({ change, onCancel }: { change: Change; onCancel: () => void }) {
   const { t } = useI18n();
   const {
     currentPassword, setCurrentPassword, newPassword, setNewPassword, confirm, setConfirm,
-    failure, success, pending, currentRef, newRef, confirmRef, submit,
-  } = usePasswordChange({ signInMethod, onChanged, onSignedOut, onRefused });
+    failure, pending, currentRef, newRef, confirmRef, submit,
+  } = change;
+  useEffect(() => { currentRef.current?.focus(); }, [currentRef]);
   const failed = fieldFailure(failure);
   const errorFor = (field: 'current' | 'newPassword' | 'confirm') => (
     failed?.field === field ? t(failed.message) : null
@@ -68,7 +71,7 @@ function PasswordForm({ signInMethod, onChanged, onSignedOut, onRefused }: {
     <form
       aria-label={t('account.password.form.label')}
       onSubmit={(event) => void submit(event)}
-      className="mt-4 grid max-w-md gap-6"
+      className="grid max-w-md gap-6"
       noValidate
     >
       <PasswordField
@@ -105,24 +108,27 @@ function PasswordForm({ signInMethod, onChanged, onSignedOut, onRefused }: {
         invalid={confirmError !== null}
         error={confirmError}
       />
-      {/* Both outcome hosts stay mounted and are display:contents while empty, so the grid keeps its rhythm and a
-          message is never inserted into a live region that did not exist yet. */}
+      {/* The alert host stays mounted and is display:contents while empty, so a message is never inserted into a live
+          region that did not exist yet. */}
       <div role="alert" className="empty:contents">
         {formMessage ? <div className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-small text-danger">{formMessage}</div> : null}
       </div>
-      <div role="status" aria-live="polite" aria-atomic="true" className="empty:contents">
-        {success ? <div className="rounded-xl border border-success bg-success-bg px-4 py-3 text-small text-success">{t('account.password.success')}</div> : null}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+          {pending ? t('account.password.submitting') : t('account.password.submit')}
+        </Button>
+        <Button variant="quiet" disabled={pending} onClick={onCancel} className="w-full sm:w-auto">
+          {t('account.password.cancel')}
+        </Button>
       </div>
-      <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:justify-self-start">
-        {pending ? t('account.password.submitting') : t('account.password.submit')}
-      </Button>
     </form>
   );
 }
 
 /**
- * The password settings section. Only a session that signed in with the password may change it, so the other kinds
- * state plainly why there is no form and what to do instead: the refusal is a fact about this session, not an error.
+ * The password row of the sign-in and security group. Only a session that signed in with the password may change it,
+ * so the other kinds state plainly why there is no button and what to do instead: the refusal is a fact about this
+ * session, not an error. The change form opens inline from a disclosure button.
  */
 export function AccountPasswordSection({ session, onChanged, onSignedOut }: {
   session: Session;
@@ -131,26 +137,73 @@ export function AccountPasswordSection({ session, onChanged, onSignedOut }: {
 }) {
   const { t } = useI18n();
   const [refused, setRefused] = useState(false);
+  const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const canChange = session.signInMethod === 'password' && !refused;
   // A refusal during submit means the session kind changed under the form, which reads like a pre-upgrade session.
   const explanation = session.signInMethod === 'oidc' && !refused
     ? t('account.password.provider')
     : t('account.password.sessionRequired');
+  const expanded = canChange && open;
+  // Set when the panel collapses by the reader's choice or a success; the effect below moves focus once the button
+  // is enabled again, because a focus call made in the same tick would land on the still-disabled button.
+  const returnFocusRef = useRef(false);
+  // The hook stays mounted while the panel is closed, so a change still in flight finishes and hands back its session.
+  const change = usePasswordChange({
+    signInMethod: session.signInMethod,
+    onChanged: (next) => {
+      returnFocusRef.current = true;
+      setOpen(false);
+      onChanged(next);
+    },
+    onSignedOut,
+    onRefused: () => setRefused(true),
+  });
+  useEffect(() => {
+    if (!expanded && returnFocusRef.current) {
+      returnFocusRef.current = false;
+      toggleRef.current?.focus();
+    }
+  }, [expanded]);
+
+  function openForm() {
+    change.reset();
+    setOpen(true);
+  }
+  /** Collapsing empties the entries, so no typed password outlives the panel; focus returns to the button. */
+  function cancel() {
+    change.reset();
+    returnFocusRef.current = true;
+    setOpen(false);
+  }
 
   return (
-    <section aria-labelledby="account-password-heading" className="border-t border-line pt-6">
-      <h2 id="account-password-heading" className="text-h2 text-ink">{t('account.password.title')}</h2>
+    <section aria-labelledby="account-password-heading">
+      <h3 id="account-password-heading" className="text-body font-semibold text-ink">{t('account.password.title')}</h3>
       <p className="mt-1 max-w-prose text-small text-muted">
         {canChange ? t('account.password.body') : explanation}
       </p>
       {canChange ? (
-        <PasswordForm
-          signInMethod={session.signInMethod}
-          onChanged={onChanged}
-          onSignedOut={onSignedOut}
-          onRefused={() => setRefused(true)}
-        />
+        <Button
+          ref={toggleRef}
+          variant="secondary"
+          aria-expanded={expanded}
+          aria-controls={PANEL_ID}
+          disabled={change.pending}
+          onClick={expanded ? cancel : openForm}
+          className="mt-4 w-full sm:w-auto"
+        >
+          {t('account.password.change')}
+        </Button>
       ) : null}
+      {canChange ? (
+        <div id={PANEL_ID} hidden={!expanded} className="mt-4">
+          {expanded ? <PasswordForm change={change} onCancel={cancel} /> : null}
+        </div>
+      ) : null}
+      <div role="status" aria-live="polite" aria-atomic="true" className="empty:contents">
+        {change.success ? <div className="mt-4 rounded-xl border border-success bg-success-bg px-4 py-3 text-small text-success">{t('account.password.success')}</div> : null}
+      </div>
     </section>
   );
 }

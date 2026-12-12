@@ -364,11 +364,12 @@ describe('account screen', () => {
     });
     window.history.replaceState(null, '', '/account');
     renderApp();
-    expect(await screen.findByText('You’re signed in as anna.')).toBeVisible();
+    expect(await screen.findByText('Signed in with a password')).toBeVisible();
     const main = screen.getByRole('main');
-    expect(within(main).getByRole('heading', { level: 2, name: 'Appearance' })).toBeVisible();
-    expect(within(main).getByRole('heading', { level: 2, name: 'Language' })).toBeVisible();
+    expect(within(main).getByRole('heading', { level: 3, name: 'Appearance' })).toBeVisible();
+    expect(within(main).getByRole('heading', { level: 3, name: 'Language' })).toBeVisible();
     // V5-08: the one password form on Account is the local change form; no manual sign-in linking came back.
+    await userEvent.click(within(main).getByRole('button', { name: en['account.password.change'] }));
     expect(within(within(main).getByRole('form', { name: en['account.password.form.label'] })).getByLabelText('Current password')).toBeVisible();
     expect(within(main).queryByRole('button', { name: /Connect/ })).not.toBeInTheDocument();
     expect(within(main).queryByRole('heading', { name: /sign-in with/i })).not.toBeInTheDocument();

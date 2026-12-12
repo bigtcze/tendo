@@ -80,7 +80,7 @@ test('n15. responsive: every household route fits 320, 360, 390, 768, 1024 and 1
     await page.goto('/account');
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
     // Account is settings only since one-click provider sign-in retired the pairing section.
-    await check(`Account ${width}`, [], [main.getByRole('heading', { level: 2, name: en['account.identity.title'] }), main.getByText(en['account.signedInAs'].replace('{login}', responsiveLogin))]);
+    await check(`Account ${width}`, [], [main.locator('[data-account-identity]').getByText(responsiveLogin, { exact: true }), main.getByRole('heading', { level: 2, name: en['account.group.preferences'] })]);
 
     // SPA routes must also work as direct deep links after a reload and remain traversable
     // through the browser history. Every implemented signed-in route is sampled at each width;

@@ -1,10 +1,10 @@
 # Your account and sign-in
 
-Choose **Account** in the household navigation to open **Your account** and see which login you are signed in with. On phones and tablets, household destinations are in a bar at the bottom of the screen; on computers they are in a sidebar on the left. To sign out, select your initial at the right of the top bar (on computers it also shows your login) and choose **Sign out**; the same menu says which account you are signed in as and opens **Account settings**. If your session ends, Tendo returns you to sign-in and says so; unsaved drafts are not kept.
+Choose **Account** in the household navigation to open **Your account**. It shows the login you are signed in with and whether you signed in with a password or single sign-on. On phones and tablets, household destinations are in a bar at the bottom of the screen; on computers they are in a sidebar on the left. To sign out, select your initial at the right of the top bar (on computers it also shows your login) and choose **Sign out**; the same menu says which account you are signed in as and opens **Account settings**. If your session ends, Tendo returns you to sign-in and says so; unsaved drafts are not kept.
 
 ## Changing your password
 
-In **Your account** you can replace the password you sign in with. Tendo asks for the password you use now and for the new one. The new password must be 15 to 128 characters.
+In **Your account**, under **Sign-in and security**, select **Change password** to open the form inside that row. Tendo asks for the password you use now and for the new one. The new password must be 15 to 128 characters. **Cancel** closes the form without changing anything.
 
 After the change, every other browser and device signed in to your account is signed out and has to sign in again with the new password. The browser where you made the change stays signed in. The same happens when an administrator resets your password through a reset link, or when whoever runs your Tendo installation sets a new password for you from the host.
 
@@ -53,7 +53,7 @@ If whoever runs your Tendo installation has switched AI apps off, your connected
 
 ## Appearance and language
 
-In **Your account**, choose **Appearance** to match this device, or select **Light** or **Dark**. The explicit choice is saved in this browser only. Under **Language**, choose English or Čeština; you can also change the language in the footer.
+Under **Preferences** in **Your account**, **Appearance** matches this device, or you can select **Light** or **Dark**. The explicit choice is saved in this browser only. **Language** lets you choose English or Čeština; you can also change the language in the footer.
 
 ## Sign in with your identity provider
 

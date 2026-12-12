@@ -31,7 +31,7 @@ routeTest('n21. exploratory accessibility evidence: route semantics, target sizi
     { path: '/items', name: 'all-items', heading: en['allItems.title'], content: (target) => target.getByRole('region', { name: en['allItems.results'] }).getByRole('listitem').filter({ has: target.getByRole('link', { name: 'Accessibility route edit target', exact: true }) }) },
     { path: '/people', name: 'people', heading: en['subjects.title'], content: (target) => target.getByRole('main').getByRole('listitem').filter({ hasText: 'R'.repeat(64) }) },
     { path: '/members', name: 'members', heading: en['members.title'], content: (target) => target.getByRole('main').getByRole('list').getByRole('listitem').filter({ hasText: 'route_a11y_member_fixture' }) },
-    { path: '/account', name: 'account', heading: en['account.title'], content: (target) => target.getByRole('main').getByRole('heading', { level: 2, name: en['account.identity.title'] }) },
+    { path: '/account', name: 'account', heading: en['account.title'], content: (target) => target.getByRole('main').locator('[data-account-identity]') },
   ];
   // A route is ready when its h1 and route-specific content are shown and no loading status remains.
   const loadingTexts = [...new Set([en['app.loading'], en['home.loading'], en['items.loading'], en['members.loading'], en['subjects.loading']])];
