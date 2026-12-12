@@ -21,7 +21,7 @@ gone). Headings are 700, row titles 600, body 400, controls 600.
 
 | Item | Value |
 | --- | --- |
-| Package | `@fontsource-variable/inter` pinned exactly to `5.3.0` (dependency, not devDependency) |
+| Package | `@fontsource-variable/inter` pinned exactly to `5.3.1` (dependency, not devDependency) |
 | License | SIL Open Font License 1.1 (upstream Inter Project Authors); canonical text in [`frontend/public/fonts/INTER-OFL-LICENSE.txt`](../../frontend/public/fonts/INTER-OFL-LICENSE.txt), copied by Vite to `/fonts/INTER-OFL-LICENSE.txt` in the production build and served as `text/plain` |
 | Axis | `wght` 100–900 variable; no italic face is shipped because the UI never renders italic text |
 | Subsets | `latin` (48,256 B) and `latin-ext` (85,068 B); only these two `@font-face` rules are declared in `frontend/src/fonts.css` |

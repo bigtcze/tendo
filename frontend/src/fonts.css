@@ -1,6 +1,6 @@
 /*
  * Self-hosted Inter Variable (SIL Open Font License 1.1), pinned through the exact
- * @fontsource-variable/inter 5.3.0 dependency. Only the two subsets that Czech and English need are
+ * @fontsource-variable/inter 5.3.1 dependency. Only the two subsets that Czech and English need are
  * declared: latin (English) and latin-ext (ě š č ř ž ý á í é ů ú …). The package ships one CSS file per
  * axis/subset combination rather than per-subset files, so these two faces are declared here instead of
  * importing its seven-subset wght.css; the woff2 files are still resolved and hashed by the Vite build.
