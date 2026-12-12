@@ -59,6 +59,8 @@ route whose smallest visible text is under 12 px.
 
 ### Phone list rows (V4-17)
 
+_(Superseded by #718: row metadata is now date/state, subject, then responsible when meaningful; last done, interval and mode moved to the item detail with a compact repeat mark in the row; desktop All items rows use one line.)_
+
 - One markup tree at every width: subject tile, title link, then one metadata line. Below `xl` the
   subject pill and every real fact flow inline on that wrapping line — the pill, then the fact the
   desktop status column shows, then the remaining facts — so a row is a title plus one or two

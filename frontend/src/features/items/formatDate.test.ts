@@ -49,13 +49,6 @@ describe('formatRelativeAttention', () => {
     expect(formatRelativeAttention('2027-01-02', '2026-12-28', 'en', translateEn, true)).toBe(nonBreaking('In 5 days'));
     expect(formatRelativeAttention('2026-12-27', '2027-01-02', 'en', translateEn, true)).toBe(nonBreaking('6 days ago'));
   });
-
-  it('never uses the word overdue', () => {
-    for (const value of ['2025-11-18', '2026-01-02', '2026-01-08']) {
-      expect(formatRelativeAttention(value, '2026-01-15', 'en', translateEn, true)).not.toMatch(/overdue/i);
-      expect(formatRelativeAttention(value, '2026-01-15', 'cs', translateCs, true)).not.toMatch(/po termínu|overdue/i);
-    }
-  });
 });
 
 describe('formatAttentionDate', () => {

@@ -52,6 +52,7 @@ tokens=`v4-design-system.md` (V4-02)
   already in that column. Nothing is suppressed. The normal title link keeps
   its text selectable; its one-line layout box carries a 44 px pointer target
   through compensated vertical padding. A one-line row measures 56 px at 1440.
+  _(Superseded by #718: row metadata is now date/state, subject, then responsible when meaningful; last done, interval and mode moved to the item detail with a compact repeat mark in the row; desktop All items rows use one line.)_
 
 ## Deliberate deviations
 

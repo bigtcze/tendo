@@ -33,7 +33,7 @@ surfaces moved.
   one value (`itemState`), so an open upcoming item reads "Attention date …" with the mint coming-up tile
   and calendar icon instead of claiming "Needs attention". The "Showing 1–4 of 4" line is a 16 px 600
   small heading above the list, the cursor pager keeps its named navigation, and empty/no-match/error/
-  loading and the archived listing use the same composition.
+  loading and the archived listing use the same composition. _(Superseded by #718: row metadata is now date/state, subject, then responsible when meaningful; last done, interval and mode moved to the item detail with a compact repeat mark in the row; desktop All items rows use one line.)_
 - **Item create and edit** (`AddItemPanel.tsx`, `ItemForm.tsx`, `ItemFormFields.tsx`,
   `ItemEditConflictSummary.tsx`): the form is one surface divided by hairlines into everyday fields
   (title, subject, attention date), the Repeat row, who is looking after it, and the collapsed notes.
@@ -126,6 +126,7 @@ surfaces moved.
   icon, that an item with no dates/repeat/responsible/notes renders no facts surface, the state pill and
   the facts order inside `[data-item-facts]`, and that Done is the only filled primary action in the
   action band. All subject, form, dialog and primitive suites pass untouched.
+- _(Superseded by #718: row metadata is now date/state, subject, then responsible when meaningful; last done, interval and mode moved to the item detail with a compact repeat mark in the row; desktop All items rows use one line.)_
 - Playwright visual suite: measures a two-line All items row at 1440 (48–58 px, chosen structurally from
   the rows that carry pill + state + responsible and no recurrence), asserts that the four desktop filter
   selects share one row, asserts at 320 and 390 in both locales that the "Filters" disclosure and the reset
