@@ -1082,8 +1082,11 @@ describe('Home items', () => {
       expect(row).not.toHaveTextContent('stays on the planned dates');
       expect(within(row).getByRole('img', { name: 'Repeats' })).toBeVisible();
       expect(row).toHaveTextContent('Looked after by petr');
-      // A date more than six days before the business day reads "Since"; a later date is the bare date.
-      expect(row).toHaveTextContent(title === 'Facts upcoming' ? 'Mar 2' : 'Since Jan 2');
+      // Only an open needs-attention row reads "Since" for a date more than six days back. The other groups keep the
+      // bare date, so a paused or waiting row never claims it has been paused or waiting since that day.
+      if (title === 'Facts needs') expect(row).toHaveTextContent('Since Jan 2');
+      else expect(row).not.toHaveTextContent('Since');
+      expect(row).toHaveTextContent(title === 'Facts upcoming' ? 'Mar 2' : 'Jan 2');
     }
   });
 
@@ -1101,6 +1104,9 @@ describe('Home items', () => {
     // One element per fact, and one wording per fact: nothing is rendered twice for a second width.
     expect([...needs.querySelectorAll('[data-item-fact]')].map((fact) => fact.getAttribute('data-item-fact')))
       .toEqual(['attention']);
+    // The row stays lean: its DOM is the Done control, the title link, one metadata line of three units, the repeat
+    // glyph and the icons. Measured at 31 elements for this fixture; the bound allows one element of slack.
+    expect(needs.querySelectorAll('*').length).toBeLessThanOrEqual(32);
     // The line has one unit per fact: date (with the repeat glyph inside it), subject and responsibility.
     expect(needs.querySelectorAll('[data-item-meta-unit]')).toHaveLength(3);
     expect(needs.querySelector('[data-item-repeat]')!.closest('[data-item-meta-unit]')).toBe(needs.querySelector('[data-item-fact="attention"]')!.closest('[data-item-meta-unit]'));
@@ -1125,10 +1131,15 @@ describe('Home items', () => {
     app();
     const row = (await screen.findByText('Space needs')).closest('li')!;
     await waitFor(() => expect(row).toHaveTextContent('Looked after by petr'));
-    // Each unit leads with its own dot, so the copied text keeps the facts apart and in reading order.
+    // The text a user copies or a screen reader reads: real word boundaries between the facts, in reading order.
+    // The dots are decorative separators, so the boundary that matters is the space between one fact and the next.
     const meta = row.querySelector('[data-item-meta]')!;
-    const units = [...meta.querySelectorAll('[data-item-meta-unit]')].map((unit) => unit.textContent!.replaceAll('\u00a0', ' '));
-    expect(units).toEqual(['·Since Jan 2', '·Anna', '·Looked after by petr']);
+    const text = meta.textContent!.replaceAll('\u00a0', ' ').replaceAll('·', '');
+    expect(text.replace(/\s+/g, ' ').trim()).toBe('Since Jan 2 Anna Looked after by petr');
+    expect(text).not.toMatch(/\S(Since|Anna|Looked)/);
+    // The line stays flex for wrapping, so the space lives inside each unit after its content, where flex keeps it.
+    expect(meta.className).toContain('flex');
+    expect([...meta.querySelectorAll('[data-item-meta-unit]')].every((unit) => unit.textContent!.endsWith(' '))).toBe(true);
     expect(row).not.toHaveTextContent('Last done');
   });
 

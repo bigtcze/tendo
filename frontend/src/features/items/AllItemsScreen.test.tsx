@@ -344,6 +344,7 @@ describe('All items', () => {
       makeItem(1, { title: 'Overdue result', attentionOn: '2025-11-18', attention: 'needs_attention' }),
       makeItem(2, { title: 'Upcoming result', attentionOn: '2026-02-15', attention: 'upcoming' }),
       makeItem(3, { title: 'Paused result', attentionOn: '2026-03-01', attention: 'upcoming', workflowState: 'paused' }),
+      makeItem(4, { title: 'Waiting past result', attentionOn: '2025-11-18', attention: 'upcoming', workflowState: 'waiting' }),
     ]);
     const row = (title: string) => within(within(screen.getByRole('main')).getByText(title).closest('li')!);
     // A needs-attention date beyond the six-day window reads "Since …"; the state word leads it.
@@ -352,6 +353,9 @@ describe('All items', () => {
     expect(row('Upcoming result').getByText('Feb 15')).toBeVisible();
     expect(row('Upcoming result').queryByText(/Needs attention/)).not.toBeInTheDocument();
     expect(row('Paused result').getByText('Paused · Mar 1')).toBeVisible();
+    // A past date on a waiting item is not "since": the state says waiting, the date is only a date.
+    expect(row('Waiting past result').getByText('Waiting · Nov 18, 2025')).toBeVisible();
+    expect(row('Waiting past result').queryByText(/Since/)).not.toBeInTheDocument();
   });
 
   it('lists archived rows with the same archived words and state value the detail pill uses', async () => {
@@ -464,7 +468,8 @@ describe('All items', () => {
     await openAllItems([makeItem(1, { title: 'Two facts', responsibleUserId: null, recurrence: null })]);
     const metadata = within(screen.getByRole('main')).getByText('Two facts').closest('li')!.querySelector('[data-item-meta]')!;
     expect(metadata.querySelectorAll('[data-item-meta-unit]')).toHaveLength(2);
-    expect(metadata.textContent).toBe('·Needs attention·Café');
+    // Each unit ends with a real space, so the copied text keeps the facts apart; the dot is the only hidden part.
+    expect(metadata.textContent).toBe('·Needs attention ·Café ');
   });
 
   it('renders compact rows with a 44px title target, the subject type icon and the state in words', async () => {

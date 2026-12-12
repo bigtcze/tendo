@@ -43,15 +43,16 @@ function dayDifference(value: string, evaluatedOn: string): number {
 
 /**
  * The attention date as a person says it. Within six days either side of the business day it is a natural phrase
- * ("Today", "Tomorrow", "In 3 days", "2 days ago"), capitalised because it may start a row. An older date reads
- * "Since {date}" and a later one is the bare date, which the calendar icon already marks as a date.
+ * ("Today", "Tomorrow", "In 3 days", "2 days ago"), capitalised because it may start a row. Beyond that window an
+ * open needs-attention item reads "Since {date}" when the date is past, since the attention has waited that long.
+ * Any other item, and any later date, reads the bare date: "paused since" would say something the data does not.
  */
-export function formatRelativeAttention(value: string, evaluatedOn: string, locale: string, t: Translate): string {
+export function formatRelativeAttention(value: string, evaluatedOn: string, locale: string, t: Translate, needsAttention: boolean): string {
   const days = dayDifference(value, evaluatedOn);
   if (Math.abs(days) <= RELATIVE_DAYS) {
     const phrase = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');
     return nonBreaking(phrase.charAt(0).toLocaleUpperCase(locale) + phrase.slice(1));
   }
-  if (days > RELATIVE_DAYS) return formatAttentionDate(value, evaluatedOn, locale);
-  return nonBreaking(t('items.needsSinceCompact', { date: formatAttentionDate(value, evaluatedOn, locale) }));
+  if (days < 0 && needsAttention) return nonBreaking(t('items.needsSinceCompact', { date: formatAttentionDate(value, evaluatedOn, locale) }));
+  return formatAttentionDate(value, evaluatedOn, locale);
 }

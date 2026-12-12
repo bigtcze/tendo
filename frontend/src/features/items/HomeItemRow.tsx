@@ -97,7 +97,7 @@ function homeDateFact(item: Item, group: ItemGroup, evaluatedOn: string, locale:
   return <span data-item-fact="attention" className="inline-flex max-w-full items-center gap-1 [overflow-wrap:anywhere]">
     <Icon className={`inline-block size-3.5 shrink-0 ${attention ? 'text-needs-attention' : 'text-muted'}`} />
     <span className={attention ? 'font-semibold text-needs-attention' : undefined}>
-      {formatRelativeAttention(item.attentionOn, evaluatedOn, locale, t)}
+      {formatRelativeAttention(item.attentionOn, evaluatedOn, locale, t, group === 'needs')}
     </span>
   </span>;
 }

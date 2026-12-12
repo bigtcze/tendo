@@ -10,7 +10,7 @@
 | Measure | All Home content (notices, overview, Add, groups) is bounded to `max-w-3xl` (48rem) inside the signed-in shell; rows can shrink and wrap. | Keeps title and Done close together and avoids the previous wide white panel. |
 | Group navigation | Two or more populated groups produce quiet sand pill links with a muted count and 44px hit area, in one horizontally scrollable row without scroll snapping. A 4px inset on every side keeps each focus outline unclipped. Links focus existing group headings; fewer than two groups hides the overview. | Keeps the in-page navigation contract without competing with Add. Snapping would pull a focused chip back to a clipped position. |
 | Add | One stable Add item button sits before the groups. On empty Home the same button sits directly above the EmptyState message, and EmptyState does not contain it. | One primary action, a clear next step, and focus that stays on the same button whether Home is empty or populated. |
-| Date | Attention dates omit the year when it matches the server's `evaluatedOn` year; cross-year dates include it. Formatting stays locale-aware and date-only values remain UTC-stable. | Dates scan faster without a relative phrase that can read unnaturally in sentence contexts. |
+| Date | Attention dates omit the year when it matches the server's `evaluatedOn` year; cross-year dates include it. Formatting stays locale-aware and date-only values remain UTC-stable. _(Superseded by #718, which uses relative phrases within six days of `evaluatedOn`.)_ | Dates scan faster without a relative phrase that can read unnaturally in sentence contexts. |
 | Row | Strong, non-underlined title; one visible supporting scan line (subject, attention date, responsible person) plus a visible secondary line for last done and repeat mode when present. | Preserve subject/assignment information in both the visual and accessibility trees without hiding recurrence/history. |
 | Done | Keep the visible labelled Done button and title-inclusive accessible name, minimum 44px target, `data-action="done"`, and existing completion/Undo/focus lifecycle. | The meaning is immediately recognizable and interaction remains one tap. |
 | States | Decorative skeletons paired with real status text; retry uses the shared Notice primitive; empty state uses EmptyState. | Reuses V3-06 semantic primitives and keeps feedback actionable. |
@@ -41,7 +41,7 @@ At 1440px, all groups stack in one 48rem column beside the navigation rail. The 
 - Error: Notice tone=error with retry; rows remain absent on initial failed group load as before.
 - Populated: counts remain server-summary counts; home queries and summary-count behavior are unchanged.
 - Completion: Done and Undo behavior, NoticeRegion focus, uncertain retry, and focus fallback remain in existing hooks.
-- Attention dates: same-year dates use locale short month/day; cross-year dates include year. The server summary's `evaluatedOn` is the reference year, not a client clock.
+- Attention dates: same-year dates use locale short month/day; cross-year dates include year. The server summary's `evaluatedOn` is the reference year, not a client clock. _(Superseded by #718: within six days of `evaluatedOn` a date reads as a phrase such as "Tomorrow".)_
 
 ## Dark readiness
 

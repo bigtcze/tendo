@@ -27,26 +27,33 @@ describe('formatRelativeAttention', () => {
     { value: '2026-01-21', english: 'In 6 days', czech: 'Za 6 dní' },
     { value: '2026-01-09', english: '6 days ago', czech: 'Před 6 dny' },
   ])('reads a date inside the six-day window as a phrase ($value)', ({ value, english, czech }) => {
-    expect(formatRelativeAttention(value, '2026-01-15', 'en', translateEn)).toBe(nonBreaking(english));
-    expect(formatRelativeAttention(value, '2026-01-15', 'cs', translateCs)).toBe(nonBreaking(czech));
+    expect(formatRelativeAttention(value, '2026-01-15', 'en', translateEn, true)).toBe(nonBreaking(english));
+    expect(formatRelativeAttention(value, '2026-01-15', 'cs', translateCs, true)).toBe(nonBreaking(czech));
   });
 
   it('switches to the date one day beyond the window, on both sides', () => {
-    // Seven days ahead is the bare date; seven days back is the "Since" wording.
-    expect(formatRelativeAttention('2026-01-22', '2026-01-15', 'en', translateEn)).toBe(`Jan${NBSP}22`);
-    expect(formatRelativeAttention('2026-01-08', '2026-01-15', 'en', translateEn)).toBe(nonBreaking('Since Jan 8'));
-    expect(formatRelativeAttention('2026-01-08', '2026-01-15', 'cs', translateCs)).toBe(nonBreaking(translateCs('items.needsSinceCompact', { date: '8. 1.' })));
+    // Seven days ahead is the bare date; seven days back is the "Since" wording for an open needs-attention item.
+    expect(formatRelativeAttention('2026-01-22', '2026-01-15', 'en', translateEn, true)).toBe(`Jan${NBSP}22`);
+    expect(formatRelativeAttention('2026-01-08', '2026-01-15', 'en', translateEn, true)).toBe(nonBreaking('Since Jan 8'));
+    expect(formatRelativeAttention('2026-01-08', '2026-01-15', 'cs', translateCs, true)).toBe(nonBreaking(translateCs('items.needsSinceCompact', { date: '8. 1.' })));
+  });
+
+  it('never says "since" for a past date unless the item needs attention', () => {
+    // Paused, waiting and in-progress items keep the bare date: "paused since" would claim a fact the data lacks.
+    expect(formatRelativeAttention('2026-01-08', '2026-01-15', 'en', translateEn, false)).toBe(`Jan${NBSP}8`);
+    expect(formatRelativeAttention('2026-01-08', '2026-01-15', 'cs', translateCs, false)).toBe(`8.${NBSP}1.`);
+    expect(formatRelativeAttention('2025-11-18', '2026-01-15', 'en', translateEn, false)).toBe(`Nov${NBSP}18,${NBSP}2025`);
   });
 
   it('counts across a year boundary from the business day', () => {
-    expect(formatRelativeAttention('2027-01-02', '2026-12-28', 'en', translateEn)).toBe(nonBreaking('In 5 days'));
-    expect(formatRelativeAttention('2026-12-27', '2027-01-02', 'en', translateEn)).toBe(nonBreaking('6 days ago'));
+    expect(formatRelativeAttention('2027-01-02', '2026-12-28', 'en', translateEn, true)).toBe(nonBreaking('In 5 days'));
+    expect(formatRelativeAttention('2026-12-27', '2027-01-02', 'en', translateEn, true)).toBe(nonBreaking('6 days ago'));
   });
 
   it('never uses the word overdue', () => {
     for (const value of ['2025-11-18', '2026-01-02', '2026-01-08']) {
-      expect(formatRelativeAttention(value, '2026-01-15', 'en', translateEn)).not.toMatch(/overdue/i);
-      expect(formatRelativeAttention(value, '2026-01-15', 'cs', translateCs)).not.toMatch(/po termínu|overdue/i);
+      expect(formatRelativeAttention(value, '2026-01-15', 'en', translateEn, true)).not.toMatch(/overdue/i);
+      expect(formatRelativeAttention(value, '2026-01-15', 'cs', translateCs, true)).not.toMatch(/po termínu|overdue/i);
     }
   });
 });

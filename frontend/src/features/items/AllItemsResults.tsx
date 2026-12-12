@@ -58,7 +58,7 @@ function stateFact(item: Item, evaluatedOn: string, locale: string, t: Translate
   const state = itemState(item);
   const finished = item.done || item.archived;
   const date = item.attentionOn
-    ? finished ? t('items.rowAttentionDate', { date: formatDate(item.attentionOn, locale) }) : formatRelativeAttention(item.attentionOn, evaluatedOn, locale, t)
+    ? finished ? t('items.rowAttentionDate', { date: formatDate(item.attentionOn, locale) }) : formatRelativeAttention(item.attentionOn, evaluatedOn, locale, t, state === 'needs')
     : null;
   const label = state === 'upcoming' ? null : t(itemStateLabel(item));
   const text = [label, date].filter(Boolean).join(' · ');
