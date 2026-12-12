@@ -915,8 +915,8 @@ describe('Home items', () => {
     await screen.findByText('Need now');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
     expect(headings).toEqual(['Needs attention 1 item', 'In progress 1 item', 'Waiting 1 item', 'Coming up 1 item', 'Paused 1 item']);
-    // One attention wording for every group: the row names the date as an attention date, in local-day form.
-    expect(screen.getByText('Attention date Nov 1')).toBeVisible();
+    // A future date beyond the six-day window is the bare date: the calendar icon already marks it as a date.
+    expect(screen.getByText('Nov 1')).toBeVisible();
     const rows = screen.getByRole('main').querySelectorAll('li[data-item-id]');
     expect([...rows].map((row) => row.querySelector('[data-item-title]')?.textContent)).toEqual(['Need now', 'Started', 'Waiting item', 'Future item', 'Paused item']);
   });
@@ -938,7 +938,7 @@ describe('Home items', () => {
     expect(stack!.querySelector('li[data-item-id]')).toHaveClass('flex');
   });
 
-  it('shows calm row date, last-done, and assignee metadata and loads members once', async () => {
+  it('shows calm row date and responsibility, and loads members once', async () => {
     const entries = [
       item({ id: 'needs-date', title: 'Needs date', attentionOn: '2025-12-03', lastCompletedOn: '2025-12-01', responsibleUserId: session().userId }),
       item({ id: 'progress-date', title: 'In progress date', workflowState: 'in_progress', attentionOn: '2026-03-04', responsibleUserId: 'u-2' }),
@@ -952,17 +952,18 @@ describe('Home items', () => {
     const needs = await screen.findByRole('link', { name: 'Open item Needs date' });
     const needsRow = needs.closest('li')!;
     await waitFor(() => expect(needsRow).toHaveTextContent('Looked after by you'));
-    // The group heading already says "Needs attention", so the row names only the date.
+    // The group heading already says "Needs attention", so the row names only the date, since when.
     expect(needsRow).toHaveTextContent('Since Dec 3');
-    expect(needsRow).toHaveTextContent('Last done Dec 1, 2025');
+    expect(needsRow).not.toHaveTextContent('Last done');
     expect(needsRow).toHaveTextContent('Looked after by you');
     const progressRow = screen.getByText('In progress date').closest('li')!;
     await waitFor(() => expect(progressRow).toHaveTextContent('Looked after by petr'));
-    // Home and All items share one wording: the product says "attention date", never "due".
-    expect(progressRow).toHaveTextContent('Attention date Mar 4');
-    expect(screen.getByText('Waiting date').closest('li')).toHaveTextContent('Attention date Mar 5');
-    expect(screen.getByText('Paused date').closest('li')).toHaveTextContent('Attention date Mar 6');
-    expect(screen.getByText('Upcoming date').closest('li')).toHaveTextContent('Attention date Feb 3');
+    // Every other group names the same date form: the bare date, marked by the calendar icon, never "due".
+    expect(progressRow).toHaveTextContent('Mar 4');
+    expect(progressRow).not.toHaveTextContent('Attention date');
+    expect(screen.getByText('Waiting date').closest('li')).toHaveTextContent('Mar 5');
+    expect(screen.getByText('Paused date').closest('li')).toHaveTextContent('Mar 6');
+    expect(screen.getByText('Upcoming date').closest('li')).toHaveTextContent('Feb 3');
     const noDateRow = screen.getByText('No attention date').closest('li')!;
     const needsGroup = screen.getByRole('heading', { level: 2, name: 'Needs attention 2 items' }).closest('section')!;
     expect(needsGroup).toBeVisible();
@@ -974,9 +975,9 @@ describe('Home items', () => {
   });
 
   it.each([
-    { locale: 'en', fixed: '1 year · stays on the planned dates', fluid: '3 months · counted from when it’s done' },
-    { locale: 'cs', fixed: '1 rok · podle harmonogramu', fluid: '3 měsíce · od dokončení' },
-  ])('says on each repeating row whether the next date keeps the plan or follows completion ($locale)', async ({ locale, fixed, fluid }) => {
+    { locale: 'en', repeats: 'Repeats' },
+    { locale: 'cs', repeats: 'Opakování' },
+  ])('marks each repeating row with a glyph named "$repeats" and leaves the interval to the item detail ($locale)', async ({ locale, repeats }) => {
     if (locale === 'cs') localStorage.setItem('tendo.locale', 'cs');
     const entries = [
       item({ id: 'fixed', title: 'Fixed repeat', recurrence: { intervalValue: 1, intervalUnit: 'year', mode: 'fixed' } }),
@@ -986,9 +987,13 @@ describe('Home items', () => {
     installFakeServer({ ...routes, ...itemRoutes(base, entries), [subjectList]: subjects, [memberList]: memberPage() });
     app();
     const fixedRow = (await screen.findByText('Fixed repeat')).closest('li')!;
-    expect(within(fixedRow).getByText(fixed)).toBeVisible();
-    expect(within(screen.getByText('Fluid repeat').closest('li')!).getByText(fluid)).toBeVisible();
-    expect(screen.getByText('One-off').closest('li')!.textContent).not.toMatch(/Repeats|Opakuje|planned|plánované|done ·|dokončení/);
+    const fluidRow = screen.getByText('Fluid repeat').closest('li')!;
+    expect(within(fixedRow).getByRole('img', { name: repeats })).toBeVisible();
+    expect(within(fluidRow).getByRole('img', { name: repeats })).toBeVisible();
+    expect(within(screen.getByText('One-off').closest('li')!).queryByRole('img', { name: repeats })).toBeNull();
+    // Neither the interval nor the fixed-or-fluid sentence is on a row any more; the item detail states both.
+    expect(fixedRow.textContent).not.toMatch(/1 year|1 rok|planned|plánovan|podle harmonogramu/);
+    expect(fluidRow.textContent).not.toMatch(/3 months|3 měsíce|counted from|od dokončení/);
   });
 
   it('names the screen Overview without repeating the household in the window title', async () => {
@@ -1042,20 +1047,23 @@ describe('Home items', () => {
     expect(await icon('Flea treatment')).toBe('pet');
     expect(await icon('Paint the shed')).toBe('custom');
     const passport = (await screen.findByText('Passport')).closest('li')!;
-    expect(passport).toHaveTextContent('Since Mar 2');
+    // The attention date is three days before the business day, so it is a relative phrase, not a calendar date.
+    expect(passport).toHaveTextContent('3 days ago');
     expect(passport).toHaveTextContent('Anna');
     expect(within(passport).getByRole('button', { name: 'Done: Passport' })).toBeVisible();
     const filter = (await screen.findByText('Water filter')).closest('li')!;
-    expect(filter).toHaveTextContent('Last done Jan 2, 2026');
-    expect(filter).toHaveTextContent('3 months');
+    expect(filter).not.toHaveTextContent('Last done');
+    expect(filter).not.toHaveTextContent('3 months');
+    expect(within(filter).getByRole('img', { name: 'Repeats' })).toBeVisible();
     const service = (await screen.findByText('Car service')).closest('li')!;
-    expect(service).toHaveTextContent('Attention date Mar 4');
+    expect(service).toHaveTextContent('Yesterday');
     const flea = (await screen.findByText('Flea treatment')).closest('li')!;
-    expect(flea).toHaveTextContent('1 month · counted from when it’s done');
+    expect(within(flea).getByRole('img', { name: 'Repeats' })).toBeVisible();
+    expect(flea).not.toHaveTextContent('counted from');
     expect(flea).not.toHaveTextContent('Looked after by');
   });
 
-  it('keeps recurrence, last done, attention date and responsible as independent visible facts', async () => {
+  it('keeps the date, responsibility and repeat glyph as separate facts, and leaves last done to the item detail', async () => {
     const extra = { attentionOn: '2026-01-02', lastCompletedOn: '2025-12-02', recurrence: { intervalValue: 1, intervalUnit: 'month' as const, mode: 'fixed' as const }, responsibleUserId: 'u-2' };
     const entries = [
       item({ id: 'facts-needs', title: 'Facts needs', ...extra }),
@@ -1070,10 +1078,15 @@ describe('Home items', () => {
     await waitFor(() => expect(screen.getByText('Facts needs').closest('li')).toHaveTextContent('Looked after by petr'));
     for (const title of ['Facts needs', 'Facts progress', 'Facts waiting', 'Facts paused', 'Facts upcoming']) {
       const row = screen.getByText(title).closest('li')!;
-      expect(row).toHaveTextContent('Last done Dec 2, 2025');
-      expect(row).toHaveTextContent('1 month · stays on the planned dates');
+      expect(row).not.toHaveTextContent('Last done');
+      expect(row).not.toHaveTextContent('stays on the planned dates');
+      expect(within(row).getByRole('img', { name: 'Repeats' })).toBeVisible();
       expect(row).toHaveTextContent('Looked after by petr');
-      expect(row).toHaveTextContent(title === 'Facts needs' ? 'Since Jan 2' : title === 'Facts upcoming' ? 'Attention date Mar 2' : 'Attention date Jan 2');
+      // Only an open needs-attention row reads "Since" for a date more than six days back. The other groups keep the
+      // bare date, so a paused or waiting row never claims it has been paused or waiting since that day.
+      if (title === 'Facts needs') expect(row).toHaveTextContent('Since Jan 2');
+      else expect(row).not.toHaveTextContent('Since');
+      expect(row).toHaveTextContent(title === 'Facts upcoming' ? 'Mar 2' : 'Jan 2');
     }
   });
 
@@ -1090,33 +1103,44 @@ describe('Home items', () => {
     await waitFor(() => expect(needs).toHaveTextContent('Looked after by petr'));
     // One element per fact, and one wording per fact: nothing is rendered twice for a second width.
     expect([...needs.querySelectorAll('[data-item-fact]')].map((fact) => fact.getAttribute('data-item-fact')))
-      .toEqual(['attention', 'responsible', 'details']);
-    expect(within(needs).getAllByText((_, node) => node?.getAttribute('data-item-fact') === 'attention'
-      && node.textContent === 'Since Jan\u00a02')).toHaveLength(1);
+      .toEqual(['attention']);
+    // The row stays lean: its DOM is the Done control, the title link, one metadata line of three units, the repeat
+    // glyph and the icons. Measured at 31 elements for this fixture; the bound allows one element of slack.
+    expect(needs.querySelectorAll('*').length).toBeLessThanOrEqual(32);
+    // The line has one unit per fact: date (with the repeat glyph inside it), subject and responsibility.
+    expect(needs.querySelectorAll('[data-item-meta-unit]')).toHaveLength(3);
+    expect(needs.querySelector('[data-item-repeat]')!.closest('[data-item-meta-unit]')).toBe(needs.querySelector('[data-item-fact="attention"]')!.closest('[data-item-meta-unit]'));
+    expect(needs.querySelector('[data-item-fact="attention"]')!.textContent).toBe('Since\u00a0Jan\u00a02');
     // The group heading says "Needs attention"; the row must not say it again.
     expect(needs).not.toHaveTextContent('Needs attention since');
     const progress = screen.getByText('Once progress').closest('li')!;
     await waitFor(() => expect(progress).toHaveTextContent('Looked after by petr'));
     const text = progress.textContent!.replaceAll('\u00a0', ' ');
-    expect(text.indexOf('Attention date Jan 2')).toBeLessThan(text.indexOf('Looked after by petr'));
-    expect(text.indexOf('Looked after by petr')).toBeLessThan(text.indexOf('Last done Dec 2, 2025'));
-    // The row stays compact: a Done box (check plus its word), the link, one line of facts and the
-    // tile-free subject, never copies.
-    expect(needs.querySelectorAll('*').length).toBeLessThanOrEqual(24);
+    expect(text.indexOf('Since Jan 2')).toBeLessThan(text.indexOf('Anna'));
+    expect(text.indexOf('Anna')).toBeLessThan(text.indexOf('Looked after by petr'));
+    expect(text).not.toContain('Last done');
+    // One Done control, and no fact is copied into the row a second time.
+    expect(within(needs).getAllByRole('button', { name: 'Done: Once needs' })).toHaveLength(1);
+    expect(needs.textContent!.match(/Since\u00a0Jan\u00a02/g)).toHaveLength(1);
+    expect(needs.textContent!.match(/Anna/g)).toHaveLength(1);
   });
 
-  it('keeps a real space between the subject and each fact in the row metadata', async () => {
+  it('keeps each fact as its own unit on the metadata line, so a wrap never splits one', async () => {
     const entry = item({ id: 'space-needs', title: 'Space needs', attentionOn: '2026-01-02', lastCompletedOn: '2025-12-02', responsibleUserId: 'u-2' });
     installFakeServer({ ...routes, ...itemRoutes(base, [entry]), [subjectList]: subjectPages, [memberList]: memberPage() });
     app();
     const row = (await screen.findByText('Space needs')).closest('li')!;
     await waitFor(() => expect(row).toHaveTextContent('Looked after by petr'));
-    // Real spaces surround each separator, so copying the row keeps its word boundaries.
+    // The text a user copies or a screen reader reads: real word boundaries between the facts, in reading order.
+    // The dots are decorative separators, so the boundary that matters is the space between one fact and the next.
     const meta = row.querySelector('[data-item-meta]')!;
-    const text = meta.textContent!.replaceAll('\u00a0', ' ');
-    expect(text).toContain('Anna · Since Jan 2 · Looked after by petr · Last done Dec 2, 2025');
-    // Those spaces only paint when the line flows as text: flex layout drops whitespace-only text nodes.
-    expect(meta.className).not.toContain('flex');
+    const text = meta.textContent!.replaceAll('\u00a0', ' ').replaceAll('·', '');
+    expect(text.replace(/\s+/g, ' ').trim()).toBe('Since Jan 2 Anna Looked after by petr');
+    expect(text).not.toMatch(/\S(Since|Anna|Looked)/);
+    // The line stays flex for wrapping, so the space lives inside each unit after its content, where flex keeps it.
+    expect(meta.className).toContain('flex');
+    expect([...meta.querySelectorAll('[data-item-meta-unit]')].every((unit) => unit.textContent!.endsWith(' '))).toBe(true);
+    expect(row).not.toHaveTextContent('Last done');
   });
 
   it('retries only failed label IDs while retaining names from the successful partition', async () => {

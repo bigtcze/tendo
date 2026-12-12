@@ -164,7 +164,9 @@ test('n12. all items finds and manages items among 1000+ seeded items with bound
     await expect(subjectSelect).toBeVisible();
   }
   await subjectSelect.selectOption(subjects[0]!.id);
-  const repeatSelect = page.getByLabel(en['allItems.repeat']);
+  // The select's accessible name is its label plus its option text, and each repeating row's glyph is named
+  // "Repeats". Address the select as a combobox whose name starts with the label, so the glyph never matches.
+  const repeatSelect = page.getByRole('combobox', { name: new RegExp(`^${en['allItems.repeat']}\\b`) });
   await expect(repeatSelect).toBeVisible();
   await repeatSelect.selectOption('false');
   const filterQuery = `subjectId=${encodeURIComponent(subjects[0]!.id)}&recurring=false`;

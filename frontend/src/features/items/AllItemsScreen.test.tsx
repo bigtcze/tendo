@@ -296,14 +296,18 @@ describe('All items', () => {
     expect(reqs(fake.requests, `${base}/items`).length).toBe(before);
   });
 
-  it('shows the repeat mode next to the interval on result rows', async () => {
+  it('marks a repeating row with a glyph only; the interval and mode live in the item detail', async () => {
     await openAllItems([
       makeItem(1, { title: 'Fixed result', recurrence: { intervalUnit: 'week', intervalValue: 2, mode: 'fixed' } }),
       makeItem(2, { title: 'Fluid result', recurrence: { intervalUnit: 'day', intervalValue: 1, mode: 'after_completion' } }),
+      makeItem(3, { title: 'One-off result' }),
     ]);
     const main = screen.getByRole('main');
-    expect(within(within(main).getByText('Fixed result').closest('li')!).getByText('2 weeks · stays on the planned dates')).toBeVisible();
-    expect(within(within(main).getByText('Fluid result').closest('li')!).getByText('1 day · counted from when it’s done')).toBeVisible();
+    const repeats = (title: string) => within(within(main).getByText(title).closest('li')!).queryByRole('img', { name: 'Repeats' });
+    expect(repeats('Fixed result')).toBeVisible();
+    expect(repeats('Fluid result')).toBeVisible();
+    expect(repeats('One-off result')).toBeNull();
+    expect(main).not.toHaveTextContent(/2 weeks|1 day|planned dates|counted from/);
   });
 
   it('says "you" for the viewer’s own items and names other members by login, like Home', async () => {
@@ -340,13 +344,18 @@ describe('All items', () => {
       makeItem(1, { title: 'Overdue result', attentionOn: '2025-11-18', attention: 'needs_attention' }),
       makeItem(2, { title: 'Upcoming result', attentionOn: '2026-02-15', attention: 'upcoming' }),
       makeItem(3, { title: 'Paused result', attentionOn: '2026-03-01', attention: 'upcoming', workflowState: 'paused' }),
+      makeItem(4, { title: 'Waiting past result', attentionOn: '2025-11-18', attention: 'upcoming', workflowState: 'waiting' }),
     ]);
     const row = (title: string) => within(within(screen.getByRole('main')).getByText(title).closest('li')!);
-    expect(row('Overdue result').getByText('Needs attention since Nov 18, 2025')).toBeVisible();
-    // An open upcoming item keeps its upcoming icon and tone, so it names a plain attention date, never "Needs attention".
-    expect(row('Upcoming result').getByText('Attention date Feb 15, 2026')).toBeVisible();
+    // A needs-attention date beyond the six-day window reads "Since …"; the state word leads it.
+    expect(row('Overdue result').getByText('Needs attention · Since Nov 18, 2025')).toBeVisible();
+    // An open upcoming item keeps its upcoming icon and tone, so it names a plain date, never "Needs attention".
+    expect(row('Upcoming result').getByText('Feb 15')).toBeVisible();
     expect(row('Upcoming result').queryByText(/Needs attention/)).not.toBeInTheDocument();
-    expect(row('Paused result').getByText('Paused · Attention date Mar 1, 2026')).toBeVisible();
+    expect(row('Paused result').getByText('Paused · Mar 1')).toBeVisible();
+    // A past date on a waiting item is not "since": the state says waiting, the date is only a date.
+    expect(row('Waiting past result').getByText('Waiting · Nov 18, 2025')).toBeVisible();
+    expect(row('Waiting past result').queryByText(/Since/)).not.toBeInTheDocument();
   });
 
   it('lists archived rows with the same archived words and state value the detail pill uses', async () => {
@@ -425,7 +434,7 @@ describe('All items', () => {
     expect(reqs(fake.requests, `${base}/items`).some((request) => request.query.get('archived') === 'true')).toBe(true);
   });
 
-  it('reads like a Home row: subject named inline with its icon, no tile or pill, cadence on the same metadata line', async () => {
+  it('reads like a Home row: state first, subject with its icon, responsibility and a repeat glyph on one metadata line', async () => {
     await openAllItems([makeItem(1, { title: 'Calm row', responsibleUserId: member.userId, recurrence: { intervalUnit: 'month', intervalValue: 1, mode: 'fixed' } })]);
     const row = within(screen.getByRole('main')).getByText('Calm row').closest('li')!;
     const metadata = row.querySelector('[data-item-meta]')!;
@@ -435,15 +444,22 @@ describe('All items', () => {
     // No filled pill or tile background anywhere in the row: state colour is carried by its words and icon only.
     expect(row.querySelector('[class*="rounded-full"], [class*="rounded-xl"]')).toBeNull();
     expect(row.querySelector('[class*="-bg"]')).toBeNull();
-    // Every fact is on the one metadata line: subject, state, who looks after it, then the cadence.
-    expect([...metadata.querySelectorAll('[data-subject-pill], [data-item-state], [data-item-responsible], [data-item-recurrence]')]
-      .map((node) => node.textContent)).toEqual(['Café', 'Needs attention', 'Looked after by you', '1 month · stays on the planned dates']);
+    // Every fact is on the one metadata line, in reading order: state, subject, who looks after it. The repeat glyph
+    // sits inside the state unit right after the state, so it never wraps onto a line of its own.
+    expect([...metadata.querySelectorAll('[data-item-state], [data-subject-pill], [data-item-responsible], [data-item-repeat]')]
+      .map((node) => node.matches('[data-item-repeat]') ? 'repeat' : node.hasAttribute('data-item-state') ? 'state' : node.hasAttribute('data-subject-pill') ? 'subject' : 'responsible'))
+      .toEqual(['state', 'repeat', 'subject', 'responsible']);
+    expect(row.querySelector('[data-item-repeat]')!.closest('[data-item-meta-unit]')).toBe(row.querySelector('[data-item-state]')!.closest('[data-item-meta-unit]'));
+    expect(metadata).toHaveTextContent('Needs attention');
+    expect(metadata).toHaveTextContent('Café');
+    expect(metadata).toHaveTextContent('Looked after by you');
+    expect(row.querySelector('[data-item-repeat]')).toHaveAttribute('aria-label', 'Repeats');
     // Facts are parted like Home's: each fact is one wrapping unit led by a decorative middle dot hidden from
     // assistive technology. The line is shifted into a clipped parent so a line never starts on a dot; the real
     // browser check in visual.spec.ts measures that at phone widths.
     const units = [...metadata.children];
     expect(units.map((unit) => [unit.firstElementChild!.matches('[data-item-separator][aria-hidden="true"]'), unit.firstElementChild!.textContent, unit.children.length]))
-      .toEqual(Array(4).fill([true, '·', 2]));
+      .toEqual([[true, '·', 3], [true, '·', 2], [true, '·', 2]]);
     expect(metadata.className).toContain('-ml-4');
     expect(metadata.parentElement!.className).toContain('overflow-hidden');
   });
@@ -452,7 +468,8 @@ describe('All items', () => {
     await openAllItems([makeItem(1, { title: 'Two facts', responsibleUserId: null, recurrence: null })]);
     const metadata = within(screen.getByRole('main')).getByText('Two facts').closest('li')!.querySelector('[data-item-meta]')!;
     expect(metadata.querySelectorAll('[data-item-meta-unit]')).toHaveLength(2);
-    expect(metadata.textContent).toBe('·Café·Needs attention');
+    // Each unit ends with a real space, so the copied text keeps the facts apart; the dot is the only hidden part.
+    expect(metadata.textContent).toBe('·Needs attention ·Café ');
   });
 
   it('renders compact rows with a 44px title target, the subject type icon and the state in words', async () => {
@@ -461,7 +478,9 @@ describe('All items', () => {
     const row = link.closest('li')!;
     const metadata = row.querySelector('[data-item-meta]')!;
     expect(link).toHaveClass('min-h-11');
-    expect(row).toHaveClass('pt-[11px]', 'pb-2');
+    // No negative margin or vertical padding on the link: the row encloses the 44 px target instead of spilling out.
+    expect(link).not.toHaveClass('-my-[11px]', 'py-[11px]');
+    expect(row).toHaveClass('py-2', 'lg:py-1');
     expect(metadata).toHaveClass('mt-0.5');
     // The icon derives from the real subject type, and the state is written next to an icon rather than colour alone.
     expect(row.querySelector('[data-subject-icon]')).toHaveAttribute('data-subject-icon', 'person');
