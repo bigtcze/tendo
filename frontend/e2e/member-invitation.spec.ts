@@ -92,8 +92,6 @@ test('n7. an owner invites a second person who joins as a member with member-onl
     await expect(memberRows.getByRole('listitem').filter({ hasText: adminLogin })).toContainText(en['members.role.admin']);
     await expect(memberRows.getByRole('listitem').filter({ hasText: memberLogin })).toContainText(en['members.role.member']);
     await expect(memberPage.getByRole('button', { name: en['members.invite.action'] })).toHaveCount(0);
-    await expect(memberPage.getByRole('heading', { name: en['members.help.title'] })).toBeVisible();
-    await expect(memberPage.getByText(en['members.help.body'])).toBeVisible();
 
     await signOutFromMenu(memberPage);
     await expect(memberPage.getByRole('heading', { name: en['login.title'] })).toBeVisible();

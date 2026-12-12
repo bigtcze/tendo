@@ -2,15 +2,16 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
-import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
+import { HOUSEHOLD_ID, household, installFakeServer, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
+import { accountPage, adminMembersRoutes } from '../../test/membersAdminRoutes';
 import { rowOf } from '../../test/accountRows';
 import type { components } from '../../../../api/generated/api';
 
 /**
- * V5-07 slice: the Admin center follows the calm list Members already uses (UX.md, v5 audit §5 direction A).
- * Accounts are one flat divided list without a card frame; the loading, empty and member-refusal states are plain
- * sections rather than bordered cards. Behavior is covered in AdminScreen.test.tsx.
+ * V5-07 slice: the administrator's account list on Members follows the calm list Members already uses (UX.md, v5 audit
+ * §5 direction A). Accounts are one flat divided list without a card frame; the loading and empty states are plain
+ * text rather than bordered cards. Behavior is covered in HouseholdAccounts.test.tsx.
  */
 type Account = components['schemas']['Account'];
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
@@ -21,14 +22,17 @@ const jana: Account = { userId: '0198a2f0-0000-7000-8000-000000000003', login: '
 
 const CARD = /rounded-2xl|bg-raised|bg-sand/;
 
-function app(routes: Parameters<typeof installFakeServer>[0], path = '/admin') {
-  installFakeServer({
-    'GET /api/v1/session': json(200, session()),
-    [`GET ${base}`]: json(200, household),
+/**
+ * Renders the app at the Members page as an administrator. `accounts` is the list's answer: a page of accounts, or a
+ * function that returns the response (for a list that stays pending).
+ */
+function app(accounts: Account[] | (() => Response | Promise<Response>), discovery: Account[] = typeof accounts === 'function' ? [owner] : accounts) {
+  const accountsRoute = typeof accounts === 'function' ? accounts : () => accountPage(accounts);
+  installFakeServer(adminMembersRoutes(household, discovery, {
     ...itemRoutes(base, []),
-    ...routes,
-  });
-  window.history.replaceState(null, '', path);
+    [accountsPath]: accountsRoute,
+  }));
+  window.history.replaceState(null, '', '/members');
   return render(<I18nProvider><App /></I18nProvider>);
 }
 
@@ -41,9 +45,9 @@ afterEach(() => {
   localStorage.removeItem('tendo.locale');
 });
 
-describe('Admin center calm surfaces', () => {
+describe('Members admin view calm surfaces', () => {
   it('lists accounts as a flat divided list under a top rule, without a card frame', async () => {
-    app({ [accountsPath]: json(200, { items: [owner, petr, jana], nextCursor: null }) });
+    app([owner, petr, jana], [owner, petr, jana]);
     const list = await screen.findByRole('list', { name: 'Members' });
     expect(list).toHaveClass('divide-y', 'divide-line', 'border-t', 'border-line');
     expect(list.className).not.toMatch(CARD);
@@ -52,7 +56,7 @@ describe('Admin center calm surfaces', () => {
   });
 
   it('starts each row with a decorative initial, hidden from assistive technology, before the login', async () => {
-    app({ [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }) });
+    app([owner, petr], [owner, petr]);
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     for (const login of ['anna', 'petr']) {
       const row = rowOf(login);
@@ -64,7 +68,7 @@ describe('Admin center calm surfaces', () => {
   });
 
   it('states the role as plain muted text on the same line as the sign-in method', async () => {
-    app({ [accountsPath]: json(200, { items: [owner, petr, jana], nextCursor: null }) });
+    app([owner, petr, jana], [owner, petr, jana]);
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     const role = rowOf('anna').querySelector('[data-account-role]') as HTMLElement;
     expect(role).toHaveTextContent('Administrator');
@@ -82,7 +86,7 @@ describe('Admin center calm surfaces', () => {
   });
 
   it('keeps every row action behind one 44 px menu trigger', async () => {
-    app({ [accountsPath]: json(200, { items: [owner, jana], nextCursor: null }) });
+    app([owner, jana], [owner, jana]);
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     // A guard, not a failing-first case: the menu trigger is the row's only button and keeps the 44 px target.
     const buttons = within(rowOf('jana')).getAllByRole('button');
@@ -91,7 +95,7 @@ describe('Admin center calm surfaces', () => {
   });
 
   it('says there are no accounts as plain muted text, not a card', async () => {
-    app({ [accountsPath]: json(200, { items: [], nextCursor: null }) });
+    app(() => accountPage([]), [owner]);
     const empty = await screen.findByText('No accounts to show.');
     expect(empty).toHaveClass('text-muted');
     expect(empty.className).not.toMatch(CARD);
@@ -101,7 +105,7 @@ describe('Admin center calm surfaces', () => {
   it('holds the list place while loading with flat skeleton rows, no card frame or avatar circles', async () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>((resolve) => { release = resolve; });
-    app({ [accountsPath]: () => pending });
+    app(() => pending);
     const label = await screen.findByText('Loading accounts…');
     const skeleton = label.closest('[role="status"]') as HTMLElement;
     expect(skeleton).not.toBeNull();
@@ -109,20 +113,6 @@ describe('Admin center calm surfaces', () => {
     expect(skeleton).toHaveClass('border-t', 'border-line');
     expect(skeleton).not.toHaveClass('border');
     expect(skeleton.querySelectorAll('.rounded-full')).toHaveLength(0);
-    await act(async () => { release(json(200, { items: [owner], nextCursor: null })); await pending; });
-  });
-
-  it('shows the member refusal as a plain section with a section-scale heading', async () => {
-    app({
-      [`GET ${base}`]: json(200, memberHousehold),
-      [accountsPath]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'admin_required' }),
-    });
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Only administrators can open the Admin center.' });
-    expect(heading).toHaveClass('text-h2', 'text-ink');
-    const section = screen.getByRole('region', { name: 'Only administrators can open the Admin center.' });
-    expect(section.className).not.toMatch(CARD);
-    expect(section).not.toHaveClass('border');
-    expect(section.className).not.toMatch(/\bp-5\b|\bsm:p-6\b/);
-    expect(within(section).getByText('Ask a household administrator if you need someone’s role changed.')).toHaveClass('text-muted');
+    await act(async () => { release(await accountPage([owner])); await pending; });
   });
 });

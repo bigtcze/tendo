@@ -185,11 +185,11 @@ export function HouseholdMenu({ householdId, name, canManage }: { householdId: s
         /> : null}
         {canManage && navigation ? (
           <NavLink
-            href="/admin"
-            onNavigate={() => { setOpen(false); navigation.actions.admin(); }}
+            href="/members"
+            onNavigate={() => { setOpen(false); navigation.actions.members(); }}
             className={ADMIN_ROW}
           >
-            {t('admin.title')}
+            {t('nav.members')}
           </NavLink>
         ) : (
           <p className={HELP}>{t('household.menu.help')}</p>

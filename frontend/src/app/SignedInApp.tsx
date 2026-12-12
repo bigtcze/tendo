@@ -11,7 +11,6 @@ import { AllItemsScreen } from '../features/items/AllItemsScreen';
 import { SubjectsScreen } from '../features/subjects/SubjectsScreen';
 import { MembersScreen } from '../features/members/MembersScreen';
 import { InviteScreen } from '../features/members/InviteScreen';
-import { AdminScreen } from '../features/admin/AdminScreen';
 import { ScreenTransitionContext } from './Heading';
 import { HouseholdSwitchProvider } from './HouseholdSwitchProvider';
 import { Layout } from './Layout';
@@ -20,7 +19,7 @@ import { SignOutContext } from './SignOutContext';
 import { AccountActions } from './AccountActions';
 import { HouseholdDataProvider } from './HouseholdData';
 import { HouseholdNavigationContext, type NavigationActions } from './HouseholdNavigation';
-import { householdNavRoute, type Route } from './routes';
+import { householdNavRoute, resolveAdminRoute, type Route } from './routes';
 import type { Session } from '../features/auth/sessionApi';
 import type { NoticeSpec } from '../features/admin/useRoleChange';
 import { renderInstallation, type InstallHandoff, type InstallHandoffState } from './installationRoutes';
@@ -39,7 +38,9 @@ export type Props = {
   sessionActions: ReturnType<typeof useAppSession>;
 };
 
-export function SignedInApp(props: Props) {
+export function SignedInApp(incoming: Props) {
+  // `/admin` resolves to the screen that manages the viewer's access before anything renders.
+  const props = { ...incoming, route: resolveAdminRoute(incoming.route, incoming.session) };
   const { route, session, navigation, sessionActions } = props;
   const { t } = useI18n();
   const [announcement, setAnnouncement] = useState('');
@@ -64,7 +65,6 @@ export function SignedInApp(props: Props) {
     people: navigation.openPeople,
     members: navigation.openMembers,
     account: navigation.openAccount,
-    admin: navigation.openAdmin,
     adminHouseholds: navigation.openAdminHouseholds,
     adminAccounts: navigation.openAdminAccounts,
     adminAiApps: navigation.openAdminAiApps,
@@ -209,15 +209,10 @@ function renderRouteScreen(
       session={session}
       onSessionChanged={sessionActions.updateSession}
       onSignedOut={sessionActions.sessionEnded}
-      onSelfLeft={onSelfLeft}
     />;
   }
   const installation = renderInstallation(props, install);
   if (installation) return installation;
-  if (route.kind === 'admin' && householdId) {
-    return <AdminScreen householdId={householdId} viewerId={session.userId} login={session.login}
-      onSignedOut={sessionActions.sessionEnded} onSelfLeft={onSelfLeft} onDeleted={onDeleted} />;
-  }
   const records = householdId ? renderHouseholdRecords(props, householdId, onSelfLeft, onDeleted) : null;
   if (records) return records;
   return <HomeScreen

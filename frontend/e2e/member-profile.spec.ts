@@ -42,10 +42,16 @@ test('n8b. member profiles are name-only, and an unlinked person can be reassoci
   await expect(subjectRow(member!.login)).toContainText(memberMarker(member!.login));
 
   // A member's profile is locked to its name: no type, account selector or archive.
+  // The row's menu offers Edit for the member's own person, and never Archive.
+  const ownerMenuTrigger = en['subjects.actions.label'].replace('{name}', ownerLogin);
+  await page.getByRole('main').getByRole('button', { name: ownerMenuTrigger, exact: true }).click();
+  const ownerMenu = page.getByRole('group', { name: ownerMenuTrigger, exact: true });
+  await expect(ownerMenu.getByRole('button', { name: en['subjects.edit'], exact: true })).toBeVisible();
+  await expect(ownerMenu.getByRole('button', { name: en['subjects.archive'], exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   const ownerEdit = await openSubjectEdit(ownerLogin);
   await expect(ownerEdit.form.getByRole('radiogroup')).toHaveCount(0);
   await expect(ownerEdit.form.getByRole('combobox')).toHaveCount(0);
-  await expect(ownerEdit.form.getByRole('button', { name: en['subjects.archive'], exact: true })).toHaveCount(0);
   await expect(ownerEdit.form.getByText(en['subjects.member.editHint'])).toBeVisible();
   await ownerEdit.form.getByLabel(en['subjects.name']).fill('Owner profile');
   expect(await saveSubject(ownerEdit.form)).toEqual({ name: 'Owner profile' });

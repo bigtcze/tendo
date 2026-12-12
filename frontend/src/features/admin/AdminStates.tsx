@@ -2,16 +2,6 @@ import type { Translate } from '../../i18n';
 import type { Household, useHouseholdOnOpen } from '../../app/HouseholdData';
 import { ListSkeleton } from '../../components/ui/list-skeleton';
 import { LoadError } from '../../components/ui/load-error';
-import { Notice } from '../../components/ui/notice';
-import type { NoticeSpec } from './useRoleChange';
-
-/** The one live host that speaks the outcome of an account or household action on the Admin pages. */
-export function AdminNotice({ notice, t }: { notice: NoticeSpec | null; t: Translate }) {
-  return <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
-    {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null}>{t(notice.key, notice.params)}</Notice> : null}
-  </div>;
-}
-
 /** The household record once the shell has read it; nothing while it loads or has failed. */
 export function readyHouseholdRecord(household: ReturnType<typeof useHouseholdOnOpen>): Household | null {
   return household?.data.kind === 'ready' ? household.data.household : null;

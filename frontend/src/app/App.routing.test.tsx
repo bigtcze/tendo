@@ -6,7 +6,7 @@ import { en } from '../i18n/en';
 import { App } from './App';
 import { getLoginNotice, type Props as SignedOutProps } from './SignedOutApp';
 import { I18nProvider } from '../i18n';
-import { HOUSEHOLD_ID, household, installFakeServer, json, session } from '../test/fakeServer';
+import { HOUSEHOLD_ID, household, installFakeServer, instanceAdminSession, json, session } from '../test/fakeServer';
 import { itemRoutes } from '../test/fakeItems';
 import { findSignOut, openAccountMenu } from '../test/accountMenu';
 
@@ -240,7 +240,7 @@ describe('App route characterization', () => {
       .getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(1);
   });
 
-  it.each([['/members', 'true'], ['/items?status=archived', 'true'], ['/admin', 'true'], ['/', null], ['/account', null]])(
+  it.each([['/members', 'true'], ['/items?status=archived', 'true'], ['/', null], ['/account', null]])(
     'More aria-current on %s is %s: set only while the open screen lives in its sheet', async (path, current) => {
       window.history.replaceState(null, '', path);
       installFakeServer(signedInRoutes({ [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }) }));
@@ -252,6 +252,59 @@ describe('App route characterization', () => {
       if (current) expect(more).toHaveAttribute('aria-current', current);
       else expect(more).not.toHaveAttribute('aria-current');
     });
+
+  // `/admin` is an old address that lands on a real screen before anything renders; one regression per landing.
+  it('lands a household member with a current household on Members, with the URL replaced and Members highlighted', async () => {
+    window.history.replaceState(null, '', '/admin');
+    installFakeServer(signedInRoutes({ 'GET /api/v1/session': json(200, session()) }));
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
+    expect(window.location.pathname).toBe('/members');
+    expect(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: 'Household members' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('lands a household administrator with a current household on Members, not on an Admin center', async () => {
+    window.history.replaceState(null, '', '/admin');
+    installFakeServer(signedInRoutes({ 'GET /api/v1/session': json(200, session()) }));
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
+    expect(window.location.pathname).toBe('/members');
+    expect(screen.queryByRole('heading', { name: 'Admin center' })).not.toBeInTheDocument();
+  });
+
+  it('lands an installation administrator on the installation households list, with a household', async () => {
+    window.history.replaceState(null, '', '/admin');
+    installFakeServer(signedInRoutes({
+      'GET /api/v1/session': json(200, instanceAdminSession()),
+      'GET /api/v1/admin/households': json(200, { items: [], nextCursor: null }),
+    }));
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
+    expect(window.location.pathname).toBe('/admin/households');
+  });
+
+  it('lands an installation administrator without a household on the installation households list', async () => {
+    window.history.replaceState(null, '', '/admin');
+    installFakeServer({
+      'GET /api/v1/session': json(200, instanceAdminSession(false)),
+      'GET /api/v1/admin/households': json(200, { items: [], nextCursor: null }),
+    });
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
+    expect(window.location.pathname).toBe('/admin/households');
+  });
+
+  it('lands an account with no household and no grant on Home, with the URL replaced', async () => {
+    window.history.replaceState(null, '', '/admin');
+    installFakeServer({
+      'GET /api/v1/session': json(200, session(false)),
+      'GET /api/v1/auth/oidc': json(200, { enabled: false }),
+      'GET /api/v1/auth/setup': json(200, { required: false }),
+    });
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    expect(window.location.pathname).toBe('/');
+  });
 
   it('an archive deep link never marks All items as the current page, not even on the first render', async () => {
     window.history.replaceState(null, '', '/items?status=archived');

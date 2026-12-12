@@ -96,10 +96,9 @@ describe('account page is a stack of flat sections', () => {
     installFakeServer(signedInRoutes());
     open('/account');
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
-    // The admin section renders once the household role is known; it is not part of the static account data.
-    await screen.findByRole('heading', { level: 2, name: 'Admin center' });
+    await screen.findByRole('heading', { level: 2, name: 'Password' });
     const main = screen.getByRole('main');
-    for (const id of ['account-identity-heading', 'account-password-heading', 'account-admin-heading', 'account-appearance-heading', 'account-language-heading']) {
+    for (const id of ['account-identity-heading', 'account-password-heading', 'account-appearance-heading', 'account-language-heading']) {
       const section = main.querySelector(`section[aria-labelledby="${id}"]`);
       if (!section) throw new Error(`missing Account section ${id}`);
       expect(section.classList.contains('rounded-2xl'), `${id} is not a rounded card`).toBe(false);
@@ -137,13 +136,12 @@ describe('account page is a stack of flat sections', () => {
     const connected = await screen.findByRole('heading', { level: 2, name: 'Connected apps' });
     const section = connected.closest('section');
     if (!section) throw new Error('connected apps section missing');
-    const householdSection = (await screen.findByRole('heading', { level: 2, name: 'Household' })).closest('section');
-    if (!householdSection) throw new Error('household section missing');
     const aiApps = (await screen.findByRole('heading', { level: 2, name: 'AI apps' })).closest('section');
     if (!aiApps) throw new Error('AI apps section missing');
-    // Household is the last section of the spaced stack; AI apps follows it, and connected apps closes the page.
-    expect(householdSection.parentElement?.lastElementChild).toBe(householdSection);
-    expect(householdSection.parentElement?.nextElementSibling).toBe(aiApps);
+    // The spaced stack (identity, password, preferences) comes first; AI apps follows it, and connected apps closes the page.
+    const stack = screen.getByRole('main').querySelector('section[aria-labelledby="account-identity-heading"]')?.parentElement;
+    if (!stack) throw new Error('account stack missing');
+    expect(aiApps.previousElementSibling).toBe(stack);
     expect(aiApps.nextElementSibling).toBe(section);
     expect(aiApps.classList.contains('border-t'), 'AI apps separated by the shared top rule').toBe(true);
     expect(section.classList.contains('border-t'), 'separated by the shared top rule').toBe(true);

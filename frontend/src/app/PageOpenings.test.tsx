@@ -4,7 +4,7 @@ import type { components } from '../../../api/generated/api';
 import type { Item, Subject } from '../features/items/itemsApi';
 import { I18nProvider } from '../i18n';
 import { itemRoutes } from '../test/fakeItems';
-import { emptyHome, HOUSEHOLD_ID, household, installFakeServer, json, session } from '../test/fakeServer';
+import { emptyHome, HOUSEHOLD_ID, household, installFakeServer, instanceAdminSession, json, session } from '../test/fakeServer';
 import { App } from './App';
 
 /**
@@ -112,11 +112,19 @@ describe('signed-in page openings', () => {
     ['People and things', '/people', 'People and things', removedDecoration.subjects],
     ['Members', '/members', 'Household members', removedDecoration.members],
     ['Account', '/account', 'Your account', removedDecoration.account],
-    ['Admin center', '/admin', 'Admin center', removedDecoration.admin],
+    ['Admin center', '/admin/households', 'Admin center', removedDecoration.admin],
   ])('%s opens on its title alone', async (_screen, path, title, decoration) => {
-    installFakeServer(signedInRoutes());
+    // The installation Admin center is only for an installation administrator, so that opening needs its grant.
+    installFakeServer(path.startsWith('/admin') ? signedInRoutes({ 'GET /api/v1/session': json(200, instanceAdminSession()) }) : signedInRoutes());
     open(path);
     expectCalmOpening(await screen.findByRole('heading', { level: 1, name: title }), decoration);
+  });
+
+  it('a household administrator opens the old Admin center address on Members, not on an Admin center', async () => {
+    installFakeServer(signedInRoutes());
+    open('/admin');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
+    expect(window.location.pathname).toBe('/members');
   });
 
   it('opens on its title alone without a household as well', async () => {

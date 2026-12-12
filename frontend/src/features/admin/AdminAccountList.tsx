@@ -1,6 +1,6 @@
 import type { MouseEvent, RefObject } from 'react';
 import type { Translate } from '../../i18n';
-import { CursorPager } from '../../components/ui/cursor-pager';
+import { MemberListShell } from '../members/MemberListShell';
 import { AdminAccountRow } from './AdminAccountRow';
 import type { Account } from './adminApi';
 import type { RemovalTarget } from './useAccountRemoval';
@@ -27,19 +27,11 @@ export function AdminAccountList({ accounts, viewerId, adminCount, busy, heading
   formatExpiry: (iso: string) => string;
   t: Translate;
 }) {
-  return <section role="region" aria-labelledby="members-list-heading" className="min-w-0">
-    <h2 id="members-list-heading" ref={headingRef} tabIndex={-1} className="text-h2 text-ink outline-none">{t('members.list.title')}</h2>
-    {accounts.length
-      ? <ul aria-labelledby="members-list-heading" className="mt-2 divide-y divide-line border-t border-line">
-        {accounts.map((account) => (
-          <AdminAccountRow key={account.userId} account={account} viewerId={viewerId} adminCount={adminCount} busy={busy} formatExpiry={formatExpiry}
-            onChange={onChange} onReset={onReset} onCancelReset={onCancelReset} onRemove={onRemove} t={t} />
-        ))}
-      </ul>
-      : <p className="mt-2 border-t border-line pt-3 text-body text-muted">{t('admin.list.empty')}</p>}
-    <p className="mt-3 max-w-prose text-small text-muted">{t('members.roles.explained')}</p>
-    {stack.length > 0 || nextCursor
-      ? <CursorPager kind="member" stack={stack} cursor={nextCursor} busy={busy} onPrevious={onPrevious} onNext={onNext} t={t} />
-      : null}
-  </section>;
+  return <MemberListShell headingRef={headingRef} stack={stack} cursor={nextCursor} busy={busy} onPrevious={onPrevious} onNext={onNext}
+    hasRows={accounts.length > 0} emptyKey="admin.list.empty" t={t}>
+    {accounts.map((account) => (
+      <AdminAccountRow key={account.userId} account={account} viewerId={viewerId} adminCount={adminCount} busy={busy} formatExpiry={formatExpiry}
+        onChange={onChange} onReset={onReset} onCancelReset={onCancelReset} onRemove={onRemove} t={t} />
+    ))}
+  </MemberListShell>;
 }

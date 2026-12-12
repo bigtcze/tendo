@@ -1,6 +1,4 @@
-import { useState } from 'react';
 import { Button } from '../../components/ui/button';
-import { NoticeRegion } from '../../components/ui/notice';
 import { useI18n } from '../../i18n';
 import type { AccountRole } from '../admin/adminApi';
 import { readViewerMembership, removeAccount } from '../admin/adminApi';
@@ -12,10 +10,11 @@ import type { NoticeSpec } from '../admin/useRoleChange';
 const LEAVE_EXPLANATION_ID = 'household-leave-why';
 
 /**
- * The viewer's own membership: one Leave control with its confirmation. Shared by the Members page (member view)
- * and the Account page. The only administrator cannot leave: the control waits on a visible reason and sends nothing.
+ * The viewer's own membership: one Leave control with its confirmation, on the viewer's own row of the Members page.
+ * Its outcome goes to the page's one status host through `notify`, never a region of its own. The only administrator
+ * cannot leave: the control waits on a visible reason and sends nothing.
  */
-export function LeaveHousehold({ userId, login, household, role, adminCount, refresh, onSignedOut, onSelfLeft }: {
+export function LeaveHousehold({ userId, login, household, role, adminCount, refresh, onSignedOut, onSelfLeft, notify }: {
   userId: string;
   login: string;
   household: { id: string; name: string };
@@ -25,18 +24,19 @@ export function LeaveHousehold({ userId, login, household, role, adminCount, ref
   refresh: () => void;
   onSignedOut: () => void;
   onSelfLeft: (household: string, alreadyGone: boolean) => void;
+  /** Speaks the outcome on the page's status host. */
+  notify: (notice: NoticeSpec | null) => void;
 }) {
   const { t } = useI18n();
-  const [notice, setNotice] = useState<NoticeSpec | null>(null);
   const removal = useAccountRemoval({
     viewerId: userId,
     onSignedOut,
-    onNotice: setNotice,
+    onNotice: notify,
     onReload: refresh,
     onHouseholdChanged: refresh,
     onForbidden: () => {
       refresh();
-      setNotice({ key: 'admin.error.action', tone: 'neutral' });
+      notify({ key: 'admin.error.action', tone: 'neutral' });
     },
     onSelfLeft: (alreadyGone) => onSelfLeft(household.name, alreadyGone),
     read: () => readViewerMembership(household.id),
@@ -45,7 +45,6 @@ export function LeaveHousehold({ userId, login, household, role, adminCount, ref
   const soleAdmin = isSoleAdmin(role, adminCount);
 
   return <>
-    <NoticeRegion className="mt-4 empty:mt-0" message={notice ? t(notice.key, notice.params) : ''} />
     <Button
       variant="secondary"
       className="mt-4"

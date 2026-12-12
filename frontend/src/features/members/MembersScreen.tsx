@@ -29,7 +29,7 @@ type HouseholdRecord = NonNullable<ReturnType<typeof readyHouseholdRecord>>;
  * The member view: the plain people list, with the viewer's own row carrying Leave. `leave` is set only once the role
  * is confirmed as a member, so an unsettled viewer never sees the control.
  */
-function MemberView({ members, userId, login, leave, household, onSignedOut, onSelfLeft, t }: {
+function MemberView({ members, userId, login, leave, household, onSignedOut, onSelfLeft, notify, t }: {
   members: MemberList;
   userId: string;
   login: string;
@@ -37,6 +37,7 @@ function MemberView({ members, userId, login, leave, household, onSignedOut, onS
   household: ReturnType<typeof useHouseholdOnOpen>;
   onSignedOut: () => void;
   onSelfLeft: (household: string, alreadyGone: boolean) => void;
+  notify: (notice: NoticeSpec | null) => void;
   t: Translate;
 }) {
   return <MemberListSection members={members.members} userId={userId} headingRef={members.memberHeadingRef} stack={members.memberStack}
@@ -50,6 +51,7 @@ function MemberView({ members, userId, login, leave, household, onSignedOut, onS
       refresh={() => household?.refresh()}
       onSignedOut={onSignedOut}
       onSelfLeft={onSelfLeft}
+      notify={notify}
     /> : null} t={t} />;
 }
 
@@ -135,6 +137,7 @@ export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfL
         household={household}
         onSignedOut={onSignedOut}
         onSelfLeft={onSelfLeft}
+        notify={notify}
         t={t}
       />}
       {admin === null ? <UnsettledRole core={core} inv={inv} t={t} /> : null}

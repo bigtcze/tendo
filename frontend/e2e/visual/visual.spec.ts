@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { en } from '../../src/i18n/en';
-import { chooseDetailAction } from '../appPage';
+import { chooseDetailAction, openRowMenu } from '../appPage';
 import { cs } from '../../src/i18n/cs';
 import { assertInterReady, capture } from './capture';
 import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
@@ -242,9 +242,6 @@ async function assertAccountSettled(page: Page, locale: 'en' | 'cs', activeLangu
   const language = main.getByRole('group', { name: catalog['language.label'] });
   await expect(language.getByRole('button', { name: activeLanguage === 'cs' ? 'Čeština' : 'English' })).toHaveAttribute('aria-pressed', 'true');
   await assertSegmentedLayout(language, 2);
-  // The admin entry and the household section wait for the household read, which lands after the heading.
-  await expect(main.getByRole('link', { name: catalog['admin.account.link'] })).toBeVisible();
-  await expect(main.getByRole('heading', { level: 2, name: catalog['account.household.title'], exact: true })).toBeVisible();
   // MCP is on in the visual run, so the own AI apps section reads and shows before the page is settled.
   await expect(main.locator('[data-own-ai-apps-now]')).toHaveText(catalog['accountAiApps.now.both']);
 }
@@ -555,9 +552,14 @@ async function detailSettled(page: Page, item: { title: string }) {
   await expect(main.getByText(en['itemDetail.historyEmpty'], { exact: true })).toBeVisible();
 }
 
-/** The household (/admin) and installation (/admin/accounts) account lists with the reference member's row read. */
+/** The installation account directory (/admin/accounts) with the reference member's row read. */
 async function adminAccountsSettled(page: Page) {
   await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
+}
+
+/** The household's account list on Members, the administrator's view, with the reference member's row read. */
+async function membersAdminSettled(page: Page) {
+  await expect(page.getByRole('main').getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
 }
 
 /** People with each member's person named by its login, which needs the members read after the subjects. */
@@ -1138,12 +1140,12 @@ test('Members owner and non-owner', async ({ browser }) => {
   await memberContext.close();
 });
 
-test('Admin center and the member refusal', async ({ browser }) => {
+test('Members admin view and the member refusal', async ({ browser }) => {
   test.setTimeout(90_000);
   const { context, page } = await authenticated(browser);
-  await page.goto('/admin');
-  await expect(page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-  const accounts = page.getByRole('main').getByRole('list', { name: en['admin.list.title'] });
+  await page.goto('/members');
+  await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+  const accounts = page.getByRole('main').getByRole('list', { name: en['members.list.title'] });
   // The named fixtures are what this capture is about; another seeded member must not invalidate it.
   const ownerAccountRow = accounts.getByRole('listitem').filter({ hasText: OWNER_LOGIN });
   const referenceAccountRow = accounts.getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN });
@@ -1153,15 +1155,15 @@ test('Admin center and the member refusal', async ({ browser }) => {
   await expect(referenceAccountRow).toContainText(en['members.role.member']);
   await expect(visualMemberAccountRow).toContainText(en['members.role.member']);
   expect(await accounts.getByRole('listitem').count()).toBeGreaterThanOrEqual(3);
-  await darkScreen(browser, statePath, '/admin', 'admin', adminAccountsSettled);
+  await darkScreen(browser, statePath, '/members', 'admin', membersAdminSettled);
 
   // Czech phone width after the shared dark pass restored the light theme.
-  await page.goto('/admin');
+  await page.goto('/members');
   await page.setViewportSize({ width: 390, height: 900 });
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: cs['admin.title'] })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('list', { name: cs['admin.list.title'] })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: cs['members.title'] })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('list', { name: cs['members.list.title'] })).toBeVisible();
   await capture(page, 'admin-cs-390', 390, 900, true);
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'en'));
   await context.close();
@@ -1176,10 +1178,13 @@ test('Admin center and the member refusal', async ({ browser }) => {
   await memberPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
   await expect(memberPage.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
   await expect(memberPage.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{name}', HOUSEHOLD), exact: true })).toBeVisible();
+  // `/admin` is an old address: for a member of a household it lands on Members, which shows the refusal in place of
+  // the administrator list and no Admin center entry in the navigation.
   await memberPage.goto('/admin');
+  await expect(memberPage).toHaveURL(/\/members$/);
   await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toBeVisible();
-  await expect(memberPage.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
-  await expect(memberPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['admin.title'], exact: true })).toBeHidden();
+  await expect(memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] })).toHaveCount(0);
+  await expect(memberPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toBeHidden();
   await capture(memberPage, 'admin-member-390', 390, 900, true);
   await memberPage.setViewportSize({ width: 1440, height: 900 });
   await capture(memberPage, 'admin-member-1440', 1440, 900, false);
@@ -1516,7 +1521,6 @@ test('Household pages share one content measure at 1920', async ({ browser }) =>
     ['item detail', `/items/${item.id}`, async () => { await expect(page.getByRole('heading', { level: 1, name: item.title })).toBeVisible(); }],
     ['People and things', '/people', async () => { await expect(page.getByRole('main').locator('[data-subject-name]').first()).toBeVisible(); }],
     ['Members', '/members', async () => { await expect(page.getByRole('main').getByRole('list', { name: en['members.list.title'] })).toBeVisible(); }],
-    ['Admin center', '/admin', async () => { await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible(); }],
     ['Account', '/account', async () => { await expect(page.locator('#account-identity-heading')).toBeVisible(); }],
   ];
   const spans: Record<string, { start: number; end: number }> = {};
@@ -1636,13 +1640,12 @@ test('Large active dataset remains bounded', async ({ browser }) => {
   await context.close();
 });
 
-/** Opens the Admin center, asks for a reset, and returns the one-time link the dialog shows. */
+/** Opens the household's account list on Members, asks for a reset from the row's menu, and returns the one-time link the dialog shows. */
 async function issueVisualReset(page: Page): Promise<string> {
-  const resetLabel = en['admin.reset.actionLabel'].replace('{login}', 'visual_member');
-  const renewLabel = en['admin.reset.renewLabel'].replace('{login}', 'visual_member');
-  const row = page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })
-    .getByRole('listitem').filter({ hasText: 'visual_member' });
-  await row.getByRole('button', { name: resetLabel, exact: true }).or(row.getByRole('button', { name: renewLabel, exact: true })).click();
+  // The reset sits in the row menu: a fresh reset offers "Reset password", a reset in flight offers "Create new link".
+  const menu = await openRowMenu(page, 'visual_member', en);
+  await menu.getByRole('button', { name: en['admin.reset.action'], exact: true })
+    .or(menu.getByRole('button', { name: en['admin.reset.renew'], exact: true })).click();
   await page.getByRole('dialog').getByRole('button', { name: en['admin.reset.dialog.confirm'], exact: true }).click();
   const linkDialog = page.getByRole('dialog', { name: en['admin.reset.link.title'].replace('{login}', 'visual_member') });
   const field = linkDialog.getByRole('textbox', { name: en['admin.reset.link.label'] });
@@ -1682,10 +1685,10 @@ test('Admin reset-link dialog', async ({ browser }) => {
   test.setTimeout(90_000);
   const { context, page } = await authenticated(browser);
   await pinPasswordResetIssuing(context);
-  await page.goto('/admin');
+  await page.goto('/members');
   // The dialog opens over the page, so the household bar and the account rows behind it must have read first.
   await shellSettled(page, true);
-  await adminAccountsSettled(page);
+  await membersAdminSettled(page);
 
   visualResetLink = await issueVisualReset(page);
   expect(visualResetLink.startsWith(`${BASE_URL}/reset-password#`)).toBe(true);
@@ -1697,7 +1700,7 @@ test('Admin reset-link dialog', async ({ browser }) => {
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await shellSettled(page, true);
-  await adminAccountsSettled(page);
+  await membersAdminSettled(page);
   visualResetLink = await issueVisualReset(page);
   await capture(page, 'admin-reset-link-dark-390', 390, 900, false);
 

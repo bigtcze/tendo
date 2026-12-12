@@ -7,8 +7,8 @@ import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, sess
 import { itemRoutes } from '../../test/fakeItems';
 
 /**
- * One Admin center entry, one highlight: the viewer's own household role wins the target, the installation grant
- * covers an account without it, and neither offers anything when the account holds neither.
+ * One Admin center entry, offered only for the installation grant. It always opens the installation household list.
+ * Household administration is on Members, so a household administrator without the grant sees no entry at all.
  */
 type Viewer = { role: 'admin' | 'member'; instanceAdmin?: boolean; withHousehold?: boolean };
 
@@ -45,21 +45,24 @@ afterEach(() => {
 });
 
 describe('Admin center entry', () => {
-  it('opens this household for a household administrator and stays current on the installation list', async () => {
+  it('offers no Admin center entry to a household administrator without the installation grant', async () => {
     installFakeServer(routesFor({ role: 'admin' }, {
+      [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }),
+    }));
+    app('/');
+    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(6));
+    expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
+  });
+
+  it('keeps one entry, current on the installation side, for an installation administrator who is also a household administrator', async () => {
+    installFakeServer(routesFor({ role: 'admin', instanceAdmin: true }, {
       [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }),
       [listPath]: json(200, { items: households, nextCursor: null }),
     }));
     app('/');
     const entry = await waitFor(() => within(nav()).getByRole('link', { name: 'Admin center' }));
-    expect(entry).toHaveAttribute('href', '/admin');
+    expect(entry).toHaveAttribute('href', '/admin/households');
     await userEvent.click(entry);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
-    expect(within(nav()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('aria-current', 'page');
-
-    // The same entry stays current on the installation side of the Admin center; there is never a second one.
-    window.history.replaceState(null, '', '/admin/households');
-    window.dispatchEvent(new PopStateEvent('popstate'));
     expect(await screen.findByRole('heading', { level: 2, name: 'Households' })).toBeVisible();
     expect(within(nav()).getAllByRole('link', { name: 'Admin center' })).toHaveLength(1);
     expect(within(nav()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('aria-current', 'page');
@@ -89,28 +92,30 @@ describe('Admin center entry', () => {
   it('names the single entry the same way in Czech', async () => {
     // One neutral word for the whole Admin center, matching the English "Admin center", and no second entry.
     localStorage.setItem('tendo.locale', 'cs');
-    installFakeServer(routesFor({ role: 'admin' }, {
-      [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }),
+    installFakeServer(routesFor({ role: 'member', instanceAdmin: true }, {
+      [listPath]: json(200, { items: households, nextCursor: null }),
     }));
     app('/');
     const czechNav = () => screen.getByRole('navigation', { name: 'Navigace domácnosti' });
     const entry = await waitFor(() => within(czechNav()).getByRole('link', { name: 'Správa' }));
-    expect(entry).toHaveAttribute('href', '/admin');
+    expect(entry).toHaveAttribute('href', '/admin/households');
     expect(within(czechNav()).getAllByRole('link', { name: 'Správa' })).toHaveLength(1);
     expect(within(czechNav()).queryByRole('link', { name: 'Správa domácnosti' })).not.toBeInTheDocument();
   });
 
   it('keeps the entry in the phone More sheet instead of the bar', async () => {
-    installFakeServer(routesFor({ role: 'admin' }));
+    installFakeServer(routesFor({ role: 'member', instanceAdmin: true }, {
+      [listPath]: json(200, { items: households, nextCursor: null }),
+    }));
     app('/');
     // The desktop rail holds one entry; the sheet is closed, so nothing second is in the document.
     const railEntry = await waitFor(() => within(nav()).getByRole('link', { name: 'Admin center' }));
-    expect(railEntry).toHaveAttribute('href', '/admin');
+    expect(railEntry).toHaveAttribute('href', '/admin/households');
     await userEvent.click(within(nav()).getByRole('button', { name: 'More' }));
     expect(within(nav()).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'true');
     const entries = within(nav()).getAllByRole('link', { name: 'Admin center' });
     expect(entries).toHaveLength(2);
-    for (const entry of entries) expect(entry).toHaveAttribute('href', '/admin');
+    for (const entry of entries) expect(entry).toHaveAttribute('href', '/admin/households');
   });
 
   it('shows the installation center in a household-less shell', async () => {
@@ -136,16 +141,15 @@ describe('Admin center entry', () => {
 });
 
 describe('Account entry to the Admin center', () => {
-  it.each([
-    [{ role: 'admin' } as Viewer, 'Open Admin center', '/admin'],
-    [{ role: 'member', instanceAdmin: true } as Viewer, 'Open households', '/admin/households'],
-    [{ role: 'admin', instanceAdmin: true } as Viewer, 'Open Admin center', '/admin'],
-  ])('points %o at the center that account can use', async (viewer, name, href) => {
-    installFakeServer(routesFor(viewer, { [listPath]: json(200, { items: households, nextCursor: null }) }));
+  // The Account page offers no Admin center link for anyone: its household admin link is retired, and Admin center is
+  // reached from the navigation entry for the installation grant alone.
+  it('offers no Admin center link on Account to a household administrator without the grant', async () => {
+    installFakeServer(routesFor({ role: 'admin' }, { [listPath]: json(200, { items: households, nextCursor: null }) }));
     app('/account');
-    const link = await waitFor(() => within(screen.getByRole('main')).getByRole('link', { name }));
-    expect(link).toHaveAttribute('href', href);
-    expect(within(screen.getByRole('main')).queryByRole('heading', { name: 'Only administrators can open the Admin center.' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    const main = screen.getByRole('main');
+    expect(within(main).queryByRole('link', { name: 'Open Admin center' })).not.toBeInTheDocument();
+    expect(within(main).queryByRole('link', { name: 'Open households' })).not.toBeInTheDocument();
   });
 
   it('offers nothing to a plain member', async () => {

@@ -5,11 +5,15 @@ import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
+import { adminMembersRoutes, memberPage, membersOf } from '../../test/membersAdminRoutes';
+import type { components } from '../../../../api/generated/api';
 
+type Account = components['schemas']['Account'];
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
 const householdGet = `GET ${base}`;
 const householdPatch = `PATCH ${base}`;
 const householdDelete = `DELETE ${base}`;
+const owner: Account = { userId: session().userId, login: 'anna', role: 'admin', signInMethods: { password: true, oidc: false }, passwordReset: null };
 const problem = (status: number, body: Record<string, unknown>) => json(status, { type: 'about:blank', title: 'x', status, ...body });
 const withEtag = (body: unknown, etag = '"3"') => new Response(JSON.stringify(body), {
   status: 200, headers: { 'Content-Type': 'application/json', ETag: etag },
@@ -19,20 +23,21 @@ function app() {
   return render(<I18nProvider><App /></I18nProvider>);
 }
 
-/** Admin center for a household administrator: the household's own settings are the only thing under test here. */
+/**
+ * The Members page as a household administrator, where the household's own settings sit under the accounts. The
+ * settings are the only thing under test here, so the household record and the item fixtures are the only extras.
+ */
 function adminRoutes(overrides: Record<string, unknown> = {}) {
-  return {
-    'GET /api/v1/session': json(200, session()),
+  return adminMembersRoutes(household, [owner], {
     [householdGet]: () => withEtag({ ...household, deletable: true }),
     ...itemRoutes(base, []),
-    [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }),
     ...overrides,
-  };
+  });
 }
 
-describe('household settings in the Admin center', () => {
+describe('household settings on the Members admin view', () => {
   beforeEach(() => {
-    window.history.replaceState(null, '', '/admin');
+    window.history.replaceState(null, '', '/members');
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -136,15 +141,16 @@ describe('household settings in the Admin center', () => {
   });
 
   it('shows no settings to a plain member, even when the household record loads', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    installFakeServer(adminMembersRoutes(memberHousehold, [{ ...owner, role: 'member' }], {
       [householdGet]: () => withEtag({ ...memberHousehold, deletable: undefined }),
       ...itemRoutes(base, []),
+      // The members list says the viewer is a member, so the member view takes the page and no admin data loads.
+      [`GET ${base}/members`]: memberPage(membersOf([{ ...owner, role: 'member' }])),
       [`GET ${base}/accounts`]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'admin_required' }),
-    });
+    }));
     app();
 
-    await screen.findByRole('heading', { level: 1, name: 'Only administrators can manage accounts' }).catch(() => null);
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Rename household' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete household' })).not.toBeInTheDocument();
   });

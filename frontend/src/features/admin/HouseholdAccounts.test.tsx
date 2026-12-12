@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
-import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
+import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session, type RecordedRequest } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
+import { accountPage, adminMembersRoutes, memberPage, membersOf } from '../../test/membersAdminRoutes';
 import { chooseRowAction, menuTriggerOf, openMenu, rowAction, rowOf } from '../../test/accountRows';
 import type { components } from '../../../../api/generated/api';
 
@@ -20,13 +21,17 @@ const localMember: Account = { userId: '0198a2f0-0000-7000-8000-000000000004', l
 
 const forbidden = () => json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'admin_required' });
 
-function app(path = '/') {
+/** Renders the app at the Members page, where an administrator manages the household's accounts. */
+function app(path = '/members') {
   window.history.replaceState(null, '', path);
   return render(<I18nProvider><App /></I18nProvider>);
 }
 function nav() {
   return screen.getByRole('navigation', { name: 'Household navigation' });
 }
+/** The admin view's own heading on the Members page. */
+const membersHeading = () => screen.findByRole('heading', { level: 1, name: 'Household members' });
+
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
 });
@@ -37,19 +42,14 @@ afterEach(() => {
   localStorage.removeItem('tendo.locale');
 });
 
-describe('Admin center', () => {
-  it('offers the Admin center in the rail to an administrator and lists accounts with roles and sign-in methods', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr, both], nextCursor: null }),
-    });
+describe('Members admin view', () => {
+  it('lists accounts with roles and sign-in methods for an administrator, with the Members entry in the rail', async () => {
+    installFakeServer(adminMembersRoutes(household, [owner, petr, both], itemRoutes(base, [])));
     app('/');
-    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('href', '/admin'));
-    await userEvent.click(within(nav()).getByRole('link', { name: 'Admin center' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toHaveFocus();
-    expect(window.location.pathname).toBe('/admin');
+    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Household members' })).toHaveAttribute('href', '/members'));
+    await userEvent.click(within(nav()).getByRole('link', { name: 'Household members' }));
+    expect(await membersHeading()).toHaveFocus();
+    expect(window.location.pathname).toBe('/members');
 
     const main = screen.getByRole('main');
     const rows = await waitFor(() => {
@@ -71,51 +71,18 @@ describe('Admin center', () => {
     expect(main).toHaveTextContent('Administrators can invite people and manage invitations; members can use the household.');
   });
 
-  it('keeps the Admin center out of a member’s navigation, Account and direct link, and renders no account data', async () => {
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, memberHousehold),
-      ...itemRoutes(base, []),
-      [accountsPath]: forbidden(),
-    });
-    app('/');
-    // Let the household read settle first: only then is the rail's rendered state meaningful.
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(1);
-    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(6));
-    expect(within(nav()).getByRole('link', { name: 'Archive' })).toHaveAttribute('href', '/items?status=archived');
-    expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
-
-    await userEvent.click(within(nav()).getByRole('link', { name: 'Your account' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
-    const main = screen.getByRole('main');
-    expect(within(main).queryByRole('link', { name: 'Open Admin center' })).not.toBeInTheDocument();
-    expect(within(main).queryByRole('heading', { name: 'Admin center' })).not.toBeInTheDocument();
-
-    window.history.replaceState(null, '', '/admin');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
-    expect(screen.getByRole('main')).toHaveTextContent('Ask a household administrator if you need someone’s role changed.');
-    expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
-    expect(screen.getByRole('main')).not.toHaveTextContent('petr');
-    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/accounts`)).toHaveLength(1);
-  });
-
   it('promotes a member by reading a fresh version and quoting it exactly in the change, then updates the row', async () => {
     const promoted: Account = { ...petr, role: 'admin' };
     // Starts as the sole administrator, so the owner's demotion is disabled; the household re-read after the
     // accepted promotion says two admins, so the same control and its explanation must come back.
     let householdReads = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, petr], {
       [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 1 : 2 }),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
       [changePath(petr.userId)]: json(200, promoted, { ETag: '"8"' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await waitFor(async () => expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'true'));
     expect(await rowAction('anna', 'Leave household')).toHaveAttribute('aria-disabled', 'true');
@@ -149,13 +116,8 @@ describe('Admin center', () => {
   });
 
   it('disables demoting the only administrator with a visible reason, and sends no request', async () => {
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, { ...household, adminCount: 1 }),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
-    });
-    app('/admin');
+    const fake = installFakeServer(adminMembersRoutes({ ...household, adminCount: 1 }, [owner, petr], itemRoutes(base, [])));
+    app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
     const demote = await rowAction('anna', 'Make member');
@@ -170,13 +132,8 @@ describe('Admin center', () => {
   });
 
   it('leaves the controls enabled while the household admin count is unknown', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
-    });
-    app('/admin');
+    installFakeServer(adminMembersRoutes(household, [owner, petr], itemRoutes(base, [])));
+    app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
     expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false');
@@ -184,31 +141,24 @@ describe('Admin center', () => {
   });
 
   it('keeps demoting enabled when the household has two administrators', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, { ...household, adminCount: 2 }),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
-    });
-    app('/admin');
+    installFakeServer(adminMembersRoutes({ ...household, adminCount: 2 }, [owner, petr], itemRoutes(base, [])));
+    app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
     expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false');
   });
 
-  it('re-reads the household when the Admin center opens, so an administrator added elsewhere enables the controls', async () => {
+  it('re-reads the household when the Members page opens, so an administrator added elsewhere enables the controls', async () => {
     // The shell read the household before another administrator was added: its first read says one administrator.
     let householdReads = 0;
     const promotedElsewhere: Account = { ...petr, role: 'admin' };
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    installFakeServer(adminMembersRoutes(household, [owner, promotedElsewhere], {
       [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 1 : 2 }),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, promotedElsewhere], nextCursor: null }),
-    });
+    }));
     app('/');
-    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('href', '/admin'));
-    await userEvent.click(within(nav()).getByRole('link', { name: 'Admin center' }));
+    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Household members' })).toHaveAttribute('href', '/members'));
+    await userEvent.click(within(nav()).getByRole('link', { name: 'Household members' }));
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
     // The account list shows two administrators, so both rows' demotion and removal are offered again.
@@ -221,16 +171,14 @@ describe('Admin center', () => {
 
   it('refreshes the household after a last-admin refusal so the stale count is corrected', async () => {
     let householdReads = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, petr], {
       // The stale read still says two admins; the refreshed read says one.
       [`GET ${base}`]: () => json(200, { ...household, adminCount: ++householdReads === 1 ? 2 : 1 }),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(owner.userId)]: json(200, owner, { ETag: '"2"' }),
       [changePath(owner.userId)]: json(409, { type: 'about:blank', title: 'Conflict', status: 409, code: 'last_admin' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
     expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false');
 
@@ -245,15 +193,12 @@ describe('Admin center', () => {
   });
 
   it('explains that a household needs an administrator and leaves the role untouched', async () => {
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(owner.userId)]: json(200, owner, { ETag: '"2"' }),
       [changePath(owner.userId)]: json(409, { type: 'about:blank', title: 'Conflict', status: 409, code: 'last_admin' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
     await chooseRowAction('anna', 'Make member');
@@ -263,21 +208,20 @@ describe('Admin center', () => {
 
     expect(await screen.findByText('A household needs at least one administrator. Make someone else an administrator first.')).toBeVisible();
     expect(rowOf('anna')).toHaveTextContent('Administrator');
+    // A refused change re-reads nothing: the list was read once, when the page opened.
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/accounts`)).toHaveLength(1);
   });
 
   it('reloads the page and says the account changed elsewhere when the version is stale', async () => {
     let listCalls = 0;
     const renamed: Account = { ...petr, login: 'petr_novak' };
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, petr], {
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [owner, petr] : [owner, renamed]),
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [owner, petr] : [owner, renamed], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"3"' }),
       [changePath(petr.userId)]: json(412, { type: 'about:blank', title: 'Precondition Failed', status: 412, code: 'precondition_failed' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
@@ -288,21 +232,22 @@ describe('Admin center', () => {
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/accounts`)).toHaveLength(2);
   });
 
-  it('drops the Admin center and its data after demoting yourself', async () => {
+  it('demoting yourself speaks the closed-admin notice and drops the admin view for the member view', async () => {
     let viewer = household;
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    let members = [owner, { ...petr, role: 'admin' as const }];
+    installFakeServer(adminMembersRoutes(household, members, {
       [`GET ${base}`]: () => json(200, viewer),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, { ...petr, role: 'admin' }], nextCursor: null }),
+      [accountsPath]: () => (viewer === memberHousehold ? forbidden() : accountPage(members)),
       [accountPath(owner.userId)]: json(200, owner, { ETag: '"4"' }),
       [changePath(owner.userId)]: () => {
         viewer = memberHousehold;
+        members = [{ ...owner, role: 'member' }, { ...petr, role: 'admin' }];
         return json(200, { ...owner, role: 'member' }, { ETag: '"5"' });
       },
-    });
-    app('/admin');
-    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument());
+    }));
+    app();
+    await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
     await chooseRowAction('anna', 'Make member');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
@@ -310,45 +255,42 @@ describe('Admin center', () => {
     expect(await screen.findByText('You’re now a member of this household. The Admin center is no longer available to you.')).toBeVisible();
     // The demotion names the closed Admin center, never the ordinary promotion notice.
     expect(screen.queryByText('anna is now an administrator.')).not.toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
-    await waitFor(() => expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });
 
-  it('promotes the viewer through a stale member row instead of closing the Admin center', async () => {
+  it('promotes the viewer through a stale member row instead of closing the admin view', async () => {
     // The list is one render behind: it still says the viewer is a member, so it offers a promotion on their own row.
     const staleSelf: Account = { ...owner, role: 'member' };
     const promotedSelf: Account = { ...owner, role: 'admin' };
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    // Role discovery still says administrator (the viewer was promoted on the server), so the admin view opens.
+    const fake = installFakeServer(adminMembersRoutes(household, [staleSelf, petr], {
+      [`GET ${base}/members`]: memberPage([{ userId: owner.userId, login: 'anna', role: 'admin' }, { userId: petr.userId, login: 'petr', role: 'member' }]),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [staleSelf, petr], nextCursor: null }),
       [accountPath(owner.userId)]: json(200, staleSelf, { ETag: '"11"' }),
       [changePath(owner.userId)]: json(200, promotedSelf, { ETag: '"12"' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('anna')).toHaveTextContent('Member'));
 
     await chooseRowAction('anna', 'Make administrator');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Make anna an administrator?');
-    // Promoting yourself keeps the Admin center, so the demotion warning would be a lie here.
+    // Promoting yourself keeps the admin view, so the demotion warning would be a lie here.
     expect(dialog).not.toHaveTextContent('You’ll lose access to the Admin center.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make administrator' }));
 
-    // Regression: an accepted self change used to mark the Admin center forbidden and speak the demotion notice
+    // Regression: an accepted self change used to mark the admin view forbidden and speak the demotion notice
     // for every outcome, so a promotion closed the screen the viewer still administers.
     expect(await screen.findByText('anna is now an administrator.')).toBeVisible();
     expect(screen.queryByText('You’re now a member of this household. The Admin center is no longer available to you.')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Only administrators can open the Admin center.' })).not.toBeInTheDocument();
     await waitFor(() => expect(rowOf('anna')).toHaveTextContent('Administrator'));
-    expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(2);
     // The household is re-read after the accepted change (its admin count moved), and the re-read still says admin:
-    // the viewer's role is not misread as a demotion, so the Admin center stays open.
+    // the viewer's role is not misread as a demotion, so the admin view stays open.
     await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2));
-    expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument();
+    expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(2);
 
     const change = fake.requests.find((request) => request.method === 'PATCH' && request.path === `${base}/accounts/${owner.userId}`);
     expect(change?.headers.get('If-Match')).toBe('"11"');
@@ -358,15 +300,12 @@ describe('Admin center', () => {
   it('disables the role control and the dialog while a change is in flight', async () => {
     let release!: (response: Response) => void;
     const held = new Promise<Response>((resolve) => { release = resolve; });
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [owner, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"9"' }),
       [changePath(petr.userId)]: () => held,
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await chooseRowAction('petr', 'Make administrator');
     const dialog = await screen.findByRole('dialog');
@@ -386,54 +325,42 @@ describe('Admin center', () => {
 
   it('returns to sign-in when the account list reports an ended session', async () => {
     installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
-      ...itemRoutes(base, []),
+      ...adminMembersRoutes(household, [owner, petr]),
       [accountsPath]: json(401, { type: 'about:blank', title: 'Unauthorized', status: 401 }),
       'GET /api/v1/auth/setup': json(200, { required: false }),
       'GET /api/v1/auth/oidc': json(200, { enabled: false }),
     });
-    app('/admin');
+    app();
     expect(await screen.findByLabelText('Password')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('You were signed out. Sign in again to continue. Saved changes are kept.');
   });
 
-  it('re-reads the viewer role when the server refuses the list, dropping the rail entry and the Account card', async () => {
-    let releaseList!: (response: Response) => void;
-    const held = new Promise<Response>((resolve) => { releaseList = resolve; });
+  it('re-reads the viewer role when the server refuses the list, dropping the Members admin view for the member view', async () => {
     let householdCalls = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    let refused = false;
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, petr], {
       [`GET ${base}`]: () => json(200, ++householdCalls === 1 ? household : memberHousehold),
+      [`GET ${base}/members`]: () => memberPage(membersOf([owner, petr]).map((m) => ({ ...m, role: refused ? 'member' : m.role }))),
       ...itemRoutes(base, []),
-      [accountsPath]: () => held,
-    });
-    app('/admin');
-    // Another admin demoted the viewer just now: the rail still trusts the admin hint of the first read.
-    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument());
-    releaseList(forbidden());
+      // Another admin demoted the viewer just now: the accounts list refuses, and the viewer is a member from then on.
+      [accountsPath]: () => { refused = true; return forbidden(); },
+    }));
+    app();
 
-    expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
-    // The authoritative refusal rewrites the hint: the rail entry and the Account card go with it.
-    await waitFor(() => expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument());
+    // The authoritative refusal rewrites the hint: the admin view goes, and the member list takes its place.
+    await waitFor(() => expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0));
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2);
-
-    window.history.replaceState(null, '', '/account');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
-    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Open Admin center' })).not.toBeInTheDocument();
   });
 
   it('says the person is gone and reloads the page when the fresh account read returns 404', async () => {
     let listCalls = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, petr], {
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [owner, petr] : [owner]),
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [owner, petr] : [owner], nextCursor: null }),
       [accountPath(petr.userId)]: json(404, { type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
@@ -445,31 +372,27 @@ describe('Admin center', () => {
   });
 
   it('settles the only-administrators state when the fresh account read is refused', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    let refused = false;
+    installFakeServer(adminMembersRoutes(household, [owner, petr], {
+      [`GET ${base}/members`]: () => memberPage(membersOf([owner, petr]).map((m) => ({ ...m, role: refused ? 'member' : m.role }))),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
-      [accountPath(petr.userId)]: forbidden(),
-    });
-    app('/admin');
+      [accountPath(petr.userId)]: () => { refused = true; return forbidden(); },
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
-    expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });
 
   it('keeps the list and speaks the common failure when the fresh account read fails', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [owner, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(petr.userId)]: json(500, { type: 'about:blank', title: 'Unavailable', status: 500 }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
@@ -481,15 +404,13 @@ describe('Admin center', () => {
 
   it('says the person is gone and reloads the page when the change returns 404', async () => {
     let listCalls = 0;
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [owner, petr], {
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [owner, petr] : [owner]),
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [owner, petr] : [owner], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"6"' }),
       [changePath(petr.userId)]: json(404, { type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
@@ -500,15 +421,12 @@ describe('Admin center', () => {
   });
 
   it('keeps the list and speaks the common failure when the change loses the network', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [owner, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"6"' }),
       [changePath(petr.userId)]: () => Promise.reject(new Error('offline')),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
@@ -520,17 +438,15 @@ describe('Admin center', () => {
 
   it('keeps the current page and offers an inline retry when a pager load fails', async () => {
     let failNextPage = true;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: (request) => {
-        if (!request.query.get('cursor')) return json(200, { items: [owner, petr], nextCursor: 'page-2' });
+      [accountsPath]: (request: RecordedRequest) => {
+        if (!request.query.get('cursor')) return accountPage([owner, petr], 'page-2');
         if (failNextPage) return json(503, { type: 'about:blank', title: 'Unavailable', status: 503, code: 'unavailable' });
-        return json(200, { items: [both], nextCursor: null });
+        return accountPage([both]);
       },
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Members' })).getByRole('button', { name: 'Next page' }));
 
@@ -550,13 +466,8 @@ describe('Admin center', () => {
   });
 
   it('offers password reset only where a local password exists and the account is someone else', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr, both, localMember], nextCursor: null }),
-    });
-    app('/admin');
+    installFakeServer(adminMembersRoutes(household, [owner, petr, both, localMember], itemRoutes(base, [])));
+    app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
     // The viewer's own row never offers it, even with a local password.
@@ -574,14 +485,11 @@ describe('Admin center', () => {
     const expiresAt = '2030-01-02T10:30:00Z';
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } as unknown as Clipboard });
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, both], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, both], nextCursor: null }),
       [`POST ${base}/accounts/${both.userId}/password-reset`]: json(201, { token, createdAt: '2030-01-01T10:30:00Z', expiresAt }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
 
     await chooseRowAction('jana', 'Reset password');
@@ -630,16 +538,13 @@ describe('Admin center', () => {
       configurable: true,
       value: { writeText: vi.fn(async () => { throw new Error('blocked'); }) } as unknown as Clipboard,
     });
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [owner, both], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, both], nextCursor: null }),
       [`POST ${base}/accounts/${both.userId}/password-reset`]: json(201, {
         token, createdAt: '2030-01-01T10:30:00Z', expiresAt: '2030-01-02T10:30:00Z',
       }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
@@ -660,13 +565,8 @@ describe('Admin center', () => {
       ...owner,
       passwordReset: { createdAt: '2030-01-01T10:30:00Z', expiresAt: '2030-01-02T10:30:00Z' },
     };
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [viewerReset, both], nextCursor: null }),
-    });
-    app('/admin');
+    installFakeServer(adminMembersRoutes(household, [viewerReset, both], itemRoutes(base, [])));
+    app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
     expect(rowOf('anna')).toHaveTextContent('Reset link active until');
@@ -680,14 +580,11 @@ describe('Admin center', () => {
 
   it('shows an outstanding link, replaces it, and cancels it without touching the account', async () => {
     const outstanding: Account = { ...both, passwordReset: { createdAt: '2030-01-01T10:30:00Z', expiresAt: '2030-01-02T10:30:00Z' } };
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [owner, outstanding], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, outstanding], nextCursor: null }),
       [`DELETE ${base}/accounts/${both.userId}/password-reset`]: json(204),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     expect(rowOf('jana')).toHaveTextContent('Reset link active until');
     expect(await rowAction('jana', 'Create new link')).toBeVisible();
@@ -713,14 +610,11 @@ describe('Admin center', () => {
     [429, 'rate_limited', 'Too many reset links were created just now. Wait a little, then try again.'],
     [503, 'unavailable', 'The reset link couldn’t be created. Try again in a moment.'],
   ])('speaks the calm outcome for a %i reset issue refusal', async (status, code, message) => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [owner, both], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, both], nextCursor: null }),
       [`POST ${base}/accounts/${both.userId}/password-reset`]: json(status, { type: 'about:blank', title: 'x', status, code }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
@@ -733,14 +627,12 @@ describe('Admin center', () => {
 
   it('reloads the list when the account turns out to have no local password after all', async () => {
     let listCalls = 0;
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [owner, both], {
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [owner, both] : [owner, petr]),
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [owner, both] : [owner, petr], nextCursor: null }),
       [`POST ${base}/accounts/${both.userId}/password-reset`]: json(409, { type: 'about:blank', title: 'Conflict', status: 409, code: 'no_local_password' }),
-    });
-    app('/admin');
+    }));
+    app();
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
@@ -750,55 +642,45 @@ describe('Admin center', () => {
     expect(rowOf('petr')).toHaveTextContent('This account signs in with single sign-on');
   });
 
-  it('re-reads the viewer role and drops the Admin center when a reset is refused as a member', async () => {
+  it('re-reads the viewer role and drops the admin view when a reset is refused as a member', async () => {
     let householdCalls = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    let refused = false;
+    installFakeServer(adminMembersRoutes(household, [owner, both], {
+      [`GET ${base}/members`]: () => memberPage(membersOf([owner, both]).map((m) => ({ ...m, role: refused ? 'member' : m.role }))),
       [`GET ${base}`]: () => json(200, ++householdCalls === 1 ? household : memberHousehold),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, both], nextCursor: null }),
-      [`POST ${base}/accounts/${both.userId}/password-reset`]: forbidden(),
-    });
-    app('/admin');
-    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument());
+      [`POST ${base}/accounts/${both.userId}/password-reset`]: () => { refused = true; return forbidden(); },
+    }));
+    app();
+    await waitFor(() => expect(rowOf('jana')).toBeVisible());
     await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
 
-    expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
-    await waitFor(() => expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument());
-    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2);
   });
 
   it('settles the only-administrators state when cancelling a link is refused', async () => {
     const outstanding: Account = { ...both, passwordReset: { createdAt: '2030-01-01T10:30:00Z', expiresAt: '2030-01-02T10:30:00Z' } };
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    let refused = false;
+    installFakeServer(adminMembersRoutes(household, [owner, outstanding], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, outstanding], nextCursor: null }),
-      [`DELETE ${base}/accounts/${both.userId}/password-reset`]: forbidden(),
-    });
-    app('/admin');
+      [`DELETE ${base}/accounts/${both.userId}/password-reset`]: () => { refused = true; return forbidden(); },
+      [`GET ${base}/members`]: () => memberPage(membersOf([owner, outstanding]).map((m) => ({ ...m, role: refused ? 'member' : m.role }))),
+    }));
+    app();
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     await chooseRowAction('jana', 'Cancel link');
 
-    expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });
 
-  it('renders the Czech Admin center', async () => {
+  it('renders the Czech Members admin view', async () => {
     localStorage.setItem('tendo.locale', 'cs');
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }),
-    });
-    app('/admin');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Správa domácnosti' })).toBeVisible();
-    const navCs = screen.getByRole('navigation', { name: 'Navigace domácnosti' });
-    await waitFor(() => expect(within(navCs).getByRole('link', { name: 'Správa' })).toHaveAttribute('href', '/admin'));
+    installFakeServer(adminMembersRoutes(household, [owner, petr], itemRoutes(base, [])));
+    app();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Členové domácnosti' })).toBeVisible();
     await waitFor(() => expect(rowOf('petr')).toHaveTextContent('Člen'));
     expect(await rowAction('petr', 'Nastavit jako správce')).toHaveTextContent('Nastavit jako správce');
     // Membership actions speak Czech too: removal for someone else, leaving for the viewer's own row.

@@ -170,10 +170,10 @@ describe('signed in', () => {
     renderApp();
     const nav = await screen.findByRole('navigation', { name: 'Household navigation' });
     const currentHrefs = () => within(screen.getByRole('navigation', { name: 'Household navigation' })).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.getAttribute('href'));
-    // Admin center joins the rail once the household reports the viewer's role; Archive is its own destination.
-    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(7));
+    // Archive is its own destination. Household administration lives on Members, so no Admin center link is offered.
+    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(6));
     expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href')))
-      .toEqual(['/', '/items', '/items?status=archived', '/people', '/members', '/account', '/admin']);
+      .toEqual(['/', '/items', '/items?status=archived', '/people', '/members', '/account']);
     expect(screen.getAllByRole('navigation')).toHaveLength(1);
     expect(screen.getByRole('main').compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(currentHrefs()).toEqual(['/']);
@@ -203,7 +203,7 @@ describe('signed in', () => {
     });
     renderApp();
     const nav = await screen.findByRole('navigation', { name: locale === 'cs' ? 'Navigace domácnosti' : 'Household navigation' });
-    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(7));
+    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(6));
     const links = within(nav).getAllByRole('link');
     for (const link of links) {
       const name = link.getAttribute('aria-label') ?? '';
@@ -323,7 +323,7 @@ describe('signed in', () => {
     expect(frame.className, 'a short viewport keeps the base scroll margin for focused controls').not.toMatch(/short:\[&_\*\]:scroll-mb-/);
   });
 
-  it('opens the household panel with the active household and the admin center for an administrator', async () => {
+  it('opens the household panel with the active household and the Members page for an administrator', async () => {
     installFakeServer({
       'GET /api/v1/session': json(200, session()),
       [householdPath]: json(200, household),
@@ -343,9 +343,11 @@ describe('signed in', () => {
     expect(within(panel).getAllByText('Veselí')).toHaveLength(1);
     await waitFor(() => expect(within(panel).queryByText('Loading your households…')).not.toBeInTheDocument());
     expect(within(panel).queryAllByRole('button'), 'the only membership is not offered as a switch').toHaveLength(0);
-    await userEvent.click(within(panel).getByRole('link', { name: 'Admin center' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toHaveFocus();
-    expect(window.location.pathname).toBe('/admin');
+    // Household administration lives on Members; the panel's admin row goes there, not to an Admin center.
+    expect(within(panel).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole('link', { name: 'Members' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toHaveFocus();
+    expect(window.location.pathname).toBe('/members');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Household: Veselí' })).toHaveAttribute('aria-expanded', 'false'));
   });
 
@@ -360,7 +362,7 @@ describe('signed in', () => {
     const nav = () => screen.getByRole('navigation', { name: 'Household navigation' });
     const more = () => within(nav()).getByRole('button', { name: 'More' });
     const sheet = () => document.getElementById(more().getAttribute('aria-controls')!)!;
-    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(7));
+    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(6));
     expect(more()).toHaveAttribute('aria-expanded', 'false');
     // A closed sheet holds no links, so nothing off screen can be tabbed into.
     expect(sheet().querySelectorAll('a')).toHaveLength(0);
@@ -368,7 +370,7 @@ describe('signed in', () => {
     expect(more()).toHaveAttribute('aria-expanded', 'true');
     expect(within(sheet()).getByRole('link', { name: 'Archive' })).toHaveAttribute('href', '/items?status=archived');
     expect(within(sheet()).getByRole('link', { name: 'Household members' })).toHaveAttribute('href', '/members');
-    expect(within(sheet()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('href', '/admin');
+    expect(within(sheet()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
     await userEvent.click(within(sheet()).getByRole('link', { name: 'Archive' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'All items' })).toHaveFocus();
     expect(window.location.pathname + window.location.search).toBe('/items?status=archived');
@@ -388,7 +390,7 @@ describe('signed in', () => {
     renderApp();
     const button = await screen.findByRole('button', { name: 'Household: Veselí' });
     const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
-    const adminLink = () => within(panel).getByRole('link', { name: 'Admin center' });
+    const adminLink = () => within(panel).getByRole('link', { name: 'Members' });
 
     // Escape closes the panel and puts focus back on the trigger, never at the top of the document.
     await userEvent.click(button);

@@ -12,7 +12,7 @@ import { listAccounts, type Account } from './adminApi';
 export function useAccountList(householdId: string, onSignedOut: () => void, onForbidden?: () => void) {
   const load = useCallback((cursor?: string) => listAccounts(householdId, cursor), [householdId]);
   const list = useCursorList<Account>({
-    load, onSignedOut, onForbidden, notFound: 'authoritative', keepFocusOnPageFailure: true, keyOf: (account) => account.userId,
+    load, onSignedOut, onForbidden, notFound: 'authoritative', dropFocusOnPageFailure: true, keyOf: (account) => account.userId,
   });
   return { ...list, accounts: list.items };
 }

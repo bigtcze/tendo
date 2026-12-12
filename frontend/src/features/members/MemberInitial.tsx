@@ -1,4 +1,4 @@
-import { initialOf } from '../../app/AccountActions';
+import { initialOf } from '../../lib/initial';
 
 /** The decorative initial of a member, the same circle the top bar shows for the viewer. Screen readers hear the login. */
 export function MemberInitial({ login }: { login: string }) {

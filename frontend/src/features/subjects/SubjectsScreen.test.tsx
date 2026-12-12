@@ -1719,7 +1719,7 @@ describe('archive and restore', () => {
   });
 });
 
-describe('see items', () => {
+describe('the name link opens that person’s or thing’s items', () => {
   it('opens All items filtered to that person or thing and asks the API for only their items', async () => {
     const fake = installFakeServer({ ...signedIn, [listKey]: page([anna, octavia]) });
     renderApp();

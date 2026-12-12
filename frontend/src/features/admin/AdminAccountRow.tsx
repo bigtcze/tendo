@@ -24,12 +24,12 @@ function rowActions(account: Account, viewerId: string, soleAdmin: boolean, desc
   const reset = account.passwordReset;
   const actions: ActionMenuAction[] = [{
     key: 'role', label: t(isAdmin ? 'admin.action.demote' : 'admin.action.promote'), disabled: soleAdmin, describedBy,
-    run: (trigger) => { if (trigger) handlers.onChange(account, trigger); },
+    run: (trigger) => handlers.onChange(account, trigger),
   }];
   if (account.signInMethods.password && !self) {
     actions.push({
       key: 'reset', label: t(reset ? 'admin.reset.renew' : 'admin.reset.action'),
-      run: (trigger) => { if (trigger) handlers.onReset(account, trigger); },
+      run: (trigger) => handlers.onReset(account, trigger),
     });
     if (reset) actions.push({ key: 'cancel-reset', label: t('admin.reset.cancel'), run: () => handlers.onCancelReset(account) });
   }
@@ -37,7 +37,7 @@ function rowActions(account: Account, viewerId: string, soleAdmin: boolean, desc
     const { onRemove } = handlers;
     actions.push({
       key: 'remove', label: t(self ? 'admin.action.leave' : 'admin.action.remove'), disabled: soleAdmin, separated: true, describedBy,
-      run: (trigger) => { if (trigger) onRemove({ userId: account.userId, login: account.login, role: account.role }, trigger); },
+      run: (trigger) => onRemove({ userId: account.userId, login: account.login, role: account.role }, trigger),
     });
   }
   return actions;

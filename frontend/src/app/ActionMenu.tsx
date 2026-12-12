@@ -16,8 +16,8 @@ const ALIGN = { start: 'left-0 max-sm:left-auto max-sm:right-0', end: 'right-0' 
 export type ActionMenuAction = {
   key: string;
   label: string;
-  /** Runs after the menu closes and focus has returned to the trigger; receives that trigger (null if it is gone). */
-  run: (trigger: HTMLElement | null) => void;
+  /** Runs after the menu closes and focus has returned to the trigger, which it receives. */
+  run: (trigger: HTMLElement) => void;
   /** Shown but not choosable: the row is `aria-disabled` and choosing it does nothing. */
   disabled?: boolean;
   /** Set apart from the rows above by a rule, for an action that is not like the others (such as Archive). */
@@ -72,8 +72,11 @@ export function ActionMenu({ label, compact = false, align = 'start', busy, trig
   function choose(action: ActionMenuAction) {
     if (busy || action.disabled) return;
     setOpen(false);
+    // The trigger is always mounted while its own menu is open, so a missing one is a broken invariant: fail loudly
+    // rather than run an action with nowhere to return focus.
     const trigger = triggerRef.current;
-    trigger?.focus();
+    if (!trigger) throw new Error('ActionMenu: the trigger is not mounted while its menu is open');
+    trigger.focus();
     action.run(trigger);
   }
 

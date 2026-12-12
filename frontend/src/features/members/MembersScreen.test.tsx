@@ -15,7 +15,7 @@ const accountRows = (rows: Array<{ userId: string; login: string; role: string }
 const accounts = (role = 'admin') => accountRows(members(role));
 const invitation = (id: string, status = 'pending') => ({ id, status, createdAt: '2026-01-01T00:00:00Z', expiresAt: '2026-01-08T00:00:00Z' });
 function renderApp() { return render(<I18nProvider><App /></I18nProvider>); }
-function defaults() { return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), ...emptyHome, [`GET ${base}/members`]: page(members()), [`GET ${base}/accounts`]: page(accounts()), [`GET ${base}/invitations`]: page([]) }; }
+function defaults(): Record<string, Parameters<typeof installFakeServer>[0][string]> { return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), ...emptyHome, [`GET ${base}/members`]: page(members()), [`GET ${base}/accounts`]: page(accounts()), [`GET ${base}/invitations`]: page([]) }; }
 const problem = (status: number, extra: Record<string, unknown> = {}) => json(status, { type: 'about:blank', title: 'x', status, ...extra });
 // Home reads members in a passive effect. If the Members click lands before that effect has run, React flushes it
 // after openMembers' pushState, so Home's read is recorded with documentPath '/members' and miscounted as discovery.
@@ -175,6 +175,63 @@ describe('members and invitations', () => {
     expect(within(rows[0]!).getByRole('button', { name: 'Leave household' })).toBeVisible();
     expect(within(rows[1]!).queryByRole('button', { name: 'Leave household' })).not.toBeInTheDocument();
     expect(fake.requests.some((r) => r.path === `${base}/invitations`)).toBe(false);
+  });
+
+  it('a member who leaves from the own row sees the outcome on the one status host, and lands on Home', async () => {
+    let current = session();
+    const routes = defaults();
+    routes['GET /api/v1/session'] = () => json(200, current);
+    routes[`GET ${base}`] = json(200, { ...household, viewerRole: 'member', viewerMembershipVersion: 2 });
+    routes[`GET ${base}/members`] = page(members('member'));
+    routes[`DELETE ${base}/accounts/${session().userId}`] = () => { current = session(false); return json(204); };
+    const fake = installFakeServer(routes);
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const list = await screen.findByRole('list', { name: 'Members' });
+    await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    const notice = await screen.findByText('You left Veselí. You’re not in a household now — join one with an invitation.');
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(fake.requests.find((request) => request.method === 'DELETE')?.headers.get('If-Match')).toBe('"2"');
+  });
+
+  it('a member whose membership changed elsewhere keeps Leave on the page and speaks the refusal once', async () => {
+    const routes = defaults();
+    routes[`GET ${base}`] = json(200, { ...household, viewerRole: 'member', viewerMembershipVersion: 3 });
+    routes[`GET ${base}/members`] = page(members('member'));
+    routes[`DELETE ${base}/accounts/${session().userId}`] = json(412, { type: 'about:blank', title: 'Precondition Failed', status: 412, code: 'precondition_failed' });
+    const fake = installFakeServer(routes);
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const list = await screen.findByRole('list', { name: 'Members' });
+    await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
+
+    const notice = await screen.findByText('Your membership changed elsewhere. Try again.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' })).toBeEnabled();
+    expect(fake.requests.find((request) => request.method === 'DELETE')?.headers.get('If-Match')).toBe('"3"');
+  });
+
+  it('dismissing the Leave confirmation sends nothing and keeps the membership', async () => {
+    const routes = defaults();
+    routes[`GET ${base}`] = json(200, { ...household, viewerRole: 'member' });
+    routes[`GET ${base}/members`] = page(members('member'));
+    const fake = installFakeServer(routes);
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const list = await screen.findByRole('list', { name: 'Members' });
+    await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' })).toBeEnabled();
+    expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
   });
 
   it('an admin_required refusal from the accounts list falls back to the member view and refreshes the household', async () => {
@@ -842,7 +899,7 @@ describe('members and invitations', () => {
   });
 
   it('401 on members list signs out', async () => {
-    const routes: Record<string, Response> = defaults(); routes[`GET ${base}/members`] = problem(401); routes['GET /api/v1/auth/setup'] = json(200, { required: false }); installFakeServer(routes);
+    const routes = defaults(); routes[`GET ${base}/members`] = problem(401); routes['GET /api/v1/auth/setup'] = json(200, { required: false }); installFakeServer(routes);
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); expect(await screen.findByLabelText('Password')).toBeVisible();
   });
 
@@ -964,6 +1021,8 @@ describe('members and invitations', () => {
     await act(async () => { release(problem(503)); await pending; });
     const notice = await screen.findByText('Accounts couldn’t be loaded. Try again in a moment.');
     expect(notice).toBeVisible();
+    // The page failure is an alert inside the list, not a message in the page's status host.
+    expect(notice.closest('[role="alert"]')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Members' })).not.toHaveFocus();
   });
 

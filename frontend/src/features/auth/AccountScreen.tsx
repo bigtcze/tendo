@@ -5,8 +5,6 @@ import { Layout } from '../../app/Layout';
 import { useI18n } from '../../i18n';
 import { ConnectedAppsSection } from '../mcp/ConnectedAppsSection';
 import { OwnAiAppsSection } from '../mcp/OwnAiAppsSection';
-import { AccountAdminLink } from './AccountAdminLink';
-import { AccountHouseholdSection } from './AccountHouseholdSection';
 import { AccountPasswordSection } from './AccountPasswordSection';
 import { AccountPreferences } from './AccountPreferences';
 import type { Session } from './sessionApi';
@@ -14,15 +12,14 @@ import type { Session } from './sessionApi';
 /**
  * Account is a stack of flat settings sections separated by a top rule, matching Members and People. The header
  * already shows the account's initial, so the identity section states the login alone. The password section follows
- * the sign-in it belongs to, before the administrative settings; the household membership and display choices come
- * after, quiet and out of the way. AI apps and the connected apps close the page, and only show once they apply.
+ * the sign-in it belongs to; display choices come after, quiet and out of the way. AI apps and the connected apps
+ * close the page, and only show once they apply. Household membership and Leave live on Members, and the Admin center
+ * is reached from the navigation.
  */
-export function AccountScreen({ session, onSessionChanged, onSignedOut, onSelfLeft }: {
+export function AccountScreen({ session, onSessionChanged, onSignedOut }: {
   session: Session;
   onSessionChanged: (session: Session) => void;
   onSignedOut: () => void;
-  /** The viewer left the household: the shell adopts the fresh session and opens Home. */
-  onSelfLeft: (household: string, alreadyGone: boolean) => void;
 }) {
   const { t } = useI18n();
   /** Last-resort focus target when a disconnect leaves the connected-apps section with nothing to focus. */
@@ -42,9 +39,7 @@ export function AccountScreen({ session, onSessionChanged, onSignedOut, onSelfLe
             </p>
           </section>
           <AccountPasswordSection session={session} onChanged={onSessionChanged} onSignedOut={onSignedOut} />
-          <AccountAdminLink instanceAdmin={session.instanceAdmin} />
           <AccountPreferences />
-          <AccountHouseholdSection session={session} onSignedOut={onSignedOut} onSelfLeft={onSelfLeft} />
         </div>
         <OwnAiAppsSection onSignedOut={onSignedOut} />
         <ConnectedAppsSection onSignedOut={onSignedOut} pageHeadingRef={pageHeadingRef} />

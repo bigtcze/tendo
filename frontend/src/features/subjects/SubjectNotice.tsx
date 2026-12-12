@@ -43,7 +43,7 @@ export function SubjectNotice({
     {notice ? <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-sand px-4 py-1 text-ink">
       <p className="py-2">{noticeText(notice, t)}</p>
       {notice.kind === 'archived' || notice.kind === 'restored' ? <Button type="button" variant="quiet" size="small"
-        disabled={interactionLocked} onClick={() => onUndo(notice)}>{t('subjects.undo')}</Button> : null}
+        aria-disabled={interactionLocked} onClick={() => { if (!interactionLocked) onUndo(notice); }}>{t('subjects.undo')}</Button> : null}
     </div> : null}
   </div>;
 }

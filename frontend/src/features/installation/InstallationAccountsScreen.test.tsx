@@ -287,9 +287,7 @@ describe('account directory sections', () => {
       [householdsPath]: json(200, { items: [], nextCursor: null }),
     }, '/admin/households');
     const switcher = await screen.findByRole('navigation', { name: 'Admin center sections' });
-    // The household grant is known only once the household read lands, so the third section follows it.
-    const householdSection = await within(switcher).findByRole('link', { name: 'Your household' });
-    expect(householdSection).toHaveAttribute('href', '/admin');
+    expect(within(switcher).queryByRole('link', { name: 'Your household' })).not.toBeInTheDocument();
     expect(within(switcher).getByRole('link', { name: 'Households' })).toHaveAttribute('aria-current', 'page');
     const accountsLink = within(switcher).getByRole('link', { name: 'Accounts' });
     expect(accountsLink).toHaveAttribute('href', '/admin/accounts');

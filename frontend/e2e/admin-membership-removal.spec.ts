@@ -2,7 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { acceptInvitationAsNewAccount, accountMenu, chooseLocale, escapeRegExp, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { acceptInvitationAsNewAccount, accountMenu, chooseAccountRowAction, chooseLocale, escapeRegExp, openRowMenu, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 
 // n7i (V5-10 D1): the admin and member refusals, removals and the account deletion as the people on the other end see
 // them, in their own live sessions, with the owner working the Admin center in Czech. The spec owns a runner-seeded
@@ -146,21 +146,19 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     expect(memberDirectory.status()).toBe(403);
     expect((await memberDirectory.json()).code).toBe('instance_admin_required');
 
-    // 3. The owner removes d1_admin_e2e from the owner household, in Czech, from the household Admin center.
+    // 3. The owner removes d1_admin_e2e from the owner household, in Czech, from Members (the household's admin view).
     await chooseLocale(page, 'cs');
     await page.goto('/');
     await waitForSettledHome(page, householdName);
-    await page.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['nav.admin'], exact: true }).click();
-    await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole('heading', { level: 1, name: cs['admin.title'] })).toBeVisible();
-    const switcher = page.getByRole('navigation', { name: cs['admin.sections.label'] });
-    await expect(switcher.getByRole('link', { name: cs['admin.sections.household'], exact: true })).toHaveAttribute('aria-current', 'page');
-    const householdRows = page.getByRole('main').getByRole('list', { name: cs['admin.list.title'] });
+    await page.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['nav.members'], exact: true }).click();
+    await expect(page).toHaveURL(/\/members$/);
+    await expect(page.getByRole('heading', { level: 1, name: cs['members.title'] })).toBeVisible();
+    const householdRows = page.getByRole('main').getByRole('list', { name: cs['members.list.title'] });
     const householdRow = (login: string) => householdRows.getByRole('listitem').filter({ has: exactLogin(page, 'data-account-login', login) });
     await expect(householdRow(adminLogin)).toHaveCount(1);
     await expect(householdRow(adminLogin)).toContainText(cs['members.role.member']);
     await expect(householdRow(ownerLogin)).toContainText(`(${cs['members.you']})`);
-    await householdRow(adminLogin).getByRole('button', { name: fill(cs['admin.action.removeLabel'], { login: adminLogin }), exact: true }).click();
+    await chooseAccountRowAction(page, adminLogin, cs['admin.action.remove'], cs);
     const removeDialog = page.getByRole('dialog');
     await expect(removeDialog.getByRole('heading', { name: fill(cs['admin.remove.dialog.title'], { login: adminLogin, household: householdName }) })).toBeVisible();
     await expect(removeDialog).toContainText(fill(cs['admin.remove.dialog.body'], { login: adminLogin }));
@@ -188,13 +186,14 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     await admin.page.goto('/');
     await waitForSettledHome(admin.page, d1HouseholdName);
 
-    // 5. A household administrator without the installation grant: their own household's Admin center opens with
-    //    no section switcher, and both installation sections are refused by the server.
+    // 5. A household administrator without the installation grant: their own household's people are on Members, with
+    //    no Admin center entry, and both installation sections are refused by the server.
     const adminNav = admin.page.getByRole('navigation', { name: en['nav.label'] });
-    await adminNav.getByRole('link', { name: en['nav.admin'], exact: true }).click();
-    await expect(admin.page).toHaveURL(/\/admin$/);
-    await expect(admin.page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-    const d1Rows = admin.page.getByRole('main').getByRole('list', { name: en['admin.list.title'] });
+    await expect(adminNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
+    await adminNav.getByRole('link', { name: en['nav.members'], exact: true }).click();
+    await expect(admin.page).toHaveURL(/\/members$/);
+    await expect(admin.page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    const d1Rows = admin.page.getByRole('main').getByRole('list', { name: en['members.list.title'] });
     await expect(d1Rows.getByRole('listitem')).toHaveCount(1);
     await expect(d1Rows.getByRole('listitem')).toContainText(en['members.role.admin']);
     await expect(admin.page.getByRole('navigation', { name: en['admin.sections.label'] })).toHaveCount(0);
@@ -217,19 +216,24 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
 
     // 6. The only administrator cannot leave. The Leave control is disabled before any request, with the reason
     //    visible and attached to it; nothing is sent, and the server still refuses a direct leave with last_admin.
+    // `/admin` is an old address: it lands on Members for this administrator, and the sole-administrator Leave is
+    // disabled inside the row's own menu.
     await admin.page.goto('/admin');
-    await expect(admin.page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-    const soleLeave = d1Rows.getByRole('button', { name: fill(en['admin.action.leaveLabel'], { login: adminLogin }), exact: true });
+    await expect(admin.page).toHaveURL(/\/members$/);
+    await expect(admin.page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    const soleMenu = await openRowMenu(admin.page, adminLogin);
+    const soleLeave = soleMenu.getByRole('button', { name: en['admin.action.leave'], exact: true });
     await expect(soleLeave).toBeDisabled();
     const soleReason = d1Rows.getByText(en['admin.error.lastAdmin'], { exact: true });
     await expect(soleReason).toBeVisible();
     const soleReasonId = await soleReason.getAttribute('id');
     expect(soleReasonId, 'the visible reason has an id the control describes').toBeTruthy();
     await expect(soleLeave).toHaveAttribute('aria-describedby', soleReasonId!);
+    await admin.page.keyboard.press('Escape');
     await expectNoAxeViolations(admin.page, 'admin-sole-admin-leave-disabled-en');
     await expect(admin.page.getByRole('dialog')).toHaveCount(0);
     await expect(d1Rows.getByRole('listitem')).toContainText(en['members.role.admin']);
-    await expect(admin.page).toHaveURL(/\/admin$/);
+    await expect(admin.page).toHaveURL(/\/members$/);
     const currentAdmin = await admin.page.request.get(accountPath(d1HouseholdId, adminId));
     expect(currentAdmin.status()).toBe(200);
     const refusal = await admin.page.request.delete(accountPath(d1HouseholdId, adminId), {
@@ -247,13 +251,15 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
       'GET /api/v1/admin/accounts 403',
     ]);
 
-    // 7. A plain member leaves on their own from Account, the one place a member can, and lands in the
+    // 7. A plain member leaves on their own from Members, on their own row, the one place a member can, and lands in the
     //    no-household state with a note that says what happened.
-    await member.page.goto('/account');
-    await expect(member.page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
-    const householdSection = member.page.getByRole('main').locator('section[aria-labelledby="account-household-heading"]');
-    await expect(householdSection).toContainText(fill(en['account.household.body'], { household: householdName }));
-    await householdSection.getByRole('button', { name: en['account.household.leave'], exact: true }).click();
+    await member.page.goto('/members');
+    await expect(member.page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    const ownRow = member.page.getByRole('main').getByRole('list', { name: en['members.list.title'] }).getByRole('listitem')
+      .filter({ has: exactLogin(member.page, 'data-member-login', memberLogin) });
+    await expect(ownRow).toContainText(`(${en['members.you']})`);
+    // The viewer's own row carries Leave as a button of its own (not inside a menu).
+    await ownRow.getByRole('button', { name: en['account.household.leave'], exact: true }).click();
     const memberLeaveDialog = member.page.getByRole('dialog');
     await expect(memberLeaveDialog.getByRole('heading', { name: fill(en['admin.remove.dialog.leaveTitle'], { household: householdName }) })).toBeVisible();
     await expect(memberLeaveDialog).toContainText(en['admin.remove.dialog.leaveBody']);
