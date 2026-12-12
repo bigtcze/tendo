@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { assertFieldsAtLeast16px } from './visual/capture';
-import { ownedHouseholdTest, required, waitForSettledHouseholdRequests } from './appPage';
+import { chooseRowAction, ownedHouseholdTest, required, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
 const ownerLogin = required('E2E_MEMBER_PROFILE_OWNER_LOGIN');
@@ -27,7 +27,7 @@ test('n8b. member profiles are name-only, and an unlinked person can be reassoci
     return response.request().postDataJSON() as Record<string, unknown>;
   };
   const openSubjectEdit = async (name: string) => {
-    await page.getByRole('button', { name: editLabel(name), exact: true }).click();
+    await chooseRowAction(page, name, 'subjects.edit');
     const dialog = page.getByRole('dialog', { name: editLabel(name) });
     return { dialog, form: dialog.getByRole('form', { name: editLabel(name) }) };
   };

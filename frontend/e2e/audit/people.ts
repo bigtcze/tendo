@@ -4,6 +4,7 @@ import { en } from '../../src/i18n/en';
 import { cs } from '../../src/i18n/cs';
 import type { MessageKey } from '../../src/i18n';
 import { applySavedDarkPreference } from './appearance';
+import { chooseRowAction } from '../appPage';
 
 /**
  * V3-11 People and things evidence: viewport captures (the fixed phone bar is shown where users see it),
@@ -95,7 +96,7 @@ export async function seedPeopleExtras(page: Page, api: Api, root: string) {
 }
 
 async function editDialog(page: Page, m: Messages, name: string) {
-  await page.getByRole('main').getByRole('button', { name: m['subjects.edit.label'].replace('{name}', name), exact: true }).click();
+  await chooseRowAction(page, name, 'subjects.edit', m);
   const form = page.getByRole('form', { name: m['subjects.edit.label'].replace('{name}', name) });
   await expect(form.getByLabel(m['subjects.name'])).toBeFocused();
   return form;
@@ -177,8 +178,8 @@ export async function capturePeopleStates(page: Page, browser: Browser, dir: str
     await expect(archived.getByRole('button', { name: en['subjects.undo'], exact: true })).toBeVisible();
     await capture(page, join(dir, `audit-people-archived-undo-en-${width}.png`), false);
     await archived.getByRole('button', { name: en['subjects.undo'], exact: true }).click();
-    // Undo clears the notice and returns focus to the restored row's Edit (existing V2.1 behavior).
-    await expect(page.getByRole('main').getByRole('button', { name: en['subjects.edit.label'].replace('{name}', 'Kolo'), exact: true })).toBeFocused();
+    // Undo clears the notice and returns focus to the restored row's actions menu trigger.
+    await expect(page.getByRole('main').getByRole('button', { name: en['subjects.actions.label'].replace('{name}', 'Kolo'), exact: true })).toBeFocused();
     await expect(rows(page).filter({ hasText: 'Kolo' })).toHaveCount(1);
 
     await page.getByRole('main').getByRole('button', { name: en['subjects.showArchived'], exact: true }).click();

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { en } from '../src/i18n/en';
-import { ownedHouseholdTest, required, row } from './appPage';
+import { chooseRowAction, ownedHouseholdTest, required, row } from './appPage';
 
 // Journey l: exercise People archive and restore with a dedicated runner-seeded owner/household. The two subjects
 // are provisioned through the API, while archive/restore and their visible-list behavior remain real browser actions.
@@ -34,8 +34,8 @@ test('l. archiving hides a subject, and Show archived lets you restore it', asyn
   await expect(row(page, 'Anička')).toBeVisible();
   await expect(row(page, 'Octavia RS')).toBeVisible();
 
-  // Archive lives inside the edit dialog (V3-11), never as a twin of Edit on every row.
-  await page.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', 'Octavia RS') }).click();
+  // This journey archives from the edit dialog. The row menu's Archive path is covered by unit tests only (no e2e yet).
+  await chooseRowAction(page, 'Octavia RS', 'subjects.edit');
   const archiveForm = page.getByRole('dialog', { name: en['subjects.edit.label'].replace('{name}', 'Octavia RS') })
     .getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Octavia RS') });
   await archiveForm.getByRole('button', { name: en['subjects.archive'], exact: true }).click();

@@ -59,7 +59,11 @@ test('n16b. keyboard only: People add/type/edit/archive/undo, Members invite/rev
   expect(created, 'n16b keyboard-added subject persisted').toMatchObject({ type: 'home', archived: false });
   const subjectId = created!.id;
 
-  await tabTo(main.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', subjectName) }), 'Edit before archive');
+  // The row's actions menu is the keyboard path to Edit: its trigger opens a group whose first row is Edit.
+  const rowMenu = main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true });
+  await tabTo(rowMenu, 'Row actions before archive');
+  await page.keyboard.press('Enter');
+  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }).getByRole('button', { name: en['subjects.edit'], exact: true }), 'Edit in row menu');
   await page.keyboard.press('Enter');
   const archiveDialogForm = main.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', subjectName) });
   await expect(archiveDialogForm.getByLabel(en['subjects.name']), 'n16b edit dialog focuses the name').toBeFocused();
@@ -69,10 +73,13 @@ test('n16b. keyboard only: People add/type/edit/archive/undo, Members invite/rev
   expect((await activeSubjects()).items.some((subject) => subject.id === subjectId), 'n16b archived subject leaves active list').toBe(false);
   await tabTo(main.getByRole('button', { name: en['subjects.undo'], exact: true }), 'Undo archive');
   await page.keyboard.press('Enter');
-  const editButton = main.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', subjectName) });
+  const editButton = main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true });
   await expect(editButton, 'n16b undo returns focus to the restored row').toBeFocused();
   expect((await activeSubjects()).items.some((subject) => subject.id === subjectId), 'n16b undo restores subject').toBe(true);
 
+  // Focus is back on the row's menu trigger, so reopen it and choose Edit from the keyboard, as before.
+  await page.keyboard.press('Enter');
+  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }).getByRole('button', { name: en['subjects.edit'], exact: true }), 'Edit in row menu after undo');
   await page.keyboard.press('Enter');
   const editName = main.getByLabel(en['subjects.name']);
   await expect(editName).toBeFocused();
@@ -80,7 +87,7 @@ test('n16b. keyboard only: People add/type/edit/archive/undo, Members invite/rev
   await page.keyboard.type(renamedSubject);
   await tabTo(main.getByRole('button', { name: en['subjects.save'], exact: true }), 'People Save');
   await page.keyboard.press('Enter');
-  await expect(main.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', renamedSubject) }), 'n16b save returns focus to the row').toBeFocused();
+  await expect(main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', renamedSubject), exact: true }), 'n16b save returns focus to the row').toBeFocused();
   expect((await activeSubjects()).items.find((subject) => subject.id === subjectId), 'n16b keyboard rename persisted').toMatchObject({ name: renamedSubject, type: 'home' });
 
   // Members: Create invite link focuses the link; Revoke → Cancel restores focus; Revoke → Yes revokes.

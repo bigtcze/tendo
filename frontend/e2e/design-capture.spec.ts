@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { CATALOGS, DesignCapture, heightFor, open, WIDTHS, type Catalog } from './design/capture';
 import { HeldRequest } from './design/hold';
 import { seedLargeDataset } from './design/seed';
-import { chooseDetailAction } from './appPage';
+import { chooseDetailAction, chooseRowAction } from './appPage';
 import {
   REFERENCE_MEMBER_LOGIN,
   REFERENCE_MEMBER_PASSWORD_SUFFIX,
@@ -357,7 +357,7 @@ test('capture every route and state across widths, languages and themes', async 
     await expect(target.getByRole('heading', { level: 1, name: catalog['subjects.title'] })).toBeVisible();
     await expect(target.getByText(catalog['subjects.loading'], { exact: true })).toHaveCount(0);
     const label = catalog['subjects.edit.label'].replace('{name}', editSubjectName);
-    await target.getByRole('button', { name: label, exact: true }).click();
+    await chooseRowAction(target, editSubjectName, 'subjects.edit', catalog);
     const dialog = target.getByRole('dialog', { name: label });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel(catalog['subjects.name'], { exact: true })).toHaveValue(editSubjectName);

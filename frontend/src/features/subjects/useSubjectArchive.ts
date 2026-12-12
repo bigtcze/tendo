@@ -16,10 +16,11 @@ export function useSubjectArchive(ctx: {
 }) {
   function changeArchived(subject: Subject, archived: boolean, isUndo: boolean) {
     if (ctx.loadingMore || ctx.mutationPending || ctx.adding || ctx.busy.current) return;
-    // Archiving starts from the open edit dialog of that same subject; Restore (archived view) and Undo
-    // run with no editor open.
-    const fromEditor = archived && !isUndo;
-    if (fromEditor ? ctx.editing?.subject.id !== subject.id : ctx.editing !== null) return;
+    // Archiving starts either from the row's menu (no editor open) or from the open edit dialog of that same subject.
+    // Restore (archived view) and Undo run with no editor open.
+    const archiving = archived && !isUndo;
+    if (archiving ? ctx.editing !== null && ctx.editing.subject.id !== subject.id : ctx.editing !== null) return;
+    const fromEditor = archiving && ctx.editing !== null;
     if (fromEditor) ctx.closeEditing(subject.id);
     const started = ctx.generation.current;
     if (!isUndo) ctx.archivePage.current = ctx.pageLoad.current;

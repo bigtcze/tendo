@@ -3,7 +3,7 @@ import { designTokens } from '../src/designTokens';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { addItem, chooseDetailAction, chooseLocale, group, homeHeadings, ownedHouseholdTest, required, row, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { addItem, chooseDetailAction, chooseLocale, chooseRowAction, group, homeHeadings, ownedHouseholdTest, required, row, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { auditContrast, contrastShortfalls } from './contrastAudit';
 import { addDays, pragueDate, serverCompletions, serverItem } from './itemsApi';
 import { measureMotion } from './motion';
@@ -265,7 +265,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
 
     await page.getByRole('link', { name: en['home.people'], exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
-    await page.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', 'Anička') }).click();
+    await chooseRowAction(page, 'Anička', 'subjects.edit');
     await expect(page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Anička') })).toBeVisible();
     const peopleSnapshot = await snapshot('people-edit-form');
     expect(peopleSnapshot).toContain(en['subjects.name']);
@@ -401,7 +401,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
       await expect(reducedPage.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
       await waitForSettledHouseholdRequests(reducedPage);
       await measureState('People and things');
-      await reducedPage.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', 'Anička') }).click();
+      await chooseRowAction(reducedPage, 'Anička', 'subjects.edit');
       const reducedPeopleForm = reducedPage.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Anička') });
       await expect(reducedPeopleForm).toBeVisible();
       await measureState('People and things edit form');
