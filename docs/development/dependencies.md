@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -12,11 +12,11 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | PostgreSQL (Compose, CI services) | 18.6 | 18.6 (19 in beta) | Current |
 | sqlc | 1.31.1 | 1.31.1 | Current; release archive SHA-256 verified against the GitHub release asset digest |
 | golangci-lint | 2.15.0 | 2.15.0 | Current; GPL-3.0 developer/CI tool, not linked into Tendo; release archive SHA-256 verified against the release's `checksums.txt` |
-| actionlint, ShellCheck | 1.7.12, 0.11.0 | 1.7.12, 0.11.0 | Current; workflow lint, MIT and GPL-3.0 developer/CI tools, not linked into Tendo; release archive SHA-256 verified against the GitHub release asset digests |
+| actionlint, ShellCheck | 1.7.12, 0.12.0 | 1.7.12, 0.12.0 | Current; workflow lint, MIT and GPL-3.0 developer/CI tools, not linked into Tendo; release archive SHA-256 verified against the GitHub release asset digests |
 | mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | CI binary 2026.12.5; local minimum `min_version` 2026.11.0 | 2026.12.6 (published upstream, not yet adopted; Renovate is holding it for stability days) | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
 | oapi-codegen | v2.9.0 | v2.9.0 | Current; see migration notes below |
 | Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
-| Proxy smoke images | Caddy 2.11.9, Nginx 1.30.5 (stable), Traefik v3.7.14 | same | Current within supported lines |
+| Proxy smoke images | Caddy 2.11.9, Nginx 1.30.8 (stable), Traefik v3.7.16 | Caddy 2.11.9, Nginx 1.30.9, Traefik v3.7.22 (v3.8.2 latest) | Within supported lines; newer patches arrive through Renovate |
 | GitHub Actions | checkout v7.0.1, cache v6.1.0, jdx/mise-action v5.6.0, upload-artifact v7.0.2, attest v4.2.2 (release signing; MIT) | same | Current; exact release tags; actions run on Node 24 (runner ≥ 2.327.1) |
 
 ## Go modules (`backend/go.mod`)
@@ -35,6 +35,8 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | `github.com/apapsch/go-jsonmerge/v2` | v2.0.0 | indirect; required by `oapi-codegen/runtime`; MIT |
 | `github.com/google/jsonschema-go` | v0.4.4 | direct; MCP SDK tool schemas, imported by the MCP tool packages; MIT |
 | `github.com/google/uuid` | v1.6.0 | indirect; required by `oapi-codegen/runtime`; BSD-3-Clause |
+| `github.com/jackc/pgpassfile` | v1.0.0 | indirect |
+| `github.com/jackc/pgservicefile` | v0.0.0-20240606120523-5a60cdf6a761 | indirect |
 | `github.com/jackc/puddle/v2` | v2.2.4 | indirect |
 | `github.com/segmentio/asm` | v1.1.3 | indirect; MCP SDK JSON decoding; MIT |
 | `github.com/segmentio/encoding` | v0.5.4 | indirect; MCP SDK JSON decoding; MIT |
@@ -44,27 +46,27 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | `golang.org/x/text` | v0.43.0 | direct |
 | `golang.org/x/time` | v0.15.0 | indirect; MCP SDK; BSD-3-Clause |
 
-The table mirrors `backend/go.mod` (rows re-synchronized on 2026-12-10 when the oapi-codegen runtime and its modules were added; on 2026-11-20 the MCP SDK and its modules were added). Newer releases of these modules arrive through Renovate dependency PRs, not through feature work; the go-sdk pin brings in `segmentio/asm` v1.1.3 by minimum version selection. The SDK reads no `MCPGODEBUG` setting that Tendo supports; `MCPGODEBUG=allowsessionsinstateless=1` is unsupported (ADR 0023, A4a).
+The table mirrors `backend/go.mod` (rows re-synchronized on 2026-12-12 when the two `pgx` indirect modules were added; on 2026-12-10 the oapi-codegen runtime and its modules were added; on 2026-11-20 the MCP SDK and its modules were added). Newer releases of these modules arrive through Renovate dependency PRs, not through feature work; the go-sdk pin brings in `segmentio/asm` v1.1.3 by minimum version selection. The SDK reads no `MCPGODEBUG` setting that Tendo supports; `MCPGODEBUG=allowsessionsinstateless=1` is unsupported (ADR 0023, A4a).
 
 `govulncheck` (x/vuln v1.9.0, Go 1.27.5): no reachable vulnerabilities. It reports GO-2026-5932 in `golang.org/x/crypto/openpgp`, which Tendo does not import or call; it is fixed only in an untagged pseudo-version of x/crypto, which Tendo does not adopt.
 
 ## Node packages
 
-`npm outdated` is clean for `api/` and `frontend/` except `typescript` (see below). `npm audit` reports zero vulnerabilities for both, with the `api` minimatch override below.
+Pins may trail upstream releases; newer versions arrive through Renovate dependency PRs, and `typescript` is held (see below). `npm audit` reports zero vulnerabilities for both `api/` and `frontend/`, with the `api` minimatch override below.
 
 | Package | Pinned | Notes |
 | --- | --- | --- |
-| `api`: `@redocly/cli` | 2.62.1 | |
+| `api`: `@redocly/cli` | 2.88.0 | |
 | `api`: `openapi-typescript` | 7.13.0 | Generated TypeScript is type-identical to 7.6.1; only JSDoc/comments changed |
 | `api`: `ajv` / `ajv-formats` / `yaml` | 8.20.0 / 3.0.1 / 2.9.1 | |
-| `frontend`: `@playwright/test` | 1.64.1 | Browser revision installed via `npx --no-install playwright install chromium` |
+| `frontend`: `@playwright/test` | 1.65.2 | Browser revision installed via `npx --no-install playwright install chromium` |
 | `frontend`: `vite` / `vitest` | 8.4.2 / 5.1.2 | |
-| `frontend`: `@vitest/coverage-v8` | 5.1.1 | MIT; test-only, must match the `vitest` version exactly (peer dependency; Renovate's `config:recommended` monorepo grouping updates them in one PR); measures statement coverage on demand via `mise run coverage-frontend` |
-| `frontend`: `react` / `react-dom` | 19.3.0 | |
-| `frontend`: `@fontsource-variable/inter` | 5.3.0 | Self-hosted Inter Variable (SIL OFL 1.1); bundled `woff2` under `/assets/` and `/fonts/INTER-OFL-LICENSE.txt`, no CDN; see [V4 design system](../design/v4-design-system.md) |
+| `frontend`: `@vitest/coverage-v8` | 5.1.2 | MIT; test-only, must match the `vitest` version exactly (peer dependency; Renovate's `config:recommended` monorepo grouping updates them in one PR); measures statement coverage on demand via `mise run coverage-frontend` |
+| `frontend`: `react` / `react-dom` | 19.3.1 | |
+| `frontend`: `@fontsource-variable/inter` | 5.3.1 | Self-hosted Inter Variable (SIL OFL 1.1); bundled `woff2` under `/assets/` and `/fonts/INTER-OFL-LICENSE.txt`, no CDN; see [V4 design system](../design/v4-design-system.md) |
 | `frontend`: `typescript` | 6.0.3 | Held; see below |
-| `frontend`: `typescript-eslint` | 8.71.1 | |
-| `frontend`: `@axe-core/playwright` (+ `axe-core`) | 4.14.0 | MPL-2.0; test-only, runs WCAG scans in production E2E, not shipped in the bundle |
+| `frontend`: `typescript-eslint` | 8.75.0 | |
+| `frontend`: `@axe-core/playwright` (+ `axe-core`) | 4.14.1 | MPL-2.0; test-only, runs WCAG scans in production E2E, not shipped in the bundle |
 
 ## Upgrading a pin
 
@@ -138,13 +140,13 @@ Procedure for every dependency PR (human, Renovate or self-opened). Scheduling a
 
 - **minimatch 11.0.12** (override pin; [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), published 2026-10-30, moderate: `**/..` glob-part amplification at `optimizationLevel >= 2`, fixed only in 11.0.1+; no 10.x/5.x backport). 11.0.12 also fixes [GHSA-49wm-jrhm-7jr8](https://github.com/isaacs/minimatch/security/advisories/GHSA-49wm-jrhm-7jr8) (published 2026-12-08, low: shared matcher cache key collision when `braceExpandMax`/`maxGlobstarRecursion` is null, NaN or ±Infinity; affects 11.0.3–11.0.11), which Tendo's ESLint/openapi-core usage does not reach because neither sets those options. Only the `api` manifest carries an npm `overrides` entry, scoped to `@redocly/openapi-core` 1.x, until that archived line stops pinning minimatch ^5 (openapi-typescript 7.13.0 still requires it). Tendo never passes untrusted glob patterns. The override is build-time only, so the shipped bundle and server are unaffected.
   - `frontend`: override removed (#738). `eslint` ^11.0.5, `@eslint/config-array` ^11.0.5 and `@typescript-eslint/typescript-estree` ^11.0.1 now require minimatch ≥ 11.0.1, and `frontend/package-lock.json` resolves a single deduped 11.0.12. ESLint's JSON output (files, rule IDs, lines) is byte-identical before and after the removal.
-  - `api`: override scoped to `@redocly/openapi-core` 1.x. Its only minimatch use is `require('minimatch')(url, pattern)` in the header-matching loop of `readFileFromUrl`. minimatch 11 is not callable as a module, so that loop would throw once any `resolve.http.headers` are configured. The openapi-typescript 7.13.0 CLI calls `loadConfig`, which also turns Redocly login tokens into headers, only when `findConfig` finds `redocly.yaml` or `.redocly.yaml` in its working directory (`api/`, no parent search). Otherwise it calls `createConfig`, which configures no headers. `@redocly/cli` 2.71.2 bundles its own openapi-core 2.x and is unaffected. `api/dependency-overrides.test.mjs` fails if a Redocly config, a remote `$ref` or an `externalValue` appears, or if openapi-core resolves a minimatch older than 11. Generated `api/generated/*` output is byte-identical.
+  - `api`: override scoped to `@redocly/openapi-core` 1.x. Its only minimatch use is `require('minimatch')(url, pattern)` in the header-matching loop of `readFileFromUrl`. minimatch 11 is not callable as a module, so that loop would throw once any `resolve.http.headers` are configured. The openapi-typescript 7.13.0 CLI calls `loadConfig`, which also turns Redocly login tokens into headers, only when `findConfig` finds `redocly.yaml` or `.redocly.yaml` in its working directory (`api/`, no parent search). Otherwise it calls `createConfig`, which configures no headers. `@redocly/cli` 2.x bundles its own openapi-core 2.x and is unaffected. `api/dependency-overrides.test.mjs` fails if a Redocly config, a remote `$ref` or an `externalValue` appears, or if openapi-core resolves a minimatch older than 11. Generated `api/generated/*` output is byte-identical.
   - Remove the `api` override once upstream releases of `@redocly/openapi-core` 1.x (via openapi-typescript) depend on minimatch ≥ 11.0.1, then confirm `npm audit` is still clean.
   - 11.0.3 → 11.0.4 (PR #378): the published package differs only in `engines.node` (drops Node 18; Tendo pins Node 26); code is byte-identical.
 
 ## Held upgrades
 
-- **TypeScript 7.0.2**: `typescript-eslint` 8.71.1 declares a `typescript <6.1.0` peer range. TypeScript's documented side-by-side setup (TS 6 for tooling, TS 7 native compiler for type checking) is possible but adds a second compiler; revisit when `typescript-eslint` supports TS 7.
+- **TypeScript 7.0.2**: `typescript-eslint` 8.75.0 declares a `typescript <6.1.0` peer range. TypeScript's documented side-by-side setup (TS 6 for tooling, TS 7 native compiler for type checking) is possible but adds a second compiler; revisit when `typescript-eslint` supports TS 7.
 
 ## Node.js 26 LTS migration notes (24.22.2 → 26.13.0)
 

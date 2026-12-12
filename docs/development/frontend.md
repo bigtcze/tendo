@@ -8,7 +8,7 @@ Today the UI shows first-run onboarding when setup has not been completed (setup
 
 - Node.js 26.13.0 (22.22.2+ also supported) with npm
 - Docker Engine with the Compose plugin (for the backend)
-- Playwright 1.64.1 and matching Chromium browser for native E2E (see [development testing](testing.md))
+- Playwright 1.65.2 and matching Chromium browser for native E2E (see [development testing](testing.md))
 
 ## Run locally
 
@@ -33,7 +33,7 @@ Vite proxies `/api` and `/health` to `http://localhost:8080` and rewrites the `O
 - `src/app`: shell, layout, and top-level status screens
 - `src/features/<feature>`: one folder per feature (`auth`, `home`, `subjects`, `members`) with its screens and API calls
 - `src/components/ui`: shared primitives copied from shadcn/ui (MIT). Every select goes through `Select`, which keeps the native `<select>` but draws the app's stroke chevron in place of the platform arrow (`selectUsage.test.ts` rejects a raw `<select>` elsewhere, and visual captures assert the chevron)
-- `src/fonts.css`: self-hosted Inter Variable faces (`@fontsource-variable/inter` 5.3.0, SIL OFL 1.1; latin + latin-ext, no CDN)
+- `src/fonts.css`: self-hosted Inter Variable faces (`@fontsource-variable/inter` 5.3.1, SIL OFL 1.1; latin + latin-ext, no CDN)
 - `public/fonts/INTER-OFL-LICENSE.txt`: canonical OFL text, copied into the production build at `/fonts/INTER-OFL-LICENSE.txt`
 - `public/favicon.svg`, `public/favicon.ico`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/manifest.webmanifest`: the brand tile and app icons linked from `index.html`
 - `src/i18n`: translations (`en.ts`, `cs.ts`) and the language provider
@@ -99,7 +99,7 @@ From the repository root, after `npm ci` in `frontend/`:
 bash scripts/e2e-smoke.sh
 ```
 
-It builds the production frontend assets and native Go app/provider binaries, then runs Playwright 1.64.1 against the embedded production UI and real PostgreSQL using the locally installed matching browser. It does not use Docker or Vite's dev server. The app is gracefully stopped and restarted at the controlled 2026-01-15 midnight boundary with the same database; the same future one-off item is verified before and after. These dates use the explicit isolated test clock, never sleeping. The complete serial journey covers onboarding (timezone proposal/correction, wrong setup code, persisted household name/timezone), closing setup, failed/successful sign-in, home, people/things CRUD/archive/restore and no account creation, deep links, Czech/English, narrow/wide viewports, keyboard, accessibility (axe-core WCAG A/AA scans of key screens, sampled visible focus, 200 % zoom-equivalent reflow, reduced motion), sign out, security headers, invitations/member access, item lifecycle/recurrence/history, OIDC link/login/unknown identity/cancel, and authorization boundaries. Artifacts are kept in a unique `frontend/test-results/native-*` directory for diagnosis. See [development testing](testing.md) for the complete pre-PR command and native dependencies.
+It builds the production frontend assets and native Go app/provider binaries, then runs Playwright 1.65.2 against the embedded production UI and real PostgreSQL using the locally installed matching browser. It does not use Docker or Vite's dev server. The app is gracefully stopped and restarted at the controlled 2026-01-15 midnight boundary with the same database; the same future one-off item is verified before and after. These dates use the explicit isolated test clock, never sleeping. The complete serial journey covers onboarding (timezone proposal/correction, wrong setup code, persisted household name/timezone), closing setup, failed/successful sign-in, home, people/things CRUD/archive/restore and no account creation, deep links, Czech/English, narrow/wide viewports, keyboard, accessibility (axe-core WCAG A/AA scans of key screens, sampled visible focus, 200 % zoom-equivalent reflow, reduced motion), sign out, security headers, invitations/member access, item lifecycle/recurrence/history, OIDC link/login/unknown identity/cancel, and authorization boundaries. Artifacts are kept in a unique `frontend/test-results/native-*` directory for diagnosis. See [development testing](testing.md) for the complete pre-PR command and native dependencies.
 
 ## Production build
 
