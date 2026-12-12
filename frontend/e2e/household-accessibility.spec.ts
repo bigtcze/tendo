@@ -274,7 +274,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
     const peopleForm = page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Anička') });
     const peopleControls = async (where: string) => {
       await expect(peopleForm.getByLabel(en['subjects.name']), `name field ${where}`).toBeVisible();
-      for (const name of [en['subjects.save'], en['subjects.cancel'], en['subjects.archive']]) {
+      for (const name of [en['subjects.save'], en['subjects.cancel']]) {
         const control = peopleForm.getByRole('button', { name, exact: true });
         await control.scrollIntoViewIfNeeded();
         await expect(control, `${name} in People edit ${where}`).toBeInViewport();

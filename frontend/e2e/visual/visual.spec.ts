@@ -1004,36 +1004,54 @@ test('People current and archived', async ({ browser }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(page.getByRole('main').locator('[data-subject-name]').first()).toBeVisible();
   await assertPeopleNames('en');
+  // Row geometry: the row's one trigger is the actions menu (its name is "Actions for {name}"), and the name area is the
+  // link to the subject's items. The trigger is a 44 px target at the row's end, and the link covers the name.
   const peopleRows = await page.getByRole('main').locator('li:has([data-subject-name])').evaluateAll((rows) => rows.map((row) => {
-    const actions = (row.querySelector('button[aria-label^="Edit"]') ?? row.querySelector('a[href^="/items?subject="]')!).getBoundingClientRect();
+    const trigger = row.querySelector('button[aria-label^="Actions for"]')!.getBoundingClientRect();
+    const link = row.querySelector('a[href^="/items?subject="]')!.getBoundingClientRect();
+    const name = row.querySelector('[data-subject-name]')!.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
-    return { height: Math.round(rowRect.height), rightAligned: Math.round(rowRect.right - actions.right) <= 24 };
+    return {
+      height: Math.round(rowRect.height),
+      rightAligned: Math.round(rowRect.right - trigger.right) <= 24,
+      triggerSize: Math.round(Math.min(trigger.width, trigger.height)),
+      linkCoversName: link.left <= name.left + 1 && link.right >= name.right - 1 && link.top <= name.top + 1 && link.bottom >= name.bottom - 1,
+    };
   }));
   console.info(`visual-people-row-heights ${JSON.stringify(peopleRows.slice(0, 3))}`);
   expect(peopleRows.length).toBeGreaterThan(1);
   for (const row of peopleRows) {
-    // Whether the actions wrap is width-driven (assertPeopleNames holds that invariant), so this only checks
-    // that they stay right-aligned and the row stays compact.
-    expect(row.rightAligned, 'People actions stay right-aligned at 390').toBe(true);
+    // Whether the trigger wraps is width-driven (assertPeopleNames holds that invariant), so this only checks that it
+    // stays right-aligned, meets the 44 px target, and the row stays compact.
+    expect(row.rightAligned, 'People actions menu stays right-aligned at 390').toBe(true);
+    expect(row.triggerSize, 'People actions menu is a 44 px target at 390').toBeGreaterThanOrEqual(44);
+    expect(row.linkCoversName, 'People name is inside its item link at 390').toBe(true);
     expect(row.height, 'People row height at 390').toBeLessThanOrEqual(150);
   }
-  // From sm the same markup keeps the actions on the name line without any breakpoint-specific layout.
+  // From sm the trigger stays on the name line, with no breakpoint-specific layout.
   await page.setViewportSize({ width: 768, height: 900 });
   const inlineActions = await page.getByRole('main').locator('li:has([data-subject-name])').first().evaluate((row) => {
     const name = row.querySelector('[data-subject-name]')!.getBoundingClientRect();
-    const actions = row.querySelector('button[aria-label^="Edit"]')!.getBoundingClientRect();
-    return actions.top < name.bottom;
+    const trigger = row.querySelector('button[aria-label^="Actions for"]')!.getBoundingClientRect();
+    return trigger.top < name.bottom;
   });
-  expect(inlineActions, 'People actions sit on the name line at 768').toBe(true);
+  expect(inlineActions, 'People actions menu sits on the name line at 768').toBe(true);
+  // At 320 the row keeps its name column and the page never scrolls sideways; the trigger stays in the viewport.
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(page.getByRole('main').locator('[data-subject-name]').first()).toBeVisible();
   const narrowRow = await page.getByRole('main').locator('li:has([data-subject-name])').first().evaluate((row) => {
     const name = row.querySelector('[data-subject-name]')!.getBoundingClientRect();
-    const edit = row.querySelector('button[aria-label^="Edit"]')!.getBoundingClientRect();
-    return { nameWidth: Math.round(name.width), actionsBelow: edit.top >= name.bottom, overflow: document.documentElement.scrollWidth - window.innerWidth };
+    const trigger = row.querySelector('button[aria-label^="Actions for"]')!.getBoundingClientRect();
+    return {
+      nameWidth: Math.round(name.width),
+      triggerInViewport: trigger.left >= 0 && trigger.right <= window.innerWidth,
+      triggerSize: Math.round(Math.min(trigger.width, trigger.height)),
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    };
   });
   expect(narrowRow.overflow, 'People page overflow at 320').toBeLessThanOrEqual(0);
-  expect(narrowRow.actionsBelow, 'People row actions drop below the metadata at 320').toBe(true);
+  expect(narrowRow.triggerInViewport, 'People actions menu stays in the viewport at 320').toBe(true);
+  expect(narrowRow.triggerSize, 'People actions menu is a 44 px target at 320').toBeGreaterThanOrEqual(44);
   expect(narrowRow.nameWidth, 'People name column at 320').toBeGreaterThanOrEqual(150);
   await capture(page, 'people-320', 320, 640, false);
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));

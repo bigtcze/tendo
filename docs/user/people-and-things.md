@@ -32,7 +32,7 @@ Select an entry's name to open **All items** filtered to that person or thing. E
 
 ## Archive and restore
 
-Archiving an entry does not delete it. Choose **Archive** from its actions menu, or inside its **Edit** dialog. Tendo shows a notice and offers **Undo**, without a confirmation step.
+Archiving an entry does not delete it. Choose **Archive** from the entry's actions menu. Tendo shows a notice and offers **Undo**, without a confirmation step.
 
 To see archived entries, select **Show archived**. Select **Restore** next to an entry to bring it back, then **Back to the list** to return.
 

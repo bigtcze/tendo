@@ -9,8 +9,8 @@ export type { SubmitOutcome, SubjectValues } from './subjectFormModel';
 export { typeLabelKey } from './subjectFormModel';
 
 export function SubjectForm({
-  label, initial, submitLabel, pendingLabel, notice, yourEntry, archiveLabel, initialFocusRef,
-  locked = false, memberPerson = false, retryLabel, onSubmit, onCancel, onArchive, onPendingChange,
+  label, initial, submitLabel, pendingLabel, notice, yourEntry, initialFocusRef,
+  locked = false, memberPerson = false, retryLabel, onSubmit, onCancel, onPendingChange,
 }: {
   label: string;
   initial: SubjectValues;
@@ -19,7 +19,6 @@ export function SubjectForm({
   notice?: string;
   /** What the user had typed when their save was refused, so it is not silently lost. */
   yourEntry?: string;
-  archiveLabel?: string;
   initialFocusRef?: RefObject<HTMLInputElement | null>;
   locked?: boolean;
   /** A household member's person: the name stays editable, the type and account link are fixed. */
@@ -27,7 +26,6 @@ export function SubjectForm({
   retryLabel?: string;
   onSubmit: (values: SubjectValues) => Promise<SubmitOutcome>;
   onCancel: () => void;
-  onArchive?: () => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -58,26 +56,20 @@ export function SubjectForm({
       </div>
       <SubjectFormActions pending={state.pending} pendingAttempt={state.pendingAttempt} locked={locked}
         submitLabel={submitLabel} pendingLabel={pendingLabel} retryLabel={retryLabel} cancelLabel={t('subjects.cancel')}
-        archiveLabel={archiveLabel} onArchive={onArchive} onCancel={onCancel} />
+        onCancel={onCancel} />
     </form>
   );
 }
 
-/** Save/Cancel, plus a quiet Archive on the edit form only; Archive sits apart so it is never mistaken for Save. */
-function SubjectFormActions({ pending, pendingAttempt, locked, submitLabel, pendingLabel, retryLabel, cancelLabel,
-  archiveLabel, onArchive, onCancel }: {
+/** Save and Cancel. Archive is not here: it lives in the row's actions menu, so the form has one set of secondary actions. */
+function SubjectFormActions({ pending, pendingAttempt, locked, submitLabel, pendingLabel, retryLabel, cancelLabel, onCancel }: {
   pending: boolean; pendingAttempt: boolean; locked: boolean; submitLabel: string; pendingLabel: string; retryLabel?: string;
-  cancelLabel: string; archiveLabel?: string; onArchive?: () => void; onCancel: () => void;
+  cancelLabel: string; onCancel: () => void;
 }) {
   const submitText = locked
     ? (pending && pendingAttempt ? pendingLabel : retryLabel ?? submitLabel)
     : (pending ? pendingLabel : submitLabel);
   return <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
-    {onArchive && archiveLabel ? <div className="mr-auto">
-      <Button type="button" variant="quiet" onClick={onArchive} disabled={pending || locked}>
-        {archiveLabel}
-      </Button>
-    </div> : null}
     <span className="flex-1" />
     <Button type="submit" disabled={pending}
       className={locked ? 'w-full whitespace-normal text-center sm:w-auto' : undefined}>{submitText}</Button>

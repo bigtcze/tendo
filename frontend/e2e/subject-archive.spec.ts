@@ -34,11 +34,8 @@ test('l. archiving hides a subject, and Show archived lets you restore it', asyn
   await expect(row(page, 'Anička')).toBeVisible();
   await expect(row(page, 'Octavia RS')).toBeVisible();
 
-  // This journey archives from the edit dialog. The row menu's Archive path is covered by unit tests only (no e2e yet).
-  await chooseRowAction(page, 'Octavia RS', 'subjects.edit');
-  const archiveForm = page.getByRole('dialog', { name: en['subjects.edit.label'].replace('{name}', 'Octavia RS') })
-    .getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Octavia RS') });
-  await archiveForm.getByRole('button', { name: en['subjects.archive'], exact: true }).click();
+  // Archive is the row menu's own action; the edit dialog has no Archive, so there is one archive path.
+  await chooseRowAction(page, 'Octavia RS', 'subjects.archive');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
     page.getByRole('status').filter({ hasText: en['subjects.notice.archived'].replace('{name}', 'Octavia RS') }),

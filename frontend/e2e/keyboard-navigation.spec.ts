@@ -65,9 +65,14 @@ test('n16b. keyboard only: People add/type/edit/archive/undo, Members invite/rev
   await page.keyboard.press('Enter');
   await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }).getByRole('button', { name: en['subjects.edit'], exact: true }), 'Edit in row menu');
   await page.keyboard.press('Enter');
-  const archiveDialogForm = main.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', subjectName) });
-  await expect(archiveDialogForm.getByLabel(en['subjects.name']), 'n16b edit dialog focuses the name').toBeFocused();
-  await tabTo(archiveDialogForm.getByRole('button', { name: en['subjects.archive'], exact: true }), 'Archive subject in dialog');
+  const editDialogForm = main.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', subjectName) });
+  await expect(editDialogForm.getByLabel(en['subjects.name']), 'n16b edit dialog focuses the name').toBeFocused();
+  // Close the dialog with Cancel (focus returns to the row's trigger), then archive from that trigger's menu.
+  await tabTo(editDialogForm.getByRole('button', { name: en['subjects.cancel'], exact: true }), 'Cancel edit before archive');
+  await page.keyboard.press('Enter');
+  await expect(main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }), 'n16b cancel returns focus to the row').toBeFocused();
+  await page.keyboard.press('Enter');
+  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }).getByRole('button', { name: en['subjects.archive'], exact: true }), 'Archive in row menu');
   await page.keyboard.press('Enter');
   await expect(main.getByRole('status')).toContainText(en['subjects.notice.archived'].replace('{name}', subjectName));
   expect((await activeSubjects()).items.some((subject) => subject.id === subjectId), 'n16b archived subject leaves active list').toBe(false);

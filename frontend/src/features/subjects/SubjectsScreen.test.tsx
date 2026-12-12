@@ -105,10 +105,10 @@ async function openRowEdit(main: RowScope, name: string, actions = { trigger: ro
   await userEvent.click(within(main.getByRole('group', { name: actions.trigger })).getByRole('button', { name: actions.edit }));
 }
 
+/** Opens a row's menu and chooses Archive, as a reader does. */
 async function archiveSubject(main: ReturnType<typeof within>, name: string) {
-  await openRowEdit(main, name);
-  const form = await main.findByRole('form', { name: `Edit ${name}` });
-  await userEvent.click(within(form).getByRole('button', { name: 'Archive' }));
+  await userEvent.click(await main.findByRole('button', { name: rowMenuName(name) }));
+  await userEvent.click(within(main.getByRole('group', { name: rowMenuName(name) })).getByRole('button', { name: 'Archive' }));
 }
 
 async function openAddForm() {
@@ -1434,11 +1434,12 @@ describe('archive and restore', () => {
     expect(screen.getByText('Anna')).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     let patch = sent(fake.requests, 'PATCH')[0]!;
-    expect(patch.headers.get('If-Match')).toBe('"6"');
+    // The menu archive reads the subject once and archives against that read's ETag.
+    expect(patch.headers.get('If-Match')).toBe('"5"');
     expect(JSON.parse(patch.body)).toEqual({ archived: true });
     const subjectReads = fake.requests.filter((r) => r.method === 'GET' && r.path === `${base}/subjects/s-2`);
-    expect(subjectReads).toHaveLength(2);
-    expect(fake.requests.indexOf(patch)).toBeGreaterThan(fake.requests.indexOf(subjectReads[1]!));
+    expect(subjectReads).toHaveLength(1);
+    expect(fake.requests.indexOf(patch)).toBeGreaterThan(fake.requests.indexOf(subjectReads[0]!));
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('button', { name: 'Actions for Octavia' })).toBeVisible();
@@ -1446,6 +1447,7 @@ describe('archive and restore', () => {
     expect(sent(fake.requests, 'PATCH')).toHaveLength(2);
     patch = sent(fake.requests, 'PATCH')[1]!;
     expect(JSON.parse(patch.body)).toEqual({ archived: false });
+    // Undo's read sees the server's new version, so its PATCH carries the ETag the archive returned.
     expect(patch.headers.get('If-Match')).toBe('"6"');
     await waitFor(() => expect(edit).toHaveFocus());
     expect(screen.queryByText('Octavia was archived.')).not.toBeInTheDocument();
@@ -1487,21 +1489,19 @@ describe('archive and restore', () => {
     expect(lists.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('returns focus to the row Edit button when archive from the dialog fails', async () => {
+  it('returns focus to the row menu trigger when a menu archive fails', async () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     installFakeServer({
       ...signedIn,
       [listKey]: page([octavia]),
-      [itemKey('s-2')]: editorThen(() => etagged(octavia, '"5"'), () => etagged(octavia, '"6"')),
+      [itemKey('s-2')]: etagged(octavia, '"5"'),
       [itemKey('s-2', 'PATCH')]: () => pending,
     });
     renderApp();
     await openPeople();
     const main = within(screen.getByRole('main'));
-    await openRowEdit(main, 'Octavia');
-    const form = await main.findByRole('form', { name: 'Edit Octavia' });
-    await userEvent.click(within(form).getByRole('button', { name: 'Archive' }));
+    await archiveSubject(main, 'Octavia');
     await act(async () => { release(problem(503)); await pending; });
     expect(await main.findByRole('alert')).toBeVisible();
     const edit = await main.findByRole('button', { name: 'Actions for Octavia' });
@@ -1513,7 +1513,8 @@ describe('archive and restore', () => {
     const fake = installFakeServer({
       ...signedIn,
       [listKey]: page([octavia]),
-      [itemKey('s-2')]: editorThen(() => etagged(octavia, '"4"'), () => etagged({ ...octavia, archived: true }, '"5"')),
+      // The fresh read already shows the subject archived (another tab archived it), so no PATCH is needed.
+      [itemKey('s-2')]: etagged({ ...octavia, archived: true }, '"5"'),
     });
     renderApp();
     await openPeople();
@@ -1593,7 +1594,7 @@ describe('archive and restore', () => {
     await userEvent.type(within(form).getByLabelText('Name'), ' RS');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(form).getByRole('button', { name: 'Saving…' })).toBeDisabled());
-    expect(within(form).getByRole('button', { name: 'Archive' })).toBeDisabled();
+    expect(within(form).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
     expect(main.getByRole('button', { name: 'First page' })).toBeDisabled();
     await act(async () => { releasePatch(problem(412)); await pendingPatch; });
     expect(await main.findByText(/Someone else changed this just now/)).toBeVisible();
@@ -1708,7 +1709,7 @@ describe('archive and restore', () => {
     installFakeServer({
       ...signedIn,
       [listKey]: page([octavia]),
-      [itemKey('s-2')]: editorThen(() => etagged(octavia, '"4"'), () => problem(401)),
+      [itemKey('s-2')]: () => problem(401),
       'GET /api/v1/auth/setup': json(200, { required: false }),
     });
     renderApp();
@@ -1732,6 +1733,49 @@ describe('see items', () => {
     expect(new URLSearchParams(window.location.search).get('subject')).toBe('s-2');
     await waitFor(() => expect(fake.requests.some((r) => r.method === 'GET' && r.path.startsWith(`${base}/items`)
       && r.query.get('subjectId') === 's-2')).toBe(true));
+  });
+
+  it('locks the name link and the other rows while a mutation runs, so a click neither navigates nor re-sends', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer({
+      ...signedIn,
+      [listKey]: page([anna, octavia]),
+      [itemKey('s-2')]: etagged(octavia, '"1"'),
+      [itemKey('s-2', 'PATCH')]: () => pending,
+    });
+    renderApp();
+    await openPeople();
+    const main = within(screen.getByRole('main'));
+    await archiveSubject(main, 'Octavia');
+    const link = await screen.findByRole('link', { name: /^Anna\b/ });
+    expect(link).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(link);
+    expect(window.location.pathname).toBe('/people');
+    expect(main.getByRole('button', { name: 'Actions for Anna' })).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => { release(json(200, { ...octavia, archived: true }, { ETag: '"2"' })); await pending; });
+    expect(sent(fake.requests, 'PATCH')).toHaveLength(1);
+  });
+
+  it('keeps a locked Restore focusable and inert (aria-disabled, not disabled)', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer({
+      ...signedIn,
+      [listKey]: (req) => page(req.query.get('archived') === 'true' ? [subject('s-9', 'Old car', 'vehicle', true), subject('s-8', 'Old bike', 'vehicle', true)] : [anna]),
+      [itemKey('s-9')]: etagged(subject('s-9', 'Old car', 'vehicle', true), '"1"'),
+      [itemKey('s-9', 'PATCH')]: () => pending,
+    });
+    renderApp();
+    await openPeople();
+    await userEvent.click(await screen.findByRole('button', { name: 'Show archived' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore Old car' }));
+    const other = screen.getByRole('button', { name: 'Restore Old bike' });
+    expect(other).toHaveAttribute('aria-disabled', 'true');
+    expect(other).toBeEnabled();
+    await userEvent.click(other);
+    expect(sent(fake.requests, 'PATCH')).toHaveLength(1);
+    await act(async () => { release(json(200, { ...subject('s-9', 'Old car', 'vehicle', true), archived: false }, { ETag: '"2"' })); await pending; });
   });
 
   it('is not offered in the archived view', async () => {
@@ -1843,7 +1887,7 @@ describe('Czech', () => {
     await openRowEdit(screen, 'Anna', { trigger: 'Akce pro: Anna', edit: 'Upravit' });
     const editDialog = await screen.findByRole('dialog', { name: 'Upravit: Anna' });
     expect(editDialog).toBeVisible();
-    expect(within(editDialog).getByRole('button', { name: 'Archivovat' })).toBeVisible();
+    expect(within(editDialog).queryByRole('button', { name: 'Archivovat' })).not.toBeInTheDocument();
     await userEvent.click(within(within(editDialog).getByRole('form', { name: 'Upravit: Anna' })).getByRole('button', { name: 'Zrušit' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upravit: Anna' })).not.toBeInTheDocument());
     expect(screen.getByRole('link', { name: 'Domů' })).toBeVisible();

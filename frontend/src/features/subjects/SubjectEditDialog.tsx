@@ -9,11 +9,11 @@ import { MemberPersonTransfer } from './MemberPersonTransfer';
 import { SubjectForm, type SubjectValues, type SubmitOutcome } from './SubjectForm';
 
 export function SubjectEditDialog({ subject, etag, conflict, transfer, members, membersLoaded, yourEntry, triggerRef, t,
-  onSave, onArchive, onCancel }: {
+  onSave, onCancel }: {
   subject: Subject; etag: string; conflict: boolean; transfer: MemberPersonTransferApi;
   members: Member[]; membersLoaded: boolean; yourEntry?: string;
   triggerRef: RefObject<HTMLButtonElement | null>; t: (key: MessageKey, values?: Record<string, string>) => string;
-  onSave: (values: SubjectValues) => Promise<SubmitOutcome>; onArchive: () => void; onCancel: () => void;
+  onSave: (values: SubjectValues) => Promise<SubmitOutcome>; onCancel: () => void;
 }) {
   const initialFocusRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
@@ -26,7 +26,6 @@ export function SubjectEditDialog({ subject, etag, conflict, transfer, members, 
       initial={{ name: subject.name, type: subject.type }} memberPerson={memberPerson}
       submitLabel={t('subjects.save')} pendingLabel={t('subjects.saving')}
       notice={conflict ? t('subjects.notice.conflict') : undefined} yourEntry={yourEntry} initialFocusRef={initialFocusRef} onSubmit={onSave}
-      archiveLabel={memberPerson ? undefined : t('subjects.archive')} onArchive={memberPerson ? undefined : onArchive}
       onCancel={onCancel} onPendingChange={setSaving} />
     {!memberPerson && subject.type === 'person' ? <MemberPersonTransfer subject={subject} etag={etag}
       members={members} membersLoaded={membersLoaded} api={transfer} onPendingChange={setTransferring} /> : null}

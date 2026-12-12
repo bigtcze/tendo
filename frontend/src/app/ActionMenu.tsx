@@ -4,7 +4,8 @@ import { Glyph } from '../components/ui/glyph';
 import { useDismiss } from './useDismiss';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
-const TRIGGER_BUSY = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:active:translate-y-0';
+/** The look of a control that is locked by `aria-disabled` (focusable, inert), matching `disabled` styling. */
+export const BUSY_LOOK = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:active:translate-y-0';
 const COMPACT = 'size-11 shrink-0 px-0';
 const ROW = `flex min-h-11 w-full items-center rounded-lg px-2.5 text-left text-small font-medium text-ink transition-colors hover:bg-sand ${FOCUS} aria-disabled:cursor-not-allowed aria-disabled:opacity-60`;
 const PANEL = 'absolute top-[calc(100%+0.375rem)] z-30 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-line bg-raised p-1.5 shadow-[0_20px_50px_-32px_rgb(20_18_14/0.5)]';
@@ -83,7 +84,7 @@ export function ActionMenu({ label, compact = false, align = 'start', busy, trig
     <Button
       ref={triggerRef} variant={compact ? 'quiet' : 'secondary'} data-focus={focusKey}
       aria-label={compact ? label : undefined} aria-expanded={open} aria-controls={panelId} aria-disabled={busy}
-      className={`${compact ? COMPACT : ''} ${TRIGGER_BUSY}`}
+      className={`${compact ? COMPACT : ''} ${BUSY_LOOK}`}
       onClick={() => { if (open) setOpen(false); else if (!busy) setOpen(true); }}
     >
       {compact ? <MoreGlyph /> : <>{label}<Chevron open={open} /></>}

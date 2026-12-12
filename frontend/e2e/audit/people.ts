@@ -170,9 +170,7 @@ export async function capturePeopleStates(page: Page, browser: Browser, dir: str
     if (width === 390) await conflict(page, api, root, width, dir, capture, 'Petr', 'Petr Svoboda');
     else await conflict(page, api, root, width, dir, capture, 'Petr Svoboda', 'Petr');
 
-    await editDialog(page, en, 'Kolo');
-    await page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Kolo') })
-      .getByRole('button', { name: en['subjects.archive'], exact: true }).click();
+    await chooseRowAction(page, 'Kolo', 'subjects.archive', en);
     const archived = page.getByRole('status').filter({ hasText: en['subjects.notice.archived'].replace('{name}', 'Kolo') });
     await expect(archived).toBeVisible();
     await expect(archived.getByRole('button', { name: en['subjects.undo'], exact: true })).toBeVisible();
