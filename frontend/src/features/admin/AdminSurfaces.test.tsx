@@ -4,12 +4,13 @@ import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
+import { rowOf } from '../../test/accountRows';
 import type { components } from '../../../../api/generated/api';
 
 /**
  * V5-07 slice: the Admin center follows the calm list Members already uses (UX.md, v5 audit §5 direction A).
- * Accounts are one flat divided list without a card frame, avatar tile or role pill; the loading, empty and
- * member-refusal states are plain sections rather than bordered cards. Behavior is covered in AdminScreen.test.tsx.
+ * Accounts are one flat divided list without a card frame; the loading, empty and member-refusal states are plain
+ * sections rather than bordered cards. Behavior is covered in AdminScreen.test.tsx.
  */
 type Account = components['schemas']['Account'];
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
@@ -31,11 +32,6 @@ function app(routes: Parameters<typeof installFakeServer>[0], path = '/admin') {
   return render(<I18nProvider><App /></I18nProvider>);
 }
 
-function rowOf(login: string) {
-  const rows = screen.getByRole('main').querySelectorAll('li[data-account-id]');
-  return [...rows].find((row) => row.querySelector('[data-account-login]')?.textContent === login) as HTMLElement;
-}
-
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
 });
@@ -48,23 +44,22 @@ afterEach(() => {
 describe('Admin center calm surfaces', () => {
   it('lists accounts as a flat divided list under a top rule, without a card frame', async () => {
     app({ [accountsPath]: json(200, { items: [owner, petr, jana], nextCursor: null }) });
-    const list = await screen.findByRole('list', { name: 'Accounts' });
+    const list = await screen.findByRole('list', { name: 'Members' });
     expect(list).toHaveClass('divide-y', 'divide-line', 'border-t', 'border-line');
     expect(list.className).not.toMatch(CARD);
     expect(list).not.toHaveClass('border');
     expect(list.querySelectorAll('.rounded-2xl')).toHaveLength(0);
   });
 
-  it('starts each row with the login, with no decorative initial tile', async () => {
+  it('starts each row with a decorative initial, hidden from assistive technology, before the login', async () => {
     app({ [accountsPath]: json(200, { items: [owner, petr], nextCursor: null }) });
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     for (const login of ['anna', 'petr']) {
       const row = rowOf(login);
-      // No decorative initial: nothing hidden from assistive technology holds just the login's first letter.
-      const glyphs = [...row.querySelectorAll('[aria-hidden="true"]')].filter((node) => /^\s*\p{L}\s*$/u.test(node.textContent ?? ''));
-      expect(glyphs).toHaveLength(0);
-      // The first thing in the row is the identity column that holds the login, not a glyph.
-      expect(row.firstElementChild?.querySelector('[data-account-login]')).not.toBeNull();
+      const initial = row.querySelector('[data-member-initial]');
+      expect(initial).toHaveAttribute('aria-hidden', 'true');
+      expect(initial).toHaveAttribute('data-member-initial', login.charAt(0).toUpperCase());
+      expect(row.firstElementChild).toBe(initial);
     }
   });
 
@@ -86,13 +81,13 @@ describe('Admin center calm surfaces', () => {
     expect(separators[0]).toHaveTextContent('·');
   });
 
-  it('keeps every row action at a 44 px target', async () => {
+  it('keeps every row action behind one 44 px menu trigger', async () => {
     app({ [accountsPath]: json(200, { items: [owner, jana], nextCursor: null }) });
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
+    // A guard, not a failing-first case: the menu trigger is the row's only button and keeps the 44 px target.
     const buttons = within(rowOf('jana')).getAllByRole('button');
-    // A guard, not a failing-first case: the shared Button already enforces min-h-11; this pins that the row keeps it.
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Reset password: jana', 'Make administrator: jana']));
-    for (const button of buttons) expect(button.className).toMatch(/\bmin-h-11\b/);
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Actions for jana']);
+    expect(buttons[0].className).toMatch(/\bmin-h-11\b|\bsize-11\b/);
   });
 
   it('says there are no accounts as plain muted text, not a card', async () => {

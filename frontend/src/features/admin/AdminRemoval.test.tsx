@@ -5,6 +5,7 @@ import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
+import { chooseRowAction, rowAction, rowOf } from '../../test/accountRows';
 import type { components } from '../../../../api/generated/api';
 
 type Account = components['schemas']['Account'];
@@ -21,10 +22,6 @@ function app(path = '/admin') {
   return render(<I18nProvider><App /></I18nProvider>);
 }
 const nav = () => screen.getByRole('navigation', { name: 'Household navigation' });
-function rowOf(login: string) {
-  const rows = screen.getByRole('main').querySelectorAll('li[data-account-id]');
-  return [...rows].find((row) => row.querySelector('[data-account-login]')?.textContent === login) as HTMLElement;
-}
 const rowsOnScreen = () => screen.getByRole('main').querySelectorAll('li[data-account-id]').length;
 
 beforeEach(() => {
@@ -52,7 +49,7 @@ describe('Admin center membership removal', () => {
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Remove petr from Veselí?');
     expect(dialog).toHaveTextContent('petr will lose access to this household.');
@@ -66,7 +63,8 @@ describe('Admin center membership removal', () => {
     expect(await within(dialog).findByRole('button', { name: 'Removing…' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(rowOf('petr')).toBeVisible();
-    expect(within(rowOf('petr')).getByRole('button', { name: 'Remove from household: petr' })).toBeDisabled();
+    // The row's menu is locked while the removal is in flight: its trigger reads as disabled, so it cannot be opened.
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Actions for petr' })).toHaveAttribute('aria-disabled', 'true');
     expect(fake.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
 
     release(json(204));
@@ -91,12 +89,12 @@ describe('Admin center membership removal', () => {
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
-    const trigger = screen.getByRole('button', { name: 'Remove from household: petr' });
-    await userEvent.click(trigger);
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(trigger).toHaveFocus();
+    // Focus returns to the row's menu trigger, which opened the dialog.
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Actions for petr' })).toHaveFocus();
     expect(rowsOnScreen()).toBe(2);
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
     expect(fake.requests.some((request) => request.method === 'GET' && request.path === `${base}/accounts/${petr.userId}`)).toBe(false);
@@ -117,7 +115,7 @@ describe('Admin center membership removal', () => {
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Leave household: anna' }));
+    await chooseRowAction('anna', 'Leave household');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Leave Veselí?');
     expect(dialog).toHaveTextContent('You’ll lose access to this household.');
@@ -152,7 +150,7 @@ describe('Admin center membership removal', () => {
     });
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Leave household: anna' }));
+    await chooseRowAction('anna', 'Leave household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
 
     expect(await screen.findByText('You left Veselí. Choose another household in the menu above.')).toBeVisible();
@@ -181,7 +179,7 @@ describe('Admin center membership removal', () => {
     });
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     expect(await screen.findByText(message)).toBeVisible();
@@ -202,7 +200,7 @@ describe('Admin center membership removal', () => {
     });
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Leave household: anna' }));
+    await chooseRowAction('anna', 'Leave household');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('A household always needs an administrator, so the last one can’t be removed.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave household' }));
@@ -223,13 +221,13 @@ describe('Admin center membership removal', () => {
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    const leave = screen.getByRole('button', { name: 'Leave household: anna' });
-    expect(leave).toBeDisabled();
+    const leave = await rowAction('anna', 'Leave household');
+    expect(leave).toHaveAttribute('aria-disabled', 'true');
     const reason = within(rowOf('anna')).getByText('A household needs at least one administrator. Make someone else an administrator first.');
     expect(reason).toBeVisible();
     expect(leave).toHaveAttribute('aria-describedby', reason.id);
     // Removing a plain member is still allowed: the sole administrator is only the one who cannot go.
-    expect(screen.getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
+    expect(await rowAction('petr', 'Remove from household')).toBeEnabled();
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
   });
 
@@ -246,7 +244,7 @@ describe('Admin center membership removal', () => {
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     await waitFor(() => expect(rowsOnScreen()).toBe(1));
@@ -265,7 +263,7 @@ describe('Admin center membership removal', () => {
     });
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
@@ -284,7 +282,7 @@ describe('Admin center membership removal', () => {
     });
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     expect(await screen.findByText('That person is no longer a member of this household. The list has been refreshed.')).toBeVisible();

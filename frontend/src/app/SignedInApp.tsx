@@ -154,13 +154,19 @@ function renderInvite(props: Props) {
 }
 
 /** People, things, items and their details: the household records that need a household to exist. */
-function renderHouseholdRecords(props: Props, householdId: string) {
+function renderHouseholdRecords(
+  props: Props,
+  householdId: string,
+  onSelfLeft: (household: string, alreadyGone: boolean) => void,
+  onDeleted: (household: string) => void,
+) {
   const { route, session, navigation, sessionActions } = props;
   if (route.kind === 'people') {
     return <SubjectsScreen userId={session.userId} householdId={householdId} login={session.login} onSignedOut={sessionActions.sessionEnded} />;
   }
   if (route.kind === 'members') {
-    return <MembersScreen householdId={householdId} userId={session.userId} login={session.login} onSignedOut={sessionActions.sessionEnded} />;
+    return <MembersScreen householdId={householdId} userId={session.userId} login={session.login} onSignedOut={sessionActions.sessionEnded}
+      onSelfLeft={onSelfLeft} onDeleted={onDeleted} />;
   }
   if (route.kind === 'allItems') {
     return <AllItemsScreen
@@ -212,7 +218,7 @@ function renderRouteScreen(
     return <AdminScreen householdId={householdId} viewerId={session.userId} login={session.login}
       onSignedOut={sessionActions.sessionEnded} onSelfLeft={onSelfLeft} onDeleted={onDeleted} />;
   }
-  const records = householdId ? renderHouseholdRecords(props, householdId) : null;
+  const records = householdId ? renderHouseholdRecords(props, householdId, onSelfLeft, onDeleted) : null;
   if (records) return records;
   return <HomeScreen
     session={session}

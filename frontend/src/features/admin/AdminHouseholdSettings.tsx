@@ -1,4 +1,3 @@
-import type { Dispatch, SetStateAction } from 'react';
 import { deleteHousehold, readHouseholdEtag, renameHousehold } from './adminApi';
 import { HouseholdSettingsSection } from './HouseholdSettingsSection';
 import { useHouseholdLifecycle } from './useHouseholdLifecycle';
@@ -13,7 +12,7 @@ type Household = Parameters<typeof HouseholdSettingsSection>[0]['household'];
 export function AdminHouseholdSettings({ household, onSignedOut, onNotice, onForbidden, onRefresh, onDeleted }: {
   household: Household;
   onSignedOut: () => void;
-  onNotice: Dispatch<SetStateAction<NoticeSpec | null>>;
+  onNotice: (notice: NoticeSpec) => void;
   onForbidden: () => void;
   /** Re-read the household shell-wide: the heading, the switcher and the rail follow the server's name and role. */
   onRefresh: () => void;

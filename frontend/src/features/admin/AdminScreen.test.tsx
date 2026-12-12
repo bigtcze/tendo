@@ -5,6 +5,7 @@ import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
+import { chooseRowAction, menuTriggerOf, openMenu, rowAction, rowOf } from '../../test/accountRows';
 import type { components } from '../../../../api/generated/api';
 
 type Account = components['schemas']['Account'];
@@ -26,11 +27,6 @@ function app(path = '/') {
 function nav() {
   return screen.getByRole('navigation', { name: 'Household navigation' });
 }
-function rowOf(login: string) {
-  const rows = screen.getByRole('main').querySelectorAll('li[data-account-id]');
-  return [...rows].find((row) => row.querySelector('[data-account-login]')?.textContent === login) as HTMLElement;
-}
-
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
 });
@@ -70,9 +66,9 @@ describe('Admin center', () => {
     expect(rows[1]).toHaveTextContent('Member');
     expect(rows[1]).toHaveTextContent('Single sign-on');
     expect(rows[2]).toHaveTextContent('Password and single sign-on');
-    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Make administrator: petr' })).toHaveTextContent('Make administrator');
-    expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Make member: anna' })).toBeVisible();
-    expect(main).toHaveTextContent('Everyone here can use the household. Only administrators can invite people, change roles or help with passwords.');
+    expect(await rowAction('petr', 'Make administrator')).toHaveTextContent('Make administrator');
+    expect(within(rowOf('anna')).getByRole('button', { name: 'Actions for anna' })).toBeVisible();
+    expect(main).toHaveTextContent('Administrators can invite people and manage invitations; members can use the household.');
   });
 
   it('keeps the Admin center out of a member’s navigation, Account and direct link, and renders no account data', async () => {
@@ -121,10 +117,10 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeDisabled());
-    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeDisabled();
+    await waitFor(async () => expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'true'));
+    expect(await rowAction('anna', 'Leave household')).toHaveAttribute('aria-disabled', 'true');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Make petr an administrator?');
     expect(dialog).toHaveTextContent('Administrators can invite people, manage invitations, change roles and help with passwords.');
@@ -133,15 +129,15 @@ describe('Admin center', () => {
     const notice = await screen.findByText('petr is now an administrator.');
     expect(notice).toBeVisible();
     // Closing the dialog returns focus to the control that opened it; the live region speaks the result.
-    expect(screen.getByRole('button', { name: 'Make member: petr' })).toHaveFocus();
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Actions for petr' })).toHaveFocus();
     expect(screen.queryByRole('dialog', { name: 'Make petr an administrator?' })).not.toBeInTheDocument();
     await waitFor(() => expect(rowOf('petr')).toHaveTextContent('Administrator'));
     // Re-enable: with a second administrator the owner's demotion and removal are offered again, and the reason is gone.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
-    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeEnabled();
+    await waitFor(async () => expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false'));
+    expect(await rowAction('anna', 'Leave household')).toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Make member: anna' })).not.toHaveAttribute('aria-describedby');
-    expect(screen.getByRole('button', { name: 'Leave household: anna' })).not.toHaveAttribute('aria-describedby');
+    expect(await rowAction('anna', 'Make member')).not.toHaveAttribute('aria-describedby');
+    expect(await rowAction('anna', 'Leave household')).not.toHaveAttribute('aria-describedby');
 
     const read = fake.requests.find((request) => request.method === 'GET' && request.path === `${base}/accounts/${petr.userId}`);
     const change = fake.requests.find((request) => request.method === 'PATCH' && request.path === `${base}/accounts/${petr.userId}`);
@@ -162,14 +158,14 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    const demote = screen.getByRole('button', { name: 'Make member: anna' });
-    expect(demote).toBeDisabled();
+    const demote = await rowAction('anna', 'Make member');
+    expect(demote).toHaveAttribute('aria-disabled', 'true');
     // The reason is on screen (not hover-only) and is what the disabled control describes.
     const reason = screen.getByText('A household needs at least one administrator. Make someone else an administrator first.');
     expect(reason).toBeVisible();
     expect(demote).toHaveAttribute('aria-describedby', reason.id);
     // A promotion of someone else stays enabled: it adds an administrator.
-    expect(screen.getByRole('button', { name: 'Make administrator: petr' })).toBeEnabled();
+    expect(await rowAction('petr', 'Make administrator')).toHaveAttribute('aria-disabled', 'false');
     expect(fake.requests.some((request) => request.method === 'PATCH')).toBe(false);
   });
 
@@ -183,7 +179,7 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled();
+    expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
   });
 
@@ -197,7 +193,7 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled();
+    expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('re-reads the household when the Admin center opens, so an administrator added elsewhere enables the controls', async () => {
@@ -216,10 +212,10 @@ describe('Admin center', () => {
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
     // The account list shows two administrators, so both rows' demotion and removal are offered again.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
-    expect(screen.getByRole('button', { name: 'Leave household: anna' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Make member: petr' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
+    await waitFor(async () => expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false'));
+    expect(await rowAction('anna', 'Leave household')).toHaveAttribute('aria-disabled', 'false');
+    expect(await rowAction('petr', 'Make member')).toHaveAttribute('aria-disabled', 'false');
+    expect(await rowAction('petr', 'Remove from household')).toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
   });
 
@@ -236,15 +232,15 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
-    expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled();
+    expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'false');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make member: anna' }));
+    await chooseRowAction('anna', 'Make member');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
 
     // The refusal's notice says the reason; after the refresh the row says it too, so the notice region is checked on its own.
     const notice = await screen.findByText('A household needs at least one administrator. Make someone else an administrator first.', { selector: '[role="status"] *' });
     expect(notice).toBeVisible();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeDisabled());
+    await waitFor(async () => expect(await rowAction('anna', 'Make member')).toHaveAttribute('aria-disabled', 'true'));
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2);
   });
 
@@ -260,7 +256,7 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make member: anna' }));
+    await chooseRowAction('anna', 'Make member');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('You’ll lose access to the Admin center. A household always needs at least one administrator.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make member' }));
@@ -283,7 +279,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
     expect(await screen.findByText('This account changed elsewhere. The list has been refreshed; check the current role and try again.')).toBeVisible();
@@ -308,7 +304,7 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make member: anna' }));
+    await chooseRowAction('anna', 'Make member');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
 
     expect(await screen.findByText('You’re now a member of this household. The Admin center is no longer available to you.')).toBeVisible();
@@ -334,7 +330,7 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(rowOf('anna')).toHaveTextContent('Member'));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: anna' }));
+    await chooseRowAction('anna', 'Make administrator');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Make anna an administrator?');
     // Promoting yourself keeps the Admin center, so the demotion warning would be a lie here.
@@ -372,19 +368,20 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make administrator' }));
 
     const saving = await within(dialog).findByRole('button', { name: 'Saving…' });
     expect(saving).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Make administrator: petr' })).toBeDisabled();
+    // While the change is in flight each row's menu is locked: its trigger reads as disabled and will not open.
+    expect(menuTriggerOf('anna')).toHaveAttribute('aria-disabled', 'true');
+    expect(menuTriggerOf('petr')).toHaveAttribute('aria-disabled', 'true');
 
     release(json(200, { ...petr, role: 'admin' }, { ETag: '"10"' }));
     expect(await screen.findByText('petr is now an administrator.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Make member: petr' })).toBeEnabled();
+    expect(await rowAction('petr', 'Make member')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('returns to sign-in when the account list reports an ended session', async () => {
@@ -438,7 +435,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
     expect(await screen.findByText('That person is no longer a member of this household. The list has been refreshed.')).toBeVisible();
@@ -457,7 +454,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
     expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
@@ -474,7 +471,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
     expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
@@ -494,7 +491,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
     expect(await screen.findByText('That person is no longer a member of this household. The list has been refreshed.')).toBeVisible();
@@ -513,12 +510,12 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
     expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
     expect(rowOf('petr')).toHaveTextContent('Member');
-    expect(screen.getByRole('button', { name: 'Make administrator: petr' })).toBeEnabled();
+    expect(await rowAction('petr', 'Make administrator')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('keeps the current page and offers an inline retry when a pager load fails', async () => {
@@ -535,20 +532,20 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Accounts' })).getByRole('button', { name: 'Next page' }));
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Members' })).getByRole('button', { name: 'Next page' }));
 
     // The failed page keeps the rows already on screen and offers a retry instead of jumping back to page one.
     expect(await screen.findByText('Accounts couldn’t be loaded. Try again in a moment.')).toBeVisible();
     expect(rowOf('anna')).toBeVisible();
     expect(rowOf('petr')).toBeVisible();
-    expect(within(screen.getByRole('navigation', { name: 'Accounts' })).getByText('Page 1')).toBeVisible();
+    expect(within(screen.getByRole('navigation', { name: 'Members' })).getByText('Page 1')).toBeVisible();
 
     failNextPage = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     expect(screen.queryByText('Accounts couldn’t be loaded. Try again in a moment.')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('navigation', { name: 'Accounts' })).getByText('Page 2')).toBeVisible();
+    expect(within(screen.getByRole('navigation', { name: 'Members' })).getByText('Page 2')).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/accounts` && request.query.get('cursor') === 'page-2')).toHaveLength(2);
   });
 
@@ -568,8 +565,8 @@ describe('Admin center', () => {
     expect(within(rowOf('petr')).queryByRole('button', { name: /Reset password/ })).not.toBeInTheDocument();
     expect(rowOf('petr')).toHaveTextContent('This account signs in with single sign-on, so there’s no password to reset.');
     // Password only and password plus single sign-on both qualify.
-    expect(within(rowOf('marta')).getByRole('button', { name: 'Reset password: marta' })).toBeVisible();
-    expect(within(rowOf('jana')).getByRole('button', { name: 'Reset password: jana' })).toBeVisible();
+    expect(await rowAction('marta', 'Reset password')).toBeVisible();
+    expect(await rowAction('jana', 'Reset password')).toBeVisible();
   });
 
   it('issues a one-time reset link, copies it, and drops it from memory when the dialog closes', async () => {
@@ -587,7 +584,7 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Reset password: jana' }));
+    await chooseRowAction('jana', 'Reset password');
     const confirm = await screen.findByRole('dialog');
     expect(confirm).toHaveTextContent('Reset the password for jana?');
     expect(confirm).toHaveTextContent('The current password keeps working until the link is used.');
@@ -612,7 +609,7 @@ describe('Admin center', () => {
     const issue = fake.requests.find((request) => request.method === 'POST' && request.path === `${base}/accounts/${both.userId}/password-reset`);
     expect(issue?.body).toBe('{}');
     expect(rowOf('jana')).toHaveTextContent('Reset link active until');
-    expect(within(rowOf('jana')).getByRole('button', { name: 'Create a new reset link: jana' })).toBeVisible();
+    expect(await rowAction('jana', 'Create new link')).toBeVisible();
 
     await userEvent.click(within(linkDialog).getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith(link);
@@ -644,7 +641,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset password: jana' }));
+    await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
 
     const linkDialog = await screen.findByRole('dialog', { name: 'Reset link for jana' });
@@ -673,12 +670,12 @@ describe('Admin center', () => {
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
     expect(rowOf('anna')).toHaveTextContent('Reset link active until');
-    expect(within(rowOf('anna')).queryByRole('button', { name: 'Cancel the reset link: anna' })).not.toBeInTheDocument();
-    expect(within(rowOf('anna')).queryByRole('button', { name: 'Reset password: anna' })).not.toBeInTheDocument();
-    expect(within(rowOf('anna')).queryByRole('button', { name: 'Create a new reset link: anna' })).not.toBeInTheDocument();
-    expect(within(rowOf('anna')).getByRole('button', { name: 'Make member: anna' })).toBeVisible();
+    // The viewer's own row offers no reset, renew or cancel rows, only the role and leave actions.
+    const ownMenu = await openMenu('anna');
+    expect(within(ownMenu).queryByRole('button', { name: /Reset password|Create new link|Cancel link/ })).not.toBeInTheDocument();
+    expect(within(ownMenu).getByRole('button', { name: 'Make member' })).toBeVisible();
     // Someone else's outstanding link still has both actions.
-    expect(within(rowOf('jana')).getByRole('button', { name: 'Reset password: jana' })).toBeVisible();
+    expect(await rowAction('jana', 'Reset password')).toBeVisible();
   });
 
   it('shows an outstanding link, replaces it, and cancels it without touching the account', async () => {
@@ -693,18 +690,18 @@ describe('Admin center', () => {
     app('/admin');
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     expect(rowOf('jana')).toHaveTextContent('Reset link active until');
-    expect(within(rowOf('jana')).getByRole('button', { name: 'Create a new reset link: jana' })).toBeVisible();
+    expect(await rowAction('jana', 'Create new link')).toBeVisible();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create a new reset link: jana' }));
+    await chooseRowAction('jana', 'Create new link');
     const renew = await screen.findByRole('dialog');
     expect(renew).toHaveTextContent('Replace the reset link for jana?');
     expect(renew).toHaveTextContent('The existing link stops working as soon as you create the new one.');
     await userEvent.click(within(renew).getByRole('button', { name: 'Cancel' }));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel the reset link: jana' }));
+    await chooseRowAction('jana', 'Cancel link');
     expect(await screen.findByText('The reset link for jana was cancelled.')).toBeVisible();
     await waitFor(() => expect(rowOf('jana')).not.toHaveTextContent('Reset link active until'));
-    expect(within(rowOf('jana')).getByRole('button', { name: 'Reset password: jana' })).toBeVisible();
+    expect(await rowAction('jana', 'Reset password')).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'DELETE' && request.path === `${base}/accounts/${both.userId}/password-reset`)).toHaveLength(1);
     expect(fake.requests.some((request) => request.method === 'PATCH')).toBe(false);
   });
@@ -725,13 +722,13 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset password: jana' }));
+    await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
 
     expect(await screen.findByText(message)).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(rowOf('jana')).not.toHaveTextContent('Reset link active until');
-    expect(within(rowOf('jana')).getByRole('button', { name: 'Reset password: jana' })).toBeEnabled();
+    expect(await rowAction('jana', 'Reset password')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('reloads the list when the account turns out to have no local password after all', async () => {
@@ -745,7 +742,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset password: jana' }));
+    await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
 
     expect(await screen.findByText('jana signs in with single sign-on, so there’s no password to reset.')).toBeVisible();
@@ -764,7 +761,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Admin center' })).toBeInTheDocument());
-    await userEvent.click(screen.getByRole('button', { name: 'Reset password: jana' }));
+    await chooseRowAction('jana', 'Reset password');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Create link' }));
 
     expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
@@ -784,7 +781,7 @@ describe('Admin center', () => {
     });
     app('/admin');
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel the reset link: jana' }));
+    await chooseRowAction('jana', 'Cancel link');
 
     expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
@@ -803,10 +800,10 @@ describe('Admin center', () => {
     const navCs = screen.getByRole('navigation', { name: 'Navigace domácnosti' });
     await waitFor(() => expect(within(navCs).getByRole('link', { name: 'Správa' })).toHaveAttribute('href', '/admin'));
     await waitFor(() => expect(rowOf('petr')).toHaveTextContent('Člen'));
-    expect(screen.getByRole('button', { name: 'Nastavit jako správce: petr' })).toHaveTextContent('Nastavit jako správce');
+    expect(await rowAction('petr', 'Nastavit jako správce')).toHaveTextContent('Nastavit jako správce');
     // Membership actions speak Czech too: removal for someone else, leaving for the viewer's own row.
-    expect(screen.getByRole('button', { name: 'Odebrat z domácnosti: petr' })).toHaveTextContent('Odebrat z domácnosti');
-    expect(screen.getByRole('button', { name: 'Opustit domácnost: anna' })).toHaveTextContent('Opustit domácnost');
+    expect(await rowAction('petr', 'Odebrat z domácnosti')).toHaveTextContent('Odebrat z domácnosti');
+    expect(await rowAction('anna', 'Opustit domácnost')).toHaveTextContent('Opustit domácnost');
     expect(screen.getByRole('main')).toHaveTextContent('Heslo');
     expect(screen.getByRole('main')).toHaveTextContent('Jednotné přihlášení');
   });

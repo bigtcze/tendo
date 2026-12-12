@@ -16,11 +16,14 @@ const ALIGN = { start: 'left-0 max-sm:left-auto max-sm:right-0', end: 'right-0' 
 export type ActionMenuAction = {
   key: string;
   label: string;
-  run: () => void;
+  /** Runs after the menu closes and focus has returned to the trigger; receives that trigger (null if it is gone). */
+  run: (trigger: HTMLElement | null) => void;
   /** Shown but not choosable: the row is `aria-disabled` and choosing it does nothing. */
   disabled?: boolean;
   /** Set apart from the rows above by a rule, for an action that is not like the others (such as Archive). */
   separated?: boolean;
+  /** The id of visible text that explains why the row is unavailable, read as the row's description. */
+  describedBy?: string;
 };
 
 export type ActionMenuProps = {
@@ -69,12 +72,13 @@ export function ActionMenu({ label, compact = false, align = 'start', busy, trig
   function choose(action: ActionMenuAction) {
     if (busy || action.disabled) return;
     setOpen(false);
-    triggerRef.current?.focus();
-    action.run();
+    const trigger = triggerRef.current;
+    trigger?.focus();
+    action.run(trigger);
   }
 
   function renderRow(action: ActionMenuAction) {
-    return <button key={action.key} type="button" aria-disabled={busy || action.disabled === true}
+    return <button key={action.key} type="button" aria-disabled={busy || action.disabled === true} aria-describedby={action.describedBy}
       onClick={() => choose(action)} className={ROW}>
       {action.label}
     </button>;

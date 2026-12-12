@@ -8,6 +8,9 @@ import { HOUSEHOLD_ID, emptyHome, household, installFakeServer, json, session, t
 // Focus-ordering details of MembersScreen that the main screen suite does not pin.
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
 const members = () => [{ userId: session().userId, login: 'anna', role: 'admin' }, { userId: 'other', login: 'petr', role: 'member' }];
+// The accounts API carries the same people plus each one's sign-in methods (the admin view reads it).
+const accountRows = (rows: Array<{ userId: string; login: string; role: string }>) => rows.map((member) => ({ ...member, signInMethods: { password: true, oidc: false }, passwordReset: null }));
+const accounts = () => accountRows(members());
 const invitation = (id: string, status = 'pending') => ({ id, status, createdAt: '2026-01-01T00:00:00Z', expiresAt: '2026-01-08T00:00:00Z' });
 const problem = (status: number) => json(status, { type: 'about:blank', title: 'x', status });
 function deferred() {
@@ -16,7 +19,8 @@ function deferred() {
   return { pending, release };
 }
 function defaults() {
-  return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), ...emptyHome };
+  // Discovery still reads the members list to settle the viewer's role; the admin list itself reads the accounts.
+  return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), [`GET ${base}/members`]: json(200, { items: members(), nextCursor: null }), [`GET ${base}/accounts`]: json(200, { items: accounts(), nextCursor: null }), ...emptyHome };
 }
 async function openMembers() {
   render(<I18nProvider><App /></I18nProvider>);
@@ -32,8 +36,8 @@ describe('members screen focus ordering', () => {
     const memberPage = deferred();
     installFakeServer({
       ...defaults(),
-      [`GET ${base}/members`]: (req: RecordedRequest) => req.query.get('cursor') === 'p2'
-        ? memberPage.pending : json(200, { items: members(), nextCursor: req.documentPath === '/members' ? 'p2' : null }),
+      [`GET ${base}/accounts`]: (req: RecordedRequest) => req.query.get('cursor') === 'p2'
+        ? memberPage.pending : json(200, { items: accounts(), nextCursor: 'p2' }),
       [`GET ${base}/invitations`]: json(200, { items: [], nextCursor: null }),
     });
     await openMembers();
@@ -42,7 +46,7 @@ describe('members screen focus ordering', () => {
     heading.addEventListener('focus', headingFocus);
     await userEvent.click(within(screen.getByRole('region', { name: 'Members' })).getByRole('button', { name: 'Next page' }));
     await act(async () => { memberPage.release(problem(503)); await memberPage.pending; });
-    expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Accounts couldn’t be loaded. Try again in a moment.')).toBeVisible();
     expect(headingFocus).not.toHaveBeenCalled();
   });
 
@@ -51,8 +55,8 @@ describe('members screen focus ordering', () => {
     const invitationPage = deferred();
     installFakeServer({
       ...defaults(),
-      [`GET ${base}/members`]: (req: RecordedRequest) => req.query.get('cursor') === 'm2'
-        ? memberPage.pending : json(200, { items: members(), nextCursor: req.documentPath === '/members' ? 'm2' : null }),
+      [`GET ${base}/accounts`]: (req: RecordedRequest) => req.query.get('cursor') === 'm2'
+        ? memberPage.pending : json(200, { items: accounts(), nextCursor: 'm2' }),
       [`GET ${base}/invitations`]: (req: RecordedRequest) => req.query.get('cursor') === 'i2'
         ? invitationPage.pending : json(200, { items: [invitation('one')], nextCursor: 'i2' }),
     });
@@ -62,7 +66,7 @@ describe('members screen focus ordering', () => {
     await userEvent.click(within(screen.getByRole('region', { name: 'Invite someone' })).getByRole('button', { name: 'Next page' }));
     (document.activeElement as HTMLElement | null)?.blur();
     await act(async () => {
-      memberPage.release(json(200, { items: [{ userId: 'member2', login: 'member_two', role: 'member' }], nextCursor: null }));
+      memberPage.release(json(200, { items: accountRows([{ userId: 'member2', login: 'member_two', role: 'member' }]), nextCursor: null }));
       invitationPage.release(json(200, { items: [invitation('two', 'accepted')], nextCursor: null }));
       await Promise.all([memberPage.pending, invitationPage.pending]);
     });
@@ -76,8 +80,8 @@ describe('members screen focus ordering', () => {
     let pageCalls = 0;
     installFakeServer({
       ...defaults(),
-      [`GET ${base}/members`]: (req: RecordedRequest) => req.query.get('cursor') === 'p2'
-        ? pages[pageCalls++].pending : json(200, { items: members(), nextCursor: req.documentPath === '/members' ? 'p2' : null }),
+      [`GET ${base}/accounts`]: (req: RecordedRequest) => req.query.get('cursor') === 'p2'
+        ? pages[pageCalls++].pending : json(200, { items: accounts(), nextCursor: 'p2' }),
       [`GET ${base}/invitations`]: json(200, { items: [], nextCursor: null }),
     });
     await openMembers();
@@ -85,12 +89,12 @@ describe('members screen focus ordering', () => {
     act(() => { next.click(); next.click(); });
     await waitFor(() => expect(pageCalls).toBe(2));
     await act(async () => {
-      pages[1].release(json(200, { items: [{ userId: 'fresh', login: 'fresh_member', role: 'member' }], nextCursor: null }));
+      pages[1].release(json(200, { items: accountRows([{ userId: 'fresh', login: 'fresh_member', role: 'member' }]), nextCursor: null }));
       await pages[1].pending;
     });
     expect(await screen.findByText('fresh_member')).toBeVisible();
     await act(async () => {
-      pages[0].release(json(200, { items: [{ userId: 'stale', login: 'stale_member', role: 'member' }], nextCursor: null }));
+      pages[0].release(json(200, { items: accountRows([{ userId: 'stale', login: 'stale_member', role: 'member' }]), nextCursor: null }));
       await pages[0].pending;
     });
     expect(screen.getByText('fresh_member')).toBeVisible();

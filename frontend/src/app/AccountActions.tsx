@@ -13,7 +13,7 @@ const TRIGGER = `flex min-h-11 min-w-11 max-w-full items-center justify-center g
 const PANEL = 'absolute right-0 top-[calc(100%+0.375rem)] z-30 w-[min(17rem,calc(100vw-2rem))] max-sm:inset-x-4 max-sm:w-auto rounded-xl border border-line bg-raised p-1.5 shadow-[0_20px_50px_-32px_rgb(20_18_14/0.5)]';
 const ROW = `flex min-h-11 w-full items-center rounded-lg px-2.5 text-left text-small font-medium text-ink transition-colors hover:bg-sand ${FOCUS}`;
 
-function initialOf(login: string): string {
+export function initialOf(login: string): string {
   return login.trim().charAt(0).toLocaleUpperCase() || '?';
 }
 
