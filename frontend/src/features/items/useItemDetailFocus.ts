@@ -17,12 +17,12 @@ export function useItemDetailFocus({ detail, focusAfterMutationRef, busy, action
   };
   refs: {
     returnEditFocusRef: { current: boolean };
-    editButtonRef: { current: HTMLButtonElement | null };
+    moreActionsRef: { current: HTMLButtonElement | null };
     noticeRef: { current: HTMLParagraphElement | null };
     completionNoticeRef: { current: HTMLDivElement | null };
   };
 }) {
-  const { returnEditFocusRef, editButtonRef, noticeRef, completionNoticeRef } = focusRefs;
+  const { returnEditFocusRef, moreActionsRef, noticeRef, completionNoticeRef } = focusRefs;
   const { undoFocusRef } = actions;
   const { focusedRowRef, retryHadFocusRef, focusOriginRef } = actions.focusAfterCompletion;
   useEffect(() => {
@@ -59,8 +59,8 @@ export function useItemDetailFocus({ detail, focusAfterMutationRef, busy, action
   }, [busy.busy, undoFocusRef, completionNoticeRef]);
   useEffect(() => {
     if (!detail.editing && !detail.editLoading && !busy.busy && returnEditFocusRef.current) {
-      editButtonRef.current?.focus();
+      moreActionsRef.current?.focus();
       returnEditFocusRef.current = false;
     }
-  }, [detail.editing, detail.editLoading, busy.busy, editButtonRef, returnEditFocusRef]);
+  }, [detail.editing, detail.editLoading, busy.busy, moreActionsRef, returnEditFocusRef]);
 }

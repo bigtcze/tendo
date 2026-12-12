@@ -24,13 +24,13 @@ Choose **Done** on an item. A repeating item stays in the list with its next att
 
 ## Opening and updating an item
 
-Select an item's title on Home or in All items to see its details, notes, current status, next attention date, and history. Use **Start** when you begin, **Waiting** when something else must happen first, and **Pause** when you want to set it aside. Choose **Resume** to bring a paused item back.
+Select an item's title on Home or in All items to see its details, notes, current status, next attention date, and history. Choose **Done** when it is finished. Open **More actions** next to it for the other changes: **Start** when you begin, **Waiting** when something else must happen first, and **Pause** when you want to set it aside. A paused item offers **Resume** in the same menu. The menu only lists actions that make sense for the item's current status.
 
 Starting, waiting, pausing, or resuming never changes the next attention date. Only marking an item **Done** moves a repeating item to its next date.
 
 ## Editing an item
 
-On the item screen, choose **Edit** to change the title, the person or thing it is for, the attention date, notes, or the repeat settings, then choose **Save changes**. History is tucked away while you edit and returns when you finish or cancel. Clearing the attention date makes the item need attention now.
+On the item screen, open **More actions** and choose **Edit** to change the title, the person or thing it is for, the attention date, notes, or the repeat settings, then choose **Save changes**. History is tucked away while you edit and returns when you finish or cancel. Clearing the attention date makes the item need attention now.
 
 Changing repeat settings applies from the next time you mark the item done. It does not move the current attention date and does not change past completions. Turning **Repeat** off keeps the history; the next **Done** then finishes the item instead of starting a new cycle.
 
@@ -42,4 +42,4 @@ The history lists completions from newest to oldest, 20 at a time. Choose **Next
 
 ## Archive
 
-On the item screen, choose **Archive** to keep an item out of the way without deleting it. The screen says “This item was archived.” and offers **Undo**. Its details and history remain available; choose **Restore** on the item screen to bring it back.
+On the item screen, open **More actions** and choose **Archive** to keep an item out of the way without deleting it. The screen says “This item was archived.” and offers **Undo**. Its details and history remain available; choose **Restore** on the item screen to bring it back.

@@ -735,6 +735,7 @@ export const en = {
   'itemDetail.resumeWork': 'Start',
   'itemDetail.waitingAction': 'Waiting',
   'itemDetail.pause': 'Pause',
+  'itemDetail.moreActions': 'More actions',
   'itemDetail.resume': 'Resume',
   'itemDetail.archived': 'This item stays here, and its history is still available.',
   'itemDetail.changed': 'That changed just now. Here is the latest.',

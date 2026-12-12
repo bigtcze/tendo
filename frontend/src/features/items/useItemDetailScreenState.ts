@@ -32,13 +32,13 @@ export function useItemDetailScreenState({ householdId, itemId, userId, onSigned
   const detail = useItemDetail({ householdId, itemId, onSignedOut, loads, history });
   const busy = useItemDetailBusy();
   const returnEditFocusRef = useRef(false);
-  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const moreActionsRef = useRef<HTMLButtonElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const completionNoticeRef = useRef<HTMLDivElement>(null);
   const edit = useItemDetailEdit({ householdId, itemId, onSignedOut, t, detail, busy, loads, returnEditFocusRef });
   const actions = useItemDetailActions({ householdId, itemId, onSignedOut, detail, busy, loads });
   const completion = useItemDetailCompletion({ userId, householdId, itemId, onSignedOut, detail, busy, loads, noticeRef: completionNoticeRef, history });
-  const focusRefs = { returnEditFocusRef, editButtonRef, noticeRef, completionNoticeRef };
+  const focusRefs = { returnEditFocusRef, moreActionsRef, noticeRef, completionNoticeRef };
   const focus = { busy, actions: completion, refs: focusRefs, detail, focusAfterMutationRef: detail.focusAfterMutationRef };
 
   return {
@@ -48,7 +48,7 @@ export function useItemDetailScreenState({ householdId, itemId, userId, onSigned
     detail,
     busy,
     returnEditFocusRef,
-    editButtonRef,
+    moreActionsRef,
     noticeRef,
     completionNoticeRef,
     edit,

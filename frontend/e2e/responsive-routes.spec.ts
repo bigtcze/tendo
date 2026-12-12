@@ -1,7 +1,7 @@
 import { expect, test as baseTest, type BrowserContext, type Locator } from '@playwright/test';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
-import { applyReadDelay, chooseLocale, homeHeadings, ownedHouseholdTest, required, signInSession, waitForSettledHome } from './appPage';
+import { applyReadDelay, chooseDetailAction, chooseLocale, homeHeadings, ownedHouseholdTest, required, signInSession, waitForSettledHome } from './appPage';
 import { linkedPersonId } from './itemsApi';
 import { pageLedger } from './pageLedger';
 
@@ -66,8 +66,8 @@ test('n15. responsive: every household route fits 320, 360, 390, 768, 1024 and 1
 
     await main.getByRole('link', { name: title, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/items/${created.id}`));
-    await check(`Item detail ${width}`, [main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true })]);
-    await main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await check(`Item detail ${width}`, [main.getByRole('button', { name: en['itemDetail.moreActions'], exact: true })]);
+    await chooseDetailAction(page, en['itemDetail.edit.button']);
     const editForm = main.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await check(`Item edit ${width}`, [editForm.getByRole('button', { name: en['itemDetail.save'], exact: true })]);
 
@@ -117,7 +117,7 @@ test('n15. responsive: every household route fits 320, 360, 390, 768, 1024 and 1
   await check('Home 320 Czech', [page.getByRole('main').getByRole('button', { name: cs['items.add'], exact: true })], [page.getByRole('main').getByRole('listitem').filter({ hasText: title }).first()]);
   await page.goto(`/items/${created.id}`);
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-  await check('Item detail 320 Czech', [page.getByRole('main').getByRole('button', { name: cs['itemDetail.edit.button'], exact: true })]);
+  await check('Item detail 320 Czech', [page.getByRole('main').getByRole('button', { name: cs['itemDetail.moreActions'], exact: true })]);
   await page.goto('/items');
   await expect(page.getByRole('heading', { level: 1, name: cs['allItems.title'] })).toBeVisible();
   const czechMain = page.getByRole('main');

@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
-import { accountMenu, addItem, group, homeHeadings, ownedHouseholdTest, required, row, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { accountMenu, addItem, chooseDetailAction, group, homeHeadings, ownedHouseholdTest, required, row, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { addDays, addYearsClamped, linkedPersonId, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 
 // n4 and n5: the item detail screen. n4 walks the workflow states, a Done from Home, history, pause/resume and
@@ -50,14 +50,14 @@ test('n4. item detail workflow preserves a fixed monthly schedule and history th
   }
 
   await openDetail();
-  await page.getByRole('button', { name: en['itemDetail.start'] }).click();
+  await chooseDetailAction(page, en['itemDetail.start']);
   await expect.poll(async () => (await current()).workflowState).toBe('in_progress');
   expect(await current()).toMatchObject({ attentionOn: anchor, lastCompletedOn: null });
   await backHome();
   await expect(group(page, en['items.group.inProgress']).getByRole('listitem').filter({ hasText: title })).toBeVisible();
 
   await openDetail();
-  await page.getByRole('button', { name: en['itemDetail.waitingAction'] }).click();
+  await chooseDetailAction(page, en['itemDetail.waitingAction']);
   await expect.poll(async () => (await current()).workflowState).toBe('waiting');
   expect(await current()).toMatchObject({ attentionOn: anchor, lastCompletedOn: null });
   expect(await serverCompletions(page.request, householdId, itemId)).toEqual([]);
@@ -89,11 +89,11 @@ test('n4. item detail workflow preserves a fixed monthly schedule and history th
   await expect(history).toContainText(en['itemDetail.historyDone'].replace('{date}', displayDate(completion.completedOn)));
   await expect(history).toContainText(en['itemDetail.historyNext'].replace('{date}', displayDate(expected)));
 
-  await page.getByRole('button', { name: en['itemDetail.pause'] }).click();
+  await chooseDetailAction(page, en['itemDetail.pause']);
   await expect.poll(async () => (await current()).workflowState).toBe('paused');
-  await page.getByRole('button', { name: en['itemDetail.resume'] }).click();
+  await chooseDetailAction(page, en['itemDetail.resume']);
   await expect.poll(async () => (await current()).workflowState).toBe('open');
-  await page.getByRole('button', { name: en['subjects.archive'] }).click();
+  await chooseDetailAction(page, en['subjects.archive']);
   await expect.poll(async () => (await current()).archived).toBe(true);
   await expect(history).toHaveCount(1);
   await expect(history).toContainText(en['itemDetail.historyDone'].replace('{date}', displayDate(completion.completedOn)));
@@ -122,7 +122,7 @@ test('n5. editing Repeat and Fluid on the detail screen keeps the attention date
 
   const current = () => detailItem<{ notes: string | null }>(page, itemId);
   async function saveEdit(change: (form: Locator) => Promise<void>) {
-    await page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(page, en['itemDetail.edit.button']);
     const form = page.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await expect(form.getByLabel(en['items.title'])).toHaveValue(title);
     await change(form);
@@ -197,8 +197,8 @@ test('n27. two signed-in sessions reject stale item edits and undo without overw
     const first = await actorContext();
     const second = await actorContext();
     // Both item detail forms load version 1 (asynchronous GET + choices) before session A commits.
-    await first.actor.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
-    await second.actor.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(first.actor, en['itemDetail.edit.button']);
+    await chooseDetailAction(second.actor, en['itemDetail.edit.button']);
     const formA = first.actor.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     const formB = second.actor.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await expect(formA.getByLabel(en['items.title'])).toHaveValue(title);

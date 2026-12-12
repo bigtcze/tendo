@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { en } from '../../src/i18n/en';
+import { chooseDetailAction } from '../appPage';
 
 export interface JourneyResult {
   viewport: string;
@@ -158,18 +159,17 @@ export async function runHouseholdJourneys(page: Page, browser: Browser, househo
     const row = page.locator('main li[data-item-id]').first();
     const href = await row.locator('a').first().getAttribute('href');
     expect(href).toBeTruthy(); await page.goto(href!); recorder.step();
-    await click(page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }), recorder);
+    await chooseDetailAction(page, en['itemDetail.edit.button']);
     const form = page.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     const title = form.getByLabel(en['items.title']);
     await fill(title, 'Journey edit then restore item', recorder);
     await click(form.getByRole('button', { name: en['itemDetail.save'], exact: true }), recorder);
     await expect(page.getByRole('heading', { name: 'Journey edit then restore item' })).toBeVisible();
     recorder.step();
-    const archive = page.getByRole('button', { name: en['subjects.archive'], exact: true });
-    await click(archive, recorder);
+    await chooseDetailAction(page, en['subjects.archive']);
     await expect(page.getByRole('button', { name: en['subjects.restore'], exact: true })).toBeVisible();
     await click(page.getByRole('button', { name: en['subjects.restore'], exact: true }), recorder);
-    await expect(archive).toBeVisible();
+    await expect(page.getByRole('button', { name: en['itemDetail.moreActions'], exact: true })).toBeVisible();
   };
   await record('J6 edit archive restore from detail', j6);
 

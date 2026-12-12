@@ -37,7 +37,7 @@ test('n33f. 13. an MCP client completes and undoes a repeating item, and item de
     + `${escapeRegExp(en['itemDetail.historyNext'].replace('{date}', medium(next)))}$`,
   );
   const main = page.getByRole('main');
-  const attentionFact = (value: string) => expect(page.locator('[data-item-fact="attention"] dd')).toHaveText(medium(value));
+  const attentionFact = (value: string) => expect(page.locator('[data-item-fact="attention"]')).toContainText(medium(value));
   const historyRows = main.getByRole('heading', { level: 2, name: en['itemDetail.history'], exact: true })
     .locator('xpath=ancestor::section[1]').getByRole('listitem');
   const client = await request.newContext({ baseURL });

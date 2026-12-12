@@ -738,6 +738,7 @@ export const cs: Record<MessageKey, string> = {
   'itemDetail.resumeWork': 'Začít',
   'itemDetail.waitingAction': 'Označit jako čekající',
   'itemDetail.pause': 'Pozastavit',
+  'itemDetail.moreActions': 'Další akce',
   'itemDetail.resume': 'Pokračovat',
   'itemDetail.archived': 'Položka je v archivu. Historie zůstává dostupná.',
   'itemDetail.changed': 'Položka byla mezitím změněna. Zobrazena je aktuální verze.',

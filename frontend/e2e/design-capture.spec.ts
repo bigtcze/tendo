@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { CATALOGS, DesignCapture, heightFor, open, WIDTHS, type Catalog } from './design/capture';
 import { HeldRequest } from './design/hold';
 import { seedLargeDataset } from './design/seed';
+import { chooseDetailAction } from './appPage';
 import {
   REFERENCE_MEMBER_LOGIN,
   REFERENCE_MEMBER_PASSWORD_SUFFIX,
@@ -325,7 +326,7 @@ test('capture every route and state across widths, languages and themes', async 
   await shots.state(dated, 'edit-item', async (target, catalog) => {
     await open(target, `/items/${editItem.id}`);
     await expect(target.getByRole('heading', { level: 1, name: editItem.title, exact: true })).toBeVisible();
-    await target.getByRole('button', { name: catalog['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(target, catalog['itemDetail.edit.button'], catalog['itemDetail.moreActions']);
     await expect(target.getByRole('form', { name: catalog['itemDetail.edit.formLabel'] })).toBeVisible();
     await showsDateField(target, 'edit-item');
   });
@@ -553,7 +554,7 @@ test('capture every route and state across widths, languages and themes', async 
   await shots.state(dated, 'edit-conflict', async (target, catalog) => {
     await open(target, `/items/${conflictItemId}`);
     await expect(target.getByRole('heading', { level: 1, name: conflictTitle, exact: true })).toBeVisible();
-    await target.getByRole('button', { name: catalog['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(target, catalog['itemDetail.edit.button'], catalog['itemDetail.moreActions']);
     const form = target.getByRole('form', { name: catalog['itemDetail.edit.formLabel'] });
     await expect(form).toBeVisible();
     await form.getByLabel(catalog['items.title']).fill(`${conflictTitle} — my edit`);

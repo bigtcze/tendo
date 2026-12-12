@@ -10,6 +10,7 @@ import { capturePeopleMemberOnly, capturePeopleScale, capturePeopleStates, seedP
 import { captureMembers } from './audit/members';
 import { captureAuth } from './audit/auth';
 import { applySavedDarkPreference, applySystemAppearance } from './audit/appearance';
+import { chooseDetailAction } from './appPage';
 
 const baseURL = process.env.E2E_BASE_URL!;
 const dir = resolve(process.env.E2E_AUDIT_DIR!);
@@ -415,17 +416,21 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
       expect(new URL(searchUrl).searchParams.get('q')).toBe(query);
       await page.getByRole('link', { name: target!.title, exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: target!.title })).toBeVisible();
-      await page.getByRole('button', { name: en['itemDetail.pause'], exact: true }).click();
+      await chooseDetailAction(page, en['itemDetail.pause']);
       await expect.poll(async () => (await (await api(page, 'get', `${root}/items/${target!.id}`)).json() as { workflowState: string }).workflowState, { timeout: 10_000, message: 'item pauses after the action' }).toBe('paused');
       await page.getByRole('link', { name: en['itemDetail.backAllItems'], exact: true }).click();
       await expect(page).toHaveURL(searchUrl);
       await expect(searchbox).toHaveValue(query);
       await expect(page.locator(`main li[data-item-id="${target!.id}"]`)).toContainText(en['items.group.paused']);
       await page.getByRole('link', { name: target!.title, exact: true }).click();
-      await page.getByRole('button', { name: en['itemDetail.resume'], exact: true }).click();
+      await chooseDetailAction(page, en['itemDetail.resume']);
       await expect.poll(async () => (await (await api(page, 'get', `${root}/items/${target!.id}`)).json() as { workflowState: string }).workflowState, { timeout: 10_000, message: 'item resumes after the action' }).toBe('open');
-      await expect(page.getByRole('button', { name: en['itemDetail.pause'], exact: true })).toBeEnabled();
-      await expect(page.getByRole('button', { name: en['itemDetail.resume'], exact: true })).toHaveCount(0);
+      // Resumed: the paused menu row is gone and Pause is offered again, all inside the menu.
+      await page.getByRole('button', { name: en['itemDetail.moreActions'], exact: true }).click();
+      const moreGroup = page.getByRole('group', { name: en['itemDetail.moreActions'], exact: true });
+      await expect(moreGroup.getByRole('button', { name: en['itemDetail.pause'], exact: true })).toBeEnabled();
+      await expect(moreGroup.getByRole('button', { name: en['itemDetail.resume'], exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
       await capture(page, join(dir, 'audit-500-find-manage-detail-en-390.png'));
       metrics.stages['500-find-manage-en-390'] = { accentQuery, accentActive, findQuery: query, findMs, findApiCalls: apiCalls, domElements: await page.evaluate(() => document.getElementsByTagName('*').length) };
     }
@@ -707,9 +712,8 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         expect(detailItem).toMatchObject({ title: afterCompletionDetail.title, recurrence: { mode: 'after_completion' }, archived: false, done: false });
         await page.goto(`/items/${afterCompletionItemId}`);
         await expect(page.getByRole('heading', { level: 1, name: detailItem.title, exact: true }), 'loaded the intended after-completion item detail').toBeVisible({ timeout: 10_000 });
-        const editButton = page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true });
-        await expect(editButton, 'owner can edit the loaded after-completion item').toBeVisible({ timeout: 10_000 });
-        await editButton.click({ timeout: 10_000 });
+        await expect(page.getByRole('button', { name: en['itemDetail.moreActions'], exact: true }), 'owner can edit the loaded after-completion item').toBeVisible({ timeout: 10_000 });
+        await chooseDetailAction(page, en['itemDetail.edit.button']);
         const editForAfterMode = page.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
         await expect(editForAfterMode.getByRole('switch', { name: /Count the next/ })).toBeVisible();
         await expect(editForAfterMode.getByRole('switch', { name: /Count the next/ })).toBeChecked();
@@ -820,7 +824,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         await expect(history.locator('li')).toHaveCount(2);
         expect(recurringHistoryItemId).toBe(tall!.id);
         await capture(page, join(dir, `audit-item-detail-en-${width}.png`));
-        await page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+        await chooseDetailAction(page, en['itemDetail.edit.button']);
         await expect(page.getByRole('form', { name: en['itemDetail.edit.formLabel'] })).toBeVisible();
         await capture(page, join(dir, `audit-item-edit-en-${width}.png`), false);
         if (width === 390) {
@@ -849,7 +853,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
           }
           await csRoutePage.goto(`/items/${recurringHistoryItemId}`);
           await expect(csRoutePage.getByRole('heading', { name: cs['itemDetail.history'] })).toBeVisible();
-          await csRoutePage.getByRole('button', { name: cs['itemDetail.edit.button'], exact: true }).click();
+          await chooseDetailAction(csRoutePage, cs['itemDetail.edit.button'], cs['itemDetail.moreActions']);
           await expect(csRoutePage.getByRole('form', { name: cs['itemDetail.edit.formLabel'] })).toBeVisible();
           await capture(csRoutePage, join(dir, `audit-item-edit-cs-${width}.png`), false);
           await csRoutePage.goto(`/items/${doneDetailFixture!.id}`); await expect(csRoutePage.getByText(cs['itemDetail.state.done'], { exact: true })).toBeVisible();

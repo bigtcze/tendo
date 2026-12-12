@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
@@ -27,6 +27,11 @@ function appWithLocale(setterRef: LocaleSetterRef) {
   return render(<I18nProvider><LocaleProbe setterRef={setterRef} /><App /></I18nProvider>);
 }
 function requestsOf(requests: RecordedRequest[], method: string, requestPath: string) { return requests.filter((request) => request.method === method && request.path === requestPath); }
+/** Opens the live item's More actions menu and chooses the row with this name, as a reader does. */
+async function chooseMore(name: string, trigger = 'More actions') {
+  await userEvent.click(await screen.findByRole('button', { name: trigger }));
+  await userEvent.click(within(screen.getByRole('group', { name: trigger })).getByRole('button', { name }));
+}
 function common(routes: Record<string, Response | ((request: RecordedRequest) => Response | Promise<Response>)>) { return { ...baseRoutes, ...itemRoutes(base, [item()]), [`GET ${base}/subjects/s-1`]: json(200, subject, { ETag: '"subject"' }), [`GET ${path}`]: json(200, item(), { ETag: '"1"' }), [`GET ${historyPath}`]: json(200, { items: [], nextCursor: null }), ...routes }; }
 beforeEach(() => { vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']); window.history.replaceState(null, '', '/'); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.removeItem('tendo.locale'); window.history.replaceState(null, '', '/'); });
@@ -111,7 +116,7 @@ describe('item details', () => {
     expect(screen.getByText('Bring old passport')).toBeVisible();
     expect(screen.getByText(/2 years/)).toBeVisible();
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Renew passport' })).toHaveFocus());
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await chooseMore('Start');
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
     const patch = requestsOf(fake.requests, 'PATCH', path)[0]!;
     expect(JSON.parse(patch.body)).toEqual({ workflowState: 'in_progress' });
@@ -119,6 +124,62 @@ describe('item details', () => {
     expect(itemGets.length).toBeGreaterThanOrEqual(2);
     expect(patch.headers.get('If-Match')).toBe('"2"');
     expect(await screen.findByText('Item updated.')).toHaveFocus();
+  });
+
+  it.each([
+    ['open', { workflowState: 'open' as const }, 'Done: Renew passport', ['Edit', 'Start', 'Waiting', 'Pause', 'Archive']],
+    ['in progress', { workflowState: 'in_progress' as const }, 'Done: Renew passport', ['Edit', 'Waiting', 'Pause', 'Archive']],
+    ['waiting', { workflowState: 'waiting' as const }, 'Done: Renew passport', ['Edit', 'Start', 'Pause', 'Archive']],
+    ['paused', { workflowState: 'paused' as const }, 'Done: Renew passport', ['Edit', 'Resume', 'Archive']],
+    ['finished', { done: true }, 'Archive', []],
+    ['archived', { archived: true, done: true }, 'Restore', []],
+  ])('offers exactly the valid actions for a %s item', async (_state, overrides, primary, menu) => {
+    installFakeServer(common({ [`GET ${path}`]: json(200, item(overrides), { ETag: '"1"' }) }));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    await screen.findByRole('heading', { level: 1, name: 'Renew passport' });
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('button', { name: primary })).toHaveAttribute('data-variant', 'primary');
+    // A finished or archived item has no menu at all, so the trigger is absent rather than merely hidden.
+    expect(main.queryAllByRole('button', { name: 'More actions' })).toHaveLength(menu.length ? 1 : 0);
+    if (!menu.length) return;
+    await userEvent.click(main.getByRole('button', { name: 'More actions' }));
+    expect([...screen.getByRole('group', { name: 'More actions' }).querySelectorAll('button')].map((button) => button.textContent!.trim())).toEqual(menu);
+  });
+
+  it('closes the menu on Escape and returns focus to its trigger', async () => {
+    installFakeServer(common({}));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    const trigger = await screen.findByRole('button', { name: 'More actions' });
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+    expect(document.getElementById(trigger.getAttribute('aria-controls')!)).toHaveAttribute('hidden');
+  });
+
+  it('keeps the menu open when a press on its own padding moves focus to an outside ancestor', async () => {
+    installFakeServer(common({}));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    const trigger = await screen.findByRole('button', { name: 'More actions' });
+    await userEvent.click(trigger);
+    const panel = screen.getByRole('group', { name: 'More actions' });
+    // A press on the panel's padding is inside the menu, but the panel has no focusable content, so the browser moves
+    // focus to the nearest focusable ancestor (the page's main) instead of nowhere.
+    const main = screen.getByRole('main');
+    fireEvent.pointerDown(panel);
+    act(() => { main.focus(); });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).not.toHaveAttribute('hidden');
+  });
+
+  it('returns focus to the trigger before a chosen row runs, so focus never falls to the document', async () => {
+    let focusWhenPaused: Element | null = null;
+    const fake = installFakeServer(common({ [`PATCH ${path}`]: () => { focusWhenPaused = document.activeElement; return json(200, item({ workflowState: 'paused' }), { ETag: '"2"' }); } }));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    await chooseMore('Pause');
+    await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
+    expect(focusWhenPaused).toHaveTextContent('More actions');
   });
 
   it('reads the item facts as one flat labelled list in the agreed order, not a raised card', async () => {
@@ -137,13 +198,14 @@ describe('item details', () => {
     const facts = document.querySelector('[data-item-facts]')!;
     expect(facts.tagName).toBe('DL');
     expect(facts).not.toHaveClass('rounded-2xl', 'bg-raised');
-    expect(facts).toHaveClass('border-t', 'divide-y');
+    expect(facts).toHaveClass('border-t');
     // Every fact is a term and a bare value; the term alone carries the label, so values never repeat it.
     const fact = (name: string) => facts.querySelector<HTMLElement>(`[data-item-fact="${name}"]`)!;
+    // The next attention date is the header's one line, so the facts list starts with the last completion.
     expect([...facts.querySelectorAll('dt')].map((term) => term.textContent))
-      .toEqual(['Attention date', 'Last done', 'Repeats', 'Looked after by', 'Notes']);
+      .toEqual(['Last done', 'Repeats', 'Looked after by', 'Notes']);
     const value = (name: string) => fact(name).querySelector('dd')!.textContent!.replaceAll('\u00a0', ' ');
-    expect(value('attention')).toBe('Oct 10, 2026');
+    expect(document.querySelector('[data-item-fact="attention"]')).toHaveTextContent('Attention date: Oct 10, 2026');
     expect(value('lastDone')).toBe('Oct 10, 2025');
     // The interval line states the repeat exactly; the mode sentence below it explains what that means.
     expect(fact('repeat').querySelector('p')!.textContent).toBe('2 years');
@@ -152,7 +214,7 @@ describe('item details', () => {
     expect(value('notes')).toBe('Bring old passport');
     // Reading order follows the DOM order of the rows, not a hand-built string.
     expect([...facts.querySelectorAll('[data-item-fact]')].map((row) => row.getAttribute('data-item-fact')))
-      .toEqual(['attention', 'lastDone', 'repeat', 'responsible', 'notes']);
+      .toEqual(['lastDone', 'repeat', 'responsible', 'notes']);
     expect(facts.textContent).not.toMatch(/attentionOn|workflow|ETag|fluid/i);
   });
 
@@ -182,22 +244,30 @@ describe('item details', () => {
     expect(within(screen.getByRole('main')).getByRole('button', { name: 'Done: Renew passport' })).toBeVisible();
   });
 
-  it('keeps one Done primary in a flat action band, with Edit first and a small Archive last', async () => {
+  it('keeps one Done primary beside one More actions trigger, with the other actions in its menu and Archive last', async () => {
     installFakeServer(common({}));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     const done = await screen.findByRole('button', { name: 'Done: Renew passport' });
-    const band = done.closest('[data-item-actions]')!;
+    const band = done.closest('[data-item-actions]') as HTMLElement;
     // No card: a hairline band on the page, not a raised panel with its own border.
     expect(band.tagName).not.toBe('SECTION');
     expect(band).not.toHaveClass('rounded-2xl', 'bg-raised');
-    const buttons = [...band.querySelectorAll('button')];
-    expect(buttons.map((button) => button.textContent!.trim())).toEqual(['Edit', 'Done', 'Start', 'Waiting', 'Pause', 'Archive']);
     expect(band).toHaveClass('border-t');
+    // Only Done is filled; the adjacent trigger is the one outlined secondary, and it keeps a 44px target.
     expect(band.querySelectorAll('button[data-variant="primary"]')).toHaveLength(1);
-    // Archive is the small, quiet control at the end, never a card of its own, and it keeps a 44px target.
-    const archive = within(band as HTMLElement).getByRole('button', { name: 'Archive' });
-    expect(archive).toHaveAttribute('data-variant', 'secondary');
-    expect(archive).toHaveClass('min-h-11');
+    const trigger = within(band).getByRole('button', { name: 'More actions' });
+    expect(trigger).toHaveAttribute('data-variant', 'secondary');
+    expect(trigger).toHaveClass('min-h-11');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    // Until the menu opens, only Done and the trigger are in the accessibility tree; the closed panel is hidden.
+    expect(within(band).getAllByRole('button').map((button) => button.textContent!.trim())).toEqual(['Done', 'More actions']);
+    await userEvent.click(trigger);
+    const group = within(screen.getByRole('group', { name: 'More actions' }));
+    expect([...screen.getByRole('group', { name: 'More actions' }).querySelectorAll('button')].map((button) => button.textContent!.trim()))
+      .toEqual(['Edit', 'Start', 'Waiting', 'Pause', 'Archive']);
+    // Archive sits last, after the hairline, and every row keeps a 44px target.
+    for (const row of ['Edit', 'Start', 'Waiting', 'Pause', 'Archive']) expect(group.getByRole('button', { name: row })).toHaveClass('min-h-11');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('offers a way back to the overview from the gone item screen', async () => {
@@ -255,12 +325,10 @@ describe('item details', () => {
     app();
     const doneButton = await screen.findByRole('button', { name: 'Done: Renew passport' });
     expect(doneButton).toHaveAttribute('data-variant', 'primary');
-    // Done is the only filled primary action; every other action in the band is the same outlined secondary.
+    // Done is the only filled primary action; the adjacent More actions trigger is the one outlined secondary.
     const actionBand = doneButton.closest('[data-item-actions]')!;
     expect(actionBand.querySelectorAll('button[data-variant="primary"]')).toHaveLength(1);
-    for (const action of ['Edit', 'Start', 'Waiting', 'Pause', 'Archive']) {
-      expect(within(actionBand as HTMLElement).getByRole('button', { name: action }), `${action} is secondary`).toHaveAttribute('data-variant', 'secondary');
-    }
+    expect(within(actionBand as HTMLElement).getByRole('button', { name: 'More actions' })).toHaveAttribute('data-variant', 'secondary');
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', path).length).toBeGreaterThanOrEqual(1));
     await userEvent.click(doneButton);
     await waitFor(() => expect(requestsOf(fake.requests, 'POST', historyPath)).toHaveLength(1));
@@ -337,7 +405,7 @@ describe('item details', () => {
     version++;
     await act(async () => releaseFirst(json(201, first)));
     await userEvent.click(await screen.findByRole('link', { name: 'Renew passport' }));
-    const dueText = () => (document.querySelector('[data-item-fact="attention"] dd')?.textContent ?? '').replaceAll('\u00a0', ' ');
+    const dueText = () => (document.querySelector('[data-item-fact="attention"]')?.textContent ?? '').replaceAll('\u00a0', ' ');
     await waitFor(() => expect(dueText()).toContain('Jan 31, 2027'));
     await userEvent.click(await screen.findByRole('button', { name: 'Done: Renew passport' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'POST', historyPath)).toHaveLength(2));
@@ -410,7 +478,8 @@ describe('item details', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Done: Renew passport' }));
     expect(await screen.findByText('“Renew passport” is done.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Done: Renew passport' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled();
+    // The stale item keeps its live actions visible but locked: the menu trigger is aria-disabled, not removed.
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
     expect(screen.getByText('The item could not be refreshed. Reload before making another change.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
@@ -448,12 +517,10 @@ describe('item details', () => {
     let state: Item['workflowState'] = 'open';
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, item({ workflowState: state }), { ETag: `"${state === 'open' ? 1 : 2}"` }), [`PATCH ${path}`]: (req) => { const body = JSON.parse(req.body); state = body.workflowState; return json(200, item({ workflowState: state }), { ETag: '"3"' }); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+    await chooseMore('Pause');
     expect(await screen.findByText('Paused')).toBeVisible();
-    const resume = screen.getByRole('button', { name: 'Resume' });
-    expect(resume).toHaveAttribute('data-variant', 'secondary');
-    await userEvent.click(resume);
-    await userEvent.click(await screen.findByRole('button', { name: 'Waiting' }));
+    await chooseMore('Resume');
+    await chooseMore('Waiting');
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(3));
     expect(requestsOf(fake.requests, 'PATCH', path).map((request) => JSON.parse(request.body))).toEqual([{ workflowState: 'paused' }, { workflowState: 'open' }, { workflowState: 'waiting' }]);
   });
@@ -465,13 +532,14 @@ describe('item details', () => {
     app(); await userEvent.click(await screen.findByRole('link', { name: 'Open item Renew passport' }));
     const heading = await screen.findByRole('heading', { level: 1, name: 'Renew passport' });
     await waitFor(() => expect(heading).toHaveFocus());
-    const button = await screen.findByRole('button', { name: 'Start' });
-    await userEvent.dblClick(button);
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    const start = within(screen.getByRole('group', { name: 'More actions' })).getByRole('button', { name: 'Start' });
+    await userEvent.dblClick(start);
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
     const patch = requestsOf(fake.requests, 'PATCH', path)[0]!;
     expect(JSON.parse(patch.body)).toEqual({ workflowState: 'in_progress' });
     expect(patch.headers.get('If-Match')).toBe('"2"');
-    expect(button).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveAttribute('aria-disabled', 'true');
     release();
   });
 
@@ -479,7 +547,7 @@ describe('item details', () => {
     let reads = 0; const latest = item({ title: 'New title', workflowState: 'waiting', notes: 'Latest note' });
     installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads === 1 ? item() : latest, { ETag: `"${reads}"` }), [`PATCH ${path}`]: json(412) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    await chooseMore('Start');
     expect(await screen.findByRole('heading', { name: 'New title' })).toBeVisible();
     expect(screen.getByText('Latest note')).toBeVisible();
     expect(screen.getByText('That changed just now. Here is the latest.')).toBeVisible();
@@ -489,7 +557,7 @@ describe('item details', () => {
     let archived = false; let version = 1;
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, item({ archived }), { ETag: `"${version}"` }), [`PATCH ${path}`]: (req) => { archived = JSON.parse(req.body).archived; version++; return json(200, item({ archived }), { ETag: `"${version}"` }); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await chooseMore('Archive');
     expect(await screen.findByText(/This item stays here, and its history is still available\./)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
@@ -510,7 +578,7 @@ describe('item details', () => {
       },
     }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await chooseMore('Archive');
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('That changed just now. Here is the latest.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
@@ -628,7 +696,7 @@ describe('item details', () => {
     const main = within(screen.getByRole('main'));
     await main.findByText('Done Apr 2, 2025');
     await userEvent.click(main.getByRole('button', { name: 'Next page' }));
-    const elsewhere = screen.getByRole('button', { name: 'Edit' });
+    const elsewhere = screen.getByRole('button', { name: 'More actions' });
     elsewhere.focus();
     await act(async () => release(json(200, { items: [completion('older', '2024-03-01')], nextCursor: null })));
     expect(await main.findByText('Done Mar 1, 2024')).toBeVisible();
@@ -650,7 +718,7 @@ describe('item details', () => {
     const main = within(screen.getByRole('main'));
     await main.findByText('Done Apr 2, 2025');
     await userEvent.click(main.getByRole('button', { name: 'Next page' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await chooseMore('Start');
     const notice = await screen.findByText('That changed just now. Here is the latest.');
     await waitFor(() => expect(notice).toHaveFocus());
     await waitFor(() => expect(historyCalls).toBe(3));
@@ -673,7 +741,7 @@ describe('item details', () => {
     await main.findByText('Done Apr 2, 2025');
     await userEvent.click(main.getByRole('button', { name: 'Next page' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', historyPath)).toHaveLength(2));
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await chooseMore('Start');
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', historyPath)).toHaveLength(3));
     expect(requestsOf(fake.requests, 'GET', historyPath)[2]!.query.has('cursor')).toBe(false);
     expect(await main.findByText('Done Apr 2, 2025')).toBeVisible();
@@ -857,7 +925,7 @@ describe('item details', () => {
     const itemB = { ...item(), id: itemIdB, title: 'Different item' };
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: () => new Promise<Response>((resolve) => { resolveSubjects = resolve; }), [`GET ${base}/members`]: members, [`GET ${pathB}`]: json(200, itemB, { ETag: '"b"' }), [`GET ${pathB}/completions`]: json(200, { items: [], nextCursor: null }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(1));
     await act(async () => { window.history.pushState(null, '', `/items/${itemIdB}`); window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(await screen.findByRole('heading', { name: 'Different item' })).toBeVisible();
@@ -873,7 +941,7 @@ describe('item details', () => {
     const itemB = { ...item(), id: itemIdB, title: 'Different item' };
     installFakeServer(common({ [`GET ${path}`]: json(200, item(), { ETag: '"1"' }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`GET ${base}/subjects/s-1`]: () => ++reads === 2 ? new Promise<Response>((resolve) => { resolveRefresh = resolve; }) : json(200, subject, { ETag: '"subject"' }), [`PATCH ${path}`]: json(200, item({ title: 'Saved' })), [`GET ${pathB}`]: json(200, itemB, { ETag: '"b"' }), [`GET ${pathB}/completions`]: json(200, { items: [], nextCursor: null }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Saved');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -895,7 +963,7 @@ describe('item details', () => {
 
     cleanup(); window.history.replaceState(null, '', `/items/${itemId}`);
     installFakeServer(common({ [`GET ${path}`]: json(200, item(), { ETag: '"1"' }), [`PATCH ${path}`]: (request) => JSON.parse(request.body).archived ? json(200, item({ archived: true })) : json(503) })); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await chooseMore('Archive');
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await userEvent.click(undo);
     expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
@@ -913,7 +981,7 @@ describe('item details', () => {
     const other: Subject = { ...subject, id: 's-2', name: 'Car', type: 'vehicle' };
     installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject, other], nextCursor: null }), [`GET ${base}/subjects/s-2`]: json(200, other, { ETag: '"cached-s2"' }), [`GET ${base}/subjects/s-2?refresh`]: json(503), [`PATCH ${path}`]: (request) => json(200, item({ subjectId: JSON.parse(request.body).subjectId })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.selectOptions(screen.getByLabelText('For'), 's-2');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -926,7 +994,7 @@ describe('item details', () => {
     const latest = item({ subjectId: 's-2' });
     installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item() : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject, { ...subject, id: 's-2', name: 'Car' }], nextCursor: null }), [`GET ${base}/subjects/s-2`]: json(503), [`PATCH ${path}`]: json(412) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Mine');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -938,7 +1006,7 @@ describe('item details', () => {
     const other: Subject = { ...subject, id: 's-2', name: 'Car', type: 'vehicle' };
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject, other], nextCursor: null }), [`GET ${base}/subjects/s-2`]: json(200, other, { ETag: '"subject-2"' }), [`PATCH ${path}`]: (request) => json(200, item({ subjectId: JSON.parse(request.body).subjectId })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.selectOptions(screen.getByLabelText('For'), 's-2');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -953,7 +1021,7 @@ describe('item details', () => {
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads === 1 ? item() : refreshed, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [], nextCursor: null }), [`GET ${base}/subjects/s-2`]: json(200, archived, { ETag: '"subject"' }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await screen.findByRole('heading', { name: 'Renew passport' });
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     expect(await screen.findByRole('option', { name: 'Old household member' })).toBeInTheDocument();
     expect(screen.getByLabelText('For')).toHaveValue('s-2');
     expect(screen.getByText('Old household member', { selector: 'p' })).toBeVisible();
@@ -964,14 +1032,14 @@ describe('item details', () => {
     let current = item();
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, current, { ETag: '"open"' }), [`GET ${base}/members`]: members, [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: (request) => { const body = JSON.parse(request.body); current = { ...current, responsibleUserId: body.responsibleUserId }; return json(200, current); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.selectOptions(screen.getByLabelText("Who's looking after it"), 'u-2');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[0]!.body)).toEqual({ responsibleUserId: 'u-2' });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const secondForm = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.selectOptions(screen.getByLabelText("Who's looking after it"), '');
     await userEvent.click(within(secondForm).getByRole('button', { name: 'Save changes' }));
@@ -983,7 +1051,7 @@ describe('item details', () => {
     const unknownId = 'u-unknown';
     const fake = installFakeServer(common({ [`GET ${path}`]: json(200, item({ responsibleUserId: unknownId }), { ETag: '"one"' }), [`GET ${base}/members`]: json(200, { items: [ownerMember], nextCursor: null }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: (request) => json(200, item({ responsibleUserId: JSON.parse(request.body).responsibleUserId })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     const select = screen.getByLabelText("Who's looking after it");
     expect(select).toHaveValue(unknownId);
@@ -1002,7 +1070,7 @@ describe('item details', () => {
       [`PATCH ${path}`]: (request) => json(200, item({ title: JSON.parse(request.body).title }), { ETag: '"saved"' }),
     }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     expect(within(form).queryByRole('button', { name: 'Add a previous completion' })).not.toBeInTheDocument();
     expect(within(form).queryByLabelText('Last completed on')).not.toBeInTheDocument();
@@ -1028,7 +1096,7 @@ describe('item details', () => {
       [`PATCH ${path}`]: (request) => json(200, item({ notes: JSON.parse(request.body).notes }), { ETag: '"saved"' }),
     }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     const notes = within(form).getByLabelText('Notes');
     await userEvent.clear(notes);
@@ -1050,12 +1118,12 @@ describe('item details', () => {
     const fixture = item({ recurrence: { intervalUnit: 'year', intervalValue: 2, mode: 'fixed' } });
     const fake = installFakeServer(common({ [`GET ${path}`]: json(200, fixture, { ETag: '"open"' }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: (request) => json(200, item({ title: JSON.parse(request.body).title, recurrence: fixture.recurrence })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit item' })).not.toBeInTheDocument());
     expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(0);
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const again = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'New title');
     await userEvent.click(within(again).getByRole('button', { name: 'Save changes' }));
@@ -1066,7 +1134,7 @@ describe('item details', () => {
   it('sends a complete changed recurrence only, and sends null when Repeat is turned off', async () => {
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: json(200, item()) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(screen.getByRole('switch', { name: 'Count the next repeat from when I complete this' }));
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1074,7 +1142,7 @@ describe('item details', () => {
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[0]!.body)).toEqual({ recurrence: { intervalValue: 2, intervalUnit: 'year', mode: 'after_completion' } });
     cleanup(); window.history.replaceState(null, '', `/items/${itemId}`);
     const second = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: json(200, item()) })); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const secondForm = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(screen.getByRole('switch', { name: 'Repeat' }));
     await userEvent.click(within(secondForm).getByRole('button', { name: 'Save changes' }));
@@ -1085,7 +1153,7 @@ describe('item details', () => {
   it('sends null when the attention date and notes are cleared', async () => {
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: json(200, item()) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('When should this need attention?'));
     await userEvent.clear(screen.getByLabelText('Notes'));
@@ -1099,7 +1167,7 @@ describe('item details', () => {
     const latest = item({ notes: 'Other notes' });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item({ notes: 'Bring old passport' }) : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => { writes++; return writes === 1 ? json(412) : json(200, latest); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     const notes = screen.getByLabelText('Notes'); await userEvent.clear(notes); await userEvent.type(notes, '  Bring old passport  ');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1117,7 +1185,7 @@ describe('item details', () => {
     const latest = item({ title: 'Renamed elsewhere', subjectId: fresh.id, attentionOn: null, notes: null });
     installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item() : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject, other], nextCursor: null }), [`GET ${base}/subjects/s-3`]: json(200, fresh, { ETag: '"fresh"' }), [`PATCH ${path}`]: json(412) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.selectOptions(screen.getByLabelText('For'), other.id);
     const date = screen.getByLabelText('When should this need attention?'); await userEvent.clear(date); await userEvent.type(date, '2027-01-01');
@@ -1137,7 +1205,7 @@ describe('item details', () => {
     const latest = item({ recurrence: { intervalUnit: 'year', intervalValue: 2, mode: 'fixed' } });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? original : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => { writes++; return json(412); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(screen.getByRole('switch', { name: 'Count the next repeat from when I complete this' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -1151,7 +1219,7 @@ describe('item details', () => {
     const latest = item({ responsibleUserId: secondMember.userId });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item() : latest, { ETag: `"${reads}"` }), [`GET ${base}/members`]: members, [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => ++writes === 1 ? json(412) : json(200, latest) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Mine');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1168,7 +1236,7 @@ describe('item details', () => {
     const latest = item({ title: 'Other title', responsibleUserId: ownerMember.userId });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? original : latest, { ETag: `"${reads}"` }), [`GET ${base}/members`]: members, [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => ++writes === 1 ? json(412) : json(200, { ...latest, responsibleUserId: secondMember.userId }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.selectOptions(screen.getByLabelText("Who's looking after it"), secondMember.userId);
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'My title');
@@ -1186,7 +1254,7 @@ describe('item details', () => {
     const latest = item({ title: 'Renew passport', notes: 'Changed note', attentionOn: '2027-02-02', recurrence: { intervalUnit: 'month', intervalValue: 3, mode: 'after_completion' } });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item() : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => { writes++; return writes === 1 ? json(412) : json(200, latest); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'My title');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1208,7 +1276,7 @@ describe('item details', () => {
       [`PATCH ${path}`]: (request) => { writes++; return writes === 1 ? json(412) : json(200, item({ title: JSON.parse(request.body).title })); },
     }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     const titleInput = screen.getByLabelText('What needs doing?');
     await userEvent.clear(titleInput); await userEvent.type(titleInput, 'My unsaved title');
@@ -1227,7 +1295,7 @@ describe('item details', () => {
     const latest = item({ title: 'Other title' });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item() : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: (request) => { writes++; return writes === 1 ? json(412) : json(200, item({ title: JSON.parse(request.body).title })); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Mine');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1242,7 +1310,7 @@ describe('item details', () => {
     const latest = item({ title: 'Other title' });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item() : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => json(412) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'My title');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1250,7 +1318,7 @@ describe('item details', () => {
     await userEvent.clear(title); await userEvent.type(title, 'Other title');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit item' })).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
     expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1);
     expect(title).toHaveValue('Other title');
   });
@@ -1260,7 +1328,7 @@ describe('item details', () => {
     const latest = item({ title: 'Other title' });
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, ++reads <= 2 ? item() : latest, { ETag: `"${reads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: (request) => { writes++; return writes === 1 ? json(412) : json(200, item({ title: JSON.parse(request.body).title })); } }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'My title');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1274,7 +1342,7 @@ describe('item details', () => {
   it('shows edit hint with Repeat off and keeps recurrence fixture key order neutral', async () => {
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(screen.getByRole('switch', { name: 'Repeat' }));
     expect(screen.getByText(/Changes apply from the next time/)).toBeVisible();
@@ -1288,10 +1356,10 @@ describe('item details', () => {
     const subjectsPending = new Promise<Response>((resolve) => { release = resolve; });
     installFakeServer(common({ [`GET ${base}/subjects`]: () => subjectsPending }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const main = screen.getByRole('main');
     expect(within(main).getAllByRole('status').some((status) => status.textContent === 'Loading…')).toBe(true);
-    expect(within(main).getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(within(main).getByRole('button', { name: 'More actions' })).toHaveAttribute('aria-disabled', 'true');
     await act(async () => release(json(200, { items: [subject], nextCursor: null })));
     expect(await screen.findByRole('form', { name: 'Edit item' })).toBeVisible();
   });
@@ -1301,12 +1369,13 @@ describe('item details', () => {
     const subjectsPending = new Promise<Response>((resolve) => { release = resolve; });
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: () => subjectsPending }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(1));
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    const more = screen.getByRole('button', { name: 'More actions' });
+    expect(more).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(more);
+    expect(screen.queryByRole('group', { name: 'More actions' })).not.toBeInTheDocument();
     expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     await act(async () => release(json(200, { items: [subject], nextCursor: null })));
     expect(await screen.findByRole('form', { name: 'Edit item' })).toBeVisible();
   });
@@ -1315,11 +1384,10 @@ describe('item details', () => {
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`GET ${historyPath}`]: json(200, { items: [completion('kept-history', '2025-04-02')], nextCursor: null }), [`PATCH ${path}`]: (request) => json(200, item({ title: JSON.parse(request.body).title })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     const historyHeading = () => screen.queryByRole('heading', { name: 'History' });
-    const edit = await screen.findByRole('button', { name: 'Edit' });
     expect(await screen.findByRole('heading', { name: 'History' })).toBeVisible();
     const historyEntry = await screen.findByText('Done Apr 2, 2025');
     expect(requestsOf(fake.requests, 'GET', historyPath)).toHaveLength(1);
-    await userEvent.click(edit);
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     expect(historyHeading()).not.toBeInTheDocument();
     expect(screen.queryByText('Done Apr 2, 2025')).not.toBeInTheDocument();
@@ -1327,7 +1395,7 @@ describe('item details', () => {
     expect(await screen.findByRole('heading', { name: 'History' })).toBeVisible();
     expect(screen.getByText('Done Apr 2, 2025').textContent).toBe(historyEntry.textContent);
     expect(requestsOf(fake.requests, 'GET', historyPath)).toHaveLength(1);
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const formAgain = await screen.findByRole('form', { name: 'Edit item' });
     expect(historyHeading()).not.toBeInTheDocument();
     await userEvent.clear(within(formAgain).getByLabelText('What needs doing?'));
@@ -1341,11 +1409,10 @@ describe('item details', () => {
   it('returns focus to Edit on cancel and focuses the update notice after saving', async () => {
     installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: json(200, item({ title: 'Changed title' })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    const edit = await screen.findByRole('button', { name: 'Edit' });
-    await userEvent.click(edit); const form = await screen.findByRole('form', { name: 'Edit item' });
+    await chooseMore('Edit'); const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus();
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' })); const formAgain = await screen.findByRole('form', { name: 'Edit item' });
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
+    await chooseMore('Edit'); const formAgain = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Changed title');
     await userEvent.click(within(formAgain).getByRole('button', { name: 'Save changes' }));
     const notice = await screen.findByText('Item updated.'); expect(notice).toHaveFocus();
@@ -1355,7 +1422,7 @@ describe('item details', () => {
     const assigned = item({ responsibleUserId: secondMember.userId });
     const fake = installFakeServer(common({ [`GET ${path}`]: json(200, assigned, { ETag: '"assigned"' }), [`GET ${base}/members`]: json(503), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: (request) => json(200, { ...assigned, title: JSON.parse(request.body).title }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     expect(screen.getByLabelText("Who's looking after it")).toHaveValue(secondMember.userId);
     expect(within(form).getByRole('option', { name: 'Unknown member' })).toBeInTheDocument();
@@ -1368,7 +1435,7 @@ describe('item details', () => {
   it('maps a responsible member 422 to a focused accessible field', async () => {
     installFakeServer(common({ [`GET ${base}/members`]: members, [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: json(422, { field: 'responsibleUserId', code: 'invalid_reference' }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     const select = screen.getByLabelText("Who's looking after it");
     await userEvent.selectOptions(select, 'u-2');
@@ -1380,17 +1447,17 @@ describe('item details', () => {
   it('handles edit 401, 404, 422 and network failures without losing form values', async () => {
     const setup = (patch: Response) => { window.history.replaceState(null, '', `/items/${itemId}`); return installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: patch })); };
     setup(json(422, { field: 'title', code: 'invalid_length' })); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' })); let form = await screen.findByRole('form', { name: 'Edit item' });
+    await chooseMore('Edit'); let form = await screen.findByRole('form', { name: 'Edit item' });
     const title = screen.getByLabelText('What needs doing?'); await userEvent.clear(title); await userEvent.type(title, 'x');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('The title needs to be 1 to 200 characters long.'); expect(title).toHaveFocus(); expect(title).toHaveValue('x');
-    cleanup(); setup(json(503)); app(); await userEvent.click(await screen.findByRole('button', { name: 'Edit' })); form = await screen.findByRole('form', { name: 'Edit item' });
+    cleanup(); setup(json(503)); app(); await chooseMore('Edit'); form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Kept'); await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('Couldn’t save that'); expect(screen.getByLabelText('What needs doing?')).toHaveValue('Kept');
-    cleanup(); setup(json(404)); app(); await userEvent.click(await screen.findByRole('button', { name: 'Edit' })); form = await screen.findByRole('form', { name: 'Edit item' });
+    cleanup(); setup(json(404)); app(); await chooseMore('Edit'); form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Gone'); await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('heading', { name: 'That item is gone' })).toBeVisible();
-    cleanup(); setup(json(401)); app(); await userEvent.click(await screen.findByRole('button', { name: 'Edit' })); form = await screen.findByRole('form', { name: 'Edit item' });
+    cleanup(); setup(json(401)); app(); await chooseMore('Edit'); form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Signed out'); await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeVisible();
   });
@@ -1400,7 +1467,7 @@ describe('item details', () => {
     const pendingPatch = new Promise<Response>((resolve) => { release = resolve; });
     installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => pendingPatch }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Changed title');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1418,12 +1485,12 @@ describe('item details', () => {
     let itemReads = 0;
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(++itemReads === 2 ? 503 : 200, item(), { ETag: '"item"' }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     await screen.findByText('That didn’t work. Try again in a moment.');
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await chooseMore('Edit');
     await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(screen.getByRole('dialog').querySelector('header button[aria-label="Close"]')!);
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await chooseMore('Start');
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
   });
 
@@ -1431,9 +1498,9 @@ describe('item details', () => {
     let itemReads = 0; let writes = 0;
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, item(), { ETag: `"${++itemReads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => ++writes === 1 ? json(412) : json(200, item({ workflowState: 'in_progress' })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    await chooseMore('Start');
     await screen.findByText('That changed just now. Here is the latest.');
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await chooseMore('Start');
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
   });
 
@@ -1444,8 +1511,7 @@ describe('item details', () => {
     let writes = 0;
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: (request) => ++writes === 1 ? pendingPatch : json(200, item({ title: JSON.parse(request.body).title })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); appWithLocale(setterRef);
-    const edit = await screen.findByRole('button', { name: 'Edit' });
-    await userEvent.click(edit);
+    await chooseMore('Edit');
     await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Draft title');
     await act(async () => { setterRef.current?.('cs'); });
@@ -1456,7 +1522,7 @@ describe('item details', () => {
     await act(async () => release(json(200, item({ title: 'Draft title' }))));
     await screen.findByText('Změny byly uloženy.');
     expect(screen.getByText('Změny byly uloženy.')).toHaveFocus();
-    await userEvent.click(screen.getByRole('button', { name: 'Upravit' }));
+    await chooseMore('Upravit', 'Další akce');
     const secondForm = await screen.findByRole('form', { name: 'Upravit položku' });
     await userEvent.clear(screen.getByLabelText('Název položky')); await userEvent.type(screen.getByLabelText('Název položky'), 'Second changed title');
     await userEvent.click(within(secondForm).getByRole('button', { name: 'Uložit změny' }));
@@ -1468,7 +1534,7 @@ describe('item details', () => {
     localStorage.setItem('tendo.locale', 'cs');
     const fake = installFakeServer(common({ [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    await userEvent.click(await screen.findByRole('button', { name: 'Upravit' }));
+    await chooseMore('Upravit', 'Další akce');
     const form = await screen.findByRole('form', { name: 'Upravit položku' });
     expect(screen.getByRole('button', { name: 'Uložit změny' })).toBeVisible();
     await userEvent.click(within(form).getByRole('button', { name: 'Uložit změny' }));

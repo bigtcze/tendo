@@ -643,7 +643,8 @@ describe('All items', () => {
     await userEvent.type(screen.getByRole('searchbox'), 'Unique archive target');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     await userEvent.click(await screen.findByRole('link', { name: 'Unique archive target' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'More actions' })).getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(releasePatch).toBeDefined());
     const readsBeforeBack = fake.requests.length;
     await userEvent.click(await screen.findByRole('link', { name: 'Back to all items' }));
@@ -678,7 +679,8 @@ describe('All items', () => {
     });
     app();
     await userEvent.click(await screen.findByRole('link', { name: 'Open item Home archive target' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'More actions' })).getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(releasePatch).toBeDefined());
     const readsBeforeHome = fake.requests.length;
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));

@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { Ref, RefObject } from 'react';
 import { Heading } from '../../app/Heading';
 import type { Translate } from '../../i18n';
 import type { Member } from '../members/membersApi';
@@ -7,6 +7,7 @@ import { ItemDetailActions } from './ItemDetailActions';
 import { ItemDetailHistory } from './ItemDetailHistory';
 import { ItemDetailNotice } from './ItemDetailNotice';
 import { ItemDetailReadView } from './ItemDetailReadView';
+import { formatDate } from './formatDate';
 import { ItemEditSection } from './ItemEditSection';
 import { DETAIL_TITLE_CLASS } from './itemDetailStyles';
 import { ItemStateIcon, itemState, itemStateLabel, itemStateTone } from './itemStateTone';
@@ -53,7 +54,7 @@ export function ItemDetailReady({ item, userId, subjectOverride, subjectName, de
   refs: {
     notice: Ref<HTMLParagraphElement>;
     completionNotice: Ref<HTMLDivElement>;
-    editButton: Ref<HTMLButtonElement>;
+    moreActions: RefObject<HTMLButtonElement | null>;
     historySection: Ref<HTMLElement>;
     historyHeading: Ref<HTMLHeadingElement>;
   };
@@ -70,6 +71,7 @@ export function ItemDetailReady({ item, userId, subjectOverride, subjectName, de
 }) {
   const { notice, undoArchive, members, editing, editLoading, completionNotice } = detail;
   const responsible = responsibleName(item, members, userId, t);
+  const attention = item.attentionOn && !item.done ? formatDate(item.attentionOn, locale) : null;
 
   return <>
     <header className="mt-2 min-w-0">
@@ -81,6 +83,9 @@ export function ItemDetailReady({ item, userId, subjectOverride, subjectName, de
         <Heading className={DETAIL_TITLE_CLASS}>{item.title}</Heading>
         <StatePill item={item} t={t} />
       </div>
+      {attention ? <p data-item-fact="attention" className="mt-2 text-small text-muted">
+        {t('itemDetail.fact.attention')}: <span className="font-medium text-ink">{attention}</span>
+      </p> : null}
     </header>
     <ItemDetailNotice notice={notice} undoArchive={undoArchive} busy={busy.busy} t={t} focusRef={refs.notice} onUndo={actions.onRestore} />
     <StateSentence item={item} t={t} />
@@ -88,9 +93,8 @@ export function ItemDetailReady({ item, userId, subjectOverride, subjectName, de
       ? <ItemEditSection editing={editing} subjects={edit.subjects} members={edit.members} busy={busy.busy} locale={locale} t={t}
         onSubmit={edit.saveEdit} onCancel={edit.cancelEdit} />
       : <>
-        <ItemDetailReadView item={item} t={t} locale={locale} responsible={responsible} />
         <ItemDetailActions
-          item={item} busy={busy.busy} editLoading={editLoading} editRef={refs.editButton} t={t}
+          item={item} busy={busy.busy} editLoading={editLoading} moreActionsRef={refs.moreActions} t={t}
           stale={detail.stale} onReload={onReload}
           onEdit={actions.onEdit} onWorkflow={actions.onWorkflow} onArchive={actions.onArchive} onRestore={actions.onRestore}
           onDone={actions.onDone}
@@ -99,6 +103,7 @@ export function ItemDetailReady({ item, userId, subjectOverride, subjectName, de
           retryAvailable={Boolean(completionNotice?.retryKind)}
           completionNoticeRef={refs.completionNotice} onUndo={actions.onUndo} onRetry={actions.onRetry}
         />
+        <ItemDetailReadView item={item} t={t} locale={locale} responsible={responsible} />
         <ItemDetailHistory history={history} sectionRef={refs.historySection} headingRef={refs.historyHeading} t={t} locale={locale} />
       </>}
   </>;

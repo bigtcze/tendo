@@ -198,7 +198,7 @@ test('n30. month-end and leap-day fixed cadence: Done/Undo show and persist the 
     .format(new Date(`${value}T00:00:00Z`)).replace(/\s/g, '\u00a0');
   const doneNotice = (title: string, next: string) => en['items.notice.doneNext'].replace('{title}', title).replace('{date}', medium(next));
   // The attention fact states one bare date under a visible term; the assertion pins the date, not a sentence.
-  const attentionFact = (value: string) => expect(page.locator('[data-item-fact="attention"] dd')).toHaveText(medium(value));
+  const attentionFact = (value: string) => expect(page.locator('[data-item-fact="attention"]')).toContainText(medium(value));
   // A history row is three stacked paragraphs, so its raw text content is the three lines with no separator between
   // them (regex matching sees the raw U+00A0 of the no-break date unit, unlike string matching which normalizes it).
   const historyRow = (doneKey: 'itemDetail.historyDone' | 'itemDetail.historyUndone', done: string, planned: string, next: string) => new RegExp(

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
-import { formSignIn, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { chooseDetailAction, formSignIn, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { addDays, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 import { pageLedger } from './pageLedger';
 
@@ -134,16 +134,15 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     await waitForSettledHouseholdRequests(zoomed);
     await measure(zoomed, 200, 'item detail');
     for (const [action, state] of [[en['itemDetail.pause'], 'paused'], [en['itemDetail.resume'], 'open']] as const) {
-      const button = main.getByRole('button', { name: action, exact: true });
-      await inView(button, `${action} at 200%`);
-      await button.click();
+      await inView(main.getByRole('button', { name: en['itemDetail.moreActions'], exact: true }), `More actions before ${action} at 200%`);
+      await chooseDetailAction(zoomed, action);
       await expect.poll(async () => (await currentItem(itemId)).workflowState).toBe(state);
       await waitForSettledHouseholdRequests(zoomed);
       await measure(zoomed, 200, `item detail ${state}`);
     }
-    const edit = main.getByRole('button', { name: en['itemDetail.edit.button'], exact: true });
-    await inView(edit, 'Edit at 200%');
-    await edit.click();
+    const more = main.getByRole('button', { name: en['itemDetail.moreActions'], exact: true });
+    await inView(more, 'More actions at 200%');
+    await chooseDetailAction(zoomed, en['itemDetail.edit.button']);
     const editForm = main.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await expect(editForm.getByLabel(en['items.title'])).toHaveValue(title);
     await editForm.getByLabel(en['items.title']).fill(renamed);
@@ -154,9 +153,8 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     await expect(editForm).toHaveCount(0);
     await expect(zoomed.getByRole('heading', { level: 1, name: renamed })).toBeVisible();
     expect(await currentItem(itemId)).toMatchObject({ title: renamed, attentionOn: anchor, recurrence: { intervalValue: 3, intervalUnit: 'week', mode: 'after_completion' } });
-    const archive = main.getByRole('button', { name: en['subjects.archive'], exact: true });
-    await inView(archive, 'Archive at 200%');
-    await archive.click();
+    await inView(main.getByRole('button', { name: en['itemDetail.moreActions'], exact: true }), 'More actions before archive at 200%');
+    await chooseDetailAction(zoomed, en['subjects.archive']);
     await expect.poll(async () => (await currentItem(itemId)).archived).toBe(true);
     const restore = main.getByRole('button', { name: en['subjects.restore'], exact: true });
     await expect(restore).toBeVisible();
@@ -203,7 +201,7 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     const routes: Array<{ path: string; name: string; heading: string; ready: Locator; action?: Locator }> = [
       { path: '/', name: 'home', heading: en['home.overview'], ready: deepMain.getByRole('listitem').first(), action: deepMain.getByRole('button', { name: en['items.add'], exact: true }) },
       { path: '/items', name: 'All items', heading: en['allItems.title'], ready: deep.getByRole('region', { name: en['allItems.results'] }).getByRole('listitem').first(), action: deepMain.getByRole('button', { name: en['allItems.searchButton'], exact: true }) },
-      { path: `/items/${itemId}`, name: 'item detail', heading: renamed, ready: deepMain.getByRole('heading', { level: 2, name: en['itemDetail.history'] }), action: deepMain.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }) },
+      { path: `/items/${itemId}`, name: 'item detail', heading: renamed, ready: deepMain.getByRole('heading', { level: 2, name: en['itemDetail.history'] }), action: deepMain.getByRole('button', { name: en['itemDetail.moreActions'], exact: true }) },
       { path: '/people', name: 'People and things', heading: en['subjects.title'], ready: deepMain.getByRole('listitem').first(), action: deepMain.getByRole('button', { name: en['subjects.add'], exact: true }) },
       { path: '/members', name: 'Members', heading: en['members.title'], ready: deepMain.getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').filter({ hasText: zoomLogin }).first(), action: deepMain.getByRole('button', { name: en['members.invite.action'], exact: true }) },
       { path: '/account', name: 'Account', heading: en['account.title'], ready: deepMain.getByRole('heading', { level: 2, name: en['account.preferences.title'] }) },

@@ -29,6 +29,12 @@ export function useDismiss(open: boolean, close: () => void, root: RefObject<HTM
     // pressing the panel's text or padding keeps it open, while tabbing off the end of the page still closes it.
     const onFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget as Node | null;
+      // A press on the popover's own padding moves focus to the nearest focusable ancestor (the page's <main>, for a
+      // panel with no focusable content). That press is inside the popover, so it keeps it open however focus lands.
+      if (pressedInside) {
+        pressedInside = false;
+        return;
+      }
       if (next) {
         if (!root.current?.contains(next)) close();
         return;

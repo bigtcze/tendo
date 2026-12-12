@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
-import { chooseLocale, ownedHouseholdTest, required, waitForSettledHome } from './appPage';
+import { chooseDetailAction, chooseLocale, ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 
 // n12: All items finds and manages items among 1,050 seeded ones with bounded pages. It opens from Home with one
 // summary and one list request, searches an unaccented Czech phrase, filters by status, subject and Repeat and walks
@@ -227,7 +227,7 @@ test('n12. all items finds and manages items among 1000+ seeded items with bound
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
   const archivedSearchItem = page.getByRole('link', { name: 'Výměna filtru Škoda 0000' });
   await archivedSearchItem.click();
-  await page.getByRole('button', { name: en['subjects.archive'], exact: true }).click();
+  await chooseDetailAction(page, en['subjects.archive']);
   await page.getByRole('link', { name: en['itemDetail.backAllItems'], exact: true }).click();
   await expect(page.getByRole('main').getByRole('heading', { name: en['allItems.noMatch'] })).toBeVisible();
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: en['allItems.noMatch'] })).toHaveAttribute('aria-atomic', 'true');

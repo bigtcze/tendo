@@ -3,7 +3,7 @@ import { designTokens } from '../src/designTokens';
 import { cs } from '../src/i18n/cs';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { addItem, chooseLocale, group, homeHeadings, ownedHouseholdTest, required, row, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { addItem, chooseDetailAction, chooseLocale, group, homeHeadings, ownedHouseholdTest, required, row, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { auditContrast, contrastShortfalls } from './contrastAudit';
 import { addDays, pragueDate, serverCompletions, serverItem } from './itemsApi';
 import { measureMotion } from './motion';
@@ -206,13 +206,13 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
     await expectNoAxeViolations(page, 'item-detail-with-history');
     const detailControls = async (where: string) => {
       await expect(page.getByRole('heading', { level: 1, name: title }), `detail heading ${where}`).toBeVisible();
-      const edit = page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true });
-      await edit.scrollIntoViewIfNeeded();
-      await expect(edit, `Edit ${where}`).toBeInViewport();
+      const more = page.getByRole('button', { name: en['itemDetail.moreActions'], exact: true });
+      await more.scrollIntoViewIfNeeded();
+      await expect(more, `More actions ${where}`).toBeInViewport();
     };
     await atPageZoom('item detail', (percent) => detailControls(`at ${percent}%`));
     await at320('item-detail', () => detailControls('at 320px'));
-    await page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+    await chooseDetailAction(page, en['itemDetail.edit.button']);
     const editForm = page.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
     await expect(editForm.getByLabel(en['items.title'])).toHaveValue(title);
     const editSnapshot = await snapshot('item-edit-form');
@@ -386,7 +386,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
       await expect(reducedPage.getByRole('heading', { level: 1, name: title })).toBeVisible();
       await waitForSettledHouseholdRequests(reducedPage);
       await measureState('Item detail');
-      await reducedPage.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+      await chooseDetailAction(reducedPage, en['itemDetail.edit.button']);
       const reducedEditForm = reducedPage.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
       await expect(reducedEditForm.getByLabel(en['items.title'])).toHaveValue(title);
       await measureState('Item edit form');

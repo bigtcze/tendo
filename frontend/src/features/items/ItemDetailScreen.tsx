@@ -42,7 +42,7 @@ export function ItemDetailScreen({ householdId, itemId, login, userId, onBack, o
       refs={{
         notice: screen.noticeRef,
         completionNotice: screen.completionNoticeRef,
-        editButton: screen.editButtonRef,
+        moreActions: screen.moreActionsRef,
         historySection: screen.historySectionRef,
         historyHeading: screen.historyHeadingRef,
       }}

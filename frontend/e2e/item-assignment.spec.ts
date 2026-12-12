@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { en } from '../src/i18n/en';
-import { ownedHouseholdTest, required, row, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { chooseDetailAction, ownedHouseholdTest, required, row, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { serverItem } from './itemsApi';
 
 // A one-off assignment journey in its own runner-seeded household. The ordinary member is seeded independently of
@@ -42,7 +42,7 @@ test('n8. an owner assigns a member to an item and can clear the assignment', as
   await expect(responsible.locator('dd')).toHaveText(member!.login);
   const created = await serverItem(page.request, householdId, title);
   expect(created.responsibleUserId).toBe(member!.userId);
-  await page.getByRole('button', { name: en['itemDetail.edit.button'], exact: true }).click();
+  await chooseDetailAction(page, en['itemDetail.edit.button']);
   const edit = page.getByRole('form', { name: en['itemDetail.edit.formLabel'] });
   await edit.getByLabel(en['items.responsible.label']).selectOption('');
   await edit.getByRole('button', { name: en['itemDetail.save'] }).click();
