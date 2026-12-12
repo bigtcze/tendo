@@ -56,7 +56,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 
 | Package | Pinned | Notes |
 | --- | --- | --- |
-| `api`: `@redocly/cli` | 2.88.0 | |
+| `api`: `@redocly/cli` | 2.89.0 | Requires Node.js ≥ 22.13.0 (Node 20 support dropped upstream); Tendo uses only `redocly lint` |
 | `api`: `openapi-typescript` | 7.13.0 | Generated TypeScript is type-identical to 7.6.1; only JSDoc/comments changed |
 | `api`: `ajv` / `ajv-formats` / `yaml` | 8.20.0 / 3.0.1 / 2.9.1 | |
 | `frontend`: `@playwright/test` | 1.65.2 | Browser revision installed via `npx --no-install playwright install chromium` |
