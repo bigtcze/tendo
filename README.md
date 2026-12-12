@@ -7,6 +7,12 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/bigtcze/tendo" aria-label="View the published OpenSSF Scorecard results">
     <img src="https://api.scorecard.dev/projects/github.com/bigtcze/tendo/badge?style=flat-square" alt="OpenSSF Scorecard score">
   </a>
+  <a href="https://www.bestpractices.dev/projects/18027" aria-label="View the OpenSSF Security Baseline assessment">
+    <img src="https://www.bestpractices.dev/projects/18027/baseline" alt="OpenSSF Security Baseline status">
+  </a>
+  <a href="https://www.bestpractices.dev/projects/18027" aria-label="View the OpenSSF Best Practices assessment">
+    <img src="https://www.bestpractices.dev/projects/18027/badge" alt="OpenSSF Best Practices status">
+  </a>
   <a href="https://github.com/bigtcze/tendo/releases/latest" aria-label="View the latest Tendo release">
     <img src="https://img.shields.io/github/v/release/bigtcze/tendo?style=flat-square&amp;label=latest%20release" alt="Latest GitHub release version">
   </a>
