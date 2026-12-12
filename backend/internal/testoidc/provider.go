@@ -23,6 +23,8 @@ type Faults struct {
 	MissingAuthEndpoint, MissingTokenEndpoint, MissingJWKSURI, WrongJWKSHTTP, SecureAuthEndpoints, NoCodeResponseType                                      bool
 	DiscoveryUnavailable, InvalidGrant, JWKSUnavailable                                                                                                    bool
 	SubjectEmpty, SubjectNonASCII, SubjectTooLong, MissingIssuedAt, StringIssuedAt, FractionalIssuedAt, DisallowedAlgorithm                                bool
+	// WeakRSAKey publishes and signs with a 1024-bit RSA key, below the 2048-bit minimum.
+	WeakRSAKey bool
 }
 type Provider struct {
 	Server *httptest.Server
@@ -31,6 +33,8 @@ type Provider struct {
 	lastTokenScope                               string
 	mu                                           sync.Mutex
 	key, other                                   *rsa.PrivateKey
+	weak                                         *rsa.PrivateKey
+	weakOnce                                     sync.Once
 	codes                                        map[string]code
 	ClientID, ClientSecret, Subject, RedirectURI string
 	Subjects                                     []string
@@ -165,10 +169,27 @@ func (p *Provider) serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}
 }
+
+// weakKey is a 1024-bit RSA key used only by the WeakRSAKey fault.
+func (p *Provider) weakKey() *rsa.PrivateKey {
+	p.weakOnce.Do(func() {
+		key, err := rsa.GenerateKey(rand.Reader, 1024)
+		if err != nil {
+			panic(err)
+		}
+		p.weak = key
+	})
+	return p.weak
+}
+
 func (p *Provider) keys(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
-	n := p.key.N
-	e := big.NewInt(int64(p.key.E))
+	signing := p.key
+	if p.Faults.WeakRSAKey {
+		signing = p.weakKey()
+	}
+	n := signing.N
+	e := big.NewInt(int64(signing.E))
 	_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": "test", "n": base64.RawURLEncoding.EncodeToString(n.Bytes()), "e": base64.RawURLEncoding.EncodeToString(e.Bytes())}}})
 }
 func validAuthorizationRequest(p *Provider, r *http.Request) bool {
@@ -362,6 +383,9 @@ func (p *Provider) idToken(c code) (string, error) {
 	key := p.key
 	if p.Faults.BadSignature {
 		key = p.other
+	}
+	if p.Faults.WeakRSAKey {
+		key = p.weakKey()
 	}
 	sum := sha256.Sum256([]byte(msg))
 	sig, e := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])

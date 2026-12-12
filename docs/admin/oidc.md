@@ -44,7 +44,7 @@ These steps assume Pocket ID already runs behind HTTPS, for example at `https://
 
 To give someone new access, invite them from **Household members** and send the link. On the invite page they can select **Continue with Pocket ID**; Tendo creates their account and they join the household in one step.
 
-Tendo requests the `openid` and `email` scopes. Discovery is lazy: local login and app startup do not require the provider. If the provider is unavailable, OIDC start returns a sanitized 503 `oidc_unavailable` and the sign-in screen says the provider cannot be reached; local password sign-in remains available.
+Tendo requests the `openid` and `email` scopes. Tendo accepts ID tokens signed with the algorithms allowed by its verifier (RS, PS, and ES at 256, 384 and 512, and EdDSA) and never accepts `HS*` or `none`. For RSA keys (RS and PS algorithms), the signing key in the provider's JWKS must have a modulus of at least 2048 bits. Tendo ignores RSA keys below 2048 bits in the JWKS, so tokens signed with them fail sign-in with the provider. This minimum is fixed and has no configuration switch; use a 2048-bit or larger RSA key, or an ES256 or EdDSA key. Discovery is lazy: local login and app startup do not require the provider. If the provider is unavailable, OIDC start returns a sanitized 503 `oidc_unavailable` and the sign-in screen says the provider cannot be reached; local password sign-in remains available.
 
 ### First sign-in and email
 
@@ -92,6 +92,7 @@ See `api/openapi.yaml` and [API conventions](../development/api.md) for request,
 | **Finish signing in** says the sign-in is already connected to a Tendo account | The identity was connected in another tab or device while the person was finishing. They sign in with the provider again. |
 | No email is ever saved | Check that the provider releases `email` with `email_verified` as boolean `true` for the `email` scope. |
 | **Finish signing in** says "That username or password isn’t right." (`invalid_credentials`) | Enter the Tendo login and password, not the provider password. Five wrong attempts end the attempt. |
+| Sign-in returns to Tendo with "The sign-in couldn’t be confirmed" (`authentication_failed`), and the provider signs with an RSA key | Tendo refuses RSA signing keys below 2048 bits. Rotate the provider's signing key to a 2048-bit or larger RSA key, or to ES256 or EdDSA. Local login is unaffected. |
 | No sign-in button appears | `GET /api/v1/auth/oidc` reports `enabled: false`; check `TENDO_OIDC_ISSUER` and recreate the app. |
 | Secret-file configuration fails at startup | Confirm the override mounts a readable, non-empty file at the configured container path and that the literal secret variable is unset. |
 | `TENDO_OIDC_DISPLAY_NAME` is rejected | Use printable text up to 80 bytes, or leave it unset for `OpenID Connect`. |
