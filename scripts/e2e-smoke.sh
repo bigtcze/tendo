@@ -76,19 +76,29 @@ mapfile -t groups < <(python3 "$root/scripts/e2e-native-runner.py" --root "$root
 cancelled=""
 child=""
 stop_group() {
-  cancelled=1
-  if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; fi
+  # The first signal is forwarded once; a second one must not cut the child's cleanup short.
+  if [[ -z "$cancelled" ]]; then
+    cancelled=$1
+    if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; fi
+  fi
 }
-trap stop_group TERM INT
+trap 'stop_group 15' TERM
+trap 'stop_group 2' INT
 for group in "${groups[@]}"; do
   python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$group" </dev/null &
   child=$!
   status=0
   wait "$child" || status=$?
+  # A trapped signal ends wait while the child may still be cleaning up. Keep waiting until the child has exited.
+  while [[ -n "$cancelled" ]] && kill -0 "$child" 2>/dev/null; do
+    status=0
+    wait "$child" || status=$?
+  done
   child=""
   if [[ -n "$cancelled" ]]; then
-    printf 'E2E group %s was cancelled\n' "$group" >&2
-    exit 130
+    (( status != 0 )) || status=$((128 + cancelled))
+    printf 'E2E group %s was cancelled (exit %s)\n' "$group" "$status" >&2
+    exit "$status"
   fi
   if (( status != 0 )); then
     printf 'E2E group %s failed with exit %s\n' "$group" "$status" >&2

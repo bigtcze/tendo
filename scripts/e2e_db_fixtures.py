@@ -639,9 +639,9 @@ def seed_suite_fixtures(
 
 
 def verify_suite_fixtures(inherited: dict[str, str], fixture_env: dict[str, str], checks: tuple[str, ...]) -> None:
-    """Assert persisted fixture state after a group's suite. `foreign` runs in every group. `existing` and `large` run
-    only in the group whose specs write that fixture state (see GROUPS in e2e-native-runner.py). Cleanup is owned by
-    large_paging_household_cleanup."""
+    """Assert persisted fixture state after a group's suite. The foreign-household check runs in every group. `existing`
+    and `large` run only in the group whose specs write that fixture state (see GROUPS in e2e-native-runner.py). Cleanup
+    is owned by large_paging_household_cleanup."""
     assert_foreign_seed_unchanged(
         inherited, fixture_env["E2E_FOREIGN_HOUSEHOLD_ID"],
         fixture_env["E2E_FOREIGN_SUBJECT_ID"], fixture_env["E2E_FOREIGN_ITEM_ID"],

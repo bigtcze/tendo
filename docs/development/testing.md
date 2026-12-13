@@ -171,7 +171,7 @@ The `e2e` and `visual` jobs install browsers through `.github/actions/playwright
 - **Own bound.** The install runs under `timeout` with the bound set by the action's `timeout-seconds` input, plus a 30-second kill grace. A stalled Ubuntu mirror or browser CDN fails that step with an `::error::` line giving the bound, the elapsed time and how many archives were restored. A root `apt-get` started through `sudo` may outlive the timeout, but the step and the job still end.
 - **apt archive cache.** apt keeps the `.deb` files for the install in `/var/cache/tendo-playwright-apt`. They are cached per job, OS release, architecture, Playwright version and ISO week, falling back to the newest earlier entry, so a warm install fetches only the packages updated since the cache was saved. A stalled cache download gives up after one minute per segment and leaves a cold install.
 - **Integrity.** apt reuses a cached `.deb` whose name and size match the index without hashing it. So before the install, every restored `.deb` is kept only if its file name is the one apt gives its own package, version and architecture (optionally with an architecture variant such as `amd64v3`, which apt adds to the name on Ubuntu 26.04 runners), and its SHA-256 matches that package's entry in the signed index (refreshed by the PostgreSQL client step). Any other archive is discarded and downloaded again, and the step logs `kept` and `discarded` counts. `apt-get autoclean` prunes archives the mirror no longer offers before a new cache entry is saved.
-- **Time budget per leg.** Each `e2e` matrix leg installs only its own browsers (`chromium`, or `chromium firefox webkit` for the `browsers` leg), and its apt archive cache key includes that browser set. The bounded steps of a leg sum to 23.5 minutes: PostgreSQL client 3, cache restore up to 2 (one minute per segment; the `e2e` entry is two segments, `visual` one), browser install 3.5 (bound plus kill grace), browser suite 15. The unbounded parts measured about 0.75 minutes: container start, checkout, toolchain, `npm ci`, the cache key and verify steps, cache save, artifact upload and post steps. That is about 25 minutes, so each job's `timeout-minutes` is 26, leaving a one-minute margin. A slow install that still succeeds within its bound therefore never cuts into the suite's 15 minutes.
+- **Time budget per leg.** Each `e2e` matrix leg installs only its own browsers (`chromium`, or `chromium firefox webkit` for the `browsers` leg), and its apt archive cache key includes that browser set. The bounded steps of a leg sum to 23.5 minutes: PostgreSQL client 3, cache restore up to 2 (a stalled segment download gives up after one minute), browser install 3.5 (bound plus kill grace), browser suite 15. The unbounded parts measured about 0.75 minutes: container start, checkout, toolchain, `npm ci`, the cache key and verify steps, cache save, artifact upload and post steps. That is about 25 minutes, so each job's `timeout-minutes` is 26, leaving a one-minute margin. A slow install that still succeeds within its bound therefore never cuts into the suite's 15 minutes.
 
 ### Native suite invocations
 
@@ -309,6 +309,20 @@ Goal: Required CI about 5–7 minutes wall clock (an aim, not a gate). The brows
 
 Full default run (`bash scripts/e2e-smoke.sh`, no group): exit 0, 773 s wall, all five groups passed. Per-group Playwright time there: 180, 173, 217, 66 and 78 s. Test selection: the union of the five groups is the same 90 non-onboarding executions as the before set, compared by project, file and title; none were added or dropped, and all 110 executions (90 + 20 onboarding, one per group) passed.
 
-**CI runs (after):** TBD-CI. Per-leg wall, per-phase timings (toolchain, psql, `npm ci`, browser install, suite), runner minutes and repeated-run stability must be filled from the first successful and repeated `main` runs. Do not treat the local numbers above as CI evidence.
+**CI run (after, observed):** PR run 49073499150, head `be36b178`, the first PR run of the split. This is a single sample; repeated-run stability is recorded on the PR, not here. Do not treat the local numbers above as CI evidence.
 
-**Remaining bottlenecks and trade-offs:** the `identity-accounts` leg is the longest because its sign-in and invitation limiter waits sit in one invocation (this matches the budget note in the native-suite section); rebalancing it requires moving specs between groups and re-measuring. The `browsers` leg pays the Firefox and WebKit install (about 30 s more). Each leg repeats setup (toolchain, PostgreSQL client, `npm ci`, build), so total runner minutes rise even though the wall clock falls; the leg with the most runner time is the one to measure in CI.
+- Run wall 316 s (before: 788–882 s). Sum of job durations 49.4 runner-minutes (before: 41.5–46.3), of which the five `e2e` legs take 20.1 minutes.
+- Per leg, in seconds (job wall / toolchain / psql client / `npm ci` / browser install / Browser E2E step):
+
+| Leg | Job wall | Toolchain | psql client | `npm ci` | Browser install | Browser E2E step |
+|---|---|---|---|---|---|---|
+| `items` | 266 | 8 | 17 | 4 | 17 | 204 |
+| `layout` | 286 | 7 | 23 | 4 | 17 | 213 |
+| `identity-accounts` | 290 | 8 | 14 | 2 | 14 | 232 |
+| `identity-admin` | 136 | 5 | 13 | 2 | 14 | 82 |
+| `browsers` | 228 | 12 | 16 | 3 | 43 | 131 |
+
+- Other jobs in the same run: `postgres` 306 s (now on the critical path alongside `identity-accounts`), `visual` 180 s, `proxy-smoke` 179 s.
+- Timeouts are unchanged: the job `timeout-minutes: 26` and the browser-suite step `15`. They are upper bounds that do not affect normal duration, and each invocation keeps its own 600 s watchdog.
+
+**Remaining bottlenecks and trade-offs:** `e2e` and `postgres` are now both about five minutes, so the critical path is no longer the browser suite alone. The longest leg, `identity-accounts`, is 290 s because its sign-in and invitation limiter waits sit in one invocation; rebalancing it means moving specs between groups and re-measuring. The `browsers` leg pays the Firefox and WebKit install (43 s browser install against 14–17 s for chromium-only legs). Runner-minute cost rises by about 4–7 minutes per run (49.4 runner-minutes observed against 41.5–46.3), mainly from repeated setup in each leg (toolchain, PostgreSQL client, `npm ci`, and the production build).

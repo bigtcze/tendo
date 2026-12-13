@@ -5,7 +5,7 @@ import { chooseLocale, required, signInSession, trackInFlightApiFetches, waitFor
 import { pageLedger } from './pageLedger';
 
 // Self-contained: each test signs in as its own runner-seeded owner in its own context and never touches
-// journey.spec.ts state, so the file does not depend on where it runs within the `e2e` project.
+// journey.spec.ts state, so the file does not depend on where it runs within the `e2e-items` project.
 const baseURL = required('E2E_BASE_URL');
 const existingAccountPassword = required('E2E_EXISTING_PASSWORD');
 const largeHouseholdId = required('E2E_LARGE_HOUSEHOLD_ID');

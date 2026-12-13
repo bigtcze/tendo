@@ -12,6 +12,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -164,23 +165,20 @@ LAST_CLOCK = {"before": "2026-01-15T22:59:59Z", "after": "2026-01-15T23:00:00Z"}
 # ports, credentials and fixtures. Invocations run in order: `onboarding` first (single-shot), then each entry as its own
 # Playwright invocation with --no-deps, so every invocation starts an app process with empty in-memory limiters. A
 # `(project, clock phase)` entry runs the attention clock before and then after midnight on the group's database.
-# `checks` names the post-suite assertions that the group's specs need (see run_seeded_suite).
+# `checks` names the post-suite assertions that the group's specs need beyond the foreign-household check, which runs in
+# every group (see run_seeded_suite).
 GROUPS = {
-    "items": {"invocations": [("e2e-items", None)], "checks": ["foreign", "large"]},  # large-collections.spec.ts
-    "layout": {"invocations": [("e2e-layout", None)], "checks": ["foreign"]},
-    "identity-accounts": {"invocations": [("e2e-identity-accounts", None)], "checks": ["foreign", "existing"]},
-    "identity-admin": {"invocations": [("e2e-identity-admin", None)], "checks": ["foreign"]},
+    "items": {"invocations": [("e2e-items", None)], "checks": ["large"]},  # large-collections.spec.ts
+    "layout": {"invocations": [("e2e-layout", None)], "checks": []},
+    "identity-accounts": {"invocations": [("e2e-identity-accounts", None)], "checks": ["existing"]},
+    "identity-admin": {"invocations": [("e2e-identity-admin", None)], "checks": []},
     "browsers": {
         "invocations": [("cross-browser-firefox", None), ("cross-browser-webkit", None), ("clock", "before"), ("clock", "after")],
-        "checks": ["foreign"],
+        "checks": [],
     },
 }
 REQUIRED_PROJECTS = {"onboarding"} | {project for group in GROUPS.values() for project, _ in group["invocations"]}
 OPT_IN_PROJECTS = {"readme-screenshot", "ux-audit", "design-capture", "visual", "screen-reader"}
-
-
-def group_names():
-    return list(GROUPS)
 
 
 def validate_group(name):
@@ -214,10 +212,15 @@ def check_groups(root):
     matrix_groups = re.findall(r"^\s+- group: ([a-z0-9-]+)\s*$", workflow[start:end], flags=re.MULTILINE)
     if sorted(matrix_groups) != sorted(GROUPS):
         raise RuntimeError(f"required.yml e2e matrix groups {sorted(matrix_groups)} must equal runner GROUPS {sorted(GROUPS)}")
-    listing = subprocess.run(
-        [str(root / "frontend/node_modules/.bin/playwright"), "test", "--list", "--reporter=json"],
-        cwd=root / "frontend", env=check_env(root), capture_output=True, text=True, check=False, timeout=300,
-    )
+    # visual.spec.ts creates a state directory under TMPDIR while the spec modules load, so listing gets its own TMPDIR
+    # that is removed afterwards. The directory is never left behind on the host.
+    with tempfile.TemporaryDirectory(prefix="tendo-e2e-list-") as listing_tmp:
+        env = check_env(root)
+        env["TMPDIR"] = listing_tmp
+        listing = subprocess.run(
+            [str(root / "frontend/node_modules/.bin/playwright"), "test", "--list", "--reporter=json"],
+            cwd=root / "frontend", env=env, capture_output=True, text=True, check=False, timeout=300,
+        )
     if listing.returncode != 0:
         raise RuntimeError(f"playwright --list failed with status {listing.returncode}")
     selected, projects_seen = {}, set()
@@ -443,11 +446,11 @@ def main():
     parser.add_argument("--check-groups", action="store_true", help="verify the group matrix and spec selection, then exit")
     args = parser.parse_args()
     if args.list_groups:
-        print("\n".join(group_names()))
+        print("\n".join(GROUPS))
         return
     if args.check_groups:
         check_groups(args.root.resolve())
-        print(f"E2E groups verified: {', '.join(group_names())}")
+        print(f"E2E groups verified: {', '.join(GROUPS)}")
         return
     if sum(value is not None for value in (args.screenshot, args.audit_dir, args.sr_audit_dir, args.design_capture_dir)) + int(args.visual) > 1:
         parser.error("opt-in modes are mutually exclusive")
