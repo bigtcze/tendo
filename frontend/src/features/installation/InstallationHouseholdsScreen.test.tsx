@@ -167,34 +167,18 @@ describe('installation household list', () => {
 });
 
 describe('Admin center sections', () => {
-  it('offers both sections to an account that holds both grants, and says which one it shows', async () => {
+  it('offers both installation sections to an account that holds the installation grant, and says which one it shows', async () => {
     renderAt({
       [listPath]: json(200, { items: [veseli], nextCursor: null }),
       [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }),
     });
     const sections = await screen.findByRole('navigation', { name: 'Admin center sections' });
-    // The installation grant is already known from the session, so both installation sections appear first.
     expect(within(sections).getByRole('link', { name: 'Households' })).toHaveAttribute('aria-current', 'page');
     expect(within(sections).getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/admin/accounts');
-    // The household grant arrives only once the household read lands, so the third section joins them then.
-    const householdSection = await within(sections).findByRole('link', { name: 'Your household' });
-    expect(householdSection).toHaveAttribute('href', '/admin');
-    expect(householdSection).not.toHaveAttribute('aria-current');
-
-    await userEvent.click(householdSection);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
-    expect(window.location.pathname).toBe('/admin');
-    const known = screen.getByRole('navigation', { name: 'Admin center sections' });
-    expect(within(known).getByRole('link', { name: 'Your household' })).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('stays out of the way when only one section applies', async () => {
-    // A household administrator without the installation grant sees no section switcher at all.
-    renderAt({
-      [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }),
-    }, '/admin', session());
-    expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
-    expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
+    // Household administration is on Members, so the switcher holds no household section, whatever the role.
+    expect(within(sections).queryByRole('link', { name: 'Your household' })).not.toBeInTheDocument();
+    expect(within(sections).getAllByRole('link').map((link) => link.getAttribute('href')))
+      .toEqual(['/admin/households', '/admin/accounts', '/admin/ai-apps']);
   });
 
   it('keeps both installation sections for an installation administrator who is only a household member', async () => {

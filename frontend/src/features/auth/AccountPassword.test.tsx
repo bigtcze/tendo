@@ -27,7 +27,14 @@ function openAccount() {
 /** The shared chrome owns fields of its own, so every query stays inside the page content (see LEARNINGS L011). */
 const main = () => screen.getByRole('main');
 const field = (label: string) => within(main()).getByLabelText(label);
-const submitButton = () => within(main()).getByRole('button', { name: /Change password|Changing…/ });
+/** The change form exists only while its disclosure is open; its submit shares the toggle's name, so it is scoped. */
+const form = () => screen.getByRole('form', { name: 'Change your password' });
+const submitButton = () => within(form()).getByRole('button', { name: /Save new password|Changing…/ });
+/** Opens the disclosure from its button and waits for the current-password field to take focus. */
+async function openPasswordForm() {
+  await userEvent.click(within(main()).getByRole('button', { name: 'Change password' }));
+  expect(field('Current password')).toHaveFocus();
+}
 
 function fill(current: string, next: string, confirm = next) {
   fireEvent.change(field('Current password'), { target: { value: current } });
@@ -47,23 +54,49 @@ afterEach(() => {
 });
 
 describe('Account password section', () => {
-  it('offers the three password fields to a password sign-in inside the flat section stack', async () => {
+  it('keeps the password row collapsed until the change button opens the form', async () => {
     installFakeServer(accountRoutes());
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
 
     const section = main().querySelector('section[aria-labelledby="account-password-heading"]');
     if (!section) throw new Error('password section missing');
-    expect(section.classList.contains('border-t'), 'separated by the shared top rule').toBe(true);
-    expect(within(main()).getByRole('heading', { level: 2, name: 'Password' })).toBeVisible();
+    expect(within(main()).getByRole('heading', { level: 3, name: 'Password' })).toBeVisible();
     expect(within(main()).getByText('This password signs you in to Tendo. Changing it signs you out on every other device.')).toBeVisible();
 
+    const toggle = within(main()).getByRole('button', { name: 'Change password' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', 'account-password-panel');
+    expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
+
+    await openPasswordForm();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(field('Current password')).toHaveAttribute('type', 'password');
     expect(field('Current password')).toHaveAttribute('autocomplete', 'current-password');
     expect(field('New password')).toHaveAttribute('autocomplete', 'new-password');
     expect(field('Type the new password again')).toHaveAttribute('autocomplete', 'new-password');
     expect(within(main()).getByText('Use 15 to 128 characters.')).toBeVisible();
     expect(submitButton()).toBeEnabled();
+  });
+
+  it('moves focus to the current-password field when the form opens, and back to the button on Cancel', async () => {
+    installFakeServer(accountRoutes());
+    openAccount();
+    await screen.findByRole('heading', { level: 1, name: 'Your account' });
+
+    const toggle = within(main()).getByRole('button', { name: 'Change password' });
+    toggle.focus();
+    await openPasswordForm();
+
+    await userEvent.type(field('Current password'), OLD);
+    await userEvent.click(within(form()).getByRole('button', { name: 'Cancel' }));
+    expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+
+    // The discarded entry does not survive into the next opening.
+    await openPasswordForm();
+    expect(field('Current password')).toHaveValue('');
   });
 
   it('explains a provider sign-in instead of offering a form it could not honour', async () => {
@@ -75,8 +108,13 @@ describe('Account password section', () => {
       'You signed in with single sign-on, so you can’t change a password here. '
       + 'If your account also has a Tendo password, sign out and sign in with it to change it.',
     )).toBeVisible();
+    // The identity summary names the sign-in method for this session, in the same place for SSO as for a password.
+    expect(main().querySelector('[data-account-identity]')).toHaveTextContent('Signed in with single sign-on');
+    expect(main().querySelector('[data-account-identity]')).not.toHaveTextContent('Signed in with a password');
     expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
+    // An OIDC session has no change button at all: the explanation is the whole password row.
     expect(within(main()).queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument();
+
   });
 
   it('asks a pre-upgrade sign-in to sign in with the password again', async () => {
@@ -88,12 +126,19 @@ describe('Account password section', () => {
       'This sign-in can’t change the password. Sign out and sign in with your password, then try again.',
     )).toBeVisible();
     expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
+    expect(within(main()).queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument();
+    // A pre-upgrade session does not say how it signed in, so the summary names only the login and no sign-in line.
+    const identity = main().querySelector('[data-account-identity]');
+    expect(identity).toHaveTextContent('anna');
+    expect(identity).not.toHaveTextContent('Signed in with');
+    expect(identity?.querySelectorAll('p')).toHaveLength(1);
   });
 
   it('blocks a mismatch locally, points at the confirmation field and sends nothing', async () => {
     const fake = installFakeServer(accountRoutes());
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill(OLD, NEW, 'a different long passphrase');
     await userEvent.click(submitButton());
@@ -110,6 +155,7 @@ describe('Account password section', () => {
     const fake = installFakeServer(accountRoutes());
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill('', NEW);
     await userEvent.click(submitButton());
@@ -126,24 +172,32 @@ describe('Account password section', () => {
     expect(changes(fake)).toHaveLength(0);
   });
 
-  it('changes the password, clears the fields and says every other device was signed out', async () => {
+  it('changes the password, collapses the form and says every other device was signed out', async () => {
     const change = passwordChange({ currentPassword: OLD });
     const fake = installFakeServer({ ...accountRoutes(), ...change.routes });
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill(OLD, NEW);
     await userEvent.click(submitButton());
 
     const message = 'Your password is changed. You’re still signed in here, and every other device has been signed out.';
     expect(await within(main()).findByText(message)).toBeVisible();
-    // Polite, and announced without taking focus away from the form.
+    // Polite, and announced in a status host that outlives the collapsed form.
     expect(within(main()).getByText(message).closest('[role="status"]')).toHaveAttribute('aria-live', 'polite');
     expect(new URL(window.location.href).pathname).toBe('/account');
+    expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
+    expect(within(main()).getByRole('button', { name: 'Change password' })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(main()).queryByText('Enter your current password.')).not.toBeInTheDocument();
+    // Focus goes back to the disclosure button, which is enabled again, not to the removed form.
+    expect(within(main()).getByRole('button', { name: 'Change password' })).toHaveFocus();
+
+    // Reopening starts empty: the typed passwords never come back with the form.
+    await openPasswordForm();
     expect(field('Current password')).toHaveValue('');
     expect(field('New password')).toHaveValue('');
     expect(field('Type the new password again')).toHaveValue('');
-    expect(within(main()).queryByText('Enter your current password.')).not.toBeInTheDocument();
 
     expect(changes(fake)).toHaveLength(1);
     expect(JSON.parse(changes(fake)[0]!.body)).toEqual({ currentPassword: OLD, newPassword: NEW });
@@ -156,6 +210,7 @@ describe('Account password section', () => {
     installFakeServer({ ...accountRoutes(), ...passwordChange({ currentPassword: OLD }).routes });
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill('not-the-current-one', NEW);
     await userEvent.click(submitButton());
@@ -176,6 +231,7 @@ describe('Account password section', () => {
     });
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill(OLD, NEW);
     await userEvent.click(submitButton());
@@ -186,6 +242,28 @@ describe('Account password section', () => {
     expect(submitButton()).toBeEnabled();
   });
 
+  it('on refusal clears the typed passwords and moves focus to the explanation, not the document body', async () => {
+    installFakeServer({
+      ...accountRoutes(),
+      ...passwordChange({ currentPassword: OLD, signInMethod: 'oidc' }).routes,
+    });
+    openAccount();
+    await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
+
+    fill(OLD, NEW);
+    await userEvent.click(submitButton());
+
+    const explanation = await within(main()).findByText(
+      'This sign-in can’t change the password. Sign out and sign in with your password, then try again.',
+    );
+    await waitFor(() => expect(explanation).toHaveFocus());
+    expect(document.body).not.toHaveFocus();
+    // The form is gone, and no typed password survives in the hook that held it.
+    expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
+    expect(within(main()).queryByLabelText('New password')).not.toBeInTheDocument();
+  });
+
   it('replaces the form when the session is no longer a local one', async () => {
     // The page loaded as a password session; by the time the change arrives the session kind has changed.
     installFakeServer({
@@ -194,6 +272,7 @@ describe('Account password section', () => {
     });
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill(OLD, NEW);
     await userEvent.click(submitButton());
@@ -214,6 +293,7 @@ describe('Account password section', () => {
     installFakeServer({ ...accountRoutes(), ...route });
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill(OLD, NEW);
     await userEvent.click(submitButton());
@@ -232,6 +312,7 @@ describe('Account password section', () => {
     });
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill(OLD, NEW);
     await userEvent.click(submitButton());
@@ -246,6 +327,7 @@ describe('Account password section', () => {
     const fake = installFakeServer({ ...accountRoutes(), [changePath]: () => pending });
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
 
     fill(OLD, NEW);
     const submit = submitButton();
@@ -268,12 +350,26 @@ describe('Account password section', () => {
     openAccount();
     await screen.findByRole('heading', { level: 1, name: 'Váš účet' });
 
-    expect(within(main()).getByRole('heading', { level: 2, name: 'Heslo' })).toBeVisible();
+    expect(within(main()).getByRole('heading', { level: 3, name: 'Heslo' })).toBeVisible();
+    expect(within(main()).getByRole('button', { name: 'Změnit heslo' })).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(within(main()).getByRole('button', { name: 'Změnit heslo' }));
     expect(within(main()).getByLabelText('Současné heslo')).toBeVisible();
     expect(within(main()).getByLabelText('Nové heslo')).toBeVisible();
     expect(within(main()).getByLabelText('Potvrzení nového hesla')).toBeVisible();
     expect(within(main()).getByText('Použijte 15 až 128 znaků.')).toBeVisible();
-    expect(within(main()).getByRole('button', { name: 'Změnit heslo' })).toBeVisible();
+    expect(within(main()).getByRole('button', { name: 'Zrušit' })).toBeVisible();
+    expect(within(main()).getByRole('button', { name: 'Uložit nové heslo' })).toBeVisible();
+    // The identity line is localized too: a password session names its sign-in method in Czech.
+    expect(main().querySelector('[data-account-identity]')).toHaveTextContent('Jste přihlášeni heslem');
+  });
+
+  it('names single sign-on in the identity line in Czech', async () => {
+    localStorage.setItem('tendo.locale', 'cs');
+    installFakeServer(accountRoutes({ 'GET /api/v1/session': json(200, { ...session(), signInMethod: 'oidc' }) }));
+    openAccount();
+    await screen.findByRole('heading', { level: 1, name: 'Váš účet' });
+
+    expect(main().querySelector('[data-account-identity]')).toHaveTextContent('Jste přihlášeni přes jednotné přihlášení (SSO)');
   });
 });
 
@@ -289,10 +385,11 @@ describe('Account password section outcome host', () => {
       </I18nProvider>,
     );
 
+    await userEvent.click(screen.getByRole('button', { name: 'Change password' }));
     fireEvent.change(screen.getByLabelText('Current password'), { target: { value: OLD } });
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: NEW } });
     fireEvent.change(screen.getByLabelText('Type the new password again'), { target: { value: NEW } });
-    await userEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    await userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save new password' }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({

@@ -1,6 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import { en } from '../src/i18n/en';
-import { applyReadDelay, ownerSessionState, required, row, trackInFlightApiFetches, type SessionState } from './appPage';
+import { applyReadDelay, chooseRowAction, ownerSessionState, required, row, trackInFlightApiFetches, type SessionState } from './appPage';
 import { pageLedger } from './pageLedger';
 
 const baseURL = required('E2E_BASE_URL');
@@ -42,7 +42,7 @@ test('j. renaming a vehicle saves it and advances the server version', async ({ 
   expect(initial.headers()['etag']).toBe('"1"');
 
   await page.goto('/people');
-  await page.getByRole('button', { name: editLabel('Octavia'), exact: true }).click();
+  await chooseRowAction(page, 'Octavia', 'subjects.edit');
   const form = page.getByRole('form', { name: editLabel('Octavia'), exact: true });
   await form.getByLabel(en['subjects.name']).fill('Octavia Combi');
   await form.getByRole('button', { name: en['subjects.save'] }).click();
@@ -69,7 +69,7 @@ test('k. a stale save gets a conflict notice and never overwrites the newer serv
   expect(before.headers()['etag']).toBe('"2"');
 
   await page.goto('/people');
-  await page.getByRole('button', { name: editLabel('Fabia Combi'), exact: true }).click();
+  await chooseRowAction(page, 'Fabia Combi', 'subjects.edit');
   const form = page.getByRole('form', { name: editLabel('Fabia Combi'), exact: true });
   await expect(form.getByLabel(en['subjects.name'])).toHaveValue('Fabia Combi');
 

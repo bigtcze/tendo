@@ -53,9 +53,9 @@ test('n7d. the installation administrator lists every household and manages hous
   try {
     await page.goto('/admin/households');
     await expect(page.getByRole('heading', { level: 1, name: cs['install.page.title'] })).toBeVisible();
-    // The household section appears once the household's role has loaded; wait for all four before measuring.
+    // The installation sections are the switcher's only links: Households, Accounts and AI apps.
     const czechSwitcher = page.getByRole('navigation', { name: cs['admin.sections.label'] });
-    await expect(czechSwitcher.getByRole('link')).toHaveCount(4);
+    await expect(czechSwitcher.getByRole('link')).toHaveCount(3);
     // The page's entry animation translates the links; mid-flight a 44 px link measures 43.99998 px.
     await waitForSettledAnimations(page);
     const czechSections = await czechSwitcher.getByRole('link')
@@ -63,7 +63,7 @@ test('n7d. the installation administrator lists every household and manages hous
         const box = node.getBoundingClientRect();
         return { name: node.textContent ?? '', width: box.width, height: box.height };
       }));
-    expect(czechSections).toHaveLength(4);
+    expect(czechSections).toHaveLength(3);
     for (const section of czechSections) {
       expect(section.width, `Czech admin section ${section.name} width`).toBeGreaterThanOrEqual(44);
       expect(section.height, `Czech admin section ${section.name} height`).toBeGreaterThanOrEqual(44);
@@ -73,14 +73,15 @@ test('n7d. the installation administrator lists every household and manages hous
   try { await chooseLocale(page, 'en'); } catch (error) { czechFailure ??= error; }
   if (czechFailure) throw czechFailure;
 
-  // The switcher is the only way from the household Admin center to the installation list.
+  // The navigation's Admin center entry is the one way to the installation list; it shows only for the installation grant.
   await page.goto('/');
   await waitForSettledHome(page, directoryHouseholdName);
   const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
-  await householdNav.getByRole('link', { name: en['nav.admin'], exact: true }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await householdNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/households$/);
   const switcher = page.getByRole('navigation', { name: en['admin.sections.label'] });
-  await expect(switcher.getByRole('link', { name: en['admin.sections.household'], exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(switcher.getByRole('link')).toHaveCount(3);
+  await expect(switcher.getByRole('link', { name: en['admin.sections.households'], exact: true })).toHaveAttribute('aria-current', 'page');
   await switcher.getByRole('link', { name: en['admin.sections.households'], exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/households$/);
   await expect(page.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
@@ -127,7 +128,7 @@ test('n7d. the installation administrator lists every household and manages hous
   await expect(ownerRow).toContainText(en['admin.signIn.password']);
   await expect(memberRow).toContainText(en['members.role.member']);
   await expect(memberRow).toContainText(en['admin.signIn.password']);
-  // Each row carries the same two membership actions as the household Admin center: a role change and a
+  // Each row carries the same two membership actions as on the household's Members page: a role change and a
   // membership change. The viewer's own row asks about leaving, never about removing someone else.
   await expect(ownerRow.getByRole('button')).toHaveCount(2);
   await expect(memberRow.getByRole('button')).toHaveCount(2);
@@ -268,18 +269,20 @@ test('n7d. the installation administrator lists every household and manages hous
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px long household detail overflow').toBeLessThanOrEqual(0);
   expect(await longHeading.evaluate((heading) => heading.scrollWidth - heading.clientWidth), '320px long household heading is not clipped').toBeLessThanOrEqual(0);
   expect(await longHeading.evaluate((heading) => Math.max(...[...heading.getClientRects(), ...[...heading.querySelectorAll('span')].flatMap((span) => [...span.getClientRects()])].map((box) => box.right)) - window.innerWidth), '320px long household heading text ends inside the viewport').toBeLessThanOrEqual(0);
-  // The foreign household's own administrator reads the same name in Account's household section, which wraps too.
+  // The foreign household's own administrator reads the same long name in the Members page's household settings, which wraps too.
   const foreignContext = await page.context().browser()!.newContext({ baseURL, locale: 'en-US', viewport: { width: 320, height: 640 } });
   try {
     const foreignPage = await foreignContext.newPage();
     const foreignLedger = pageLedger(foreignPage, 'admin household directory foreign administrator');
     await signInSession(foreignPage.request, baseURL, foreignAdminLogin, existingAccountPassword);
-    await foreignPage.goto('/account');
-    const membership = foreignPage.getByText(en['account.household.body'].replace('{household}', foreignHouseholdName), { exact: true });
-    await expect(membership).toBeVisible();
+    await foreignPage.goto('/members');
+    await expect(foreignPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
     await waitForSettledAnimations(foreignPage);
-    expect(await foreignPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px long household account overflow').toBeLessThanOrEqual(0);
-    expect(await membership.evaluate((body) => body.scrollWidth - body.clientWidth), '320px long household account body is not clipped').toBeLessThanOrEqual(0);
+    expect(await foreignPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px Members overflow for the long household').toBeLessThanOrEqual(0);
+    const householdName = foreignPage.getByRole('main').locator('[data-household-name]');
+    await expect(householdName).toHaveText(foreignHouseholdName);
+    expect(await householdName.evaluate((name) => name.scrollWidth - name.clientWidth), '320px long household name on Members is not clipped').toBeLessThanOrEqual(0);
+    expect(await householdName.evaluate((name) => Math.max(...[...name.getClientRects()].map((box) => box.right)) - window.innerWidth), '320px long household name ends inside the viewport').toBeLessThanOrEqual(0);
     foreignLedger.assertClean([]);
   } finally {
     await foreignContext.close();

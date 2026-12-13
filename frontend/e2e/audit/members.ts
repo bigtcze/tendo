@@ -148,7 +148,6 @@ export async function captureMembers(page: Page, browser: Browser, dir: string, 
   await open(permissionPage, 390);
   await expect(permissionPage.getByRole('main').getByRole('region', { name: en['members.invite.title'] })).toBeVisible();
   await permissionPage.getByRole('button', { name: en['members.invite.action'], exact: true }).click();
-  await expect(permissionPage.getByRole('heading', { name: en['members.help.title'], exact: true })).toBeVisible();
   await expect(permissionPage.getByText(en['members.invite.adminRequired'], { exact: true })).toBeVisible();
   await expect(permissionPage.getByRole('status')).toContainText(en['members.invite.adminRequired']);
   await expect(permissionPage.getByRole('main').getByRole('button', { name: en['members.invite.action'], exact: true })).toHaveCount(0);

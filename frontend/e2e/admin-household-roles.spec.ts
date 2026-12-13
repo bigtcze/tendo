@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
 import { waitForSettledAnimations } from './motion';
-import { applyReadDelay, formSignIn, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { applyReadDelay, chooseAccountRowAction, formSignIn, homeHeadings, openRowMenu, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';
 
-// n7b: the household Admin center changes roles, refuses the last administrator, and stays closed to members. The spec
+// n7b: the household's Members page changes roles, refuses the last administrator, and stays closed to members. The spec
 // owns a runner-seeded household (scripts/e2e_db_fixtures.py) whose administrator and ordinary member both have local
 // passwords. It reads no journey state: the member is seeded, not invited by n7, and it ends as a member again.
 const baseURL = required('E2E_BASE_URL');
@@ -40,12 +40,13 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     await page.goto('/');
     await waitForSettledHome(page, householdName);
     const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
-    await expect(householdNav.getByRole('link', { name: en['nav.admin'], exact: true })).toBeVisible();
-    await householdNav.getByRole('link', { name: en['nav.admin'], exact: true }).click();
-    await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
+    // A household administrator manages the household on Members; there is no Admin center entry for them.
+    await expect(householdNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
+    await householdNav.getByRole('link', { name: en['home.members'], exact: true }).click();
+    await expect(page).toHaveURL(/\/members$/);
+    await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
     const main = page.getByRole('main');
-    const accounts = main.getByRole('list', { name: en['admin.list.title'] });
+    const accounts = main.getByRole('list', { name: en['members.list.title'] });
     const ownerRow = accounts.getByRole('listitem').filter({ hasText: adminLogin });
     const memberRow = accounts.getByRole('listitem').filter({ hasText: memberLogin });
     await expect(ownerRow).toContainText(en['members.role.admin']);
@@ -54,12 +55,11 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     await expect(memberRow).toContainText(en['members.role.member']);
     await expectNoAxeViolations(page, 'admin-center-owner');
 
-    // Phones keep four everyday destinations plus More; Archive, Members and the Admin center open from that
-    // sheet, and every one of them is still reachable with one tap.
+    // Phones keep four everyday destinations plus More; Archive and Members open from that sheet, and the
+    // installation-wide Admin center is absent for a household administrator without the installation grant.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/account');
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
-    await expect(main.getByRole('heading', { name: en['admin.account.title'] })).toBeVisible();
     await expect(page.locator(`nav[aria-label="${en['nav.label']}"] a:visible`)).toHaveCount(4);
     await expect(householdNav.getByRole('button', { name: en['nav.more'], exact: true })).toBeVisible();
     // Every phone tab, More included, is a full 44 px target in both directions (UX.md "Touch targets").
@@ -72,20 +72,23 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
       expect(tab.width, `phone tab ${tab.name} width at 390`).toBeGreaterThanOrEqual(44);
       expect(tab.height, `phone tab ${tab.name} height at 390`).toBeGreaterThanOrEqual(44);
     }
-    await expect(householdNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeHidden();
-    await main.getByRole('link', { name: en['admin.account.link'], exact: true }).click();
-    await expect(page).toHaveURL(/\/admin$/);
+    await expect(householdNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 640 });
-    await expect(page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px Admin center overflow').toBeLessThanOrEqual(0);
-    const ownerControl = main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', adminLogin) });
+    // Members is not a phone tab: a phone reaches it from the More sheet, the way a user does.
+    await householdNav.getByRole('button', { name: en['nav.more'], exact: true }).click();
+    await householdNav.getByRole('link', { name: en['home.members'], exact: true }).click();
+    await expect(page).toHaveURL(/\/members$/);
+    await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px Members overflow').toBeLessThanOrEqual(0);
+    // The row's menu trigger is the control that must stay a full touch target at 320.
+    const ownerControl = main.getByRole('button', { name: en['members.actions.label'].replace('{login}', adminLogin), exact: true });
     await waitForSettledAnimations(page);
     const controlBox = await ownerControl.boundingBox();
-    expect(controlBox!.height, 'role control target height at 320').toBeGreaterThanOrEqual(44);
+    expect(controlBox!.height, 'row menu target height at 320').toBeGreaterThanOrEqual(44);
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // Promote the member, then prove the member really gains the Admin center in another session.
-    await main.getByRole('button', { name: en['admin.action.promoteLabel'].replace('{login}', memberLogin) }).click();
+    // Promote the member, then prove the member really gains Members administration in another session.
+    await chooseAccountRowAction(page, memberLogin, en['admin.action.promote']);
     const promoteDialog = page.getByRole('dialog');
     await expect(promoteDialog.getByRole('heading', { name: en['admin.dialog.promote.title'].replace('{login}', memberLogin) })).toBeVisible();
     await promoteDialog.getByRole('button', { name: en['admin.action.promote'], exact: true }).click();
@@ -104,25 +107,30 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
       const memberThrottleRefusals = await formSignIn(memberPage, memberLogin, existingAccountPassword);
       await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
       const memberNav = memberPage.getByRole('navigation', { name: en['nav.label'] });
-      await expect(memberNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeVisible();
-      await memberNav.getByRole('link', { name: en['admin.title'], exact: true }).click();
-      await expect(memberPage.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-      await expect(memberPage.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toBeVisible();
+      // The promoted member's Members page now shows the household's people and their administration.
+      await expect(memberNav.getByRole('link', { name: en['home.members'], exact: true })).toBeVisible();
+      await memberNav.getByRole('link', { name: en['home.members'], exact: true }).click();
+      await expect(memberPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+      await expect(memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] })).toBeVisible();
 
-      // Demote back. The demoted session keeps the open page but loses the entry and every read.
-      await main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', memberLogin) }).click();
+      // Demote back. The demoted session keeps the open page but loses every read.
+      await chooseAccountRowAction(page, memberLogin, en['admin.action.demote']);
       const demoteDialog = page.getByRole('dialog');
       await expect(demoteDialog.getByText(en['admin.dialog.demote.body'].replace('{login}', memberLogin))).toBeVisible();
       await demoteDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
       await expect(page.getByText(en['admin.notice.demoted'].replace('{login}', memberLogin))).toBeVisible();
 
-      // The reload's refused list is the only failure this page may log here; its exact status is pinned below.
-      memberLedger.allow(accountsPath, 403);
+      // The reload opens Members as a member: the plain list, and no administration on any row. The page never asks for
+      // the accounts list again, because the role read answers member before it would.
       await memberPage.reload();
-      await expect(memberPage.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-      await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toBeVisible();
-      await expect(memberPage.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
-      await expect(memberNav.getByRole('link', { name: en['admin.title'], exact: true })).toHaveCount(0);
+      await expect(memberPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+      const memberList = memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] });
+      await expect(memberList).toBeVisible();
+      await expect(memberPage.getByRole('heading', { name: en['members.invite.title'] })).toHaveCount(0);
+      await expect(memberPage.getByRole('button', { name: en['members.actions.label'].replace('{login}', adminLogin), exact: true })).toHaveCount(0);
+      await expect(memberList.getByRole('button', { name: en['admin.action.demote'], exact: true })).toHaveCount(0);
+      await expect(memberList.getByRole('button', { name: en['account.household.leave'], exact: true })).toBeVisible();
+      // The direct API proof stays: the accounts list is refused to a member, with the stable code.
       const refusedList = await memberPage.request.get(accountsPath);
       expect(refusedList.status()).toBe(403);
       expect((await refusedList.json()).code).toBe('admin_required');
@@ -142,22 +150,24 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
 
       // The member page's complete set of failed responses: the signed-out boot probe, the two refusals proven above
       // and any sign-in throttle refusals waited out.
-      memberLedger.assertClean([bootProbe, `GET ${accountsPath} 403`, `GET ${installationHouseholdsPath} 403`, ...memberThrottleRefusals]);
+      memberLedger.assertClean([bootProbe, `GET ${installationHouseholdsPath} 403`, ...memberThrottleRefusals]);
     } finally {
       await memberContext.close();
     }
 
     // The administrator is the only one now: demoting themselves is disabled before any request, with the reason
     // visible and attached to the control. The server still refuses it if asked directly (checked below).
-    const soleDemote = main.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', adminLogin) });
+    const ownerMenu = await openRowMenu(page, adminLogin);
+    const soleDemote = ownerMenu.getByRole('button', { name: en['admin.action.demote'], exact: true });
     await expect(soleDemote).toBeDisabled();
     const soleReason = main.getByText(en['admin.error.lastAdmin'], { exact: true });
     await expect(soleReason).toBeVisible();
     const reasonId = await soleReason.getAttribute('id');
     expect(reasonId, 'the visible reason has an id the control describes').toBeTruthy();
     await expect(soleDemote).toHaveAttribute('aria-describedby', reasonId!);
+    await page.keyboard.press('Escape');
     await expect(main.getByRole('listitem').filter({ hasText: adminLogin })).toContainText(en['members.role.admin']);
-    await expect(householdNav.getByRole('link', { name: en['admin.title'], exact: true })).toBeVisible();
+    await expect(householdNav.getByRole('link', { name: en['home.members'], exact: true })).toBeVisible();
     // The server keeps the guard: a direct demotion is refused with last_admin and changes nothing. This is a
     // page.request call, which the page ledger does not record, so no allowance is needed.
     const currentOwner = await page.request.get(ownerAccountPath);

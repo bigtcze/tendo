@@ -16,7 +16,8 @@ const collectionsHouseholdId = required('E2E_COLLECTIONS_HOUSEHOLD_ID');
 const collectionsOwnerLogin = required('E2E_COLLECTIONS_OWNER_LOGIN');
 
 // G7 browser evidence: a runner-seeded, isolated household (scripts/e2e_db_fixtures.py) holds 1001 people,
-// 1002 members and 1001 pending invitations interleaved by ID with 100 expired ones (V4-12). Every UI page must
+// 1002 members and 1001 pending invitations interleaved by ID with 100 expired ones (V4-12). The owner is an
+// administrator, so the Members page lists the accounts endpoint, which orders by user ID like members does. Every UI page must
 // equal the matching authenticated API page; the Members UI asks for includeExpired=false, so expired rows never
 // appear on any page and the 1001 remaining invitations still fill whole 50-row pages.
 test('n28. People, Members and invitations walk 1000+ rows with bounded pages and stable pager history', async ({ browser }) => {
@@ -48,7 +49,8 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
   const walk = async (name: 'subjects' | 'members' | 'invitations', expected: Row[][]) => {
     const kind = name === 'subjects' ? 'subject' : name === 'members' ? 'member' : 'invitation';
     const prefix = name === 'subjects' ? 'subjects' : 'members';
-    const responsePath = `${large}/${name}`;
+    // The Members page of an administrator pages the accounts endpoint, not the members one: the admin rows are the list.
+    const responsePath = name === 'members' ? `${large}/accounts` : `${large}/${name}`;
     const responses: string[][] = [];
     const onResponse = async (response: import('@playwright/test').Response) => {
       if (new URL(response.url()).pathname !== responsePath || response.request().method() !== 'GET') return;
@@ -74,10 +76,10 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
         const page = expected[index]!;
         if (name === 'subjects') await expect.poll(visible, { message: `n28 ${label} subject IDs` }).toEqual(page.map((row) => row.id));
         else if (name === 'members') {
-          // Each member row carries its login in the data-member-login element, with " (you)" for the owner.
-          const logins = () => rows.evaluateAll((els) => els.map((el) => el.querySelector('[data-member-login]')?.textContent ?? ''));
-          await expect.poll(logins, { message: `n28 ${label} member logins in API order` })
-            .toEqual(page.map((row) => (row.label === largeOwnerLogin ? `${row.label} (${en['members.you']})` : row.label)));
+          // The administrator's account row carries its login in data-account-login; the "(you)" marker sits beside it.
+          const logins = () => rows.evaluateAll((els) => els.map((el) => el.querySelector('[data-account-login]')?.textContent ?? ''));
+          await expect.poll(logins, { message: `n28 ${label} account logins in API order` })
+            .toEqual(page.map((row) => row.label));
         } else {
           // Each invitation row shows its status, then "Created {date} · Expires {date}".
           const created = () => rows.evaluateAll((els) => els.map((el) => (el.querySelector('[data-invitation-details]')?.textContent ?? '').split(' · ')[0]));
@@ -123,7 +125,11 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
     }, { message: 'n28 waits only for the sign-in throttle', intervals: [2_000], timeout: 75_000 }).not.toBe(429);
     expect(signedIn, 'n28 large-household owner signs in').toBe(201);
     const subjects = await apiPages(`${large}/subjects`, { archived: 'false' });
-    const members = await apiPages(`${large}/members`);
+    // The administrator's Members page walks the accounts endpoint, so the expected pages come from the same endpoint.
+    const members = await apiPages(`${large}/accounts`);
+    // The plain members endpoint (the member view's list) pages the same 1002 rows in the same order, so its 1000+ keyset
+    // walk keeps endpoint-level evidence here without a second sign-in.
+    const plainMembers = await apiPages(`${large}/members`);
     const invitations = await apiPages(`${large}/invitations`, { includeExpired: 'false' });
     // The default (full) list still returns the expired rows as history, interleaved between pending ones.
     const fullInvitations = (await apiPages(`${large}/invitations`)).flat();
@@ -132,7 +138,8 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
     expect(fullInvitations.length, 'n28 full invitation history keeps expired rows').toBe(1101);
     expect(hiddenPositions, 'n28 expired invitations are hidden').toHaveLength(100);
     expect(hiddenPositions.filter((index) => index % 50 !== 0 && index % 50 !== 49).length, 'n28 expired rows sit mid-page in the full list').toBeGreaterThan(50);
-    for (const [name, pages, total] of [['subjects', subjects, 1001], ['members', members, 1002], ['invitations', invitations, 1001]] as const) {
+    expect(plainMembers.map((page) => page.map((row) => row.id)), 'n28 /members pages equal the /accounts walk').toEqual(members.map((page) => page.map((row) => row.id)));
+    for (const [name, pages, total] of [['subjects', subjects, 1001], ['members', members, 1002], ['plain members', plainMembers, 1002], ['invitations', invitations, 1001]] as const) {
       expect(pages.flat().length, `n28 ${name} fixture size`).toBe(total);
       expect(new Set(pages.flat().map((row) => row.id)).size, `n28 ${name} fixture IDs unique`).toBe(total);
       expect(pages.slice(0, -1).every((page) => page.length === 50), `n28 ${name} full 50-row pages`).toBe(true);

@@ -1,7 +1,7 @@
 import { expect, test, type ConsoleMessage, type Page, type Request, type Route } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { en } from '../src/i18n/en';
-import { addItem, applyReadDelay, escapeRegExp, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { addItem, applyReadDelay, chooseRowAction, escapeRegExp, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { pragueDate, serverItem } from './itemsApi';
 
 // n29: residual browser controls recover against the production API and PostgreSQL. The spec owns a runner-seeded
@@ -248,7 +248,7 @@ test('n29. residual controls recover against the production API and PostgreSQL',
     const currentPerson = await page.request.get(memberPersonPath);
     expect(currentPerson.status()).toBe(200);
     const previous = await currentPerson.json() as { id: string; name: string };
-    await page.getByRole('button', { name: en['subjects.edit.label'].replace('{name}', linkedName) }).click();
+    await chooseRowAction(page, linkedName, 'subjects.edit');
     const linkedDialog = page.getByRole('dialog', { name: en['subjects.edit.label'].replace('{name}', linkedName) });
     await linkedDialog.getByRole('button', { name: en['subjects.transfer.action'], exact: true }).click();
     await linkedDialog.getByRole('combobox', { name: en['subjects.transfer.memberLabel'] }).selectOption(linkedMember!.userId);

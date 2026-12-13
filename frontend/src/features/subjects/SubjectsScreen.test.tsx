@@ -94,10 +94,21 @@ async function openPeople() {
   return screen.findByRole('heading', { level: 1, name: 'People and things' });
 }
 
+/** A row's actions menu: its compact trigger is named for the row, and its panel is the group of the same name. */
+const rowMenuName = (name: string) => `Actions for ${name}`;
+
+type RowScope = Pick<typeof screen, 'findByRole' | 'getByRole'>;
+
+/** Opens a row's menu and chooses Edit (English by default; pass the Czech row menu's own names for Czech tests). */
+async function openRowEdit(main: RowScope, name: string, actions = { trigger: rowMenuName(name), edit: 'Edit' }) {
+  await userEvent.click(await main.findByRole('button', { name: actions.trigger }));
+  await userEvent.click(within(main.getByRole('group', { name: actions.trigger })).getByRole('button', { name: actions.edit }));
+}
+
+/** Opens a row's menu and chooses Archive, as a reader does. */
 async function archiveSubject(main: ReturnType<typeof within>, name: string) {
-  await userEvent.click(main.getByRole('button', { name: `Edit ${name}` }));
-  const form = await main.findByRole('form', { name: `Edit ${name}` });
-  await userEvent.click(within(form).getByRole('button', { name: 'Archive' }));
+  await userEvent.click(await main.findByRole('button', { name: rowMenuName(name) }));
+  await userEvent.click(within(main.getByRole('group', { name: rowMenuName(name) })).getByRole('button', { name: 'Archive' }));
 }
 
 async function openAddForm() {
@@ -230,7 +241,8 @@ describe('list', () => {
     const next = await main.findByRole('button', { name: 'Next page' });
     await userEvent.click(next);
     expect(main.getByRole('button', { name: 'Add' })).toBeDisabled();
-    expect(main.getByRole('button', { name: 'Edit Anna' })).toBeDisabled();
+    // Locked while the page loads: the menu trigger is aria-disabled (focusable), not removed or disabled.
+    expect(main.getByRole('button', { name: 'Actions for Anna' })).toHaveAttribute('aria-disabled', 'true');
     await act(async () => { release(page([octavia])); await pending; });
     expect(await main.findByText('Octavia')).toBeVisible();
   });
@@ -389,7 +401,7 @@ describe('list', () => {
  * and exactly one metadata line, and the screen keeps one compact band. These assertions lock that structure.
  */
 describe('calm list structure', () => {
-  it('lists people and things as flat divided rows without a card or an icon tile', async () => {
+  it('lists people and things as flat divided rows, each with one soft subject tile and no card', async () => {
     installFakeServer({ ...signedIn, [listKey]: page([anna, octavia]) });
     renderApp();
     await openPeople();
@@ -397,9 +409,10 @@ describe('calm list structure', () => {
     expect(list).toHaveClass('divide-y', 'divide-line');
     expect(list.className).not.toMatch(/rounded-2xl/);
     expect(list.className).not.toMatch(/bg-raised/);
-    // No decorative tile: the only glyph is the small inline one inside the metadata line.
-    expect(list.querySelectorAll('.bg-sand')).toHaveLength(0);
-    expect(list.querySelector('[data-subject-icon]')!.closest('.bg-sand')).toBeNull();
+    // The tile is the one decorative surface per row; the list itself stays flat.
+    const tiles = list.querySelectorAll('[data-subject-icon]');
+    expect(tiles).toHaveLength(2);
+    tiles.forEach((tile) => expect(tile.closest('.bg-sand')).not.toBeNull());
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 
@@ -844,7 +857,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     const form = await screen.findByRole('form', { name: 'Edit Octavia' });
     expect(within(form).getByLabelText('Name')).toHaveValue('Octavia');
     expect(within(form).getByRole('radio', { name: 'Vehicle' })).toBeChecked();
@@ -873,7 +886,7 @@ describe('edit', () => {
     renderApp();
     await openPeople();
     expect(await screen.findByText('Household member · member_one')).toBeVisible();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
 
     expect(within(form).queryByRole('radiogroup')).not.toBeInTheDocument();
@@ -901,7 +914,7 @@ describe('edit', () => {
     renderApp();
     await openPeople();
     expect(await screen.findByText('Household member')).toBeVisible();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     await waitFor(() => expect(fake.requests.find((request) => request.method === 'GET' && request.path === `${base}/members`)).toBeDefined());
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
@@ -919,7 +932,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
@@ -936,7 +949,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
@@ -1007,12 +1020,12 @@ describe('edit', () => {
     renderApp();
     await openPeople();
     defer = true;
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const obsoleteForm = await screen.findByRole('form', { name: 'Edit Anna' });
     await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/members`).length).toBeGreaterThan(1));
     await userEvent.click(within(obsoleteForm).getByRole('button', { name: 'Cancel' }));
     defer = false;
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     const dialog = within(form.closest('dialog')!);
     await userEvent.click(dialog.getByRole('button', { name: 'This is a household member…' }));
@@ -1044,12 +1057,12 @@ describe('edit', () => {
     await screen.findByRole('heading', { level: 1, name: 'Overview' });
     await openPeople();
     deferFirstEditor = true;
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const firstForm = await screen.findByRole('form', { name: 'Edit Anna' });
     await waitFor(() => expect(deferredStarted).toBe(true));
     await userEvent.click(within(firstForm).getByRole('button', { name: 'Cancel' }));
     deferFirstEditor = false;
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Bea' }));
+    await openRowEdit(screen, 'Bea');
     const currentForm = await screen.findByRole('form', { name: 'Edit Bea' });
     const currentDialog = within(currentForm.closest('dialog')!);
     await userEvent.click(currentDialog.getByRole('button', { name: 'This is a household member…' }));
@@ -1110,7 +1123,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     await userEvent.click(await screen.findByRole('radio', { name: 'Other' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
@@ -1131,7 +1144,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     const name = await screen.findByLabelText('Name');
     await userEvent.clear(name);
     await userEvent.type(name, 'Mine');
@@ -1164,7 +1177,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     let form = await screen.findByRole('form', { name: 'Edit Anna' });
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
@@ -1191,7 +1204,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     await userEvent.type(within(form).getByLabelText('Name'), '!');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
@@ -1212,7 +1225,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     await userEvent.type(await screen.findByLabelText('Name'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/no longer exists/)).toBeVisible();
@@ -1229,7 +1242,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     await userEvent.type(await screen.findByLabelText('Name'), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     const input = screen.getByLabelText('Name');
@@ -1246,7 +1259,7 @@ describe('edit', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     await userEvent.click(within(await screen.findByRole('form', { name: 'Edit Anna' })).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(sent(fake.requests, 'PATCH')).toHaveLength(0);
@@ -1269,7 +1282,7 @@ describe('member person reassociation', () => {
 
   async function startTransfer() {
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     const element = form.closest('dialog')!;
     const dialog = within(element);
@@ -1333,7 +1346,7 @@ describe('member person reassociation', () => {
     renderApp();
     await openPeople();
     lists = fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/subjects` && request.query.get('limit') === '50').length;
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     const dialog = within(form.closest('dialog')!);
     await userEvent.click(dialog.getByRole('button', { name: 'This is a household member…' }));
@@ -1343,6 +1356,57 @@ describe('member person reassociation', () => {
     expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/subjects` && request.query.get('limit') === '50').length).toBeGreaterThan(lists));
+  });
+});
+
+describe('row menu', () => {
+  it('offers Edit and Archive for an ordinary subject', async () => {
+    installFakeServer({ ...signedIn, [listKey]: page([anna]) });
+    renderApp();
+    await openPeople();
+    const main = within(screen.getByRole('main'));
+    await userEvent.click(await main.findByRole('button', { name: 'Actions for Anna' }));
+    expect(within(main.getByRole('group', { name: 'Actions for Anna' })).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['Edit', 'Archive']);
+  });
+
+  it('offers only Edit for a member’s person, which cannot be archived', async () => {
+    installFakeServer({ ...signedIn, [listKey]: page([memberPerson('s-1', 'Anna')]), [membersKey]: membersResponse() });
+    renderApp();
+    await openPeople();
+    const main = within(screen.getByRole('main'));
+    await userEvent.click(await main.findByRole('button', { name: 'Actions for Anna' }));
+    expect(within(main.getByRole('group', { name: 'Actions for Anna' })).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['Edit']);
+  });
+
+  it('archives straight from the menu with no editor open, shows Undo, and sends one PATCH', async () => {
+    const fake = installFakeServer({
+      ...signedIn,
+      [listKey]: page([octavia]),
+      [itemKey('s-2')]: etagged(octavia, '"4"'),
+      [itemKey('s-2', 'PATCH')]: json(200, { ...octavia, archived: true }, { ETag: '"5"' }),
+    });
+    renderApp();
+    await openPeople();
+    const main = within(screen.getByRole('main'));
+    await userEvent.click(await main.findByRole('button', { name: 'Actions for Octavia' }));
+    await userEvent.click(within(main.getByRole('group', { name: 'Actions for Octavia' })).getByRole('button', { name: 'Archive' }));
+    expect(await screen.findByText('Octavia was archived.')).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sent(fake.requests, 'PATCH')).toHaveLength(1);
+    expect(JSON.parse(sent(fake.requests, 'PATCH')[0]!.body)).toEqual({ archived: true });
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  });
+
+  it('returns focus to the row menu trigger after the edit dialog is cancelled', async () => {
+    installFakeServer({ ...signedIn, [listKey]: page([anna]), [itemKey('s-1')]: etagged(anna, '"1"') });
+    renderApp();
+    await openPeople();
+    await openRowEdit(screen, 'Anna');
+    const form = await screen.findByRole('form', { name: 'Edit Anna' });
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Actions for Anna' })).toHaveFocus());
   });
 });
 
@@ -1365,23 +1429,25 @@ describe('archive and restore', () => {
     await archiveSubject(within(screen.getByRole('main')), 'Octavia');
 
     expect(await screen.findByText('Octavia was archived.')).toBeVisible();
-    expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Edit Octavia' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Actions for Octavia' })).not.toBeInTheDocument();
     expect(within(screen.getByRole('main')).queryByText('Octavia')).not.toBeInTheDocument();
     expect(screen.getByText('Anna')).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     let patch = sent(fake.requests, 'PATCH')[0]!;
-    expect(patch.headers.get('If-Match')).toBe('"6"');
+    // The menu archive reads the subject once and archives against that read's ETag.
+    expect(patch.headers.get('If-Match')).toBe('"5"');
     expect(JSON.parse(patch.body)).toEqual({ archived: true });
     const subjectReads = fake.requests.filter((r) => r.method === 'GET' && r.path === `${base}/subjects/s-2`);
-    expect(subjectReads).toHaveLength(2);
-    expect(fake.requests.indexOf(patch)).toBeGreaterThan(fake.requests.indexOf(subjectReads[1]!));
+    expect(subjectReads).toHaveLength(1);
+    expect(fake.requests.indexOf(patch)).toBeGreaterThan(fake.requests.indexOf(subjectReads[0]!));
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(await screen.findByRole('button', { name: 'Edit Octavia' })).toBeVisible();
-    const edit = screen.getByRole('button', { name: 'Edit Octavia' });
+    expect(await screen.findByRole('button', { name: 'Actions for Octavia' })).toBeVisible();
+    const edit = screen.getByRole('button', { name: 'Actions for Octavia' });
     expect(sent(fake.requests, 'PATCH')).toHaveLength(2);
     patch = sent(fake.requests, 'PATCH')[1]!;
     expect(JSON.parse(patch.body)).toEqual({ archived: false });
+    // Undo's read sees the server's new version, so its PATCH carries the ETag the archive returned.
     expect(patch.headers.get('If-Match')).toBe('"6"');
     await waitFor(() => expect(edit).toHaveFocus());
     expect(screen.queryByText('Octavia was archived.')).not.toBeInTheDocument();
@@ -1415,32 +1481,30 @@ describe('archive and restore', () => {
     expect(await main.findByText('Row 50')).toBeVisible();
     expect(main.getAllByRole('listitem')).toHaveLength(50);
     await userEvent.click(main.getByRole('button', { name: 'Undo' }));
-    expect(await main.findByRole('button', { name: 'Edit Row 03' })).toBeVisible();
+    expect(await main.findByRole('button', { name: 'Actions for Row 03' })).toBeVisible();
     await waitFor(() => expect(main.queryByText('Row 50')).not.toBeInTheDocument());
     expect(main.getAllByRole('listitem')).toHaveLength(50);
-    await waitFor(() => expect(main.getByRole('button', { name: 'Edit Row 03' })).toHaveFocus());
+    await waitFor(() => expect(main.getByRole('button', { name: 'Actions for Row 03' })).toHaveFocus());
     const lists = fake.requests.filter((r) => r.method === 'GET' && r.path === `${base}/subjects` && r.query.get('cursor') === null && r.query.get('archived') !== 'true');
     expect(lists.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('returns focus to the row Edit button when archive from the dialog fails', async () => {
+  it('returns focus to the row menu trigger when a menu archive fails', async () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     installFakeServer({
       ...signedIn,
       [listKey]: page([octavia]),
-      [itemKey('s-2')]: editorThen(() => etagged(octavia, '"5"'), () => etagged(octavia, '"6"')),
+      [itemKey('s-2')]: etagged(octavia, '"5"'),
       [itemKey('s-2', 'PATCH')]: () => pending,
     });
     renderApp();
     await openPeople();
     const main = within(screen.getByRole('main'));
-    await userEvent.click(await main.findByRole('button', { name: 'Edit Octavia' }));
-    const form = await main.findByRole('form', { name: 'Edit Octavia' });
-    await userEvent.click(within(form).getByRole('button', { name: 'Archive' }));
+    await archiveSubject(main, 'Octavia');
     await act(async () => { release(problem(503)); await pending; });
     expect(await main.findByRole('alert')).toBeVisible();
-    const edit = await main.findByRole('button', { name: 'Edit Octavia' });
+    const edit = await main.findByRole('button', { name: 'Actions for Octavia' });
     await waitFor(() => expect(edit).toHaveFocus());
     expect(document.activeElement).not.toBe(document.body);
   });
@@ -1449,7 +1513,8 @@ describe('archive and restore', () => {
     const fake = installFakeServer({
       ...signedIn,
       [listKey]: page([octavia]),
-      [itemKey('s-2')]: editorThen(() => etagged(octavia, '"4"'), () => etagged({ ...octavia, archived: true }, '"5"')),
+      // The fresh read already shows the subject archived (another tab archived it), so no PATCH is needed.
+      [itemKey('s-2')]: etagged({ ...octavia, archived: true }, '"5"'),
     });
     renderApp();
     await openPeople();
@@ -1495,7 +1560,7 @@ describe('archive and restore', () => {
     await act(async () => { release(page([octavia])); await pending; });
     expect(await main.findByText('Octavia')).toBeVisible();
     expect(viewToggle).toHaveFocus();
-    expect(main.getByRole('button', { name: 'Edit Octavia' })).not.toHaveFocus();
+    expect(main.getByRole('button', { name: 'Actions for Octavia' })).not.toHaveFocus();
   });
 
   it('moves focus to the first row when focus stays on the paging control', async () => {
@@ -1507,7 +1572,7 @@ describe('archive and restore', () => {
     const next = await main.findByRole('button', { name: 'Next page' });
     await userEvent.click(next);
     await act(async () => { release(page([octavia])); await pending; });
-    await waitFor(() => expect(main.getByRole('button', { name: 'Edit Octavia' })).toHaveFocus());
+    await waitFor(() => expect(main.getByRole('button', { name: 'Actions for Octavia' })).toHaveFocus());
   });
 
   it('a pending edit save disables archive and paging and still handles a 412 conflict', async () => {
@@ -1524,12 +1589,12 @@ describe('archive and restore', () => {
     const main = within(screen.getByRole('main'));
     await userEvent.click(main.getByRole('button', { name: 'Next page' }));
     await main.findByText('Octavia');
-    await userEvent.click(main.getByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(main, 'Octavia');
     const form = await main.findByRole('form', { name: 'Edit Octavia' });
     await userEvent.type(within(form).getByLabelText('Name'), ' RS');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(within(form).getByRole('button', { name: 'Saving…' })).toBeDisabled());
-    expect(within(form).getByRole('button', { name: 'Archive' })).toBeDisabled();
+    expect(within(form).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
     expect(main.getByRole('button', { name: 'First page' })).toBeDisabled();
     await act(async () => { releasePatch(problem(412)); await pendingPatch; });
     expect(await main.findByText(/Someone else changed this just now/)).toBeVisible();
@@ -1623,7 +1688,7 @@ describe('archive and restore', () => {
     expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
     await waitFor(() => expect(lists).toBe(2));
     expect(sent(fake.requests, 'PATCH')).toHaveLength(1);
-    expect(await screen.findByRole('button', { name: 'Edit Octavia' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Actions for Octavia' })).toBeVisible();
     expect(screen.getByText('Octavia')).toBeVisible();
   });
 
@@ -1644,7 +1709,7 @@ describe('archive and restore', () => {
     installFakeServer({
       ...signedIn,
       [listKey]: page([octavia]),
-      [itemKey('s-2')]: editorThen(() => etagged(octavia, '"4"'), () => problem(401)),
+      [itemKey('s-2')]: () => problem(401),
       'GET /api/v1/auth/setup': json(200, { required: false }),
     });
     renderApp();
@@ -1654,12 +1719,13 @@ describe('archive and restore', () => {
   });
 });
 
-describe('see items', () => {
+describe('the name link opens that person’s or thing’s items', () => {
   it('opens All items filtered to that person or thing and asks the API for only their items', async () => {
     const fake = installFakeServer({ ...signedIn, [listKey]: page([anna, octavia]) });
     renderApp();
     await openPeople();
-    const link = await screen.findByRole('link', { name: 'See items for Octavia' });
+    // The row's name area is the link: its accessible name is the visible name and its type line, read as one.
+    const link = await screen.findByRole('link', { name: /^Octavia\b/ });
     expect(link).toHaveAttribute('href', '/items?subject=s-2');
     await userEvent.click(link);
     expect(await screen.findByRole('heading', { level: 1, name: 'All items' })).toBeVisible();
@@ -1669,13 +1735,56 @@ describe('see items', () => {
       && r.query.get('subjectId') === 's-2')).toBe(true));
   });
 
+  it('locks the name link and the other rows while a mutation runs, so a click neither navigates nor re-sends', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer({
+      ...signedIn,
+      [listKey]: page([anna, octavia]),
+      [itemKey('s-2')]: etagged(octavia, '"1"'),
+      [itemKey('s-2', 'PATCH')]: () => pending,
+    });
+    renderApp();
+    await openPeople();
+    const main = within(screen.getByRole('main'));
+    await archiveSubject(main, 'Octavia');
+    const link = await screen.findByRole('link', { name: /^Anna\b/ });
+    expect(link).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(link);
+    expect(window.location.pathname).toBe('/people');
+    expect(main.getByRole('button', { name: 'Actions for Anna' })).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => { release(json(200, { ...octavia, archived: true }, { ETag: '"2"' })); await pending; });
+    expect(sent(fake.requests, 'PATCH')).toHaveLength(1);
+  });
+
+  it('keeps a locked Restore focusable and inert (aria-disabled, not disabled)', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer({
+      ...signedIn,
+      [listKey]: (req) => page(req.query.get('archived') === 'true' ? [subject('s-9', 'Old car', 'vehicle', true), subject('s-8', 'Old bike', 'vehicle', true)] : [anna]),
+      [itemKey('s-9')]: etagged(subject('s-9', 'Old car', 'vehicle', true), '"1"'),
+      [itemKey('s-9', 'PATCH')]: () => pending,
+    });
+    renderApp();
+    await openPeople();
+    await userEvent.click(await screen.findByRole('button', { name: 'Show archived' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore Old car' }));
+    const other = screen.getByRole('button', { name: 'Restore Old bike' });
+    expect(other).toHaveAttribute('aria-disabled', 'true');
+    expect(other).toBeEnabled();
+    await userEvent.click(other);
+    expect(sent(fake.requests, 'PATCH')).toHaveLength(1);
+    await act(async () => { release(json(200, { ...subject('s-9', 'Old car', 'vehicle', true), archived: false }, { ETag: '"2"' })); await pending; });
+  });
+
   it('is not offered in the archived view', async () => {
     installFakeServer({ ...signedIn, [listKey]: (req) => page(req.query.get('archived') === 'true' ? [subject('s-9', 'Old car', 'vehicle', true)] : [anna]) });
     renderApp();
     await openPeople();
     await userEvent.click(await screen.findByRole('button', { name: 'Show archived' }));
     expect(await screen.findByRole('button', { name: 'Restore Old car' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'See items for Old car' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Old car\b/ })).not.toBeInTheDocument();
   });
 });
 
@@ -1688,7 +1797,7 @@ describe('refactor regressions', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     expect(await screen.findByRole('form', { name: 'Edit Anna' })).toBeVisible();
     expect(screen.getByRole('dialog', { name: 'Edit Anna' })).toBeVisible();
     expect(screen.getByRole('dialog', { name: 'Edit Anna' }).querySelector('button[aria-label="Close"]')).toBeEnabled();
@@ -1698,6 +1807,38 @@ describe('refactor regressions', () => {
     await userEvent.click(addButton);
     expect(screen.queryByRole('form', { name: 'Edit Anna' })).not.toBeInTheDocument();
     expect(await screen.findByRole('form', { name: 'Add a person or thing' })).toBeVisible();
+  });
+
+  it('an Undo already running is aria-disabled, and a second press sends nothing', async () => {
+    let releaseUndo!: (response: Response) => void;
+    const pendingUndo = new Promise<Response>((resolve) => { releaseUndo = resolve; });
+    let archived = false;
+    const fake = installFakeServer({
+      ...signedIn,
+      [listKey]: () => page(archived ? [] : [anna]),
+      [itemKey('s-1')]: () => etagged({ ...anna, archived }, archived ? '"2"' : '"1"'),
+      [itemKey('s-1', 'PATCH')]: (req) => {
+        const nextArchived = JSON.parse(req.body).archived as boolean;
+        if (!nextArchived) return pendingUndo;
+        archived = true;
+        return etagged({ ...anna, archived: true }, '"2"');
+      },
+    });
+    renderApp();
+    await openPeople();
+    const main = within(screen.getByRole('main'));
+    await archiveSubject(main, 'Anna');
+    expect(await main.findByText('Anna was archived.')).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(sent(fake.requests, 'PATCH')).toHaveLength(2));
+
+    const undo = main.getByRole('button', { name: 'Undo' });
+    expect(undo).toHaveAttribute('aria-disabled', 'true');
+    // The locked Undo looks locked, the same busy look a locked Restore has.
+    expect(undo).toHaveClass('aria-disabled:opacity-60');
+    await userEvent.click(undo);
+    expect(sent(fake.requests, 'PATCH')).toHaveLength(2);
+    await act(async () => { archived = false; releaseUndo(etagged(anna, '"3"')); await pendingUndo; });
   });
 
   it('blocks empty-state Add while Undo is pending and restores the row after Undo resolves', async () => {
@@ -1743,7 +1884,7 @@ describe('Czech', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Lidé a věci' }));
     await screen.findByRole('heading', { level: 1, name: 'Lidé a věci' });
     expect(await screen.findByText('Člen domácnosti · member_one')).toBeVisible();
-    await userEvent.click(await screen.findByRole('button', { name: 'Upravit: Anna' }));
+    await openRowEdit(screen, 'Anna', { trigger: 'Akce pro: Anna', edit: 'Upravit' });
     const form = await screen.findByRole('form', { name: 'Upravit: Anna' });
     expect(within(form).queryByRole('combobox')).not.toBeInTheDocument();
     expect(within(form).queryByRole('radiogroup')).not.toBeInTheDocument();
@@ -1772,14 +1913,13 @@ describe('Czech', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Lidé a věci' })).toBeVisible();
     expect(await screen.findByText('Osoba')).toBeVisible();
     expect(screen.getByText('Vozidlo')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Upravit: Anna' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Archivovat: Anna' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Zobrazit položky: Anna' })).toHaveAttribute('href', '/items?subject=s-1');
-    expect(screen.getByRole('link', { name: 'Zobrazit položky: Octavia' })).toHaveAttribute('href', '/items?subject=s-2');
-    await userEvent.click(screen.getByRole('button', { name: 'Upravit: Anna' }));
+    expect(screen.getByRole('button', { name: 'Akce pro: Anna' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /^Anna\b/ })).toHaveAttribute('href', '/items?subject=s-1');
+    expect(screen.getByRole('link', { name: /^Octavia\b/ })).toHaveAttribute('href', '/items?subject=s-2');
+    await openRowEdit(screen, 'Anna', { trigger: 'Akce pro: Anna', edit: 'Upravit' });
     const editDialog = await screen.findByRole('dialog', { name: 'Upravit: Anna' });
     expect(editDialog).toBeVisible();
-    expect(within(editDialog).getByRole('button', { name: 'Archivovat' })).toBeVisible();
+    expect(within(editDialog).queryByRole('button', { name: 'Archivovat' })).not.toBeInTheDocument();
     await userEvent.click(within(within(editDialog).getByRole('form', { name: 'Upravit: Anna' })).getByRole('button', { name: 'Zrušit' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upravit: Anna' })).not.toBeInTheDocument());
     expect(screen.getByRole('link', { name: 'Domů' })).toBeVisible();
@@ -1842,7 +1982,7 @@ describe('stale responses', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     await userEvent.click(screen.getByRole('button', { name: 'Show archived' }));
     expect(await screen.findByText('Nothing is archived.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
@@ -1912,7 +2052,7 @@ describe('stale responses', () => {
 describe('focus', () => {
   async function openEdit(name = 'Anna') {
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: `Edit ${name}` }));
+    await openRowEdit(screen, name);
     return screen.findByRole('form', { name: `Edit ${name}` });
   }
   const editable = {
@@ -1934,7 +2074,7 @@ describe('focus', () => {
     const form = await openEdit();
     await userEvent.type(within(form).getByLabelText('Name'), ' B');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
-    const edit = await screen.findByRole('button', { name: 'Edit Anna B' });
+    const edit = await screen.findByRole('button', { name: 'Actions for Anna B' });
     await waitFor(() => expect(edit).toHaveFocus());
   });
 
@@ -1943,7 +2083,7 @@ describe('focus', () => {
     renderApp();
     const form = await openEdit();
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit Anna' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Actions for Anna' })).toHaveFocus());
   });
 
   it('Cancel of the add form returns focus to Add', async () => {
@@ -1974,7 +2114,7 @@ describe('focus', () => {
     renderApp();
     await openPeople();
     await userEvent.click(await screen.findByRole('button', { name: 'Next page' }));
-    const edit = await screen.findByRole('button', { name: 'Edit Octavia' });
+    const edit = await screen.findByRole('button', { name: 'Actions for Octavia' });
     await waitFor(() => expect(edit).toHaveFocus());
 
 
@@ -1993,7 +2133,7 @@ describe('conflict', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     const name = await screen.findByLabelText('Name');
     await userEvent.clear(name);
     await userEvent.type(name, 'Mine');
@@ -2019,7 +2159,7 @@ describe('other failures and edge cases', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     expect(await screen.findByText('That one no longer exists. The list is up to date now.')).toBeVisible();
     await waitFor(() => expect(screen.queryByText('Octavia')).not.toBeInTheDocument());
     expect(lists).toBe(2);
@@ -2034,9 +2174,9 @@ describe('other failures and edge cases', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     await userEvent.click(within(await screen.findByRole('form', { name: 'Edit Anna Nová' })).getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByRole('button', { name: 'Edit Anna Nová' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Actions for Anna Nová' })).toBeVisible();
   });
 
   it('a failed "Show more" shows an alert and keeps the list and the button', async () => {
@@ -2060,7 +2200,7 @@ describe('other failures and edge cases', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Anna' }));
+    await openRowEdit(screen, 'Anna');
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
     expect(sent(fake.requests, 'PATCH')).toHaveLength(0);
@@ -2142,7 +2282,7 @@ describe('changed meanwhile', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     expect(await screen.findByText('That changed just now. The list is up to date.')).toBeVisible();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Octavia')).not.toBeInTheDocument());
@@ -2160,7 +2300,7 @@ describe('changed meanwhile', () => {
     });
     renderApp();
     await openPeople();
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit Octavia' }));
+    await openRowEdit(screen, 'Octavia');
     await userEvent.type(await screen.findByLabelText('Name'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('That changed just now. The list is up to date.')).toBeVisible();

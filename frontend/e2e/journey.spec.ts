@@ -156,11 +156,16 @@ test.describe('Tendo production journey', () => {
       // local change form; nothing pairs a provider and no frontend request reaches the retired pairing
       // endpoints. The legacy identity API is retained for other clients.
       const main = page.getByRole('main');
-      await expect(main.getByText(en['account.signedInAs'].replace('{login}', ownerLogin), { exact: true })).toBeVisible();
-      await expect(main.getByRole('heading', { level: 2, name: en['account.identity.title'] })).toBeVisible();
+      await expect(main.locator('[data-account-identity]')).toContainText(ownerLogin);
+      await expect(main.locator('[data-account-identity]')).toContainText(en['account.identity.password']);
       const passwordSection = main.locator('section[aria-labelledby="account-password-heading"]');
-      await expect(passwordSection.getByRole('heading', { level: 2, name: en['account.password.title'] })).toBeVisible();
+      await expect(passwordSection.getByRole('heading', { level: 3, name: en['account.password.title'] })).toBeVisible();
+      // The change form stays collapsed until its disclosure opens, and then the current-password field takes focus.
+      const disclosure = passwordSection.getByRole('button', { name: en['account.password.change'], exact: true });
+      await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+      await disclosure.click();
       await expect(passwordSection.getByRole('form', { name: en['account.password.form.label'] })).toBeVisible();
+      await expect(passwordSection.getByLabel(en['account.password.current'], { exact: true })).toBeFocused();
       // The whole input set of Account is the three password fields of that section plus, with MCP on, the own AI
       // apps switch and its two access checkboxes, so no provider pairing form is mounted anywhere on the page.
       const ownAiApps = main.locator('section[aria-labelledby="account-ai-apps-heading"]');
@@ -330,6 +335,7 @@ test.describe('Tendo production journey', () => {
     const provider = 'OIDC Smoke Provider';
     const changedPassword = `${ownerPassword}-changed`;
     const membersPath = `/api/v1/households/${householdId}/members`;
+    const householdPath = `/api/v1/households/${householdId}`;
     const issuer = process.env.E2E_OIDC_ISSUER;
     if (!issuer) throw new Error('E2E_OIDC_ISSUER is required; run scripts/e2e-smoke.sh');
     const authorize = `${issuer}/authorize**`;
@@ -375,9 +381,9 @@ test.describe('Tendo production journey', () => {
 
     await page.goto('/account');
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
-    await expect(page.getByRole('main').getByText(en['account.signedInAs'].replace('{login}', ownerLogin), { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').locator('[data-account-identity]')).toContainText(ownerLogin);
     const providerSection = accountPasswordSection(page);
-    await expect(providerSection.getByRole('heading', { level: 2, name: en['account.password.title'] })).toBeVisible();
+    await expect(providerSection.getByRole('heading', { level: 3, name: en['account.password.title'] })).toBeVisible();
     // Account states why instead of showing a form nobody could submit successfully.
     await expect(providerSection).toContainText(en['account.password.provider']);
     await expect(providerSection.locator('input')).toHaveCount(0);
@@ -418,6 +424,7 @@ test.describe('Tendo production journey', () => {
       await page.goto('/account');
       await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
       const section = accountPasswordSection(page);
+      await section.getByRole('button', { name: en['account.password.change'], exact: true }).click();
       const form = section.getByRole('form', { name: en['account.password.form.label'] });
       await expect(form).toBeVisible();
       await expect(section).toContainText(en['account.password.body']);
@@ -426,6 +433,8 @@ test.describe('Tendo production journey', () => {
       const confirmField = form.getByLabel(en['account.password.confirm'], { exact: true });
       const submitChange = form.getByRole('button', { name: en['account.password.submit'], exact: true });
       const changePassword = async (current: string, next: string, confirmation: string) => {
+        // The change form collapses after each accepted change, so it is opened again before every attempt.
+        if (await form.count() === 0) await section.getByRole('button', { name: en['account.password.change'], exact: true }).click();
         await currentField.fill(current);
         await newField.fill(next);
         await confirmField.fill(confirmation);
@@ -454,9 +463,9 @@ test.describe('Tendo production journey', () => {
         const cookieBefore = await sessionCookie(page);
         await changePassword(ownerPassword, changedPassword, changedPassword);
         await expect(page.getByRole('status').filter({ hasText: en['account.password.success'] })).toBeVisible();
-        await expect(currentField).toHaveValue('');
-        await expect(newField).toHaveValue('');
-        await expect(confirmField).toHaveValue('');
+        // A successful change collapses the form, so its fields leave the page with the typed passwords.
+        await expect(form).toHaveCount(0);
+        await expect(section.getByRole('button', { name: en['account.password.change'], exact: true })).toHaveAttribute('aria-expanded', 'false');
         const rotated = await page.request.get('/api/v1/session');
         expect(rotated.status()).toBe(200);
         expect(await rotated.json()).toMatchObject({ login: ownerLogin, signInMethod: 'password' });
@@ -464,7 +473,10 @@ test.describe('Tendo production journey', () => {
 
         // Every other session of the account is gone: the second browser's next household read answers 401 and the
         // client returns to sign-in with the calm notice.
+        // The ended session's Members read answers 401, and so does the shell's on-open household re-read (the same
+        // refusal the shell turns into the sign-in screen with the calm notice). Both are the expected end of the session.
         ledger.allowConsole(membersPath, 401);
+        ledger.allowConsole(householdPath, 401);
         await otherPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['members.title'], exact: true }).click();
         await expect(otherPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
         await expect(otherPage.getByRole('status').filter({ hasText: en['login.sessionEnded'] })).toBeVisible();
@@ -517,6 +529,7 @@ test.describe('Tendo production journey', () => {
       'GET /api/v1/session 401',
       'POST /api/v1/session 401',
       `GET ${membersPath} 401`,
+      `GET ${householdPath} 401`,
       'POST /api/v1/auth/password 422',
       ...signInThrottleRefusals,
     ]);

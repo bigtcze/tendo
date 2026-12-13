@@ -343,7 +343,7 @@ describe('installation household detail', () => {
       [`PATCH ${ownAccount(anna.userId)}`]: json(200, annaAsMember),
     }, `/admin/households/${HOUSEHOLD_ID}`);
     await waitFor(() => expect(accountRows()).toHaveLength(2));
-    await waitFor(() => expect(adminEntry()).toHaveAttribute('href', '/admin'));
+    await waitFor(() => expect(adminEntry()).toHaveAttribute('href', '/admin/households'));
     const readsBefore = householdReads;
 
     await confirm('Make member: anna', 'Make member');
@@ -356,8 +356,8 @@ describe('installation household detail', () => {
       index > patch && request.method === 'GET' && request.path === `/api/v1/households/${HOUSEHOLD_ID}`);
     expect(patch).toBeGreaterThan(-1);
     expect(refresh).toBeGreaterThan(patch);
-    // …and the one Admin center entry now opens the installation list instead of this household's own center.
-    await waitFor(() => expect(adminEntry()).toHaveAttribute('href', '/admin/households'));
+    // The one Admin center entry opens the installation list whatever the household role is, so it stays put.
+    expect(adminEntry()).toHaveAttribute('href', '/admin/households');
     // The screen itself does not move: the installation grant is what opened it, and the grant is untouched.
     expect(window.location.pathname).toBe(`/admin/households/${HOUSEHOLD_ID}`);
     expect(screen.getByRole('heading', { level: 2, name: 'Accounts' })).toBeVisible();
@@ -372,7 +372,7 @@ describe('installation household detail', () => {
       [changePath(anna.userId)]: json(200, anna),
     });
     await waitFor(() => expect(accountRows()).toHaveLength(2));
-    await waitFor(() => expect(adminEntry()).toHaveAttribute('href', '/admin'));
+    await waitFor(() => expect(adminEntry()).toHaveAttribute('href', '/admin/households'));
     const readsBefore = householdReads;
 
     await confirm('Make administrator: anna', 'Make administrator');
@@ -382,7 +382,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(sessionReads(fake)).toBe(2));
     // …but a role in someone else's household says nothing about the rail, so nothing is read for it.
     expect(householdReads).toBe(readsBefore);
-    expect(adminEntry()).toHaveAttribute('href', '/admin');
+    expect(adminEntry()).toHaveAttribute('href', '/admin/households');
     expectNoHouseholdReads(fake);
   });
 

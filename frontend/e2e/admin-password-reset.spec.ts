@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { en } from '../src/i18n/en';
 import { expectNoAxeViolations } from './a11y';
-import { applyReadDelay, formSignIn, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { applyReadDelay, chooseAccountRowAction, formSignIn, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';
 
 // n7c: a household administrator resets an ordinary member's local password. The spec owns a runner-seeded household
@@ -23,25 +23,30 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
   test.setTimeout(270_000);
   const accountsPath = `/api/v1/households/${householdId}/accounts`;
   const membersPath = `/api/v1/households/${householdId}/members`;
+  const householdPath = `/api/v1/households/${householdId}`;
   const oldPassword = existingAccountPassword;
   const newPassword = `${existingAccountPassword}-member-reset`;
-  const openReset = en['admin.reset.actionLabel'].replace('{login}', memberLogin);
+  const resetAction = en['admin.reset.action'];
 
   await applyReadDelay(page.context());
   await trackInFlightApiFetches(page);
   const adminLedger = pageLedger(page, 'administrator page');
   await signInSession(page.request, baseURL, adminLogin, existingAccountPassword);
 
-  // Start on the Admin center from Home.
+  // Start on Members from Home: a household administrator manages the household's people there.
   await page.goto('/');
   await waitForSettledHome(page, householdName);
   const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
-  await householdNav.getByRole('link', { name: en['nav.admin'], exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: en['admin.title'] })).toBeVisible();
-  const memberRow = page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })
+  await householdNav.getByRole('link', { name: en['home.members'], exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+  const memberRow = page.getByRole('main').getByRole('list', { name: en['members.list.title'] })
     .getByRole('listitem').filter({ hasText: memberLogin });
   await expect(memberRow).toContainText(en['admin.signIn.password']);
-  await expect(memberRow.getByRole('button', { name: openReset, exact: true })).toBeVisible();
+  // The reset action lives in the row's own menu, so the menu opens before the action is looked for.
+  await memberRow.getByRole('button', { name: en['members.actions.label'].replace('{login}', memberLogin), exact: true }).click();
+  await expect(page.getByRole('group', { name: en['members.actions.label'].replace('{login}', memberLogin), exact: true })
+    .getByRole('button', { name: resetAction, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // A signed-in member session proves later that using the link really ends it.
   const memberContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
@@ -60,7 +65,7 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
     await waitForSettledHome(memberPage, householdName);
 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    await memberRow.getByRole('button', { name: openReset, exact: true }).click();
+    await chooseAccountRowAction(page, memberLogin, resetAction);
     const confirmDialog = page.getByRole('dialog');
     await expect(confirmDialog.getByRole('heading', {
       name: en['admin.reset.dialog.title'].replace('{login}', memberLogin),
@@ -130,6 +135,9 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
 
       // The member's earlier session is refused and explains the sign-out.
       memberLedger.allow(membersPath, 401);
+      // Opening Members re-reads the shell's household too. The ended session answers 401 there as well, and the shell
+      // takes that answer to the sign-in screen with the sign-out notice: the expected end of the session, not a fault.
+      memberLedger.allow(householdPath, 401);
       await memberPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['members.title'], exact: true }).click();
       await expect(memberPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
       await expect(memberPage.getByRole('status').filter({ hasText: en['login.sessionEnded'] })).toBeVisible();
@@ -149,7 +157,7 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
       // Each page's complete set of failed responses: the signed-out boot probe, the refused old password, the
       // refused second redemption and the session the reset ended, plus any sign-in throttle refusals waited out.
       resetLedger.assertClean([bootProbe, 'POST /api/v1/session 401', 'POST /api/v1/auth/password-reset 404', ...resetThrottleRefusals]);
-      memberLedger.assertClean([bootProbe, `GET ${membersPath} 401`, ...memberThrottleRefusals]);
+      memberLedger.assertClean([bootProbe, `GET ${membersPath} 401`, `GET ${householdPath} 401`, ...memberThrottleRefusals]);
     } finally {
       await resetContext.close();
     }

@@ -19,7 +19,7 @@ type Routes = Parameters<typeof installFakeServer>[0];
 
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
 const itemId = '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b80';
-const member = { userId: session().userId, login: 'anna', role: 'admin' as const };
+const member = { userId: session().userId, login: 'anna', role: 'admin' as const, signInMethods: { password: true, oidc: false }, passwordReset: null };
 const problem = (status: number) => json(status, { type: 'about:blank', title: 'Unavailable', status });
 const loadedItem: Item = {
   id: itemId, subjectId: 's-1', responsibleUserId: null, title: 'Renew passport', notes: null, attentionOn: null, recurrence: null,

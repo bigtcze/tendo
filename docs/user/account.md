@@ -1,10 +1,10 @@
 # Your account and sign-in
 
-Choose **Account** in the household navigation to open **Your account** and see which login you are signed in with. On phones and tablets, household destinations are in a bar at the bottom of the screen; on computers they are in a sidebar on the left. To sign out, select your initial at the right of the top bar (on computers it also shows your login) and choose **Sign out**; the same menu says which account you are signed in as and opens **Account settings**. If your session ends, Tendo returns you to sign-in and says so; unsaved drafts are not kept.
+Choose **Account** in the household navigation to open **Your account**. It shows the login you are signed in with and, for a password or single sign-on sign-in, the sign-in method you used. On phones and tablets, household destinations are in a bar at the bottom of the screen; on computers they are in a sidebar on the left. To sign out, select your initial at the right of the top bar (on computers it also shows your login) and choose **Sign out**; the same menu says which account you are signed in as and opens **Account settings**. If your session ends, Tendo returns you to sign-in and says so; unsaved drafts are not kept.
 
 ## Changing your password
 
-In **Your account** you can replace the password you sign in with. Tendo asks for the password you use now and for the new one. The new password must be 15 to 128 characters.
+In **Your account**, under **Sign-in and security**, select **Change password** to open the form inside that row. Tendo asks for the password you use now and for the new one. The new password must be 15 to 128 characters. Select **Save new password** to change it, or **Cancel** to close the form without changing anything.
 
 After the change, every other browser and device signed in to your account is signed out and has to sign in again with the new password. The browser where you made the change stays signed in. The same happens when an administrator resets your password through a reset link, or when whoever runs your Tendo installation sets a new password for you from the host.
 
@@ -12,11 +12,7 @@ You can only change your password from a session you started with that password.
 
 If you no longer remember your current password, changing it here is not possible: ask an administrator for a reset link (see [Household members and invitations](household-members.md#reset-a-password-administrators)), or ask whoever runs your Tendo installation to set a new password from the host.
 
-## Household
-
-**Your account** has a **Household** section that names the household you are looking at now and offers **Leave household**. This is where a member who is not an administrator leaves, and it works for administrators too.
-
-Leaving gives up access to everything in that household: your items stay there with no one responsible for them, completed items stay in the history, and invitations you sent and password reset links involving you in that household stop working. You keep your other households and your account keeps working; if you belong to no other household, Tendo explains that you can join one with an invitation. The last administrator of a household cannot leave; make someone else an administrator first. See [Remove someone or leave the household](household-members.md#remove-someone-or-leave-the-household).
+Household membership is managed on **Members**, not here. To leave a household, use your own row on **Members** and select **Leave household** (see [Remove someone or leave the household](household-members.md#remove-someone-or-leave-the-household)).
 
 ## Connect an AI app
 
@@ -57,7 +53,7 @@ If whoever runs your Tendo installation has switched AI apps off, your connected
 
 ## Appearance and language
 
-In **Your account**, choose **Appearance** to match this device, or select **Light** or **Dark**. The explicit choice is saved in this browser only. Under **Language**, choose English or Čeština; you can also change the language in the footer.
+Under **Preferences** in **Your account**, **Appearance** matches this device, or you can select **Light** or **Dark**. The explicit choice is saved in this browser only. **Language** lets you choose English or Čeština; you can also change the language in the footer.
 
 ## Sign in with your identity provider
 

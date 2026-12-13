@@ -923,9 +923,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         await expect(memberPage.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
         await memberPage.goto('/members'); await expect(memberPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
         await expect(memberPage.getByRole('main').getByRole('region', { name: en['members.list.title'] }).getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').first()).toBeVisible();
-        await expect(memberPage.getByRole('main').getByRole('region', { name: en['members.help.title'] }).getByRole('heading', { name: en['members.help.title'] })).toBeVisible();
         if (width === 390 || width === 1440) {
-          await expect(memberPage.getByRole('main').getByText(en['members.help.body'], { exact: true })).toBeVisible();
           await expect(memberPage.getByRole('main').getByRole('button', { name: en['members.invite.action'], exact: true })).toHaveCount(0);
           await expect(memberPage.getByRole('main').getByRole('heading', { name: en['members.invitations.title'] })).toHaveCount(0);
         }
@@ -934,8 +932,6 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
           await memberPage.goto('/'); await memberPage.evaluate(() => localStorage.setItem('tendo.locale', 'cs')); await memberPage.reload();
           await memberPage.goto('/members'); await expect(memberPage.getByRole('heading', { level: 1, name: cs['members.title'] })).toBeVisible();
           await expect(memberPage.getByRole('main').getByRole('region', { name: cs['members.list.title'] }).getByRole('list', { name: cs['members.list.title'] }).getByRole('listitem').first()).toBeVisible();
-          await expect(memberPage.getByRole('main').getByRole('heading', { name: cs['members.help.title'] })).toBeVisible();
-          await expect(memberPage.getByRole('main').getByText(cs['members.help.body'], { exact: true })).toBeVisible();
           await expect(memberPage.getByRole('main').getByRole('button', { name: cs['members.invite.action'], exact: true })).toHaveCount(0);
           await expect(memberPage.getByRole('main').getByRole('heading', { name: cs['members.invitations.title'] })).toHaveCount(0);
           await capture(memberPage, join(dir, `audit-members-non-owner-cs-${width}.png`));
@@ -950,7 +946,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         await page.goto('/');
         await page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.account'], exact: true }).click();
         await expect(page.getByRole('heading', { name: en['account.title'] })).toBeVisible();
-        await expect(page.getByText(en['account.signedInAs'].replace('{login}', 'audit_owner'), { exact: true })).toBeVisible();
+        await expect(page.locator('[data-account-identity]')).toContainText('audit_owner');
         await capture(page, join(dir, `audit-account-en-${width}.png`));
       }
       await page.setViewportSize({ width: 640, height: 900 }); await page.goto('/');

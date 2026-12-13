@@ -80,9 +80,6 @@ export function renderInstallation(props: Props, install: InstallHandoffState) {
   if (route.kind === 'adminHouseholds') return householdList();
   const accountSection = renderAccountSections(route, shared, session.userId, navigation);
   if (accountSection) return accountSection;
-  if (route.kind === 'admin') {
-    return session.instanceAdmin && !session.defaultHouseholdId ? householdList() : null;
-  }
   if (route.kind !== 'adminHousehold') return null;
   return renderInstallationHousehold(props, install, shared, route.householdId);
 }

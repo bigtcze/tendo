@@ -1,11 +1,11 @@
 import { createContext, useContext, useId, useRef, useState } from 'react';
 import { useI18n, type MessageKey } from '../i18n';
-import { useViewerRole } from './HouseholdData';
 import { NavIcon, type NavIconRoute } from './NavIcons';
 import { NavLink } from './NavLink';
 import type { ItemOrigin } from './useAppNavigation';
 import { useDismiss } from './useDismiss';
 
+/** `admin` is the installation Admin center's highlight; `/admin` itself is only an address that lands elsewhere. */
 export type HouseholdRoute = 'home' | 'allItems' | 'people' | 'members' | 'account' | 'admin' | 'item';
 export type NavigationActions = {
   home: () => void;
@@ -14,9 +14,7 @@ export type NavigationActions = {
   people: () => void;
   members: () => void;
   account: () => void;
-  /** The household Admin center. */
-  admin: () => void;
-  /** The installation-wide household list of the Admin center; the target of an account without the household role. */
+  /** The installation-wide household list of the Admin center, the only Admin center there is. */
   adminHouseholds: () => void;
   /** Every account of the installation, the other installation-wide section of the Admin center. */
   adminAccounts: () => void;
@@ -57,18 +55,16 @@ const ARCHIVE: LinkSpec = { key: 'archive', run: 'archive', href: '/items?status
 const PEOPLE: LinkSpec = { key: 'people', run: 'people', href: '/people', icon: 'people', label: 'nav.people', compactLabel: 'nav.compact.people', name: 'home.people' };
 const MEMBERS: LinkSpec = { key: 'members', run: 'members', href: '/members', icon: 'members', label: 'nav.members', name: 'home.members' };
 const ACCOUNT: LinkSpec = { key: 'account', run: 'account', href: '/account', icon: 'account', label: 'nav.account', name: 'home.account' };
-const ADMIN: LinkSpec = { key: 'admin', run: 'admin', href: '/admin', icon: 'admin', label: 'nav.admin', name: 'nav.admin' };
 /**
- * One Admin center entry, one highlight: an administrator of this household opens its accounts, while the
- * installation grant (alone or besides a member role) opens the installation-wide household list.
+ * The Admin center is installation-wide only: the household's own accounts are managed on Members, by its
+ * administrators, so this entry exists for the installation grant alone and always opens the household list.
  */
 const ADMIN_HOUSEHOLDS: LinkSpec = {
   key: 'admin', run: 'adminHouseholds', href: '/admin/households', icon: 'admin',
   label: 'nav.adminInstallation', name: 'nav.adminInstallation',
 };
 
-function adminEntry(role: 'admin' | 'member' | null, instanceAdmin: boolean): LinkSpec[] {
-  if (role === 'admin') return [ADMIN];
+function adminEntry(instanceAdmin: boolean): LinkSpec[] {
   return instanceAdmin ? [ADMIN_HOUSEHOLDS] : [];
 }
 
@@ -141,12 +137,11 @@ function MoreButton({ open, current, panelId, onToggle, buttonRef }: {
  * The phone bar keeps the five everyday destinations (Home, Items, People, Account and More); Archive,
  * Members and the Admin center live in the More sheet, so Archive has a phone entry without cramping the bar.
  * Every tab, row and sheet link is a full 44 px target.
- * The viewer's own role and installation grant only decide whether the Admin center entry is offered, and which
- * center it opens; every admin request is re-authorized.
+ * The installation grant alone decides whether the Admin center entry is offered; every admin request is
+ * re-authorized.
  */
 export function HouseholdNavigation({ rail }: { rail: boolean }) {
   const navigation = useContext(HouseholdNavigationContext);
-  const role = useViewerRole();
   const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
   const panelId = useId();
@@ -154,7 +149,7 @@ export function HouseholdNavigation({ rail }: { rail: boolean }) {
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   useDismiss(moreOpen, () => setMoreOpen(false), rootRef, moreButtonRef);
   if (!navigation) return null;
-  const admin = adminEntry(role, navigation.instanceAdmin);
+  const admin = adminEntry(navigation.instanceAdmin);
 
   if (!navigation.household) {
     return <nav aria-label={t('nav.label')} className={NAV_BAR}>

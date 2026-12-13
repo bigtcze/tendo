@@ -28,11 +28,11 @@ The list shows one page at a time. Use **Next page**, **Previous page** and **Fi
 
 ## Rename or change the type
 
-Each active entry offers **See items**, which opens **All items** filtered to that person or thing, and **Edit**. Choose **Edit**, change the name or type, then choose **Save**. To move the entry out of the active list, choose **Archive** inside the edit dialog. Tendo shows a notice and offers **Undo**; no confirmation is needed. If someone else changed the same entry a moment earlier, Tendo shows the latest version so you can check it and save again.
+Select an entry's name to open **All items** filtered to that person or thing. Each active entry also has a **⋯** button at the end of its row, named for that entry, which opens a menu with **Edit** and **Archive**. Choose **Edit**, change the name or type, then choose **Save**. A household member's entry offers only **Edit**, because it can't be archived while the member is in the household. If someone else changed the same entry a moment earlier, Tendo shows the latest version so you can check it and save again.
 
 ## Archive and restore
 
-Archiving an entry does not delete it. Choose **Archive** inside its **Edit** dialog; Tendo shows a notice and offers **Undo**, without a confirmation step.
+Archiving an entry does not delete it. Choose **Archive** from the entry's actions menu. Tendo shows a notice and offers **Undo**, without a confirmation step.
 
 To see archived entries, select **Show archived**. Select **Restore** next to an entry to bring it back, then **Back to the list** to return.
 

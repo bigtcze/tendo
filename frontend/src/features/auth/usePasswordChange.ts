@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { changePassword } from './passwordChangeApi';
 import { changeProblem, fieldFailure, type ChangeFailure } from './passwordChangeModel';
 import type { Session } from './sessionApi';
@@ -55,6 +55,16 @@ export function usePasswordChange({ signInMethod, onChanged, onSignedOut, onRefu
     if (field === 'confirm') confirmRef.current?.focus();
   }
 
+  /** Empties the entries and the last refusal, so a closed form keeps no typed password and no stale message. */
+  // Stable across renders, so an effect that depends on it runs only when it is meant to.
+  const reset = useCallback(() => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirm('');
+    setFailure(null);
+    setSuccess(false);
+  }, []);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pendingRef.current || signInMethod !== 'password') return;
@@ -88,6 +98,6 @@ export function usePasswordChange({ signInMethod, onChanged, onSignedOut, onRefu
 
   return {
     currentPassword, setCurrentPassword, newPassword, setNewPassword, confirm, setConfirm,
-    failure, success, pending, currentRef, newRef, confirmRef, submit,
+    failure, success, pending, currentRef, newRef, confirmRef, submit, reset,
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { householdNavRoute, readRoute } from './routes';
+import { adminLanding, householdNavRoute, readRoute, resolveAdminRoute } from './routes';
 
 const householdId = '0198a2f0-0000-7000-8000-000000000002';
 
@@ -76,7 +76,8 @@ describe('householdNavRoute', () => {
     [{ kind: 'people' }, true, 'people'],
     [{ kind: 'members' }, true, 'members'],
     [{ kind: 'account' }, true, 'account'],
-    [{ kind: 'admin' }, true, 'admin'],
+    // `/admin` is resolved to a real screen before the nav is drawn; the address itself is never highlighted.
+    [{ kind: 'admin' }, true, 'home'],
     [{ kind: 'login' }, true, 'home'],
     [{ kind: 'notFound' }, true, 'home'],
     [{ kind: 'invite' }, true, 'home'],
@@ -104,5 +105,30 @@ describe('householdNavRoute', () => {
     [{ kind: 'adminAccountAiApps', userId: householdId }, false, 'admin'],
   ] as const)('marks the single Admin center entry current for %o', (route, hasHousehold, expected) => {
     expect(householdNavRoute(route, hasHousehold)).toBe(expected);
+  });
+});
+
+describe('/admin landing', () => {
+  // One routing regression test per case: where the old Admin center address lands, decided before anything renders.
+  // The household role does not change the landing: a member and a household administrator both have a household.
+  it('sends a household member or household administrator with a current household to Members', () => {
+    expect(resolveAdminRoute({ kind: 'admin' }, { instanceAdmin: false, defaultHouseholdId: householdId })).toEqual({ kind: 'members' });
+    expect(adminLanding(false, true)).toEqual({ path: '/members', route: { kind: 'members' } });
+  });
+
+  it('sends an installation administrator with a household to the installation households list, even when also a household administrator', () => {
+    // The installation grant wins over the household view: the installation list is the wider Admin center.
+    expect(resolveAdminRoute({ kind: 'admin' }, { instanceAdmin: true, defaultHouseholdId: householdId })).toEqual({ kind: 'adminHouseholds' });
+    expect(adminLanding(true, true)).toEqual({ path: '/admin/households', route: { kind: 'adminHouseholds' } });
+  });
+
+  it('sends an installation administrator without a household to the installation households list', () => {
+    expect(resolveAdminRoute({ kind: 'admin' }, { instanceAdmin: true, defaultHouseholdId: null })).toEqual({ kind: 'adminHouseholds' });
+    expect(adminLanding(true, false)).toEqual({ path: '/admin/households', route: { kind: 'adminHouseholds' } });
+  });
+
+  it('sends an account with no household and no grant to Home', () => {
+    expect(resolveAdminRoute({ kind: 'admin' }, { instanceAdmin: false, defaultHouseholdId: null })).toEqual({ kind: 'home' });
+    expect(adminLanding(false, false)).toEqual({ path: '/', route: { kind: 'home' } });
   });
 });

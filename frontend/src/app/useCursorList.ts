@@ -30,9 +30,23 @@ export type CursorListOptions<T> = {
   onSignedOut: () => void;
   onForbidden?: () => void;
   notFound?: NotFoundPolicy;
+  /**
+   * Opt-in: a failed page drops the pending focus target, so the list heading never takes focus after a failure and the
+   * focus the reader has stays where it is (the Members list's behavior). Off by default, which keeps the installation
+   * lists exactly as they were.
+   */
+  dropFocusOnPageFailure?: boolean;
   /** The row identity a replacement matches; only rows the list itself already holds are replaced. */
   keyOf: (item: T) => string;
 };
+
+/**
+ * The focus target after a failed page. A screen-ending refusal always drops it; a retryable failure drops it only for
+ * lists that opt in, so the installation lists keep their focus as they always have.
+ */
+function focusAfterFailure(current: HTMLElement | null, endsScreen: boolean, dropFocusOnPageFailure: boolean): HTMLElement | null {
+  return endsScreen || dropFocusOnPageFailure ? null : current;
+}
 
 /** Both request guards advance when the screen goes away, so nothing late lands in a list nobody is looking at. */
 function useRequestGuards(mountedRef: RefObject<boolean>, generationRef: RefObject<number>, pageGenerationRef: RefObject<number>) {
@@ -47,7 +61,7 @@ function useRequestGuards(mountedRef: RefObject<boolean>, generationRef: RefObje
  * already on screen, and the quiet reload of the current page (or of the nearest earlier page that still has rows). An authoritative refusal empties the list;
  * `forbidden` then runs the caller's session re-read so a stale navigation hint corrects itself.
  */
-function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryable', keyOf }: CursorListOptions<T>) {
+function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryable', dropFocusOnPageFailure = false, keyOf }: CursorListOptions<T>) {
   const [items, setItems] = useState<T[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [stack, setStack] = useState<string[]>([]);
@@ -116,9 +130,9 @@ function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryab
     setBusy(false);
     if (page.kind !== 'ok') {
       // An authoritative refusal still ends the screen; anything else keeps the current page and offers a retry.
-      const endsScreen = page.kind === 'forbidden' || page.kind === 'unauthenticated'
-        || (page.kind === 'notFound' && notFound === 'authoritative');
-      if (endsScreen) { pageFocusRef.current = null; fail(page); } else { setPageFailure({ ...target, stepBack }); }
+      const endsScreen = page.kind === 'forbidden' || page.kind === 'unauthenticated' || (page.kind === 'notFound' && notFound === 'authoritative');
+      pageFocusRef.current = focusAfterFailure(pageFocusRef.current, endsScreen, dropFocusOnPageFailure);
+      if (endsScreen) fail(page); else setPageFailure({ ...target, stepBack });
       return;
     }
     if (stepBack && page.items.length === 0 && page.nextCursor === null && target.stack.length > 0) {

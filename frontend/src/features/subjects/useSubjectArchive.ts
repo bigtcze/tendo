@@ -5,7 +5,6 @@ import { insertById, type Editing, type Notice } from './subjectsModel';
 export function useSubjectArchive(ctx: {
   householdId: string; showArchived: boolean; loadingMore: boolean; mutationPending: boolean; adding: boolean;
   editing: Editing | null; busy: MutableRefObject<boolean>; generation: MutableRefObject<number>;
-  closeEditing: (id: string) => void;
   guarded: (id: string, work: () => Promise<void>) => Promise<void>; gone: () => void; changedMeanwhile: () => void;
   archivePage: MutableRefObject<number | null>; pageLoad: MutableRefObject<number>;
   setNotice: Dispatch<SetStateAction<Notice | null | undefined>>; setActionFailed: Dispatch<SetStateAction<boolean>>;
@@ -16,11 +15,8 @@ export function useSubjectArchive(ctx: {
 }) {
   function changeArchived(subject: Subject, archived: boolean, isUndo: boolean) {
     if (ctx.loadingMore || ctx.mutationPending || ctx.adding || ctx.busy.current) return;
-    // Archiving starts from the open edit dialog of that same subject; Restore (archived view) and Undo
-    // run with no editor open.
-    const fromEditor = archived && !isUndo;
-    if (fromEditor ? ctx.editing?.subject.id !== subject.id : ctx.editing !== null) return;
-    if (fromEditor) ctx.closeEditing(subject.id);
+    // Archive, Restore and Undo all start from a row at rest, so none of them runs while an editor is open.
+    if (ctx.editing !== null) return;
     const started = ctx.generation.current;
     if (!isUndo) ctx.archivePage.current = ctx.pageLoad.current;
     void ctx.guarded(subject.id, async () => {
@@ -54,7 +50,7 @@ export function useSubjectArchive(ctx: {
       else {
         ctx.setActionFailed(true);
         if (isUndo) ctx.noticeRef.current?.focus();
-        else if (fromEditor) ctx.focusKey.current = `row:${subject.id}`;
+        else if (archived) ctx.focusKey.current = `row:${subject.id}`;
       }
     });
   }

@@ -91,27 +91,33 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('account page is a stack of flat sections', () => {
-  it('separates identity, password, admin and preferences with a top rule and h2 titles', async () => {
+describe('account page is an identity summary and two groups', () => {
+  it('groups sign-in and security, then preferences, each under one h2 with one rule between them', async () => {
     installFakeServer(signedInRoutes());
     open('/account');
     await screen.findByRole('heading', { level: 1, name: 'Your account' });
-    // The admin section renders once the household role is known; it is not part of the static account data.
-    await screen.findByRole('heading', { level: 2, name: 'Admin center' });
+    await screen.findByRole('heading', { level: 3, name: 'Password' });
     const main = screen.getByRole('main');
-    for (const id of ['account-identity-heading', 'account-password-heading', 'account-admin-heading', 'account-appearance-heading', 'account-language-heading']) {
+    for (const id of ['account-security-heading', 'account-preferences-heading']) {
       const section = main.querySelector(`section[aria-labelledby="${id}"]`);
-      if (!section) throw new Error(`missing Account section ${id}`);
+      if (!section) throw new Error(`missing Account group ${id}`);
       expect(section.classList.contains('rounded-2xl'), `${id} is not a rounded card`).toBe(false);
       expect(section.classList.contains('bg-raised'), `${id} is not a raised card`).toBe(false);
-      expect(section.classList.contains('border-t'), `${id} separated by a top rule`).toBe(true);
-      expect(section.classList.contains('border-line'), `${id} uses the shared rule colour`).toBe(true);
       const title = section.querySelector(`h2#${id}`);
-      if (!title) throw new Error(`missing Account section title ${id}`);
+      if (!title) throw new Error(`missing Account group title ${id}`);
       expect(title.classList.contains('text-h2'), `${id} title uses the Members title scale`).toBe(true);
       expect(title.classList.contains('text-lg'), `${id} title is not the old card title`).toBe(false);
       expect(title.classList.contains('font-bold'), `${id} title is not the old card weight`).toBe(false);
     }
+    // One rule separates the groups; none sits inside them.
+    const security = main.querySelector('section[aria-labelledby="account-security-heading"]');
+    const preferences = main.querySelector('section[aria-labelledby="account-preferences-heading"]');
+    expect(security?.classList.contains('border-t'), 'no rule above the first group').toBe(false);
+    expect(preferences?.classList.contains('border-t'), 'one rule above preferences').toBe(true);
+    expect(main.querySelectorAll('section[aria-labelledby="account-preferences-heading"] .border-t')).toHaveLength(0);
+    // Appearance and Language are rows of the Preferences group, each with its own title.
+    expect(within(preferences as HTMLElement).getByRole('heading', { level: 3, name: 'Appearance' })).toBeVisible();
+    expect(within(preferences as HTMLElement).getByRole('heading', { level: 3, name: 'Language' })).toBeVisible();
   });
 
   it('mounts AI apps and then connected apps after the household stack, as the last sections of the page', async () => {
@@ -137,27 +143,32 @@ describe('account page is a stack of flat sections', () => {
     const connected = await screen.findByRole('heading', { level: 2, name: 'Connected apps' });
     const section = connected.closest('section');
     if (!section) throw new Error('connected apps section missing');
-    const householdSection = (await screen.findByRole('heading', { level: 2, name: 'Household' })).closest('section');
-    if (!householdSection) throw new Error('household section missing');
     const aiApps = (await screen.findByRole('heading', { level: 2, name: 'AI apps' })).closest('section');
     if (!aiApps) throw new Error('AI apps section missing');
-    // Household is the last section of the spaced stack; AI apps follows it, and connected apps closes the page.
-    expect(householdSection.parentElement?.lastElementChild).toBe(householdSection);
-    expect(householdSection.parentElement?.nextElementSibling).toBe(aiApps);
+    // The two groups come first; AI apps follows them, and connected apps closes the page.
+    const preferences = screen.getByRole('main').querySelector('section[aria-labelledby="account-preferences-heading"]');
+    if (!preferences) throw new Error('preferences group missing');
+    expect(aiApps.previousElementSibling).toBe(preferences.parentElement);
     expect(aiApps.nextElementSibling).toBe(section);
     expect(aiApps.classList.contains('border-t'), 'AI apps separated by the shared top rule').toBe(true);
     expect(section.classList.contains('border-t'), 'separated by the shared top rule').toBe(true);
   });
 
-  it('states the signed-in login as text without an avatar tile in main', async () => {
+  it('summarises the identity with the login, its initial and the sign-in method, without an extra sign-in heading', async () => {
     installFakeServer(signedInRoutes());
     open('/account');
-    const title = await screen.findByRole('heading', { level: 2, name: 'Your sign-in' });
-    const section = title.closest('section');
-    if (!section) throw new Error('identity section missing');
-    expect(section).toHaveTextContent('You’re signed in as anna.');
-    expect(section.querySelector('[aria-hidden="true"]'), 'no decorative avatar tile').toBeNull();
-    expect(section.querySelector('.rounded-full, .rounded-xl'), 'no initial tile beside the login').toBeNull();
+    await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    const main = screen.getByRole('main');
+    expect(within(main).queryByRole('heading', { name: 'Your sign-in' })).not.toBeInTheDocument();
+    const identity = main.querySelector<HTMLElement>('[data-account-identity]');
+    if (!identity) throw new Error('identity summary missing');
+    expect(identity).toHaveTextContent('anna');
+    expect(identity).toHaveTextContent('Signed in with a password');
+    // The initial is decorative: the login is the accessible text, and the avatar carries no name of its own.
+    const initial = identity.querySelector('[data-member-initial]');
+    if (!initial) throw new Error('identity initial missing');
+    expect(initial).toHaveAttribute('aria-hidden', 'true');
+    expect(initial).toHaveAttribute('data-member-initial', 'A');
   });
 });
 

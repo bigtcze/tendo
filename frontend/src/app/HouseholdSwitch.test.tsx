@@ -85,7 +85,9 @@ describe('household switcher', () => {
     expect(within(panel).getByText('Active household')).toBeVisible();
     // The only membership is the current row: the panel stays the selector it has always been.
     expect(within(panel).queryAllByRole('button')).toHaveLength(0);
-    expect(within(panel).getByRole('link', { name: 'Admin center' })).toHaveAttribute('href', '/admin');
+    // A household administrator's row is the Members page, where the household's people are managed.
+    expect(within(panel).getByRole('link', { name: 'Members' })).toHaveAttribute('href', '/members');
+    expect(within(panel).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
   });
 
   it('keeps the member copy in the panel of a household without an administrator role', async () => {

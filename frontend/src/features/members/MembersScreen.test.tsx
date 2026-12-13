@@ -5,13 +5,17 @@ import { App } from '../../app/App';
 import { MembersScreen } from './MembersScreen';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, emptyHome, household, installFakeServer, json, session, type RecordedRequest } from '../../test/fakeServer';
+import { chooseRowAction } from '../../test/accountRows';
 
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
 const page = (items: unknown[]) => json(200, { items, nextCursor: null });
 const members = (role = 'admin') => [{ userId: session().userId, login: 'anna', role }, { userId: 'other', login: 'petr', role: 'member' }];
+// The accounts API carries the same people plus each one's sign-in methods (the admin view reads it).
+const accountRows = (rows: Array<{ userId: string; login: string; role: string }>) => rows.map((member) => ({ ...member, signInMethods: { password: true, oidc: false }, passwordReset: null }));
+const accounts = (role = 'admin') => accountRows(members(role));
 const invitation = (id: string, status = 'pending') => ({ id, status, createdAt: '2026-01-01T00:00:00Z', expiresAt: '2026-01-08T00:00:00Z' });
 function renderApp() { return render(<I18nProvider><App /></I18nProvider>); }
-function defaults() { return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), ...emptyHome, [`GET ${base}/members`]: page(members()), [`GET ${base}/invitations`]: page([]) }; }
+function defaults(): Record<string, Parameters<typeof installFakeServer>[0][string]> { return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), ...emptyHome, [`GET ${base}/members`]: page(members()), [`GET ${base}/accounts`]: page(accounts()), [`GET ${base}/invitations`]: page([]) }; }
 const problem = (status: number, extra: Record<string, unknown> = {}) => json(status, { type: 'about:blank', title: 'x', status, ...extra });
 // Home reads members in a passive effect. If the Members click lands before that effect has run, React flushes it
 // after openMembers' pushState, so Home's read is recorded with documentPath '/members' and miscounted as discovery.
@@ -29,8 +33,6 @@ describe('members and invitations', () => {
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     expect(await screen.findByText('Administrators can invite people and manage invitations; members can use the household.')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Need to invite someone?' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Ask a household administrator to send them an invite link.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create invite link' })).toBeVisible();
     const memberList = screen.getByRole('list', { name: 'Members' });
     expect(within(memberList).getAllByRole('listitem')).toHaveLength(2);
@@ -65,7 +67,7 @@ describe('members and invitations', () => {
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     const onSignedOut = vi.fn();
     installFakeServer({ ...defaults(), [`GET ${base}/members`]: () => pending });
-    const view = render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} /></I18nProvider>);
+    const view = render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
     view.unmount();
     await act(async () => { release(problem(401)); await pending; });
     expect(onSignedOut).not.toHaveBeenCalled();
@@ -75,16 +77,16 @@ describe('members and invitations', () => {
     const fake = installFakeServer(defaults()); renderApp();
     expect(await screen.findByRole('link', { name: 'Household members' })).toHaveAttribute('href', '/members');
     await userEvent.click(screen.getByRole('link', { name: 'Household members' }));
-    const memberList = within(screen.getByRole('list', { name: 'Members' }));
+    const memberList = within(await screen.findByRole('region', { name: 'Members' }));
     const rows = memberList.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('anna (you)');
     expect(rows[0]).toHaveTextContent('Administrator');
     expect(rows[1]).toHaveTextContent('petr');
     expect(rows[1]).toHaveTextContent('Member');
-    // No avatar tile: the login and its role are the whole row, so nothing decorative precedes the name.
-    expect(rows[0].querySelector('[data-member-avatar]')).toBeNull();
-    expect(rows[0].firstElementChild).toHaveAttribute('data-member-login');
+    // The admin row carries its login and role as data hooks; a decorative initial precedes the name.
+    expect(rows[0].querySelector('[data-account-login]')).toHaveTextContent('anna');
+    expect(rows[0].querySelector('[data-account-role]')).toHaveTextContent('Administrator');
     expect(fake.requests.some((r) => r.method === 'GET' && r.path === `${base}/members`)).toBe(true);
   });
 
@@ -100,12 +102,12 @@ describe('members and invitations', () => {
     expect(list).toHaveClass('divide-y', 'divide-line');
     expect(list.className).not.toMatch(/rounded-2xl|bg-raised/);
     const rows = within(list).getAllByRole('listitem');
-    const role = within(rows[0]!).getByText('Administrator');
-    expect(role).toHaveClass('text-meta', 'text-muted');
-    expect(role.classList.contains('rounded-full')).toBe(false);
-    expect(role.classList.contains('bg-sand')).toBe(false);
-    expect(rows[0]!.querySelector('[data-member-avatar]')).toBeNull();
-    expect(rows[0]!.querySelector('[data-member-login]')).toHaveTextContent('anna (you)');
+    const role = rows[0]!.querySelector('[data-account-role]');
+    expect(role).toHaveTextContent('Administrator');
+    expect(role!.classList.contains('rounded-full')).toBe(false);
+    expect(role!.classList.contains('bg-sand')).toBe(false);
+    expect(rows[0]!.querySelector('[data-account-login]')).toHaveTextContent('anna');
+    expect(rows[0]!).toHaveTextContent('anna (you)');
   });
 
   it('opens the invite area as a plain section instead of a card inside a card', async () => {
@@ -139,21 +141,157 @@ describe('members and invitations', () => {
     expect(within(row).getByRole('button', { name: 'Revoke' })).toBeVisible();
   });
 
-  it('explains the member-only view without a tinted card', async () => {
+  it('admin view shows the accounts list, the invitations and the household settings, in that order', async () => {
+    installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: page([invitation('one')]) });
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const accountsList = await within(await screen.findByRole('region', { name: 'Members' })).findByRole('list', { name: 'Members' });
+    expect(within(accountsList).getAllByRole('listitem')).toHaveLength(2);
+    const invitations = await screen.findByRole('region', { name: 'Invite someone' });
+    const settings = await screen.findByRole('heading', { name: 'Household settings' });
+    // The accounts come first, then the invitations, then the settings.
+    expect(accountsList.compareDocumentPosition(invitations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(invitations.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // One status host on the page: the admin view adds no notice region of its own.
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it('member view shows no accounts data, invitations or settings, and the own row carries Leave', async () => {
+    const routes = defaults();
+    routes[`GET ${base}/members`] = page(members('member'));
+    const fake = installFakeServer(routes);
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const list = await screen.findByRole('list', { name: 'Members' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    // The member view reads the flat member list only: no account rows, no menus, no sign-in data.
+    expect(list.querySelector('[data-account-login]')).toBeNull();
+    expect(list.querySelector('button[aria-controls]')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Invite someone' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Household settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
+    // Only the viewer's own row carries Leave.
+    expect(within(rows[0]!).getByRole('button', { name: 'Leave household' })).toBeVisible();
+    expect(within(rows[1]!).queryByRole('button', { name: 'Leave household' })).not.toBeInTheDocument();
+    expect(fake.requests.some((r) => r.path === `${base}/invitations`)).toBe(false);
+  });
+
+  it('a member who leaves from the own row sees the outcome on the one status host, and lands on Home', async () => {
+    let current = session();
+    const routes = defaults();
+    routes['GET /api/v1/session'] = () => json(200, current);
+    routes[`GET ${base}`] = json(200, { ...household, viewerRole: 'member', viewerMembershipVersion: 2 });
+    routes[`GET ${base}/members`] = page(members('member'));
+    routes[`DELETE ${base}/accounts/${session().userId}`] = () => { current = session(false); return json(204); };
+    const fake = installFakeServer(routes);
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const list = await screen.findByRole('list', { name: 'Members' });
+    await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    const notice = await screen.findByText('You left Veselí. You’re not in a household now — join one with an invitation.');
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(fake.requests.find((request) => request.method === 'DELETE')?.headers.get('If-Match')).toBe('"2"');
+  });
+
+  it('a member whose membership changed elsewhere keeps Leave on the page and speaks the refusal once', async () => {
+    const routes = defaults();
+    routes[`GET ${base}`] = json(200, { ...household, viewerRole: 'member', viewerMembershipVersion: 3 });
+    routes[`GET ${base}/members`] = page(members('member'));
+    routes[`DELETE ${base}/accounts/${session().userId}`] = json(412, { type: 'about:blank', title: 'Precondition Failed', status: 412, code: 'precondition_failed' });
+    const fake = installFakeServer(routes);
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const list = await screen.findByRole('list', { name: 'Members' });
+    await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
+
+    const notice = await screen.findByText('Your membership changed elsewhere. Try again.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' })).toBeEnabled();
+    expect(fake.requests.find((request) => request.method === 'DELETE')?.headers.get('If-Match')).toBe('"3"');
+  });
+
+  it('dismissing the Leave confirmation sends nothing and keeps the membership', async () => {
+    const routes = defaults();
+    routes[`GET ${base}`] = json(200, { ...household, viewerRole: 'member' });
+    routes[`GET ${base}/members`] = page(members('member'));
+    const fake = installFakeServer(routes);
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    const list = await screen.findByRole('list', { name: 'Members' });
+    await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' })).toBeEnabled();
+    expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
+  });
+
+  it('an admin_required refusal from the accounts list falls back to the member view and refreshes the household', async () => {
+    let householdReads = 0;
+    let accountReads = 0;
+    // The stale hint says administrator until the accounts list refuses; the re-discovery then sees a member.
+    let refused = false;
+    const fake = installFakeServer({
+      ...defaults(),
+      [`GET ${base}`]: () => { householdReads += 1; return json(200, household); },
+      [`GET ${base}/members`]: () => page(refused ? members('member') : members()),
+      [`GET ${base}/accounts`]: () => { accountReads += 1; refused = true; return problem(403, { code: 'admin_required' }); },
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Invite someone' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Household settings' })).not.toBeInTheDocument();
+    expect(accountReads).toBeGreaterThanOrEqual(1);
+    // The refusal re-reads the household so its stale role hint corrects itself; that read follows the accounts refusal.
+    await waitFor(() => expect(householdReads).toBeGreaterThanOrEqual(2));
+    expect(fake.requests.filter((r) => r.path === `${base}/members`).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('demoting yourself on the Members page speaks the closed-admin notice and shows the member view', async () => {
+    const viewer = members();
+    let demoted = false;
+    const memberRows = () => (demoted ? members('member') : viewer);
+    installFakeServer({
+      ...defaults(),
+      [`GET ${base}/members`]: () => page(memberRows()),
+      [`GET ${base}/accounts`]: () => (demoted ? problem(403, { code: 'admin_required' }) : json(200, { items: accounts(), nextCursor: null })),
+      [`GET ${base}/accounts/${session().userId}`]: json(200, accounts()[0], { ETag: '"4"' }),
+      [`PATCH ${base}/accounts/${session().userId}`]: () => { demoted = true; return json(200, { ...accounts()[0], role: 'member' }, { ETag: '"5"' }); },
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    await screen.findByRole('region', { name: 'Members' });
+    await chooseRowAction('anna', 'Make member');
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
+    expect(await screen.findByText('You’re now a member of this household and no longer have access to manage it.')).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Household settings' })).not.toBeInTheDocument();
+  });
+
+  it('member view has no invite section or help block, only the roles explanation under the list', async () => {
     const routes = defaults();
     routes[`GET ${base}/members`] = page(members('member'));
     installFakeServer(routes);
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    const help = await screen.findByRole('region', { name: 'Need to invite someone?' });
-    expect(help.className).not.toMatch(/rounded-2xl|bg-sand|border/);
-    expect(within(help).getByRole('heading', { name: 'Need to invite someone?' })).toBeVisible();
-    expect(within(help).getByText('Ask a household administrator to send them an invite link.')).toBeVisible();
+    const list = await screen.findByRole('list', { name: 'Members' });
+    expect(await within(list.closest('section')!).findByText('Administrators can invite people and manage invitations; members can use the household.')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Invite someone' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Need to invite someone?' })).not.toBeInTheDocument();
   });
 
   it('retryable list failure announces the error and keeps Retry adjacent', async () => {
     installFakeServer({ ...defaults(), [`GET ${base}/members`]: problem(503) });
-    render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} /></I18nProvider>);
+    render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
     await screen.findByRole('button', { name: 'Try again' });
     const visibleError = await screen.findByRole('alert');
     expect(visibleError).toHaveTextContent('Members could not be loaded. Try again in a moment.');
@@ -175,9 +313,9 @@ describe('members and invitations', () => {
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     installFakeServer({
       ...defaults(),
-      [`GET ${base}/members`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'p2'
-        ? page([{ userId: 'next-member', login: 'next_member', role: 'member' }])
-        : json(200, { items: members(), nextCursor: 'p2' }),
+      [`GET ${base}/accounts`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'p2'
+        ? page(accountRows([{ userId: 'next-member', login: 'next_member', role: 'member' }]))
+        : json(200, { items: accounts(), nextCursor: 'p2' }),
       [`POST ${base}/invitations`]: () => pending,
     });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
@@ -282,8 +420,6 @@ describe('members and invitations', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
     expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Need to invite someone?' })).toBeVisible();
-    expect(screen.getByText('Ask a household administrator to send them an invite link.')).toBeVisible();
     expect(fake.requests.some((request) => request.path === `${base}/invitations` && request.method === 'POST')).toBe(true);
   });
 
@@ -301,16 +437,13 @@ describe('members and invitations', () => {
     installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: problem(403, { code }) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
     expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible(); expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Need to invite someone?' })).toBeVisible();
-    expect(screen.getByText('Ask a household administrator to send them an invite link.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
   });
 
   it('member never requests invitations or sees invite controls', async () => {
     const routes = defaults(); routes[`GET ${base}/members`] = page(members('member')); const fake = installFakeServer(routes);
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    expect(await screen.findByText('Ask a household administrator to send them an invite link.')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Need to invite someone?' })).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument(); expect(fake.requests.some((r) => r.path === `${base}/invitations`)).toBe(false);
   });
 
@@ -326,9 +459,9 @@ describe('members and invitations', () => {
     renderApp(); await openMembersAfterHomeRead(fake);
     expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
     const memberList = screen.getByRole('list', { name: 'Members' });
-    expect(within(memberList).getByText('first_page')).toBeVisible();
+    expect(within(memberList).getByText('anna')).toBeVisible();
+    expect(within(memberList).queryByText('first_page')).not.toBeInTheDocument();
     expect(within(memberList).queryByText('second_page')).not.toBeInTheDocument();
-    expect(within(memberList).queryByText('anna')).not.toBeInTheDocument();
     expect(requests.filter((cursor) => cursor === null || cursor === 'p2' || cursor === 'p3').slice(0, 3)).toEqual([null, 'p2', 'p3']);
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(1);
   });
@@ -348,14 +481,10 @@ describe('members and invitations', () => {
     renderApp();
     await openMembersAfterHomeRead(fake);
     expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Need to invite someone?' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Ask a household administrator to send them an invite link.')).not.toBeInTheDocument();
     expect(routeCursors).toHaveLength(20);
     expect(routeCursors.filter((cursor) => cursor !== null)).toHaveLength(19);
     expect(screen.getByRole('heading', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Invitations' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Need to invite someone?' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Ask a household administrator to send them an invite link.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create invite link' })).toBeVisible();
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(1);
   });
@@ -376,8 +505,6 @@ describe('members and invitations', () => {
     expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Need to invite someone?' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Ask a household administrator to send them an invite link.')).not.toBeInTheDocument();
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeEnabled();
@@ -449,8 +576,8 @@ describe('members and invitations', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
     await screen.findByRole('heading', { level: 1, name: 'Overview' });
     await openMembersAfterHomeRead(fake);
-    expect(await screen.findByRole('heading', { name: 'Need to invite someone?' })).toBeVisible();
-    expect(await screen.findByText('Ask a household administrator to send them an invite link.')).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
     expect(initialMemberCalls).toBe(20);
     expect(within(screen.getByRole('list', { name: 'Members' })).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByText('page_1')).toBeVisible();
@@ -469,10 +596,11 @@ describe('members and invitations', () => {
     const beforeMembersPage = membersRequestsBeforeNavigation.length;
     await userEvent.click(screen.getByRole('link', { name: 'Household members' }));
     expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
+    // The admin list is the accounts list: both accounts render, and no discovery-only row from /members appears.
     const memberList = screen.getByRole('list', { name: 'Members' });
     expect(within(memberList).getByText('petr')).toBeVisible();
-    expect(within(memberList).queryByText('anna')).not.toBeInTheDocument();
-    expect(within(memberList).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(memberList).getByText('anna')).toBeVisible();
+    expect(within(memberList).getAllByRole('listitem')).toHaveLength(2);
     const membersPageRequests = fake.requests.filter((r) => r.method === 'GET' && r.path === `${base}/members`);
     expect(membersPageRequests.slice(beforeMembersPage).map((r) => r.query.get('cursor'))).toEqual([null, 'next']);
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(1);
@@ -594,9 +722,9 @@ describe('members and invitations', () => {
     let memberPageRequests = 0;
     installFakeServer({
       ...defaults(),
-      [`GET ${base}/members`]: (req: RecordedRequest) => req.query.get('cursor') === 'm2'
-        ? (++memberPageRequests === 1 ? membersPending : json(200, { items: [{ userId: 'member2', login: 'member_two', role: 'member' }], nextCursor: null }))
-        : json(200, { items: members(), nextCursor: req.documentPath === '/members' ? 'm2' : null }),
+      [`GET ${base}/accounts`]: (req: RecordedRequest) => req.query.get('cursor') === 'm2'
+        ? (++memberPageRequests === 1 ? membersPending : json(200, { items: accountRows([{ userId: 'member2', login: 'member_two', role: 'member' }]), nextCursor: null }))
+        : json(200, { items: accounts(), nextCursor: 'm2' }),
       [`GET ${base}/invitations`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'i2'
         ? invitationsPending : json(200, { items: [invitation('one')], nextCursor: 'i2' }),
     });
@@ -609,7 +737,7 @@ describe('members and invitations', () => {
     // Both requests are in flight at once; the user last activated invitation paging.
     await userEvent.click(memberNext);
     await userEvent.click(invitationNext);
-    await act(async () => { releaseMembers(json(200, { items: [{ userId: 'member2', login: 'member_two', role: 'member' }], nextCursor: null })); await membersPending; });
+    await act(async () => { releaseMembers(json(200, { items: accountRows([{ userId: 'member2', login: 'member_two', role: 'member' }]), nextCursor: null })); await membersPending; });
     expect(await within(membersSection).findByText('member_two')).toBeVisible();
     // The member result must not pull focus away from the invitation control the user moved to.
     expect(invitationNext).toHaveFocus();
@@ -624,14 +752,14 @@ describe('members and invitations', () => {
     const secondInvitation = invitation('two', 'accepted');
     const fake = installFakeServer({
       ...defaults(),
-      [`GET ${base}/members`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'm2'
-        ? page([{ userId: 'next-member', login: 'next_member', role: 'member' }])
-        : json(200, { items: members(), nextCursor: 'm2' }),
+      [`GET ${base}/accounts`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'm2'
+        ? page(accountRows([{ userId: 'next-member', login: 'next_member', role: 'member' }]))
+        : json(200, { items: accounts(), nextCursor: 'm2' }),
       [`GET ${base}/invitations`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'i2'
         ? page([secondInvitation]) : json(200, { items: [firstInvitation], nextCursor: 'i2' }),
     });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    const membersSection = screen.getByRole('region', { name: 'Members' });
+    const membersSection = await screen.findByRole('region', { name: 'Members' });
     await userEvent.click(within(membersSection).getByRole('button', { name: 'Next page' }));
     expect(await within(membersSection).findByText('next_member')).toBeVisible();
     expect(within(membersSection).queryByText('anna')).not.toBeInTheDocument();
@@ -643,7 +771,7 @@ describe('members and invitations', () => {
     expect(await within(invitations).findByText('Accepted')).toBeVisible();
     expect(within(invitations).getAllByRole('listitem')).toHaveLength(1);
     expect(within(invitations).queryByText('Pending')).not.toBeInTheDocument();
-    expect(fake.requests.filter((r) => r.path === `${base}/members`).map((r) => r.query.get('cursor'))).toContain('m2');
+    expect(fake.requests.filter((r) => r.path === `${base}/accounts`).map((r) => r.query.get('cursor'))).toContain('m2');
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`).map((r) => r.query.get('cursor'))).toContain('i2');
     // Expired invitations are filtered by the server before paging, so every page request must ask for it.
     const invitationGets = fake.requests.filter((r) => r.method === 'GET' && r.path === `${base}/invitations`);
@@ -663,17 +791,17 @@ describe('members and invitations', () => {
   it('member and invitation paging supports three pages and return to first', async () => {
     const fake = installFakeServer({
       ...defaults(),
-      [`GET ${base}/members`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'm2'
-        ? json(200, { items: [{ userId: 'next-member', login: 'next_member', role: 'member' }], nextCursor: 'm3' })
+      [`GET ${base}/accounts`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'm2'
+        ? json(200, { items: accountRows([{ userId: 'next-member', login: 'next_member', role: 'member' }]), nextCursor: 'm3' })
         : req.query.get('cursor') === 'm3'
-          ? page([{ userId: 'last-member', login: 'last_member', role: 'member' }])
-          : json(200, { items: members(), nextCursor: 'm2' }),
+          ? page(accountRows([{ userId: 'last-member', login: 'last_member', role: 'member' }]))
+          : json(200, { items: accounts(), nextCursor: 'm2' }),
       [`GET ${base}/invitations`]: (req: { query: URLSearchParams }) => req.query.get('cursor') === 'i2'
         ? json(200, { items: [invitation('two', 'accepted')], nextCursor: 'i3' })
         : req.query.get('cursor') === 'i3' ? page([invitation('three', 'revoked')]) : json(200, { items: [invitation('one')], nextCursor: 'i2' }),
     });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    const membersSection = screen.getByRole('region', { name: 'Members' });
+    const membersSection = await screen.findByRole('region', { name: 'Members' });
     await userEvent.click(within(membersSection).getByRole('button', { name: 'Next page' }));
     expect(await within(membersSection).findByText('next_member')).toBeVisible();
     expect(within(membersSection).queryByText('anna')).not.toBeInTheDocument();
@@ -699,7 +827,7 @@ describe('members and invitations', () => {
     expect(await within(invitations).findByText('Accepted')).toBeVisible();
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Invitations' })).getByRole('button', { name: 'First page' }));
     expect(await within(invitations).findByText('Pending')).toBeVisible();
-    expect(fake.requests.filter((r) => r.path === `${base}/members`).map((r) => r.query.get('cursor'))).toContain('m3');
+    expect(fake.requests.filter((r) => r.path === `${base}/accounts`).map((r) => r.query.get('cursor'))).toContain('m3');
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`).map((r) => r.query.get('cursor'))).toContain('i3');
   });
 
@@ -771,7 +899,7 @@ describe('members and invitations', () => {
   });
 
   it('401 on members list signs out', async () => {
-    const routes: Record<string, Response> = defaults(); routes[`GET ${base}/members`] = problem(401); routes['GET /api/v1/auth/setup'] = json(200, { required: false }); installFakeServer(routes);
+    const routes = defaults(); routes[`GET ${base}/members`] = problem(401); routes['GET /api/v1/auth/setup'] = json(200, { required: false }); installFakeServer(routes);
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); expect(await screen.findByLabelText('Password')).toBeVisible();
   });
 
@@ -837,7 +965,7 @@ describe('members and invitations', () => {
         [`POST ${base}/invitations`]: method === 'create' ? () => pending : json(201, { token: 'x'.repeat(43) }),
         [`DELETE ${base}/invitations/one`]: method === 'revoke' ? () => pending : json(204),
       });
-      const view = render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} /></I18nProvider>);
+      const view = render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
       if (method === 'create') await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
       else {
         await screen.findByText('Pending');
@@ -866,7 +994,7 @@ describe('members and invitations', () => {
         : (++firstPageCalls === 1 ? json(200, { items: [invitation('first')], nextCursor: 'p2' }) : refreshPending),
       [`DELETE ${base}/invitations/first`]: json(204),
     });
-    render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} /></I18nProvider>);
+    render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
     await screen.findByText('Pending');
     const invitations = screen.getByRole('list', { name: 'Invitations' });
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Invitations' })).getByRole('button', { name: 'Next page' }));
@@ -884,16 +1012,17 @@ describe('members and invitations', () => {
   it('member page failure announces an error without stealing focus after the user moves away', async () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>((resolve) => { release = resolve; });
-    installFakeServer({ ...defaults(), [`GET ${base}/members`]: (req: RecordedRequest) => req.query.get('cursor') === 'p2'
-      ? pending : json(200, { items: members(), nextCursor: 'p2' }) });
+    installFakeServer({ ...defaults(), [`GET ${base}/accounts`]: (req: RecordedRequest) => req.query.get('cursor') === 'p2'
+      ? pending : json(200, { items: accounts(), nextCursor: 'p2' }) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    const next = within(screen.getByRole('navigation', { name: 'Members' })).getByRole('button', { name: 'Next page' });
+    const next = within(await screen.findByRole('navigation', { name: 'Members' })).getByRole('button', { name: 'Next page' });
     await userEvent.click(next);
     screen.getByRole('button', { name: 'Create invite link' }).focus();
     await act(async () => { release(problem(503)); await pending; });
-    const notice = await screen.findByText('That didn’t work. Try again in a moment.');
+    const notice = await screen.findByText('Accounts couldn’t be loaded. Try again in a moment.');
     expect(notice).toBeVisible();
-    expect(notice.closest('[role="status"]')).not.toBeNull();
+    // The page failure is an alert inside the list, not a message in the page's status host.
+    expect(notice.closest('[role="alert"]')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Members' })).not.toHaveFocus();
   });
 
@@ -910,7 +1039,8 @@ describe('members and invitations', () => {
     expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
     expect(fake.requests.filter((request) => request.documentPath === '/members' && request.path === `${base}/members`)).toHaveLength(20);
     const memberList = screen.getByRole('list', { name: 'Members' });
-    expect(within(memberList).getByText('page_1')).toBeVisible();
+    expect(within(memberList).getByText('anna')).toBeVisible();
+    expect(within(memberList).queryByText('page_1')).not.toBeInTheDocument();
     expect(within(memberList).queryByText('page_20')).not.toBeInTheDocument();
   });
 });

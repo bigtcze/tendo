@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { CATALOGS, DesignCapture, heightFor, open, WIDTHS, type Catalog } from './design/capture';
 import { HeldRequest } from './design/hold';
 import { seedLargeDataset } from './design/seed';
-import { chooseDetailAction } from './appPage';
+import { chooseDetailAction, chooseRowAction, openRowMenu } from './appPage';
 import {
   REFERENCE_MEMBER_LOGIN,
   REFERENCE_MEMBER_PASSWORD_SUFFIX,
@@ -144,13 +144,14 @@ async function archiveSubject(page: Page, apiRoot: string, subjectId: string) {
  * the caller can photograph it; the returned link stays valid because nothing redeems it.
  */
 async function issueResetLink(page: Page, catalog: Catalog, login: string): Promise<string> {
-  await open(page, '/admin');
-  await expect(page.getByRole('heading', { level: 1, name: catalog['admin.title'] })).toBeVisible();
-  const row = page.getByRole('main').getByRole('list', { name: catalog['admin.list.title'] })
-    .getByRole('listitem').filter({ hasText: login });
-  await row.getByRole('button', { name: catalog['admin.reset.actionLabel'].replace('{login}', login), exact: true })
-    .or(row.getByRole('button', { name: catalog['admin.reset.renewLabel'].replace('{login}', login), exact: true }))
-    .click();
+  await open(page, '/members');
+  await expect(page.getByRole('heading', { level: 1, name: catalog['members.title'] })).toBeVisible();
+  // The reset action sits in the row's menu: a fresh reset offers "Reset password", a reset already in flight offers
+  // "Create new link". Either one is the same request, so whichever the row offers is chosen.
+  const menu = await openRowMenu(page, login, catalog);
+  const reset = menu.getByRole('button', { name: catalog['admin.reset.action'], exact: true })
+    .or(menu.getByRole('button', { name: catalog['admin.reset.renew'], exact: true }));
+  await reset.click();
   await page.getByRole('dialog').getByRole('button', { name: catalog['admin.reset.dialog.confirm'], exact: true }).click();
   const dialog = page.getByRole('dialog', { name: catalog['admin.reset.link.title'].replace('{login}', login) });
   const field = dialog.getByRole('textbox', { name: catalog['admin.reset.link.label'] });
@@ -357,7 +358,7 @@ test('capture every route and state across widths, languages and themes', async 
     await expect(target.getByRole('heading', { level: 1, name: catalog['subjects.title'] })).toBeVisible();
     await expect(target.getByText(catalog['subjects.loading'], { exact: true })).toHaveCount(0);
     const label = catalog['subjects.edit.label'].replace('{name}', editSubjectName);
-    await target.getByRole('button', { name: label, exact: true }).click();
+    await chooseRowAction(target, editSubjectName, 'subjects.edit', catalog);
     const dialog = target.getByRole('dialog', { name: label });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel(catalog['subjects.name'], { exact: true })).toHaveValue(editSubjectName);
@@ -382,10 +383,11 @@ test('capture every route and state across widths, languages and themes', async 
   });
 
   await shots.state(page, 'admin', async (target, catalog) => {
-    await open(target, '/admin');
-    await expect(target.getByRole('heading', { level: 1, name: catalog['admin.title'] })).toBeVisible();
+    // A household administrator's account list is on Members; the old `/admin` address lands there.
+    await open(target, '/members');
+    await expect(target.getByRole('heading', { level: 1, name: catalog['members.title'] })).toBeVisible();
     await expect(target.getByText(catalog['admin.loading'], { exact: true })).toHaveCount(0);
-    await expect(target.getByRole('main').getByRole('list', { name: catalog['admin.list.title'] })).toBeVisible();
+    await expect(target.getByRole('main').getByRole('list', { name: catalog['members.list.title'] })).toBeVisible();
   });
 
   await shots.state(page, 'not-found', async (target, catalog) => {
@@ -433,13 +435,12 @@ test('capture every route and state across widths, languages and themes', async 
     const list = target.getByRole('region', { name: catalog['members.list.title'] });
     await expect(list.getByText(`${REFERENCE_MEMBER_LOGIN} (${catalog['members.you']})`, { exact: true })).toBeVisible();
     await expect(target.getByRole('button', { name: catalog['members.invite.action'], exact: true })).toHaveCount(0);
-    await expect(target.getByRole('heading', { name: catalog['members.help.title'], exact: true })).toBeVisible();
   });
   await shots.state(memberSession.member, 'admin-member', async (target, catalog) => {
+    // A plain member opening the old address lands on Members, in the member view: the plain list, no refusal.
     await open(target, '/admin');
-    await expect(target.getByRole('heading', { level: 1, name: catalog['admin.title'] })).toBeVisible();
-    await expect(target.getByText(catalog['admin.onlyAdmins.title'], { exact: true })).toBeVisible();
-    await expect(target.getByRole('list', { name: catalog['admin.list.title'] })).toHaveCount(0);
+    await expect(target.getByRole('heading', { level: 1, name: catalog['members.title'] })).toBeVisible();
+    await expect(target.getByRole('list', { name: catalog['members.list.title'] })).toBeVisible();
   });
   await memberSession.context.close();
 

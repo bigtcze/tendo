@@ -88,6 +88,33 @@ export async function chooseDetailAction(page: Page, name: string, trigger: stri
 }
 
 /**
+ * Opens a People row's actions menu and chooses one action (en `subjects.edit` or `subjects.archive`), as a reader does.
+ * The trigger and its menu group are both named for the row, in the page's current language.
+ */
+export async function chooseRowAction(page: Page, rowName: string, action: 'subjects.edit' | 'subjects.archive', locale: Record<string, string> = en) {
+  // `locale` is the catalogue of the page's language; English by default.
+  const trigger = locale['subjects.actions.label'].replace('{name}', rowName);
+  await page.getByRole('main').getByRole('button', { name: trigger, exact: true }).click();
+  await page.getByRole('group', { name: trigger, exact: true }).getByRole('button', { name: locale[action], exact: true }).click();
+}
+
+/**
+ * Chooses one action from an account row's menu on the Members or Admin list: opens "Actions for {login}", then clicks
+ * the action's own label (`actionName`, already localized, e.g. `en['admin.reset.action']`).
+ */
+export async function chooseAccountRowAction(page: Page, login: string, actionName: string, locale: Record<string, string> = en) {
+  const menu = await openRowMenu(page, login, locale);
+  await menu.getByRole('button', { name: actionName, exact: true }).click();
+}
+
+/** Opens an account row's "Actions for {login}" menu and returns its panel, so its items can be checked before choosing. */
+export async function openRowMenu(page: Page, login: string, locale: Record<string, string> = en) {
+  const trigger = locale['members.actions.label'].replace('{login}', login);
+  await page.getByRole('main').getByRole('button', { name: trigger, exact: true }).click();
+  return page.getByRole('group', { name: trigger, exact: true });
+}
+
+/**
  * Proves two page boxes never share a pixel: the floating notice must clear the bar it hovers over, and a
  * focused row control must stay clear of the notice. Both boxes come from the live layout, not from classes.
  */

@@ -125,8 +125,9 @@ test('the household administrator renames and deletes a household, and the API r
   await page.goto('/');
   await waitForSettledHome(page, doomedName);
 
-  // 6. Rename in the Admin center: the new name shows in the settings and in the switcher.
-  await page.goto('/admin');
+  // 6. Rename on Members, where a household administrator manages the household: the new name shows in the settings and
+  //    in the switcher.
+  await page.goto('/members');
   const settings = page.getByRole('region', { name: en['household.settings.title'] });
   await expect(settings).toBeVisible();
   await settings.getByRole('button', { name: en['household.settings.rename'], exact: true }).click();

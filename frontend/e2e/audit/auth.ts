@@ -248,20 +248,21 @@ export async function captureAuth(page: Page, browser: Browser, dir: string, cap
     await accountPage.goto('/account');
     const page = accountPage;
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
-    await expect(page.getByRole('main').locator('section[aria-labelledby="account-identity-heading"]')).toContainText(en['account.signedInAs'].replace('{login}', 'audit_owner'));
-    // A password session is offered the local change form, so the capture shows the three fields and no
-    // provider pairing control.
+    await expect(page.getByRole('main').locator('[data-account-identity]')).toContainText('audit_owner');
+    await expect(page.getByRole('main').locator('[data-account-identity]')).toContainText(en['account.identity.password']);
+    // A password session is offered the local change form behind its disclosure, so the collapsed page shows no
+    // fields and no provider pairing control; the disclosure is the one button in the password row.
     const passwordSection = page.getByRole('main').locator('section[aria-labelledby="account-password-heading"]');
-    await expect(passwordSection.getByRole('heading', { level: 2, name: en['account.password.title'] })).toBeVisible();
-    await expect(passwordSection.locator('input[type="password"]')).toHaveCount(3);
-    await expect(page.getByRole('main').locator('input')).toHaveCount(3);
+    await expect(passwordSection.getByRole('heading', { level: 3, name: en['account.password.title'] })).toBeVisible();
+    await expect(passwordSection.getByRole('button', { name: en['account.password.change'], exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('main').locator('input[type="password"]')).toHaveCount(0);
     await expect(page.getByRole('main').getByRole('button', { name: /OIDC Smoke Provider/ })).toHaveCount(0);
-    for (const sectionId of ['account-identity-heading', 'account-password-heading', 'account-appearance-heading', 'account-language-heading']) {
+    for (const sectionId of ['account-security-heading', 'account-preferences-heading']) {
       const section = page.getByRole('main').locator(`section[aria-labelledby="${sectionId}"]`);
-      await expect(section).toHaveClass(/border-t/);
       await expect(section).not.toHaveClass(/rounded-2xl/);
       await expect(section).not.toHaveClass(/bg-raised/);
     }
+    await expect(page.getByRole('main').locator('section[aria-labelledby="account-preferences-heading"]')).toHaveClass(/border-t/);
     await expectNoAxeViolations(page, `auth-account-${width}`);
     await shot(page, dir, `auth-account-en-${width}.png`, capture, width);
     if (width === 390) {
@@ -271,7 +272,7 @@ export async function captureAuth(page: Page, browser: Browser, dir: string, cap
     }
     await applySavedDarkPreference(page);
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
-    await expect(page.getByRole('main').locator('section[aria-labelledby="account-appearance-heading"]')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { level: 3, name: en['account.appearance.title'] })).toBeVisible();
     await shot(page, dir, `auth-account-dark-en-${width}.png`, capture, width);
     if (width === 390) {
       await focusAppearanceChoiceByKeyboard(page, en['account.appearance.dark']);

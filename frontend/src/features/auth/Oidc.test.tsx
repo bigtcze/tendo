@@ -16,17 +16,9 @@ const signedOut = { 'GET /api/v1/session': problem(401), 'GET /api/v1/auth/setup
 const signedIn = { 'GET /api/v1/session': json(200, session()), [`GET /api/v1/households/${HOUSEHOLD_ID}`]: json(200, household), ...emptyHome };
 const enabled = { 'GET /api/v1/auth/oidc': json(200, { enabled: true, displayName: 'Pocket ID' }) };
 
-/** Holds the household read until released, so Account's household section mounts only after the fragment is scrubbed. */
-function heldHouseholdRead() {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  const route = { [`GET /api/v1/households/${HOUSEHOLD_ID}`]: async () => { await held; return json(200, household); } };
-  return { route, release };
-}
-
 const accountSection = (id: string) => screen.getByRole('main').querySelector<HTMLElement>(`section[aria-labelledby="${id}"]`);
 
-/** One Account section's own live region, waited for: the household section renders only once its read settles. */
+/** The password section's own live region, waited for: Account's outcome host for sign-in changes. */
 async function accountSectionStatus(id: string): Promise<HTMLElement> {
   const section = await waitFor(() => {
     const found = accountSection(id);
@@ -372,11 +364,12 @@ describe('account screen', () => {
     });
     window.history.replaceState(null, '', '/account');
     renderApp();
-    expect(await screen.findByText('You’re signed in as anna.')).toBeVisible();
+    expect(await screen.findByText('Signed in with a password')).toBeVisible();
     const main = screen.getByRole('main');
-    expect(within(main).getByRole('heading', { level: 2, name: 'Appearance' })).toBeVisible();
-    expect(within(main).getByRole('heading', { level: 2, name: 'Language' })).toBeVisible();
+    expect(within(main).getByRole('heading', { level: 3, name: 'Appearance' })).toBeVisible();
+    expect(within(main).getByRole('heading', { level: 3, name: 'Language' })).toBeVisible();
     // V5-08: the one password form on Account is the local change form; no manual sign-in linking came back.
+    await userEvent.click(within(main).getByRole('button', { name: en['account.password.change'] }));
     expect(within(within(main).getByRole('form', { name: en['account.password.form.label'] })).getByLabelText('Current password')).toBeVisible();
     expect(within(main).queryByRole('button', { name: /Connect/ })).not.toBeInTheDocument();
     expect(within(main).queryByRole('heading', { name: /sign-in with/i })).not.toBeInTheDocument();
@@ -388,36 +381,24 @@ describe('account screen', () => {
 
   it('/account#oidc=connected scrubs the fragment and shows the normal account screen without a notice', async () => {
     window.history.replaceState(null, '', '/account#oidc=connected');
-    const householdRead = heldHouseholdRead();
-    const fake = installFakeServer({ ...signedIn, ...enabled, ...householdRead.route });
+    const fake = installFakeServer({ ...signedIn, ...enabled });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
     await waitFor(() => expect(window.location.hash).toBe(''));
     expect(window.location.pathname).toBe('/account');
-    // The household section comes from its own read, so it mounts only after the scrub.
-    expect(accountSection('account-household-heading')).toBeNull();
-    await act(async () => { householdRead.release(); });
-    // Both outcome hosts on Account — the password form's and the household section's — stay mounted and empty,
-    // so "no notice" means each section's own live region is empty.
-    for (const id of ['account-password-heading', 'account-household-heading']) {
-      expect(await accountSectionStatus(id)).toBeEmptyDOMElement();
-    }
+    // The password section's own live region stays mounted and empty, so "no notice" means it is empty.
+    expect(await accountSectionStatus('account-password-heading')).toBeEmptyDOMElement();
     expect(screen.queryByText(/Connected\./)).not.toBeInTheDocument();
     expect(fake.requests.some((request) => request.path === '/api/v1/auth/oidc/identity')).toBe(false);
   });
 
   it('a signed-in /account error fragment is scrubbed without a callback notice', async () => {
     window.history.replaceState(null, '', '/account#oidcError=identity_conflict');
-    const householdRead = heldHouseholdRead();
-    installFakeServer({ ...signedIn, ...enabled, ...householdRead.route });
+    installFakeServer({ ...signedIn, ...enabled });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
     await waitFor(() => expect(window.location.hash).toBe(''));
-    expect(accountSection('account-household-heading')).toBeNull();
-    await act(async () => { householdRead.release(); });
-    for (const id of ['account-password-heading', 'account-household-heading']) {
-      expect(await accountSectionStatus(id)).toBeEmptyDOMElement();
-    }
+    expect(await accountSectionStatus('account-password-heading')).toBeEmptyDOMElement();
     expect(screen.queryByText(en['oidc.error.identity_conflict'], { exact: true })).not.toBeInTheDocument();
   });
 

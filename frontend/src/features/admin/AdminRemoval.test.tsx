@@ -5,6 +5,8 @@ import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
+import { accountPage, adminMembersRoutes, memberPage, membersOf } from '../../test/membersAdminRoutes';
+import { chooseRowAction, rowAction, rowOf } from '../../test/accountRows';
 import type { components } from '../../../../api/generated/api';
 
 type Account = components['schemas']['Account'];
@@ -15,16 +17,14 @@ const removalPath = (userId: string) => `DELETE ${base}/accounts/${userId}`;
 const anna: Account = { userId: session().userId, login: 'anna', role: 'admin', signInMethods: { password: true, oidc: false }, passwordReset: null };
 const petr: Account = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', role: 'member', signInMethods: { password: false, oidc: true }, passwordReset: null };
 const problem = (status: number, code: string) => json(status, { type: 'about:blank', title: 'x', status, code });
+const forbidden = () => problem(403, 'admin_required');
 
-function app(path = '/admin') {
+/** Renders the app at the Members page, where an administrator manages the household's people. */
+function app(path = '/members') {
   window.history.replaceState(null, '', path);
   return render(<I18nProvider><App /></I18nProvider>);
 }
 const nav = () => screen.getByRole('navigation', { name: 'Household navigation' });
-function rowOf(login: string) {
-  const rows = screen.getByRole('main').querySelectorAll('li[data-account-id]');
-  return [...rows].find((row) => row.querySelector('[data-account-login]')?.textContent === login) as HTMLElement;
-}
 const rowsOnScreen = () => screen.getByRole('main').querySelectorAll('li[data-account-id]').length;
 
 beforeEach(() => {
@@ -36,23 +36,21 @@ afterEach(() => {
   localStorage.removeItem('tendo.locale');
 });
 
-describe('Admin center membership removal', () => {
+describe('Members admin view: membership removal', () => {
   it('asks before removing a member, quotes the fresh version, and only then drops the row', async () => {
     let release!: (response: Response) => void;
     const held = new Promise<Response>((resolve) => { release = resolve; });
     let listCalls = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [anna, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [anna, petr] : [anna], nextCursor: null }),
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [anna, petr] : [anna]),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
       [removalPath(petr.userId)]: () => held,
-    });
+    }));
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Remove petr from Veselí?');
     expect(dialog).toHaveTextContent('petr will lose access to this household.');
@@ -66,7 +64,8 @@ describe('Admin center membership removal', () => {
     expect(await within(dialog).findByRole('button', { name: 'Removing…' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(rowOf('petr')).toBeVisible();
-    expect(within(rowOf('petr')).getByRole('button', { name: 'Remove from household: petr' })).toBeDisabled();
+    // The row's menu is locked while the removal is in flight: its trigger reads as disabled, so it cannot be opened.
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Actions for petr' })).toHaveAttribute('aria-disabled', 'true');
     expect(fake.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
 
     release(json(204));
@@ -82,21 +81,16 @@ describe('Admin center membership removal', () => {
   });
 
   it('asks the server nothing when the confirmation is dismissed', async () => {
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
-    });
+    const fake = installFakeServer(adminMembersRoutes(household, [anna, petr], itemRoutes(base, [])));
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
-    const trigger = screen.getByRole('button', { name: 'Remove from household: petr' });
-    await userEvent.click(trigger);
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(trigger).toHaveFocus();
+    // Focus returns to the row's menu trigger, which opened the dialog.
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Actions for petr' })).toHaveFocus();
     expect(rowsOnScreen()).toBe(2);
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
     expect(fake.requests.some((request) => request.method === 'GET' && request.path === `${base}/accounts/${petr.userId}`)).toBe(false);
@@ -104,20 +98,19 @@ describe('Admin center membership removal', () => {
 
   it('lets the viewer leave from their own row and lands on Home without a household', async () => {
     let current = session();
-    const fake = installFakeServer({
+    const fake = installFakeServer(adminMembersRoutes(household, [anna, petr], {
       'GET /api/v1/session': () => json(200, current),
       // The viewer's own leave quotes the household's viewerMembershipVersion,
       // read again right before the DELETE; the account route is not needed.
       [`GET ${base}`]: json(200, { ...household, viewerMembershipVersion: 5 }),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
-      [accountPath(anna.userId)]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'admin_required' }),
+      [accountPath(anna.userId)]: forbidden(),
       [removalPath(anna.userId)]: () => { current = session(false); return json(204); },
-    });
+    }));
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Leave household: anna' }));
+    await chooseRowAction('anna', 'Leave household');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Leave Veselí?');
     expect(dialog).toHaveTextContent('You’ll lose access to this household.');
@@ -140,19 +133,18 @@ describe('Admin center membership removal', () => {
     const otherBase = `/api/v1/households/${otherId}`;
     const declarationHousehold = { ...household, viewerMembershipVersion: 6 };
     let current = session();
-    const fake = installFakeServer({
+    const fake = installFakeServer(adminMembersRoutes(household, [anna, petr], {
       'GET /api/v1/session': () => json(200, current),
       [`GET ${base}`]: json(200, declarationHousehold),
       [`GET ${otherBase}`]: json(200, { ...declarationHousehold, id: otherId, name: 'Praha' }),
       ...itemRoutes(base, []),
       ...itemRoutes(otherBase, []),
-      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
-      [accountPath(anna.userId)]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'admin_required' }),
+      [accountPath(anna.userId)]: forbidden(),
       [removalPath(anna.userId)]: () => { current = { ...session(), defaultHouseholdId: otherId }; return json(204); },
-    });
+    }));
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Leave household: anna' }));
+    await chooseRowAction('anna', 'Leave household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
 
     expect(await screen.findByText('You left Veselí. Choose another household in the menu above.')).toBeVisible();
@@ -171,17 +163,15 @@ describe('Admin center membership removal', () => {
     [503, 'unavailable', 'That didn’t work. Try again in a moment.', false],
   ])('speaks the calm outcome for a %i removal refusal', async (status, code, message, reloads) => {
     let listCalls = 0;
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [anna, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [anna, petr] : [anna], nextCursor: null }),
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [anna, petr] : [anna]),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
       [removalPath(petr.userId)]: problem(status, code),
-    });
+    }));
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     expect(await screen.findByText(message)).toBeVisible();
@@ -192,99 +182,91 @@ describe('Admin center membership removal', () => {
   });
 
   it('tells the last administrator to promote someone before leaving', async () => {
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    installFakeServer(adminMembersRoutes(household, [anna, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
-      [accountPath(anna.userId)]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'admin_required' }),
+      [accountsPath]: accountPage([anna]),
+      [accountPath(anna.userId)]: forbidden(),
       [removalPath(anna.userId)]: problem(409, 'last_admin'),
-    });
+    }));
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Leave household: anna' }));
+    await chooseRowAction('anna', 'Leave household');
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('A household always needs an administrator, so the last one can’t be removed.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave household' }));
 
     expect(await screen.findByText('A household always needs at least one administrator. Make someone else an administrator before you leave.')).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(window.location.pathname).toBe('/admin');
+    expect(window.location.pathname).toBe('/members');
     expect(rowOf('anna')).toBeVisible();
   });
 
   it('disables removing and leaving the only administrator with a visible reason, and sends no request', async () => {
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, { ...household, adminCount: 1 }),
-      ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
-    });
+    const fake = installFakeServer(adminMembersRoutes({ ...household, adminCount: 1 }, [anna, petr], itemRoutes(base, [])));
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    const leave = screen.getByRole('button', { name: 'Leave household: anna' });
-    expect(leave).toBeDisabled();
+    const leave = await rowAction('anna', 'Leave household');
+    expect(leave).toHaveAttribute('aria-disabled', 'true');
     const reason = within(rowOf('anna')).getByText('A household needs at least one administrator. Make someone else an administrator first.');
     expect(reason).toBeVisible();
     expect(leave).toHaveAttribute('aria-describedby', reason.id);
     // Removing a plain member is still allowed: the sole administrator is only the one who cannot go.
-    expect(screen.getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
+    expect(await rowAction('petr', 'Remove from household')).toBeEnabled();
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
   });
 
   it('refreshes the household after a removal so the admin count follows the server', async () => {
     let listCalls = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: () => json(200, { ...household, adminCount: 2 }),
+    const fake = installFakeServer(adminMembersRoutes({ ...household, adminCount: 2 }, [anna, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [anna, petr] : [anna], nextCursor: null }),
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [anna, petr] : [anna]),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
       [removalPath(petr.userId)]: json(204),
-    });
+    }));
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     await waitFor(() => expect(rowsOnScreen()).toBe(1));
     await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2));
   });
 
-  it('settles the only-administrators state when the removal is refused as a member', async () => {
+  it('drops to the member view and announces lost access when the removal is refused as a member', async () => {
     let householdCalls = 0;
-    installFakeServer({
-      'GET /api/v1/session': json(200, session()),
+    let refused = false;
+    installFakeServer(adminMembersRoutes(household, [anna, petr], {
+      // After the refusal the viewer reads as a member, so the member list takes over the admin view.
+      [`GET ${base}/members`]: () => memberPage(membersOf([anna, petr]).map((m) => ({ ...m, role: refused ? 'member' : m.role }))),
       [`GET ${base}`]: () => json(200, ++householdCalls === 1 ? household : memberHousehold),
       ...itemRoutes(base, []),
-      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
       [accountPath(petr.userId)]: json(200, petr, { ETag: '"7"' }),
-      [removalPath(petr.userId)]: problem(403, 'admin_required'),
-    });
+      [removalPath(petr.userId)]: () => { refused = true; return forbidden(); },
+    }));
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
-    expect(await screen.findByRole('heading', { name: 'Only administrators can open the Admin center.' })).toBeVisible();
+    // The refusal drops the admin view: the member list takes its place, with no account rows left on screen.
+    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
+    expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(rowsOnScreen()).toBe(0);
-    await waitFor(() => expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Household members' })).toBeInTheDocument());
   });
 
   it('says the person is already gone when the fresh read returns 404', async () => {
     let listCalls = 0;
-    const fake = installFakeServer({
-      'GET /api/v1/session': json(200, session()),
-      [`GET ${base}`]: json(200, household),
+    const fake = installFakeServer(adminMembersRoutes(household, [anna, petr], {
       ...itemRoutes(base, []),
-      [accountsPath]: () => json(200, { items: ++listCalls === 1 ? [anna, petr] : [anna], nextCursor: null }),
+      [accountsPath]: () => accountPage(++listCalls === 1 ? [anna, petr] : [anna]),
       [accountPath(petr.userId)]: problem(404, 'not_found'),
-    });
+    }));
     app();
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from household: petr' }));
+    await chooseRowAction('petr', 'Remove from household');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     expect(await screen.findByText('That person is no longer a member of this household. The list has been refreshed.')).toBeVisible();

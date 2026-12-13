@@ -48,11 +48,11 @@ test('n18. loading states, no-match recovery, Account language and Czech phone l
   try {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('/account');
-    await expect(main.getByRole('heading', { level: 2, name: 'Language', exact: true })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 3, name: 'Language', exact: true })).toBeVisible();
     await waitForSettledHouseholdRequests(page);
     await expect(main.getByText('Choose the language you’d like to use in Tendo.', { exact: true })).toBeVisible();
     await main.getByRole('button', { name: 'Čeština', exact: true }).click();
-    await expect(main.getByRole('heading', { level: 2, name: 'Jazyk', exact: true })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 3, name: 'Jazyk', exact: true })).toBeVisible();
     await expect(main.getByText('Jazyk uživatelského rozhraní.', { exact: true })).toBeVisible();
     await main.getByRole('button', { name: 'English', exact: true }).click();
 

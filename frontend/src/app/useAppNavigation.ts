@@ -3,7 +3,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { ItemGroup } from '../features/items/itemsApi';
 import type { BootState } from './useAppSession';
 import {
-  ADMIN_ACCOUNTS_PATH, ADMIN_AI_APPS_PATH, ADMIN_HOUSEHOLDS_PATH, adminAccountAiAppsPath, readRoute, type Route,
+  ADMIN_ACCOUNTS_PATH, ADMIN_AI_APPS_PATH, ADMIN_HOUSEHOLDS_PATH, adminAccountAiAppsPath, adminLanding, readRoute, type Route,
 } from './routes';
 
 /** Where an open item detail was reached from, so the navigation highlights the route of origin. */
@@ -32,29 +32,29 @@ function isArchivedSearch(search: string) {
 }
 
 /**
- * /people and /admin without a household have nothing to show, and /login is only a landing path for sign-in
- * results; in both cases the address bar is corrected to the destination the screen really shows. The route is
- * corrected with it, so the navigation highlights the screen that is actually open instead of the address it left.
+ * /people without a household has nothing to show, /admin is only an address that lands on the screen that manages
+ * the viewer's access, and /login is only a landing path for sign-in results; in each case the address bar is
+ * corrected to the destination the screen really shows. The route is corrected with it, so the navigation highlights
+ * the screen that is actually open instead of the address it left.
  */
 function useCanonicalUrl(route: Route, state: BootState, setRoute: Dispatch<SetStateAction<Route>>) {
-  const noHousehold = state.kind === 'signedIn' && !state.session.defaultHouseholdId;
-  // /people and /admin without a household have nothing to show; the installation administrator's Admin center is
-  // the household list, so that is where their /admin really points.
-  const householdLessInstallation = noHousehold && state.kind === 'signedIn' && state.session.instanceAdmin
-    && route.kind === 'admin';
-  const householdLessAdmin = noHousehold && route.kind === 'admin'
-    ? (householdLessInstallation ? ADMIN_HOUSEHOLDS_PATH : '/')
-    : null;
-  const noHouseholdScreen = noHousehold && (route.kind === 'people' || route.kind === 'admin');
-  const signedInOnLogin = state.kind === 'signedIn' && route.kind === 'login';
+  const signedIn = state.kind === 'signedIn' ? state.session : null;
+  const noHousehold = signedIn !== null && !signedIn.defaultHouseholdId;
+  const onAdmin = route.kind === 'admin' && signedIn !== null;
+  const instanceAdmin = signedIn?.instanceAdmin ?? false;
+  const hasHousehold = Boolean(signedIn?.defaultHouseholdId);
+  const noHouseholdPeople = noHousehold && route.kind === 'people';
+  const signedInOnLogin = signedIn !== null && route.kind === 'login';
   useEffect(() => {
-    if (householdLessAdmin) window.history.replaceState(null, '', householdLessAdmin);
-    else if (noHouseholdScreen) window.history.replaceState(null, '', '/');
+    if (onAdmin) {
+      const target = adminLanding(instanceAdmin, hasHousehold);
+      window.history.replaceState(null, '', target.path);
+      setRoute(target.route);
+      return;
+    }
+    if (noHouseholdPeople) window.history.replaceState(null, '', '/');
     if (signedInOnLogin) window.history.replaceState(null, '', '/');
-    // A replaced address must also replace the route: the Admin center stays highlighted for a household-less
-    // installation administrator, and the list is no longer a household route that only knows how to fall back Home.
-    if (householdLessInstallation) setRoute({ kind: 'adminHouseholds' });
-  }, [householdLessAdmin, householdLessInstallation, noHouseholdScreen, setRoute, signedInOnLogin]);
+  }, [hasHousehold, instanceAdmin, noHouseholdPeople, onAdmin, setRoute, signedInOnLogin]);
 }
 
 /** Every way out of a screen: one place that records the destination, the address and the list it belongs to. */
@@ -95,7 +95,6 @@ function useNavigationActions({ setRoute, transitionedRef, setAllItemsVisit, set
   const openPeople = useCallback(() => simple('/people', { kind: 'people' }, false), [simple]);
   const openAccount = useCallback(() => simple('/account', { kind: 'account' }, true), [simple]);
   const openMembers = useCallback(() => simple('/members', { kind: 'members' }, false), [simple]);
-  const openAdmin = useCallback(() => simple('/admin', { kind: 'admin' }, true), [simple]);
   const openAdminHouseholds = useCallback(
     () => simple(ADMIN_HOUSEHOLDS_PATH, { kind: 'adminHouseholds' }, true), [simple],
   );
@@ -140,7 +139,7 @@ function useNavigationActions({ setRoute, transitionedRef, setAllItemsVisit, set
   /** The All items screen owns the filter; it reports back so the Archive link matches what is on screen. */
   const reportItemsView = useCallback((archived: boolean) => setArchivedView(archived), [setArchivedView]);
 
-  return { openAllItems, openAllItemsForStatus, openArchive, openPeople, openAccount, openMembers, openAdmin,
+  return { openAllItems, openAllItemsForStatus, openArchive, openPeople, openAccount, openMembers,
     openAdminHouseholds, openAdminAccounts, openAdminAiApps, openAdminHousehold, openAdminAccountAiApps,
     goHome, goBackFromItem, openItemFromAllItems, openItemFromHome, reportItemsView };
 }

@@ -26,22 +26,24 @@ If the link could not be shown, for example because the connection dropped, sele
 
 Members cannot create, see, or revoke invitations.
 
-## Admin center
+## Manage the household's people (administrators)
 
-Administrators have an **Admin center** in addition to the member list. On a computer it is the last entry in the sidebar. On any screen size you can also open **Account** and choose **Open Admin center**; on a phone or tablet this is the way in, because the bottom bar keeps its five household destinations.
+Administrators manage the household on **Members**, in the same **Household members** page that everyone uses. Members see the list and no management controls; administrators also see the household settings, the invitations and each person's actions.
 
-The Admin center lists everyone in the household with their login, whether they are an administrator or a member, and how they sign in (password, single sign-on, or both). Long lists page 50 accounts at a time.
+Each person's row has an **Actions for** *name* menu that offers the changes you can make to them.
+
+The administrator view lists everyone in the household with their login, whether they are an administrator or a member, and how they sign in (password, single sign-on, or both). Long lists page 50 accounts at a time.
 
 - **Make administrator** gives that person the same abilities you have: inviting people, managing invitations and changing roles.
 - **Make member** takes those abilities away. The person keeps using the household and its items.
 
-Tendo asks for confirmation before a change and names the person and what will change. A household must always keep at least one administrator, so the last administrator cannot be demoted; Tendo shows **Make member** as unavailable with a note that another administrator must be made first, and changes nothing. Make someone else an administrator first, then the action becomes available again. If you demote yourself while someone else is an administrator, you become a member straight away and the Admin center disappears from your navigation.
+Tendo asks for confirmation before a change and names the person and what will change. A household must always keep at least one administrator, so the last administrator cannot be demoted; Tendo shows **Make member** as unavailable with a note that another administrator must be made first, and changes nothing. Make someone else an administrator first, then the action becomes available again. If you demote yourself while someone else is an administrator, you become a member straight away and can no longer manage the household's people on **Members**.
 
-Members never see the Admin center, and opening its address directly shows a short explanation instead of the account list. Only administrators can change roles; Tendo checks this on the server for every request.
+Members see the same list without the management controls. Only administrators can change roles; Tendo checks this on the server for every request. Opening the old `/admin` address takes an installation administrator to the households list in the Admin center. Anyone else with a household, administrator or member, goes to **Members**.
 
 ## Remove someone or leave the household
 
-An administrator removes someone from the Admin center: find the person's row and select **Remove from household**. To leave yourself, open **Account** and use the **Household** section there: select **Leave household**. That is the only way for a member who is not an administrator, because the Admin center stays closed to them. An administrator can also leave from their own row in the Admin center, where that row's button says **Leave household**.
+An administrator removes someone on **Members**: open the person's **Actions for** *name* menu and select **Remove from household**. To leave a household yourself, use your own row on **Members**: select **Leave household** there. Every member, administrator or not, can leave that way; it is the only place to leave, and there is no separate household section in **Account**.
 
 Tendo asks for confirmation first and names the household, and the person when it is someone else. What it explains is the same either way:
 
@@ -55,11 +57,11 @@ Removal is from one household only. The account keeps working normally and stays
 
 A household always needs at least one administrator, so the last administrator cannot be removed and cannot leave. Tendo shows **Remove from household** and **Leave household** as unavailable with a note that another administrator must be made first, and changes nothing; make someone else an administrator first. If the household changed while you were looking at it, Tendo refuses the change and shows the current state.
 
-After you leave from **Account** or your household’s Admin center, Tendo opens Home in another household you belong to; if you belong to no household now, it explains that you can join one with an invitation.
+After you leave from **Members**, Tendo opens Home in another household you belong to; if you belong to no household now, it explains that you can join one with an invitation.
 
 ## Rename or delete a household (administrators)
 
-Both actions are in the **Household settings** section. In the Admin center it sits above the account list. An installation administrator finds the same section on the household's page in the installation's household list, below the accounts. Only administrators see it.
+Both actions are in the **Household settings** section. On **Members** it sits at the end of the page, below the account list and the invitations. An installation administrator finds the same section on the household's own page, opened from the households list, below the accounts. Only administrators see it.
 
 **Rename household** changes a household's name, which must be 1 to 100 characters with no hidden or control characters. Renaming changes only the name: members, items and history stay as they are.
 
@@ -71,7 +73,7 @@ Before you delete a household, check that you still need what it contains. Tendo
 
 ## Reset a password (administrators)
 
-In the Admin center, open a member who signs in with a password and choose **Reset password**. Tendo shows a private reset link once. Copy it and send it to the person through a private channel, such as a direct message; anyone who has the link can set a new password.
+On **Members**, open a member's **Actions for** *name* menu for someone who signs in with a password and choose **Reset password**. Tendo shows a private reset link once. Copy it and send it to the person through a private channel, such as a direct message; anyone who has the link can set a new password.
 
 Each link:
 
@@ -79,7 +81,7 @@ Each link:
 - sets the password and signs that person out everywhere, so they must sign in again,
 - is replaced when you reset the same person again, because only one link can be active at a time.
 
-Select **Cancel link** on an outstanding reset if it should no longer be used. The Admin center also shows a link that another administrator of this household created, even through another household this person belongs to, and you can cancel it. The person cannot use a cancelled or replaced link; ask them to tell you if a link no longer works, then create a new one.
+Select **Cancel link** in the row's menu on an outstanding reset if it should no longer be used. **Members** also shows a link that another administrator of this household created, even through another household this person belongs to, and you can cancel it. The person cannot use a cancelled or replaced link; ask them to tell you if a link no longer works, then create a new one.
 
 Password reset works only for accounts with a local password (password only, or password plus single sign-on). A member who signs in only with single sign-on cannot use it, because Tendo does not set passwords for those accounts. Administrators cannot reset their own password; to replace your own password, change it in **Your account** (see [your account](account.md#changing-your-password)) or ask another administrator for a reset link. If the only administrator forgets their password, whoever runs your Tendo installation can set a new one from the host; see [troubleshooting](../admin/troubleshooting.md#restore-a-forgotten-password-from-the-host).
 
@@ -89,7 +91,7 @@ The part of the link after `#` never reaches the server, a proxy, or another sit
 
 ## Households (installation administrators)
 
-Whoever runs first-time setup also administers the whole installation. That account, and one granted the capability from the host, sees **Households**, **Accounts** and **AI apps** in the Admin center. Without that capability, an administrator's Admin center shows only their own household: no **Households**, no **Accounts** and no **AI apps**. The capability covers accounts and roles, not what a household contains; see [No instance administrator](../admin/troubleshooting.md#no-instance-administrator).
+Whoever runs first-time setup also administers the whole installation. That account, and one granted the capability from the host, sees **Admin center** in the navigation, with **Households**, **Accounts** and **AI apps**. Without that capability, an administrator sees no **Admin center** entry and manages their household on **Members**: there is no installation-wide list. The capability covers accounts and roles, not what a household contains; see [No instance administrator](../admin/troubleshooting.md#no-instance-administrator).
 
 **Households** lists every household in the installation with its time zone and the date it was created, and never what it contains. Select a household's name to open its accounts; opening it does not make you a member. There you see everyone who belongs, their role and how they sign in, and you can use **Make administrator**, **Make member**, **Remove from household** and **Add an account** on that household without belonging to it.
 

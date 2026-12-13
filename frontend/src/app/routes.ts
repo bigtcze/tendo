@@ -81,6 +81,22 @@ const INSTALLATION_KINDS: ReadonlySet<Route['kind']> = new Set([
   'adminHouseholds', 'adminAccounts', 'adminAiApps', 'adminHousehold', 'adminAccountAiApps',
 ]);
 
+/**
+ * Where `/admin` leads. The installation Admin center is the household list for an installation administrator, with
+ * or without a household of their own. Anyone else with a household manages it on Members, where household
+ * administrators and members alike see their own roles. An account with neither has nothing to show: Home.
+ */
+export function adminLanding(instanceAdmin: boolean, hasHousehold: boolean): { path: string; route: Route } {
+  if (instanceAdmin) return { path: ADMIN_HOUSEHOLDS_PATH, route: { kind: 'adminHouseholds' } };
+  if (hasHousehold) return { path: MEMBERS_PATH, route: { kind: 'members' } };
+  return { path: '/', route: { kind: 'home' } };
+}
+
+/** `/admin` is only an address: the screen it lands on is known before anything renders, so no page flashes. */
+export function resolveAdminRoute(route: Route, session: { instanceAdmin: boolean; defaultHouseholdId?: string | null }): Route {
+  return route.kind === 'admin' ? adminLanding(session.instanceAdmin, Boolean(session.defaultHouseholdId)).route : route;
+}
+
 export function householdNavRoute(route: Route, hasHousehold: boolean): HouseholdRoute {
   if (route.kind === 'notFound') return 'home';
   if (route.kind === 'account') return 'account';
@@ -91,7 +107,6 @@ export function householdNavRoute(route: Route, hasHousehold: boolean): Househol
   if (route.kind === 'allItems') return 'allItems';
   if (route.kind === 'people') return 'people';
   if (route.kind === 'members') return 'members';
-  if (route.kind === 'admin') return 'admin';
   if (route.kind === 'item' || route.kind === 'invalidItem') return 'item';
   return 'home';
 }
