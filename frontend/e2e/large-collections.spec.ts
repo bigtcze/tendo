@@ -16,7 +16,8 @@ const collectionsHouseholdId = required('E2E_COLLECTIONS_HOUSEHOLD_ID');
 const collectionsOwnerLogin = required('E2E_COLLECTIONS_OWNER_LOGIN');
 
 // G7 browser evidence: a runner-seeded, isolated household (scripts/e2e_db_fixtures.py) holds 1001 people,
-// 1002 members and 1001 pending invitations interleaved by ID with 100 expired ones (V4-12). Every UI page must
+// 1002 members and 1001 pending invitations interleaved by ID with 100 expired ones (V4-12). The owner is an
+// administrator, so the Members page lists the accounts endpoint, which orders by user ID like members does. Every UI page must
 // equal the matching authenticated API page; the Members UI asks for includeExpired=false, so expired rows never
 // appear on any page and the 1001 remaining invitations still fill whole 50-row pages.
 test('n28. People, Members and invitations walk 1000+ rows with bounded pages and stable pager history', async ({ browser }) => {
@@ -48,7 +49,8 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
   const walk = async (name: 'subjects' | 'members' | 'invitations', expected: Row[][]) => {
     const kind = name === 'subjects' ? 'subject' : name === 'members' ? 'member' : 'invitation';
     const prefix = name === 'subjects' ? 'subjects' : 'members';
-    const responsePath = `${large}/${name}`;
+    // The Members page of an administrator pages the accounts endpoint, not the members one: the admin rows are the list.
+    const responsePath = name === 'members' ? `${large}/accounts` : `${large}/${name}`;
     const responses: string[][] = [];
     const onResponse = async (response: import('@playwright/test').Response) => {
       if (new URL(response.url()).pathname !== responsePath || response.request().method() !== 'GET') return;
@@ -74,10 +76,10 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
         const page = expected[index]!;
         if (name === 'subjects') await expect.poll(visible, { message: `n28 ${label} subject IDs` }).toEqual(page.map((row) => row.id));
         else if (name === 'members') {
-          // Each member row carries its login in the data-member-login element, with " (you)" for the owner.
-          const logins = () => rows.evaluateAll((els) => els.map((el) => el.querySelector('[data-member-login]')?.textContent ?? ''));
-          await expect.poll(logins, { message: `n28 ${label} member logins in API order` })
-            .toEqual(page.map((row) => (row.label === largeOwnerLogin ? `${row.label} (${en['members.you']})` : row.label)));
+          // The administrator's account row carries its login in data-account-login; the "(you)" marker sits beside it.
+          const logins = () => rows.evaluateAll((els) => els.map((el) => el.querySelector('[data-account-login]')?.textContent ?? ''));
+          await expect.poll(logins, { message: `n28 ${label} account logins in API order` })
+            .toEqual(page.map((row) => row.label));
         } else {
           // Each invitation row shows its status, then "Created {date} · Expires {date}".
           const created = () => rows.evaluateAll((els) => els.map((el) => (el.querySelector('[data-invitation-details]')?.textContent ?? '').split(' · ')[0]));
@@ -123,7 +125,8 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
     }, { message: 'n28 waits only for the sign-in throttle', intervals: [2_000], timeout: 75_000 }).not.toBe(429);
     expect(signedIn, 'n28 large-household owner signs in').toBe(201);
     const subjects = await apiPages(`${large}/subjects`, { archived: 'false' });
-    const members = await apiPages(`${large}/members`);
+    // The administrator's Members page walks the accounts endpoint, so the expected pages come from the same endpoint.
+    const members = await apiPages(`${large}/accounts`);
     const invitations = await apiPages(`${large}/invitations`, { includeExpired: 'false' });
     // The default (full) list still returns the expired rows as history, interleaved between pending ones.
     const fullInvitations = (await apiPages(`${large}/invitations`)).flat();

@@ -92,6 +92,8 @@ describe('Members admin view calm surfaces', () => {
     const buttons = within(rowOf('jana')).getAllByRole('button');
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Actions for jana']);
     expect(buttons[0].className).toMatch(/\bmin-h-11\b|\bsize-11\b/);
+    // An icon-only trigger is audited as a non-text control, so it needs its own boundary; a borderless quiet trigger reads 1.00:1.
+    expect(buttons[0]).toHaveClass('size-11', 'border', 'border-control-border');
   });
 
   it('says there are no accounts as plain muted text, not a card', async () => {

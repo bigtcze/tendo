@@ -139,6 +139,7 @@ export function AccountPasswordSection({ session, onChanged, onSignedOut }: {
   const [refused, setRefused] = useState(false);
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const explanationRef = useRef<HTMLParagraphElement>(null);
   const canChange = session.signInMethod === 'password' && !refused;
   // A refusal during submit means the session kind changed under the form, which reads like a pre-upgrade session.
   const explanation = session.signInMethod === 'oidc' && !refused
@@ -157,14 +158,25 @@ export function AccountPasswordSection({ session, onChanged, onSignedOut }: {
       onChanged(next);
     },
     onSignedOut,
-    onRefused: () => setRefused(true),
+    onRefused: () => {
+      setOpen(false);
+      setRefused(true);
+    },
   });
+  const { reset } = change;
   useEffect(() => {
     if (!expanded && returnFocusRef.current) {
       returnFocusRef.current = false;
       toggleRef.current?.focus();
     }
   }, [expanded]);
+  // A refusal removes the form and the field that held focus with it, so the explanation takes focus instead of the body,
+  // and the typed entries are cleared with the form that held them.
+  useEffect(() => {
+    if (!refused) return;
+    reset();
+    explanationRef.current?.focus();
+  }, [refused, reset]);
 
   function openForm() {
     change.reset();
@@ -180,7 +192,7 @@ export function AccountPasswordSection({ session, onChanged, onSignedOut }: {
   return (
     <section aria-labelledby="account-password-heading">
       <h3 id="account-password-heading" className="text-body font-semibold text-ink">{t('account.password.title')}</h3>
-      <p className="mt-1 max-w-prose text-small text-muted">
+      <p ref={explanationRef} tabIndex={-1} className="mt-1 max-w-prose text-small text-muted outline-none">
         {canChange ? t('account.password.body') : explanation}
       </p>
       {canChange ? (

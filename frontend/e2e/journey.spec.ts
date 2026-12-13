@@ -382,7 +382,7 @@ test.describe('Tendo production journey', () => {
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
     await expect(page.getByRole('main').locator('[data-account-identity]')).toContainText(ownerLogin);
     const providerSection = accountPasswordSection(page);
-    await expect(providerSection.getByRole('heading', { level: 2, name: en['account.password.title'] })).toBeVisible();
+    await expect(providerSection.getByRole('heading', { level: 3, name: en['account.password.title'] })).toBeVisible();
     // Account states why instead of showing a form nobody could submit successfully.
     await expect(providerSection).toContainText(en['account.password.provider']);
     await expect(providerSection.locator('input')).toHaveCount(0);

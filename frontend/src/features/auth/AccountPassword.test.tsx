@@ -108,9 +108,13 @@ describe('Account password section', () => {
       'You signed in with single sign-on, so you can’t change a password here. '
       + 'If your account also has a Tendo password, sign out and sign in with it to change it.',
     )).toBeVisible();
+    // The identity summary names the sign-in method for this session, in the same place for SSO as for a password.
+    expect(main().querySelector('[data-account-identity]')).toHaveTextContent('Signed in with single sign-on');
+    expect(main().querySelector('[data-account-identity]')).not.toHaveTextContent('Signed in with a password');
     expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
     // An OIDC session has no change button at all: the explanation is the whole password row.
     expect(within(main()).queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument();
+
   });
 
   it('asks a pre-upgrade sign-in to sign in with the password again', async () => {
@@ -123,6 +127,11 @@ describe('Account password section', () => {
     )).toBeVisible();
     expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
     expect(within(main()).queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument();
+    // A pre-upgrade session does not say how it signed in, so the summary names only the login and no sign-in line.
+    const identity = main().querySelector('[data-account-identity]');
+    expect(identity).toHaveTextContent('anna');
+    expect(identity).not.toHaveTextContent('Signed in with');
+    expect(identity?.querySelectorAll('p')).toHaveLength(1);
   });
 
   it('blocks a mismatch locally, points at the confirmation field and sends nothing', async () => {
@@ -233,6 +242,28 @@ describe('Account password section', () => {
     expect(submitButton()).toBeEnabled();
   });
 
+  it('on refusal clears the typed passwords and moves focus to the explanation, not the document body', async () => {
+    installFakeServer({
+      ...accountRoutes(),
+      ...passwordChange({ currentPassword: OLD, signInMethod: 'oidc' }).routes,
+    });
+    openAccount();
+    await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await openPasswordForm();
+
+    fill(OLD, NEW);
+    await userEvent.click(submitButton());
+
+    const explanation = await within(main()).findByText(
+      'This sign-in can’t change the password. Sign out and sign in with your password, then try again.',
+    );
+    await waitFor(() => expect(explanation).toHaveFocus());
+    expect(document.body).not.toHaveFocus();
+    // The form is gone, and no typed password survives in the hook that held it.
+    expect(within(main()).queryByLabelText('Current password')).not.toBeInTheDocument();
+    expect(within(main()).queryByLabelText('New password')).not.toBeInTheDocument();
+  });
+
   it('replaces the form when the session is no longer a local one', async () => {
     // The page loaded as a password session; by the time the change arrives the session kind has changed.
     installFakeServer({
@@ -327,6 +358,18 @@ describe('Account password section', () => {
     expect(within(main()).getByLabelText('Potvrzení nového hesla')).toBeVisible();
     expect(within(main()).getByText('Použijte 15 až 128 znaků.')).toBeVisible();
     expect(within(main()).getByRole('button', { name: 'Zrušit' })).toBeVisible();
+    expect(within(main()).getByRole('button', { name: 'Uložit nové heslo' })).toBeVisible();
+    // The identity line is localized too: a password session names its sign-in method in Czech.
+    expect(main().querySelector('[data-account-identity]')).toHaveTextContent('Jste přihlášeni heslem');
+  });
+
+  it('names single sign-on in the identity line in Czech', async () => {
+    localStorage.setItem('tendo.locale', 'cs');
+    installFakeServer(accountRoutes({ 'GET /api/v1/session': json(200, { ...session(), signInMethod: 'oidc' }) }));
+    openAccount();
+    await screen.findByRole('heading', { level: 1, name: 'Váš účet' });
+
+    expect(main().querySelector('[data-account-identity]')).toHaveTextContent('Jste přihlášeni přes jednotné přihlášení (SSO)');
   });
 });
 
