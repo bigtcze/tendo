@@ -335,6 +335,7 @@ test.describe('Tendo production journey', () => {
     const provider = 'OIDC Smoke Provider';
     const changedPassword = `${ownerPassword}-changed`;
     const membersPath = `/api/v1/households/${householdId}/members`;
+    const householdPath = `/api/v1/households/${householdId}`;
     const issuer = process.env.E2E_OIDC_ISSUER;
     if (!issuer) throw new Error('E2E_OIDC_ISSUER is required; run scripts/e2e-smoke.sh');
     const authorize = `${issuer}/authorize**`;
@@ -472,7 +473,10 @@ test.describe('Tendo production journey', () => {
 
         // Every other session of the account is gone: the second browser's next household read answers 401 and the
         // client returns to sign-in with the calm notice.
+        // The ended session's Members read answers 401, and so does the shell's on-open household re-read (the same
+        // refusal the shell turns into the sign-in screen with the calm notice). Both are the expected end of the session.
         ledger.allowConsole(membersPath, 401);
+        ledger.allowConsole(householdPath, 401);
         await otherPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['members.title'], exact: true }).click();
         await expect(otherPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
         await expect(otherPage.getByRole('status').filter({ hasText: en['login.sessionEnded'] })).toBeVisible();
@@ -525,6 +529,7 @@ test.describe('Tendo production journey', () => {
       'GET /api/v1/session 401',
       'POST /api/v1/session 401',
       `GET ${membersPath} 401`,
+      `GET ${householdPath} 401`,
       'POST /api/v1/auth/password 422',
       ...signInThrottleRefusals,
     ]);

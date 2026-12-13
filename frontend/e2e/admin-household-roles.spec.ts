@@ -120,12 +120,18 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
       await demoteDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
       await expect(page.getByText(en['admin.notice.demoted'].replace('{login}', memberLogin))).toBeVisible();
 
-      // The reload's refused list is the only failure this page may log here; its exact status is pinned below.
-      memberLedger.allow(accountsPath, 403);
+      // The reload opens Members as a member: the plain list, and no administration on any row. The page never asks for
+      // the accounts list again, because the role read answers member before it would.
       await memberPage.reload();
       await expect(memberPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
-      await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toBeVisible();
-      await expect(memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] })).toHaveCount(0);
+      const memberList = memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] });
+      await expect(memberList).toBeVisible();
+      await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toHaveCount(0);
+      await expect(memberPage.getByRole('heading', { name: en['members.invite.title'] })).toHaveCount(0);
+      await expect(memberPage.getByRole('button', { name: en['members.actions.label'].replace('{login}', adminLogin), exact: true })).toHaveCount(0);
+      await expect(memberList.getByRole('button', { name: en['admin.action.demote'], exact: true })).toHaveCount(0);
+      await expect(memberList.getByRole('button', { name: en['account.household.leave'], exact: true })).toBeVisible();
+      // The direct API proof stays: the accounts list is refused to a member, with the stable code.
       const refusedList = await memberPage.request.get(accountsPath);
       expect(refusedList.status()).toBe(403);
       expect((await refusedList.json()).code).toBe('admin_required');
@@ -145,7 +151,7 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
 
       // The member page's complete set of failed responses: the signed-out boot probe, the two refusals proven above
       // and any sign-in throttle refusals waited out.
-      memberLedger.assertClean([bootProbe, `GET ${accountsPath} 403`, `GET ${installationHouseholdsPath} 403`, ...memberThrottleRefusals]);
+      memberLedger.assertClean([bootProbe, `GET ${installationHouseholdsPath} 403`, ...memberThrottleRefusals]);
     } finally {
       await memberContext.close();
     }

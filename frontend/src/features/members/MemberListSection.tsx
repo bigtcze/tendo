@@ -30,7 +30,7 @@ export function MemberListSection({ members, userId, headingRef, stack, cursor, 
         <MemberInitial login={member.login} />
         <div className="min-w-0 flex-1">
           <p className="min-w-0 break-words text-row-title font-semibold text-ink">
-            <span data-member-login>{member.login}{self ? <span className="font-normal text-muted"> ({t('members.you')})</span> : null}</span>
+            <span data-member-login>{member.login}</span>{self ? <span className="font-normal text-muted"> ({t('members.you')})</span> : null}
           </p>
           <p data-member-role className="mt-0.5 text-meta text-muted">{t(member.role === 'admin' ? 'members.role.admin' : 'members.role.member')}</p>
         </div>
