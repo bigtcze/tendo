@@ -12,6 +12,26 @@ if [[ ! -x "$root/frontend/node_modules/.bin/playwright" ]]; then
   exit 1
 fi
 
+mode_count=0
+for mode in TENDO_README_SCREENSHOT TENDO_UX_AUDIT_DIR TENDO_SR_AUDIT_DIR TENDO_DESIGN_CAPTURE_DIR TENDO_VISUAL_MODE; do
+  [[ -n "${!mode:-}" ]] && ((mode_count+=1))
+done
+if (( mode_count > 1 )); then
+  printf 'TENDO_README_SCREENSHOT, TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
+  exit 1
+fi
+# Reject a bad group before the build; the runner validates it again (single source: its GROUPS).
+if [[ -n "${TENDO_E2E_GROUP:-}" ]]; then
+  if (( mode_count > 0 )); then
+    printf 'TENDO_E2E_GROUP selects a required suite group and cannot be combined with an opt-in mode\n' >&2
+    exit 1
+  fi
+  grep -qxF -- "$TENDO_E2E_GROUP" <<<"$(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)" || {
+    printf 'TENDO_E2E_GROUP=%s is not a required suite group (see scripts/e2e-native-runner.py --list-groups)\n' "$TENDO_E2E_GROUP" >&2
+    exit 1
+  }
+fi
+
 # Fixed, gitignored location: overwritten each run and never left behind by exec below.
 tmp="$root/frontend/test-results/e2e-bin"
 mkdir -p "$tmp"
@@ -21,14 +41,6 @@ find "$root/backend/internal/platform/webui/dist/assets" -type f -print -quit | 
 (cd "$root/backend" && go build -trimpath -o "$tmp/tendo" ./cmd/tendo && go build -trimpath -o "$tmp/oidc-provider" ./test/oidc-provider)
 [[ -s "$tmp/tendo" && -s "$tmp/oidc-provider" ]] || { printf 'native production binaries were not built\n' >&2; exit 1; }
 runner_args=(--root "$root" --app "$tmp/tendo" --provider "$tmp/oidc-provider")
-mode_count=0
-for mode in TENDO_README_SCREENSHOT TENDO_UX_AUDIT_DIR TENDO_SR_AUDIT_DIR TENDO_DESIGN_CAPTURE_DIR TENDO_VISUAL_MODE; do
-  [[ -n "${!mode:-}" ]] && ((mode_count+=1))
-done
-if (( mode_count > 1 )); then
-  printf 'TENDO_README_SCREENSHOT, TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
-  exit 1
-fi
 if [[ -n "${TENDO_README_SCREENSHOT:-}" ]]; then
   screenshot_path=$(realpath -m -- "$TENDO_README_SCREENSHOT")
   mkdir -p "$(dirname "$screenshot_path")"
