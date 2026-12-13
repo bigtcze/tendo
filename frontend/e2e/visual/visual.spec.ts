@@ -1143,7 +1143,7 @@ test('Members owner and non-owner', async ({ browser }) => {
   await memberContext.close();
 });
 
-test('Members admin view and the member refusal', async ({ browser }) => {
+test('Members admin view and the member view', async ({ browser }) => {
   test.setTimeout(90_000);
   const { context, page } = await authenticated(browser);
   await page.goto('/members');
@@ -1181,12 +1181,15 @@ test('Members admin view and the member refusal', async ({ browser }) => {
   await memberPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
   await expect(memberPage.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
   await expect(memberPage.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{name}', HOUSEHOLD), exact: true })).toBeVisible();
-  // `/admin` is an old address: for a member of a household it lands on Members, which shows the refusal in place of
-  // the administrator list and no Admin center entry in the navigation.
+  // `/admin` is an old address: for a member of a household it lands on Members in its member view — the household's
+  // list with Leave on the member's own row, no administration controls — and no Admin center entry in the navigation.
   await memberPage.goto('/admin');
   await expect(memberPage).toHaveURL(/\/members$/);
-  await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toBeVisible();
-  await expect(memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] })).toHaveCount(0);
+  const memberMain = memberPage.getByRole('main');
+  await expect(memberMain.getByRole('list', { name: en['members.list.title'] })).toBeVisible();
+  await expect(memberMain.getByRole('button', { name: en['account.household.leave'], exact: true })).toBeVisible();
+  await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toHaveCount(0);
+  await expect(memberMain.getByRole('button', { name: /^Actions for / })).toHaveCount(0);
   await expect(memberPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toBeHidden();
   await capture(memberPage, 'admin-member-390', 390, 900, true);
   await memberPage.setViewportSize({ width: 1440, height: 900 });
