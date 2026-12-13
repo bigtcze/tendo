@@ -259,7 +259,7 @@ describe('App route characterization', () => {
     installFakeServer(signedInRoutes({ 'GET /api/v1/session': json(200, session()) }));
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
-    expect(window.location.pathname).toBe('/members');
+    await waitFor(() => expect(window.location.pathname).toBe('/members'));
     expect(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: 'Household members' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -268,7 +268,7 @@ describe('App route characterization', () => {
     installFakeServer(signedInRoutes({ 'GET /api/v1/session': json(200, session()) }));
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
-    expect(window.location.pathname).toBe('/members');
+    await waitFor(() => expect(window.location.pathname).toBe('/members'));
     expect(screen.queryByRole('heading', { name: 'Admin center' })).not.toBeInTheDocument();
   });
 
@@ -280,7 +280,7 @@ describe('App route characterization', () => {
     }));
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
-    expect(window.location.pathname).toBe('/admin/households');
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/households'));
   });
 
   it('lands an installation administrator without a household on the installation households list', async () => {
@@ -291,7 +291,7 @@ describe('App route characterization', () => {
     });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
-    expect(window.location.pathname).toBe('/admin/households');
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/households'));
   });
 
   it('lands an account with no household and no grant on Home, with the URL replaced', async () => {
@@ -303,7 +303,7 @@ describe('App route characterization', () => {
     });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
-    expect(window.location.pathname).toBe('/');
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 
   it('an archive deep link never marks All items as the current page, not even on the first render', async () => {
