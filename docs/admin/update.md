@@ -57,16 +57,21 @@ Run every command from the directory that holds Tendo's `compose.yaml` and `.env
 
 Releases up to and including 5.0.0 run PostgreSQL 18. A release that runs PostgreSQL 19 cannot start on that data as it is: PostgreSQL 19 needs a new data directory, and an update with a plain `docker compose up -d` stops PostgreSQL with `there appears to be PostgreSQL data in` and changes nothing. Upgrade PostgreSQL with a logical dump and restore, and keep the PostgreSQL 18 files in the same volume until you have checked the result. Read the release notes of the new release first.
 
-This procedure needs no change to `.env`. Run every command from the directory that holds Tendo's `compose.yaml` and `.env`.
+This release needs no new setting. Keep `POSTGRES_PASSWORD` and `TENDO_DATABASE_PASSWORD` unchanged. If `TENDO_VERSION` in `.env` pins an older release line, change it to the new release. Run every command from the directory that holds Tendo's `compose.yaml` and `.env`.
+
+Before step 1, check that the new release runs PostgreSQL 19: the release's `compose.yaml` has `image: postgres:19...` (`grep 'image: postgres:' compose.yaml`), or its release notes say so. Also make sure the host and the Docker volume have free space for the PostgreSQL 18 files, a new PostgreSQL 19 cluster and the dump, which together take about twice the size of the database.
 
 1. Stop the app and write a backup on the release you run now. Keep the backup file: it is the only way to restore the data into a PostgreSQL 19 installation if anything goes wrong. Follow [back up](backup-restore.md#back-up) steps 1 and 2, then check that the file is not empty:
 
    ```sh
    docker compose stop app
+   test ! -e tendo-before-postgres-19.dump
    umask 077
-   docker compose exec -T postgres pg_dump -U postgres -d tendo --format=custom > tendo-backup.dump
-   test -s tendo-backup.dump
+   docker compose exec -T postgres pg_dump -U postgres -d tendo --format=custom > tendo-before-postgres-19.dump
+   test -s tendo-before-postgres-19.dump
    ```
+
+   The name is new, so an older backup is never overwritten; `test ! -e` stops the step if the file exists. `umask 077` makes the file mode 0600.
 
 2. Stop PostgreSQL as well. Do not use `--volumes`:
 
@@ -77,8 +82,10 @@ This procedure needs no change to `.env`. Run every command from the directory t
 3. Move the PostgreSQL 18 data inside the volume to another name, so that PostgreSQL 19 can create an empty cluster in the same volume. The files are not deleted:
 
    ```sh
-   docker compose run --rm --no-deps --entrypoint mv postgres /var/lib/postgresql/18/docker /var/lib/postgresql/18/docker-before-19
+   docker compose run --rm --no-deps --entrypoint sh postgres -ec 'mv -T /var/lib/postgresql/18/docker /var/lib/postgresql/18/docker-before-19'
    ```
+
+   `mv -T` fails if `docker-before-19` already exists, so nothing is nested or overwritten.
 
 4. Download the Compose file of the new release and set `TENDO_VERSION` in `.env` as in [Update](#update), steps 2 and 3, but stop before starting the app: run only `docker compose pull`.
 
@@ -111,24 +118,35 @@ This procedure needs no change to `.env`. Run every command from the directory t
 
 9. Check `/health/ready`, sign in, and check your households, people and things, items, and history, as after any update.
 
-Until you run step 10, you can return to the PostgreSQL 18 release with its old data. Changes made after step 1 are lost, because the PostgreSQL 18 files hold the data as it was at the backup:
+Until you run step 10, you can return to the PostgreSQL 18 release with its old data. Changes made after step 1 are lost, because the PostgreSQL 18 files hold the data as it was at the backup. Run these three parts in this order:
 
-```sh
-docker compose down
-docker compose run --rm --no-deps --entrypoint mv postgres /var/lib/postgresql/18/docker-before-19 /var/lib/postgresql/18/docker
-```
+1. Stop the stack and keep the volume. Do not add `--volumes`:
 
-Then set `TENDO_VERSION` in `.env` back to the previous release, download that release's `compose.yaml` as in [Update](#update) step 2, and run `docker compose up -d --wait`. `docker compose down` keeps the volume; do not add `--volumes`. The previous release reads its PostgreSQL 18 files again. A dump made by PostgreSQL 19 cannot be restored into a PostgreSQL 18 release, so after the PostgreSQL 19 release has written data, the way back is the backup from step 1, restored with the [restore steps of the earlier release](#go-back-to-an-earlier-version).
+   ```sh
+   docker compose down
+   ```
 
-10. When you are satisfied, reclaim the space of the PostgreSQL 18 files. The volume held both copies during the update, and this command deletes the old one permanently:
+2. Move the PostgreSQL 19 data aside and the PostgreSQL 18 files back, in one command. It stops at the first error, so a failed move never leaves a restarted 18 release next to a populated `19/docker`:
+
+   ```sh
+   docker compose run --rm --no-deps --entrypoint sh postgres -ec 'if [ -e /var/lib/postgresql/19/docker ]; then mv -T /var/lib/postgresql/19/docker /var/lib/postgresql/19/docker-rolled-back; fi && mv -T /var/lib/postgresql/18/docker-before-19 /var/lib/postgresql/18/docker'
+   ```
+
+   This works whether the `compose.yaml` in the directory is the new release's or the previous one: both images contain `sh` and `mv`. If the command fails, nothing is started; read the error and ask for help before going on.
+
+3. Restore the previous release: set `TENDO_VERSION` in `.env` back to it, download that release's `compose.yaml` as in [Update](#update) step 2 (`download/<previous tag>`), and run `docker compose up -d --wait`. The previous release reads its PostgreSQL 18 files again.
+
+A dump made by PostgreSQL 19 cannot be restored into a PostgreSQL 18 release. After the PostgreSQL 19 release has written data, the way back is the backup from step 1, restored with the [restore steps of the earlier release](#go-back-to-an-earlier-version).
+
+10. When you are satisfied, reclaim the space of the PostgreSQL 18 files. The volume held both copies during the update, and this command deletes the old one permanently. If you ran the way back, it also deletes the rolled-back PostgreSQL 19 copy, if one exists:
 
     ```sh
-    docker compose run --rm --no-deps --entrypoint rm postgres -rf /var/lib/postgresql/18
+    docker compose run --rm --no-deps --entrypoint sh postgres -ec 'rm -rf /var/lib/postgresql/18/docker-before-19 /var/lib/postgresql/19/docker-rolled-back'
     ```
 
-    Until this step, the old files are still in the volume. Once the step has run, the way back in the previous paragraph is gone. Keep the backup from step 1 for as long as you need it.
+    Until this step, the PostgreSQL 18 files are still in the volume and the way back works. After step 10, the only way back is the backup from step 1. Keep that backup for as long as you need it.
 
-If you start the new release without step 3, PostgreSQL 19 refuses to start, reports `there appears to be PostgreSQL data in` and leaves the data untouched. The app then never starts, because it waits for a healthy PostgreSQL. Stop the app, move the data as in step 3 and follow the steps above from step 4; see [troubleshooting](troubleshooting.md#postgresql-refuses-to-start-after-the-update).
+If you start the new release without step 3, PostgreSQL 19 refuses to start, reports `there appears to be PostgreSQL data in` and leaves the data untouched. The app then never starts, because it waits for a healthy PostgreSQL. Recover as described in [troubleshooting](troubleshooting.md#postgresql-refuses-to-start-after-the-update): stop the stack, restore the previous release, and start from step 1 of this procedure. Do not move any data by hand.
 
 ## Updating from 4.x to 5.0
 
