@@ -90,7 +90,7 @@ jobs:
           echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" > /etc/apt/sources.list.d/pgdg.list
           apt-get update
           apt-get install -y postgresql-client-19
-          psql --version | grep -E 'PostgreSQL\) 18([.]|$)'
+          psql --version | grep -E 'PostgreSQL\) 19([.]|$)'
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
