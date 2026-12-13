@@ -23,6 +23,7 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
   test.setTimeout(270_000);
   const accountsPath = `/api/v1/households/${householdId}/accounts`;
   const membersPath = `/api/v1/households/${householdId}/members`;
+  const householdPath = `/api/v1/households/${householdId}`;
   const oldPassword = existingAccountPassword;
   const newPassword = `${existingAccountPassword}-member-reset`;
   const resetAction = en['admin.reset.action'];
@@ -134,6 +135,9 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
 
       // The member's earlier session is refused and explains the sign-out.
       memberLedger.allow(membersPath, 401);
+      // Opening Members re-reads the shell's household too. The ended session answers 401 there as well, and the shell
+      // takes that answer to the sign-in screen with the sign-out notice: the expected end of the session, not a fault.
+      memberLedger.allow(householdPath, 401);
       await memberPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['members.title'], exact: true }).click();
       await expect(memberPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
       await expect(memberPage.getByRole('status').filter({ hasText: en['login.sessionEnded'] })).toBeVisible();
@@ -153,7 +157,7 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
       // Each page's complete set of failed responses: the signed-out boot probe, the refused old password, the
       // refused second redemption and the session the reset ended, plus any sign-in throttle refusals waited out.
       resetLedger.assertClean([bootProbe, 'POST /api/v1/session 401', 'POST /api/v1/auth/password-reset 404', ...resetThrottleRefusals]);
-      memberLedger.assertClean([bootProbe, `GET ${membersPath} 401`, ...memberThrottleRefusals]);
+      memberLedger.assertClean([bootProbe, `GET ${membersPath} 401`, `GET ${householdPath} 401`, ...memberThrottleRefusals]);
     } finally {
       await resetContext.close();
     }

@@ -174,6 +174,9 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     // 4. The removed account's open session is not signed out — it keeps its other household — but its very next
     //    request about the owner household is refused, and the screen says so instead of showing stale members.
     admin.allow(`/api/v1/households/${householdId}/members`, 404);
+    // Opening Members also re-reads the shell's household (the on-open refresh). The viewer no longer has it, so that read
+    // answers the uniform 404 and the shell shows the not-found state. It is the expected answer, not a stale request.
+    admin.allow(`/api/v1/households/${householdId}`, 404);
     await admin.page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(admin.page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
     await expect(admin.page.getByText(en['members.error.householdNotFound'], { exact: true })).toBeVisible();
@@ -247,6 +250,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     expect(await d1Memberships(), 'the refused leave changed nothing').toEqual([`${adminLogin} admin`]);
     admin.assertClean([
       `GET /api/v1/households/${householdId}/members 404`,
+      `GET /api/v1/households/${householdId} 404`,
       'GET /api/v1/admin/households 403',
       'GET /api/v1/admin/accounts 403',
     ]);

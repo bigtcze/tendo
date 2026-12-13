@@ -74,6 +74,10 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     }
     await expect(householdNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 640 });
+    // Members is not a phone tab: a phone reaches it from the More sheet, the way a user does.
+    await householdNav.getByRole('button', { name: en['nav.more'], exact: true }).click();
+    await householdNav.getByRole('link', { name: en['home.members'], exact: true }).click();
+    await expect(page).toHaveURL(/\/members$/);
     await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px Members overflow').toBeLessThanOrEqual(0);
     // The row's menu trigger is the control that must stay a full touch target at 320.
