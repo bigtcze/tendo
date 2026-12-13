@@ -1834,6 +1834,8 @@ describe('refactor regressions', () => {
 
     const undo = main.getByRole('button', { name: 'Undo' });
     expect(undo).toHaveAttribute('aria-disabled', 'true');
+    // The locked Undo looks locked, the same busy look a locked Restore has.
+    expect(undo).toHaveClass('aria-disabled:opacity-60');
     await userEvent.click(undo);
     expect(sent(fake.requests, 'PATCH')).toHaveLength(2);
     await act(async () => { archived = false; releaseUndo(etagged(anna, '"3"')); await pendingUndo; });

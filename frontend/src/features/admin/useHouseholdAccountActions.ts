@@ -24,9 +24,11 @@ export type HouseholdAccountActionsInput = {
  */
 export function useHouseholdAccountActions({ householdId, viewerId, household, onSignedOut, onSelfLeft, onAccessLost, setNotice }: HouseholdAccountActionsInput) {
   const householdName = readyHouseholdRecord(household)?.name ?? null;
-  const list = useAccountList(householdId, onSignedOut, () => onAccessLost(null));
+  // An authoritative refusal of administration is announced, so the focus the refused action held is not lost to the body.
+  const accessLost = () => onAccessLost({ key: 'admin.notice.accessLost', tone: 'neutral' });
+  const list = useAccountList(householdId, onSignedOut, accessLost);
   // A mutation refused as `forbidden` ends the list's data as well as the administration.
-  const refused = () => { list.markForbidden(); onAccessLost(null); };
+  const refused = () => { list.markForbidden(); accessLost(); };
   const change = useRoleChange({
     viewerId, onSignedOut, onNotice: setNotice, onReload: list.reload, onAccount: list.replaceItem,
     onHouseholdChanged: () => household?.refresh(),

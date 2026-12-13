@@ -30,20 +30,20 @@ Members cannot create, see, or revoke invitations.
 
 Administrators manage the household on **Members**, in the same **Household members** page that everyone uses. Members see the list and no management controls; administrators also see the household settings, the invitations and each person's actions.
 
-Each person's row has an **Actions for {login}** menu that offers the changes you can make to them. On a phone or tablet the menu opens from the row; on a computer it is the same.
+Each person's row has an **Actions for** *name* menu that offers the changes you can make to them.
 
 The administrator view lists everyone in the household with their login, whether they are an administrator or a member, and how they sign in (password, single sign-on, or both). Long lists page 50 accounts at a time.
 
 - **Make administrator** gives that person the same abilities you have: inviting people, managing invitations and changing roles.
 - **Make member** takes those abilities away. The person keeps using the household and its items.
 
-Tendo asks for confirmation before a change and names the person and what will change. A household must always keep at least one administrator, so the last administrator cannot be demoted; Tendo shows **Make member** as unavailable with a note that another administrator must be made first, and changes nothing. Make someone else an administrator first, then the action becomes available again. If you demote yourself while someone else is an administrator, you become a member straight away and the Admin center disappears from your navigation.
+Tendo asks for confirmation before a change and names the person and what will change. A household must always keep at least one administrator, so the last administrator cannot be demoted; Tendo shows **Make member** as unavailable with a note that another administrator must be made first, and changes nothing. Make someone else an administrator first, then the action becomes available again. If you demote yourself while someone else is an administrator, you become a member straight away and can no longer manage the household's people on **Members**.
 
 Members see the same list without the management controls. Only administrators can change roles; Tendo checks this on the server for every request. Opening the old `/admin` address takes an installation administrator to the households list in the Admin center. Anyone else with a household, administrator or member, goes to **Members**.
 
 ## Remove someone or leave the household
 
-An administrator removes someone on **Members**: open the person's **Actions for {login}** menu and select **Remove from household**. To leave a household yourself, use your own row on **Members**: select **Leave household** there. Every member, administrator or not, can leave that way; it is the only place to leave, and there is no separate household section in **Account**.
+An administrator removes someone on **Members**: open the person's **Actions for** *name* menu and select **Remove from household**. To leave a household yourself, use your own row on **Members**: select **Leave household** there. Every member, administrator or not, can leave that way; it is the only place to leave, and there is no separate household section in **Account**.
 
 Tendo asks for confirmation first and names the household, and the person when it is someone else. What it explains is the same either way:
 
@@ -73,7 +73,7 @@ Before you delete a household, check that you still need what it contains. Tendo
 
 ## Reset a password (administrators)
 
-On **Members**, open a member's **Actions for {login}** menu for someone who signs in with a password and choose **Reset password**. Tendo shows a private reset link once. Copy it and send it to the person through a private channel, such as a direct message; anyone who has the link can set a new password.
+On **Members**, open a member's **Actions for** *name* menu for someone who signs in with a password and choose **Reset password**. Tendo shows a private reset link once. Copy it and send it to the person through a private channel, such as a direct message; anyone who has the link can set a new password.
 
 Each link:
 

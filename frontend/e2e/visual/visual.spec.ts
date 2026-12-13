@@ -1188,7 +1188,6 @@ test('Members admin view and the member view', async ({ browser }) => {
   const memberMain = memberPage.getByRole('main');
   await expect(memberMain.getByRole('list', { name: en['members.list.title'] })).toBeVisible();
   await expect(memberMain.getByRole('button', { name: en['account.household.leave'], exact: true })).toBeVisible();
-  await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toHaveCount(0);
   await expect(memberMain.getByRole('button', { name: /^Actions for / })).toHaveCount(0);
   await expect(memberPage.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toBeHidden();
   await capture(memberPage, 'admin-member-390', 390, 900, true);

@@ -3,7 +3,7 @@ import type { useHouseholdOnOpen } from '../../app/HouseholdData';
 import { useI18n } from '../../i18n';
 import { AdminAccountList } from './AdminAccountList';
 import { AdminHouseholdSettings } from './AdminHouseholdSettings';
-import { AdminListSkeleton, AdminLoadError, AdminOnlyAdmins, formatResetExpiry, readyHouseholdRecord } from './AdminStates';
+import { AdminListSkeleton, AdminLoadError, formatResetExpiry, readyHouseholdRecord } from './AdminStates';
 import { PasswordResetDialog } from './PasswordResetDialog';
 import { RemoveAccountDialog } from './RemoveAccountDialog';
 import { RoleChangeDialog } from './RoleChangeDialog';
@@ -69,7 +69,6 @@ function AccountsBody({ props, actions }: {
     /> : null}
     {list.state === 'loading' ? <AdminListSkeleton label={t('admin.loading')} /> : null}
     {list.state === 'error' ? <AdminLoadError notice={t('admin.error.load')} onRetry={list.retry} t={t} /> : null}
-    {list.state === 'forbidden' ? <AdminOnlyAdmins t={t} /> : null}
     {list.state === 'notFound' ? <AdminLoadError notice={t('members.error.householdNotFound')} onRetry={list.retry} t={t} /> : null}
     {ready && list.pageFailure ? <AdminLoadError notice={t('admin.error.load')} onRetry={list.retryPage} t={t} /> : null}
     {list.state === 'forbidden' ? null : props.invitations}

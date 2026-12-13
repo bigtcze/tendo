@@ -272,7 +272,7 @@ describe('members and invitations', () => {
     await screen.findByRole('region', { name: 'Members' });
     await chooseRowAction('anna', 'Make member');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
-    expect(await screen.findByText('You’re now a member of this household. The Admin center is no longer available to you.')).toBeVisible();
+    expect(await screen.findByText('You’re now a member of this household and no longer have access to manage it.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Household settings' })).not.toBeInTheDocument();
   });

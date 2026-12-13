@@ -44,12 +44,6 @@ export function useHouseholdOnOpen(): HouseholdDataValue | null {
   return value;
 }
 
-/** The viewer's own membership role, or null until the household is known. A navigation hint only. */
-export function useViewerRole(): Household['viewerRole'] | null {
-  const value = useHouseholdData();
-  return value?.data.kind === 'ready' ? value.data.household.viewerRole : null;
-}
-
 async function readHousehold(householdId: string): Promise<HouseholdData | 'unauthenticated'> {
   try {
     const { data, response } = await api.GET('/api/v1/households/{householdId}', { params: { path: { householdId } } });

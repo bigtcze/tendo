@@ -17,17 +17,6 @@ export function AdminListSkeleton({ label }: { label: string }) {
   return <ListSkeleton label={label} actions />;
 }
 
-/**
- * Members reach this by opening the address directly: the server refused, so no account data is shown. A plain
- * section like the member view of Members, not a card.
- */
-export function AdminOnlyAdmins({ t }: { t: Translate }) {
-  return <section aria-labelledby="admin-restricted-heading" className="mt-6 sm:mt-8">
-    <h2 id="admin-restricted-heading" className="text-h2 text-ink">{t('admin.onlyAdmins.title')}</h2>
-    <p className="mt-1 max-w-prose text-body text-muted">{t('admin.onlyAdmins.body')}</p>
-  </section>;
-}
-
 export function AdminLoadError({ notice, onRetry, t }: { notice: string; onRetry: () => void; t: Translate }) {
   return <LoadError className="mt-8" message={notice} retryLabel={t('app.error.retry')} onRetry={onRetry} />;
 }

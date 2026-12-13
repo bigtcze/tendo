@@ -437,11 +437,10 @@ test('capture every route and state across widths, languages and themes', async 
     await expect(target.getByRole('button', { name: catalog['members.invite.action'], exact: true })).toHaveCount(0);
   });
   await shots.state(memberSession.member, 'admin-member', async (target, catalog) => {
-    // A plain member opening the old address lands on Members, where the admin list is refused as a member.
+    // A plain member opening the old address lands on Members, in the member view: the plain list, no refusal.
     await open(target, '/admin');
     await expect(target.getByRole('heading', { level: 1, name: catalog['members.title'] })).toBeVisible();
-    await expect(target.getByText(catalog['admin.onlyAdmins.title'], { exact: true })).toBeVisible();
-    await expect(target.getByRole('list', { name: catalog['members.list.title'] })).toHaveCount(0);
+    await expect(target.getByRole('list', { name: catalog['members.list.title'] })).toBeVisible();
   });
   await memberSession.context.close();
 

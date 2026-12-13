@@ -126,7 +126,6 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
       await expect(memberPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
       const memberList = memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] });
       await expect(memberList).toBeVisible();
-      await expect(memberPage.getByRole('heading', { name: en['admin.onlyAdmins.title'] })).toHaveCount(0);
       await expect(memberPage.getByRole('heading', { name: en['members.invite.title'] })).toHaveCount(0);
       await expect(memberPage.getByRole('button', { name: en['members.actions.label'].replace('{login}', adminLogin), exact: true })).toHaveCount(0);
       await expect(memberList.getByRole('button', { name: en['admin.action.demote'], exact: true })).toHaveCount(0);

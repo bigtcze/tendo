@@ -203,7 +203,7 @@ describe('Members admin view', () => {
 
     await chooseRowAction('anna', 'Make member');
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('You’ll lose access to the Admin center. A household always needs at least one administrator.');
+    expect(dialog).toHaveTextContent('You’ll lose access to managing this household. A household always needs at least one administrator.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make member' }));
 
     expect(await screen.findByText('A household needs at least one administrator. Make someone else an administrator first.')).toBeVisible();
@@ -252,8 +252,8 @@ describe('Members admin view', () => {
     await chooseRowAction('anna', 'Make member');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
 
-    expect(await screen.findByText('You’re now a member of this household. The Admin center is no longer available to you.')).toBeVisible();
-    // The demotion names the closed Admin center, never the ordinary promotion notice.
+    expect(await screen.findByText('You’re now a member of this household and no longer have access to manage it.')).toBeVisible();
+    // The demotion names the closed administration, never the ordinary promotion notice.
     expect(screen.queryByText('anna is now an administrator.')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
@@ -277,14 +277,13 @@ describe('Members admin view', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Make anna an administrator?');
     // Promoting yourself keeps the admin view, so the demotion warning would be a lie here.
-    expect(dialog).not.toHaveTextContent('You’ll lose access to the Admin center.');
+    expect(dialog).not.toHaveTextContent('You’ll lose access to managing this household.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make administrator' }));
 
     // Regression: an accepted self change used to mark the admin view forbidden and speak the demotion notice
     // for every outcome, so a promotion closed the screen the viewer still administers.
     expect(await screen.findByText('anna is now an administrator.')).toBeVisible();
-    expect(screen.queryByText('You’re now a member of this household. The Admin center is no longer available to you.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Only administrators can open the Admin center.' })).not.toBeInTheDocument();
+    expect(screen.queryByText('You’re now a member of this household and no longer have access to manage it.')).not.toBeInTheDocument();
     await waitFor(() => expect(rowOf('anna')).toHaveTextContent('Administrator'));
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(2);
     // The household is re-read after the accepted change (its admin count moved), and the re-read still says admin:
@@ -351,6 +350,9 @@ describe('Members admin view', () => {
     await waitFor(() => expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0));
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2);
+    // The lost administration is announced, and the announcement holds focus: it is not dropped to the page body.
+    const lost = await screen.findByText('You’re no longer an administrator of this household.');
+    await waitFor(() => expect(lost.closest('[role="status"]')).toHaveFocus());
   });
 
   it('says the person is gone and reloads the page when the fresh account read returns 404', async () => {
