@@ -639,19 +639,18 @@ def seed_suite_fixtures(
 
 
 def verify_suite_fixtures(inherited: dict[str, str], fixture_env: dict[str, str], checks: tuple[str, ...]) -> None:
-    """Assert persisted fixture state after a group's suite. The foreign-household check runs in every group. `existing`
-    and `large` run only in the group whose specs write that fixture state (see GROUPS in e2e-native-runner.py). Cleanup
-    is owned by large_paging_household_cleanup."""
+    """Assert persisted fixture state after a group's suite. The foreign-household and large-paging checks run in every
+    group, because every group seeds both fixtures. `existing` runs only in the group whose specs write that fixture
+    state (see GROUPS in e2e-native-runner.py). Cleanup is owned by large_paging_household_cleanup."""
     assert_foreign_seed_unchanged(
         inherited, fixture_env["E2E_FOREIGN_HOUSEHOLD_ID"],
         fixture_env["E2E_FOREIGN_SUBJECT_ID"], fixture_env["E2E_FOREIGN_ITEM_ID"],
+    )
+    assert_large_paging_household(
+        inherited, fixture_env["E2E_LARGE_HOUSEHOLD_ID"], fixture_env["E2E_LARGE_OWNER_LOGIN"]
     )
     if "existing" in checks:
         assert_existing_invitation_accounts(
             inherited, fixture_env["E2E_CONFLICT_HOUSEHOLD_ID"],
             fixture_env["E2E_INVITATION_JOIN_HOUSEHOLD_ID"], fixture_env["E2E_INVITATION_JOIN_ADMIN_LOGIN"],
-        )
-    if "large" in checks:
-        assert_large_paging_household(
-            inherited, fixture_env["E2E_LARGE_HOUSEHOLD_ID"], fixture_env["E2E_LARGE_OWNER_LOGIN"]
         )

@@ -29,16 +29,6 @@ if (( mode_count > 1 )); then
   printf 'TENDO_README_SCREENSHOT, TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
   exit 1
 fi
-if [[ -n "${TENDO_E2E_GROUP:-}" ]]; then
-  if (( mode_count > 0 )); then
-    printf 'TENDO_E2E_GROUP selects a required suite group and cannot be combined with an opt-in mode\n' >&2
-    exit 1
-  fi
-  if ! grep -qx -- "$TENDO_E2E_GROUP" <<<"$(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)"; then
-    printf 'TENDO_E2E_GROUP=%s is not a required suite group (see scripts/e2e-native-runner.py --list-groups)\n' "$TENDO_E2E_GROUP" >&2
-    exit 1
-  fi
-fi
 if [[ -n "${TENDO_README_SCREENSHOT:-}" ]]; then
   screenshot_path=$(realpath -m -- "$TENDO_README_SCREENSHOT")
   mkdir -p "$(dirname "$screenshot_path")"
@@ -85,8 +75,12 @@ stop_group() {
 trap 'stop_group 15' TERM
 trap 'stop_group 2' INT
 for group in "${groups[@]}"; do
+  # A signal that arrived before this iteration started has set `cancelled`; no new group may start.
+  [[ -z "$cancelled" ]] || exit $((128 + cancelled))
   python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$group" </dev/null &
   child=$!
+  # A signal that landed between the trap and `child=$!` set `cancelled` without a child to signal, so forward it now.
+  [[ -z "$cancelled" ]] || kill -TERM "$child" 2>/dev/null || true
   status=0
   wait "$child" || status=$?
   # A trapped signal ends wait while the child may still be cleaning up. Keep waiting until the child has exited.

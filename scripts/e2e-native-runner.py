@@ -165,10 +165,11 @@ LAST_CLOCK = {"before": "2026-01-15T22:59:59Z", "after": "2026-01-15T23:00:00Z"}
 # ports, credentials and fixtures. Invocations run in order: `onboarding` first (single-shot), then each entry as its own
 # Playwright invocation with --no-deps, so every invocation starts an app process with empty in-memory limiters. A
 # `(project, clock phase)` entry runs the attention clock before and then after midnight on the group's database.
-# `checks` names the post-suite assertions that the group's specs need beyond the foreign-household check, which runs in
-# every group (see run_seeded_suite).
+# `checks` names the post-suite assertions that only this group's specs need. The foreign-household and large-paging
+# fixture checks run in every group (see run_seeded_suite and verify_suite_fixtures), because the fixtures are seeded in
+# every group and their state is cheap to verify.
 GROUPS = {
-    "items": {"invocations": [("e2e-items", None)], "checks": ["large"]},  # large-collections.spec.ts
+    "items": {"invocations": [("e2e-items", None)], "checks": []},
     "layout": {"invocations": [("e2e-layout", None)], "checks": []},
     "identity-accounts": {"invocations": [("e2e-identity-accounts", None)], "checks": ["existing"]},
     "identity-admin": {"invocations": [("e2e-identity-admin", None)], "checks": []},
@@ -207,8 +208,12 @@ def check_groups(root):
     """Fail closed when the required matrix, the Playwright projects or the spec selection drift apart. Returns the
     selection (spec file -> projects) that Playwright itself reports."""
     workflow = (root / ".github/workflows/required.yml").read_text(encoding="utf-8")
+    if "\n  e2e:\n" not in workflow:
+        raise RuntimeError("required.yml has no `e2e:` job; the E2E matrix cannot be verified")
     start = workflow.index("\n  e2e:\n")
-    end = re.search(r"\n  [a-z][a-z-]*:\n", workflow[start + 1:]).start() + start + 1
+    # The job's slice ends at the next top-level job, or at end-of-file when `e2e` is the last job.
+    following = re.search(r"\n  [a-z][a-z-]*:\n", workflow[start + 1:])
+    end = len(workflow) if following is None else following.start() + start + 1
     matrix_groups = re.findall(r"^\s+- group: ([a-z0-9-]+)\s*$", workflow[start:end], flags=re.MULTILINE)
     if sorted(matrix_groups) != sorted(GROUPS):
         raise RuntimeError(f"required.yml e2e matrix groups {sorted(matrix_groups)} must equal runner GROUPS {sorted(GROUPS)}")
@@ -222,7 +227,8 @@ def check_groups(root):
             cwd=root / "frontend", env=env, capture_output=True, text=True, check=False, timeout=300,
         )
     if listing.returncode != 0:
-        raise RuntimeError(f"playwright --list failed with status {listing.returncode}")
+        stderr_tail = "\n".join((listing.stderr or "").splitlines()[-20:])
+        raise RuntimeError(f"playwright --list failed with status {listing.returncode}\n{stderr_tail}")
     selected, projects_seen = {}, set()
 
     def walk(suite):

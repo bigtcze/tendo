@@ -1,7 +1,7 @@
 name: Pinned Playwright browsers
 description: >-
-  Install the locked @playwright/test browsers and their system packages. The .deb archives are cached per job, OS
-  release, architecture, Playwright version and ISO week, so a slow Ubuntu mirror cannot stall a warm install. apt
+  Install the locked @playwright/test browsers and their system packages. The .deb archives are cached per job, browser
+  set, OS release, architecture, Playwright version and ISO week, so a slow Ubuntu mirror cannot stall a warm install. apt
   reuses a cached .deb whose size matches the index without hashing it, so every restored .deb is first checked against
   the SHA-256 in the signed package index and discarded (then downloaded again) unless it matches. The install has its
   own bound, so a cold-cache stall fails clearly in this step instead of eating the browser suite's time budget. Run
