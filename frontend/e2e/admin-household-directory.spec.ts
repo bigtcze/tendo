@@ -128,7 +128,7 @@ test('n7d. the installation administrator lists every household and manages hous
   await expect(ownerRow).toContainText(en['admin.signIn.password']);
   await expect(memberRow).toContainText(en['members.role.member']);
   await expect(memberRow).toContainText(en['admin.signIn.password']);
-  // Each row carries the same two membership actions as the household Admin center: a role change and a
+  // Each row carries the same two membership actions as on the household's Members page: a role change and a
   // membership change. The viewer's own row asks about leaving, never about removing someone else.
   await expect(ownerRow.getByRole('button')).toHaveCount(2);
   await expect(memberRow.getByRole('button')).toHaveCount(2);

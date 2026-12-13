@@ -1809,6 +1809,36 @@ describe('refactor regressions', () => {
     expect(await screen.findByRole('form', { name: 'Add a person or thing' })).toBeVisible();
   });
 
+  it('an Undo already running is aria-disabled, and a second press sends nothing', async () => {
+    let releaseUndo!: (response: Response) => void;
+    const pendingUndo = new Promise<Response>((resolve) => { releaseUndo = resolve; });
+    let archived = false;
+    const fake = installFakeServer({
+      ...signedIn,
+      [listKey]: () => page(archived ? [] : [anna]),
+      [itemKey('s-1')]: () => etagged({ ...anna, archived }, archived ? '"2"' : '"1"'),
+      [itemKey('s-1', 'PATCH')]: (req) => {
+        const nextArchived = JSON.parse(req.body).archived as boolean;
+        if (!nextArchived) return pendingUndo;
+        archived = true;
+        return etagged({ ...anna, archived: true }, '"2"');
+      },
+    });
+    renderApp();
+    await openPeople();
+    const main = within(screen.getByRole('main'));
+    await archiveSubject(main, 'Anna');
+    expect(await main.findByText('Anna was archived.')).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(sent(fake.requests, 'PATCH')).toHaveLength(2));
+
+    const undo = main.getByRole('button', { name: 'Undo' });
+    expect(undo).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(undo);
+    expect(sent(fake.requests, 'PATCH')).toHaveLength(2);
+    await act(async () => { archived = false; releaseUndo(etagged(anna, '"3"')); await pendingUndo; });
+  });
+
   it('blocks empty-state Add while Undo is pending and restores the row after Undo resolves', async () => {
     let releaseUndo!: (response: Response) => void;
     const pendingUndo = new Promise<Response>((resolve) => { releaseUndo = resolve; });

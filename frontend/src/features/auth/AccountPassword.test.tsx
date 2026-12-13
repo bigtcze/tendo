@@ -29,7 +29,7 @@ const main = () => screen.getByRole('main');
 const field = (label: string) => within(main()).getByLabelText(label);
 /** The change form exists only while its disclosure is open; its submit shares the toggle's name, so it is scoped. */
 const form = () => screen.getByRole('form', { name: 'Change your password' });
-const submitButton = () => within(form()).getByRole('button', { name: /Change password|Changing…/ });
+const submitButton = () => within(form()).getByRole('button', { name: /Save new password|Changing…/ });
 /** Opens the disclosure from its button and waits for the current-password field to take focus. */
 async function openPasswordForm() {
   await userEvent.click(within(main()).getByRole('button', { name: 'Change password' }));
@@ -346,7 +346,7 @@ describe('Account password section outcome host', () => {
     fireEvent.change(screen.getByLabelText('Current password'), { target: { value: OLD } });
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: NEW } });
     fireEvent.change(screen.getByLabelText('Type the new password again'), { target: { value: NEW } });
-    await userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Change password' }));
+    await userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save new password' }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({

@@ -81,6 +81,16 @@ describe('Admin center entry', () => {
     expect(within(nav()).getByRole('link', { name: 'Admin center' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('refuses a household member without the grant on /admin/households, and offers no entry there', async () => {
+    installFakeServer(routesFor({ role: 'member' }, {
+      [listPath]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'instance_admin_required' }),
+    }));
+    app('/admin/households');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
+  });
+
   it('offers no entry to a plain member', async () => {
     installFakeServer(routesFor({ role: 'member' }));
     app('/');

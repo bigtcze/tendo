@@ -4,7 +4,7 @@ Choose **Account** in the household navigation to open **Your account**. It show
 
 ## Changing your password
 
-In **Your account**, under **Sign-in and security**, select **Change password** to open the form inside that row. Tendo asks for the password you use now and for the new one. The new password must be 15 to 128 characters. **Cancel** closes the form without changing anything.
+In **Your account**, under **Sign-in and security**, select **Change password** to open the form inside that row. Tendo asks for the password you use now and for the new one. The new password must be 15 to 128 characters. Select **Save new password** to change it, or **Cancel** to close the form without changing anything.
 
 After the change, every other browser and device signed in to your account is signed out and has to sign in again with the new password. The browser where you made the change stays signed in. The same happens when an administrator resets your password through a reset link, or when whoever runs your Tendo installation sets a new password for you from the host.
 

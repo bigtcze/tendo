@@ -11,7 +11,7 @@ import { acceptInvitationAsNewAccount, accountMenu, chooseAccountRowAction, choo
 // accounts join that household through real invitations accepted at the public new-account endpoint (the /invite
 // screen is covered by n7 in member-invitation.spec.ts and by n25): d1_admin_e2e also administers a household of its
 // own, the only administrator there, and d1_member_e2e is a plain member. The owner removes d1_admin_e2e from the
-// owner household, d1_member_e2e leaves it through Account and is then deleted for good.
+// owner household, d1_member_e2e leaves it on Members and is then deleted for good.
 //
 // What remains afterwards, exactly: “D1 admin household” with d1_admin_e2e as its only member and administrator,
 // d1_admin_e2e as an account of that household alone, d1_member_e2e deleted, and the two person entries the accepted

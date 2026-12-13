@@ -5,7 +5,7 @@ import { waitForSettledAnimations } from './motion';
 import { applyReadDelay, chooseAccountRowAction, formSignIn, homeHeadings, openRowMenu, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';
 
-// n7b: the household Admin center changes roles, refuses the last administrator, and stays closed to members. The spec
+// n7b: the household's Members page changes roles, refuses the last administrator, and stays closed to members. The spec
 // owns a runner-seeded household (scripts/e2e_db_fixtures.py) whose administrator and ordinary member both have local
 // passwords. It reads no journey state: the member is seeded, not invited by n7, and it ends as a member again.
 const baseURL = required('E2E_BASE_URL');
@@ -55,8 +55,8 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     await expect(memberRow).toContainText(en['members.role.member']);
     await expectNoAxeViolations(page, 'admin-center-owner');
 
-    // Phones keep four everyday destinations plus More; Archive, Members and the Admin center open from that
-    // sheet, and every one of them is still reachable with one tap.
+    // Phones keep four everyday destinations plus More; Archive and Members open from that sheet, and the
+    // installation-wide Admin center is absent for a household administrator without the installation grant.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/account');
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();

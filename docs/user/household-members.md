@@ -39,7 +39,7 @@ The administrator view lists everyone in the household with their login, whether
 
 Tendo asks for confirmation before a change and names the person and what will change. A household must always keep at least one administrator, so the last administrator cannot be demoted; Tendo shows **Make member** as unavailable with a note that another administrator must be made first, and changes nothing. Make someone else an administrator first, then the action becomes available again. If you demote yourself while someone else is an administrator, you become a member straight away and the Admin center disappears from your navigation.
 
-Members see the same list without the management controls. Only administrators can change roles; Tendo checks this on the server for every request. Opening the old `/admin` address takes an administrator to **Members**, and a member to **Members** with a short explanation in place of the management controls.
+Members see the same list without the management controls. Only administrators can change roles; Tendo checks this on the server for every request. Opening the old `/admin` address takes an installation administrator to the households list in the Admin center. Anyone else with a household, administrator or member, goes to **Members**.
 
 ## Remove someone or leave the household
 
@@ -61,7 +61,7 @@ After you leave from **Members**, Tendo opens Home in another household you belo
 
 ## Rename or delete a household (administrators)
 
-Both actions are in the **Household settings** section. On **Members** it sits above the account list. An installation administrator finds the same section on the household's page in the installation's household list, below the accounts. Only administrators see it.
+Both actions are in the **Household settings** section. On **Members** it sits at the end of the page, below the account list and the invitations. An installation administrator finds the same section on the household's own page, opened from the households list, below the accounts. Only administrators see it.
 
 **Rename household** changes a household's name, which must be 1 to 100 characters with no hidden or control characters. Renaming changes only the name: members, items and history stay as they are.
 

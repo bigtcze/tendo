@@ -569,7 +569,8 @@ describe('Members admin view', () => {
     app();
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
 
-    expect(rowOf('anna')).toHaveTextContent('Reset link active until');
+    // The pending reset shows its expiry in the same format the Members page uses for the locale (English here).
+    expect(rowOf('anna')).toHaveTextContent(`Reset link active until ${new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2030-01-02T10:30:00Z'))}`);
     // The viewer's own row offers no reset, renew or cancel rows, only the role and leave actions.
     const ownMenu = await openMenu('anna');
     expect(within(ownMenu).queryByRole('button', { name: /Reset password|Create new link|Cancel link/ })).not.toBeInTheDocument();
