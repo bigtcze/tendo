@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -157,6 +159,99 @@ def run_process(args, env, label, cwd, log, timeout, stop_signal=signal.SIGTERM)
         raise RuntimeError(f"{label} exited with status {result}")
 
 
+LAST_CLOCK = {"before": "2026-01-15T22:59:59Z", "after": "2026-01-15T23:00:00Z"}
+# One CI leg (and one `TENDO_E2E_GROUP` local run) per entry. Each group gets its own database, app and OIDC processes,
+# ports, credentials and fixtures. Invocations run in order: `onboarding` first (single-shot), then each entry as its own
+# Playwright invocation with --no-deps, so every invocation starts an app process with empty in-memory limiters. A
+# `(project, clock phase)` entry runs the attention clock before and then after midnight on the group's database.
+# `checks` names the post-suite assertions that the group's specs need (see run_seeded_suite).
+GROUPS = {
+    "items": {"invocations": [("e2e-items", None)], "checks": ["foreign", "large"]},  # large-collections.spec.ts
+    "layout": {"invocations": [("e2e-layout", None)], "checks": ["foreign"]},
+    "identity-accounts": {"invocations": [("e2e-identity-accounts", None)], "checks": ["foreign", "existing"]},
+    "identity-admin": {"invocations": [("e2e-identity-admin", None)], "checks": ["foreign"]},
+    "browsers": {
+        "invocations": [("cross-browser-firefox", None), ("cross-browser-webkit", None), ("clock", "before"), ("clock", "after")],
+        "checks": ["foreign"],
+    },
+}
+REQUIRED_PROJECTS = {"onboarding"} | {project for group in GROUPS.values() for project, _ in group["invocations"]}
+OPT_IN_PROJECTS = {"readme-screenshot", "ux-audit", "design-capture", "visual", "screen-reader"}
+
+
+def group_names():
+    return list(GROUPS)
+
+
+def validate_group(name):
+    if name not in GROUPS:
+        raise RuntimeError(f"unknown E2E group {name!r}; expected one of {', '.join(GROUPS)}")
+    return name
+
+
+def check_env(root):
+    """Dummy values for every variable a spec reads when it loads, so Playwright can list every project. Listing starts
+    no servers because E2E_APP_BINARY is unset."""
+    names = set()
+    for path in (root / "frontend/e2e").rglob("*.ts"):
+        for required_name, env_name in re.findall(r"required\('([A-Z0-9_]+)'\)|process\.env\.([A-Z0-9_]+)", path.read_text(encoding="utf-8")):
+            names.add(required_name or env_name)
+    # Output paths and binaries change what Playwright writes or starts, so they are never set here.
+    names = {n for n in names if not n.startswith("PLAYWRIGHT_") and n not in {"E2E_APP_BINARY", "E2E_OIDC_PROVIDER_BINARY"}}
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "LANG") if key in os.environ}
+    env.update({name: "x" for name in names})
+    env.update({"E2E_BASE_URL": "http://127.0.0.1:9", "TENDO_VISUAL_MODE": "1", "E2E_CLOCK_PHASE": "before",
+                "E2E_CLOCK_NOW": LAST_CLOCK["before"]})
+    return env
+
+
+def check_groups(root):
+    """Fail closed when the required matrix, the Playwright projects or the spec selection drift apart. Returns the
+    selection (spec file -> projects) that Playwright itself reports."""
+    workflow = (root / ".github/workflows/required.yml").read_text(encoding="utf-8")
+    start = workflow.index("\n  e2e:\n")
+    end = re.search(r"\n  [a-z][a-z-]*:\n", workflow[start + 1:]).start() + start + 1
+    matrix_groups = re.findall(r"^\s+- group: ([a-z0-9-]+)\s*$", workflow[start:end], flags=re.MULTILINE)
+    if sorted(matrix_groups) != sorted(GROUPS):
+        raise RuntimeError(f"required.yml e2e matrix groups {sorted(matrix_groups)} must equal runner GROUPS {sorted(GROUPS)}")
+    listing = subprocess.run(
+        [str(root / "frontend/node_modules/.bin/playwright"), "test", "--list", "--reporter=json"],
+        cwd=root / "frontend", env=check_env(root), capture_output=True, text=True, check=False, timeout=300,
+    )
+    if listing.returncode != 0:
+        raise RuntimeError(f"playwright --list failed with status {listing.returncode}")
+    selected, projects_seen = {}, set()
+
+    def walk(suite):
+        for spec in suite.get("specs", []):
+            for test in spec.get("tests", []):
+                projects_seen.add(test["projectName"])
+                selected.setdefault(spec["file"], set()).add(test["projectName"])
+        for child in suite.get("suites", []):
+            walk(child)
+
+    for suite in json.loads(listing.stdout).get("suites", []):
+        walk(suite)
+    missing = REQUIRED_PROJECTS - projects_seen
+    if missing:
+        raise RuntimeError(f"Playwright projects referenced by GROUPS are missing: {sorted(missing)}")
+    unknown = projects_seen - REQUIRED_PROJECTS - OPT_IN_PROJECTS
+    if unknown:
+        raise RuntimeError(f"Playwright projects neither required by a group nor documented opt-in: {sorted(unknown)}")
+    on_disk = {p.relative_to(root / "frontend/e2e").as_posix() for p in (root / "frontend/e2e").rglob("*.spec.ts")}
+    unlisted = on_disk - set(selected)
+    if unlisted:
+        raise RuntimeError(f"spec files selected by no Playwright project: {sorted(unlisted)}")
+    group_of = {project: name for name, group in GROUPS.items() for project, _ in group["invocations"]}
+    for spec, projects in sorted(selected.items()):
+        groups = {group_of[p] for p in projects if p in group_of}
+        if not groups and not projects <= OPT_IN_PROJECTS | {"onboarding"}:
+            raise RuntimeError(f"spec {spec} is selected only by {sorted(projects)}; it must run in exactly one group")
+        if len(groups) > 1:
+            raise RuntimeError(f"spec {spec} is selected by several groups {sorted(groups)}; it must run in exactly one")
+    return selected
+
+
 def playwright(root, env, log, project, timeout=600, no_deps=False):
     report_dir = Path(env.get("E2E_ARTIFACT_DIR", root / "frontend/test-results"))
     invocation = uuid.uuid4().hex
@@ -282,16 +377,17 @@ def run_opt_in(root, app_path, inherited, log, artifact_dir, screenshot_path=Non
         playwright(root, env, log, "readme-screenshot")
 
 
-def run_suite(root, app_path, provider_path, inherited, log, artifact_dir):
+def run_suite(root, app_path, provider_path, inherited, log, artifact_dir, group):
     env = process_env(inherited, "2026-01-15T22:59:59Z")
     run_migration(root, app_path, inherited, env, log)
     fixture_env = db_fixtures.seed_suite_fixtures(inherited, register_sensitive_value)
-    # After a cancellation the wrapper drops the whole isolated database, so the fixture cleanup is skipped.
+    # After a cancellation the wrapper drops the whole isolated database, so the fixture cleanup is skipped. The large
+    # household cleanup runs in every group, because its fixture is seeded in every group's database.
     with db_fixtures.large_paging_household_cleanup(inherited, fixture_env["E2E_LARGE_HOUSEHOLD_ID"], lambda: CANCELLED):
-        run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir, env, fixture_env)
+        run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir, env, fixture_env, group)
 
 
-def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir, env, fixture_env):
+def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir, env, fixture_env, group):
     host_port, issuer_port = port(), port()
     app_origin = f"http://localhost:{host_port}"
     issuer = f"http://127.0.0.1:{issuer_port}"
@@ -320,35 +416,50 @@ def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir
         "E2E_CLOCK_NOW": "2026-01-15T22:59:59Z", "E2E_CLOCK_FIXTURE_PATH": str(artifact_dir / "attention-clock.json"),
         "PLAYWRIGHT_OUTPUT_DIR": str(artifact_dir / "artifacts"), "E2E_ARTIFACT_DIR": str(artifact_dir), **fixture_env,
     })
-    playwright(root, base, log, "e2e")
-    # Onboarding ran in the invocation above and is single-shot. A separate invocation starts a new app process, so
-    # the in-memory per-IP sign-in and invitation limits start empty, and the project gets its own 600 s watchdog.
-    playwright(root, base, log, "e2e-identity", no_deps=True)
-    playwright(root, base, log, "cross-browser-firefox", 600)
-    playwright(root, base, log, "cross-browser-webkit", 600)
-    before = base.copy()
-    before.update({"E2E_CLOCK_PHASE": "before", "E2E_CLOCK_NOW": "2026-01-15T22:59:59Z"})
-    playwright(root, before, log, "clock")
-    # A new Playwright invocation starts a new app process on the same database after midnight.
-    after = base.copy()
-    after.update({"TENDO_TEST_CLOCK_NOW": "2026-01-15T23:00:00Z", "E2E_CLOCK_PHASE": "after", "E2E_CLOCK_NOW": "2026-01-15T23:00:00Z"})
-    playwright(root, after, log, "clock")
-    db_fixtures.verify_suite_fixtures(inherited, fixture_env)
+    # Onboarding is single-shot: it runs once per group, first, and every later invocation passes --no-deps. Each
+    # invocation is a new Playwright run with its own app process, limiters and 600 s watchdog.
+    playwright(root, base, log, "onboarding")
+    for project, phase in GROUPS[group]["invocations"]:
+        invocation = base.copy()
+        if phase is not None:
+            # The clock pair shares this database; the after-midnight invocation starts a new app on the same data.
+            invocation.update({"E2E_CLOCK_PHASE": phase, "E2E_CLOCK_NOW": LAST_CLOCK[phase], "TENDO_TEST_CLOCK_NOW": LAST_CLOCK[phase]})
+        playwright(root, invocation, log, project, no_deps=True)
+    db_fixtures.verify_suite_fixtures(inherited, fixture_env, tuple(GROUPS[group]["checks"]))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--app", type=Path, required=True)
-    parser.add_argument("--provider", type=Path, required=True)
+    parser.add_argument("--app", type=Path)
+    parser.add_argument("--provider", type=Path)
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--audit-dir", type=Path)
     parser.add_argument("--sr-audit-dir", type=Path)
     parser.add_argument("--design-capture-dir", type=Path)
     parser.add_argument("--visual", action="store_true")
+    parser.add_argument("--group", help="required suite group to run (see --list-groups)")
+    parser.add_argument("--list-groups", action="store_true", help="print the required suite group names and exit")
+    parser.add_argument("--check-groups", action="store_true", help="verify the group matrix and spec selection, then exit")
     args = parser.parse_args()
+    if args.list_groups:
+        print("\n".join(group_names()))
+        return
+    if args.check_groups:
+        check_groups(args.root.resolve())
+        print(f"E2E groups verified: {', '.join(group_names())}")
+        return
     if sum(value is not None for value in (args.screenshot, args.audit_dir, args.sr_audit_dir, args.design_capture_dir)) + int(args.visual) > 1:
         parser.error("opt-in modes are mutually exclusive")
+    if args.visual or args.screenshot or args.audit_dir or args.sr_audit_dir or args.design_capture_dir:
+        if args.group is not None:
+            parser.error("--group selects a required suite group and cannot be combined with an opt-in mode")
+    elif args.group is None:
+        parser.error("--group is required for the required suite (see --list-groups)")
+    else:
+        validate_group(args.group)
+    if args.app is None or args.provider is None:
+        parser.error("--app and --provider are required to run E2E")
     root = args.root.resolve()
     for key in ("TEST_DATABASE_ADMIN_URL", "TEST_DATABASE_URL", "TENDO_TEST_POSTGRES_ADMIN_URL"):
         register_database_url(os.environ.get(key, ""))
@@ -360,7 +471,7 @@ def main():
         diagnostics.validate_upload_destination(upload_destination)
         if not shutil.which("gpg") or not diagnostics.verify_diagnostics_recipient(recipient_file, EXPECTED_DIAGNOSTICS_FINGERPRINT):
             print("Encrypted E2E diagnostics preflight failed; failure marker will be staged.", file=sys.stderr)
-    artifact_dir = test_results_dir / f"native-{uuid.uuid4().hex}"
+    artifact_dir = test_results_dir / f"native-{args.group or 'opt-in'}-{uuid.uuid4().hex}"
     artifact_dir.mkdir(parents=True, exist_ok=False)
     diagnostics._cancel_deadline = None
     signal_seen = None
@@ -396,7 +507,8 @@ def main():
                     else:
                         print(f"README screenshot saved at {args.screenshot.resolve()}")
                 else:
-                    run_suite(root, args.app.resolve(), args.provider.resolve(), os.environ.copy(), log, artifact_dir)
+                    check_groups(root)
+                    run_suite(root, args.app.resolve(), args.provider.resolve(), os.environ.copy(), log, artifact_dir, args.group)
                     print(f"E2E artifacts retained at {artifact_dir}")
                     print("Native production-binary E2E passed.")
             except BaseException as exc:

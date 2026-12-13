@@ -29,6 +29,16 @@ if (( mode_count > 1 )); then
   printf 'TENDO_README_SCREENSHOT, TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
   exit 1
 fi
+if [[ -n "${TENDO_E2E_GROUP:-}" ]]; then
+  if (( mode_count > 0 )); then
+    printf 'TENDO_E2E_GROUP selects a required suite group and cannot be combined with an opt-in mode\n' >&2
+    exit 1
+  fi
+  if ! grep -qx -- "$TENDO_E2E_GROUP" <<<"$(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)"; then
+    printf 'TENDO_E2E_GROUP=%s is not a required suite group (see scripts/e2e-native-runner.py --list-groups)\n' "$TENDO_E2E_GROUP" >&2
+    exit 1
+  fi
+fi
 if [[ -n "${TENDO_README_SCREENSHOT:-}" ]]; then
   screenshot_path=$(realpath -m -- "$TENDO_README_SCREENSHOT")
   mkdir -p "$(dirname "$screenshot_path")"
@@ -51,4 +61,39 @@ elif [[ -n "${TENDO_VISUAL_MODE:-}" ]]; then
   if [[ "${TENDO_VISUAL_UPDATE:-0}" == 1 && -n "${CI:-}" ]]; then printf 'visual snapshots are never updated in CI\n' >&2; exit 1; fi
   runner_args+=(--visual)
 fi
-exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}"
+if [[ -n "${TENDO_E2E_GROUP:-}" ]]; then
+  # CI runs one group per leg: exec keeps signals and exit status exactly as the single-run path always had.
+  exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$TENDO_E2E_GROUP"
+fi
+if (( mode_count > 0 )); then
+  exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}"
+fi
+# Default: every required group, each on its own PostgreSQL database, one after another. The first failure stops the
+# run; a signal stops the group in progress and no later group starts.
+python3 "$root/scripts/e2e-native-runner.py" --root "$root" --check-groups
+mapfile -t groups < <(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)
+(( ${#groups[@]} > 0 )) || { printf 'no required E2E groups listed\n' >&2; exit 1; }
+cancelled=""
+child=""
+stop_group() {
+  cancelled=1
+  if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; fi
+}
+trap stop_group TERM INT
+for group in "${groups[@]}"; do
+  python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$group" </dev/null &
+  child=$!
+  status=0
+  wait "$child" || status=$?
+  child=""
+  if [[ -n "$cancelled" ]]; then
+    printf 'E2E group %s was cancelled\n' "$group" >&2
+    exit 130
+  fi
+  if (( status != 0 )); then
+    printf 'E2E group %s failed with exit %s\n' "$group" "$status" >&2
+    exit "$status"
+  fi
+  printf 'E2E group %s passed\n' "$group"
+done
+printf 'All required E2E groups passed.\n'

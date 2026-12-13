@@ -21,12 +21,16 @@ runs:
       id: key
       shell: bash
       working-directory: frontend
+      env:
+        BROWSERS: ${{ inputs.browsers }}
       run: |
         set -euo pipefail
         version=$(node -p "require('playwright-core/package.json').version")
         week=$(date -u +%G-W%V)
         . /etc/os-release
-        base="playwright-apt-${GITHUB_JOB}-${ID}-${VERSION_ID}-$(dpkg --print-architecture)-"
+        # Matrix legs of one job share GITHUB_JOB, so the browser set keeps their caches apart.
+        browsers=$(tr ' ' '+' <<<"$BROWSERS")
+        base="playwright-apt-${GITHUB_JOB}-${browsers}-${ID}-${VERSION_ID}-$(dpkg --print-architecture)-"
         # Outside $HOME so apt's sandboxed _apt download user can reach it.
         archives=/var/cache/tendo-playwright-apt
         sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" "$archives"

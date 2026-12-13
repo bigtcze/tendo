@@ -413,7 +413,7 @@ test.describe('self-hosted Inter Variable', () => {
 });
 
 // Not an appearance proof: this pins the shared target-size predicate (e2e/targetSize.ts) in the gate, which runs this
-// file in the `e2e` project. The required journey checks and the opt-in UX audit (e2e/audit/metrics.ts) both measure
+// file in the `e2e-layout` project. The required journey checks and the opt-in UX audit (e2e/audit/metrics.ts) both measure
 // through it. Static markup only; no server state.
 test.describe('shared target-size measurement', () => {
   test('counts a stretched row link by the box its overlay really fills, and anything else by itself', async ({ page }) => {

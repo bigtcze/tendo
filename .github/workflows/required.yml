@@ -152,12 +152,28 @@ jobs:
         run: bash scripts/check-sqlc.sh
 
   e2e:
-    name: e2e
+    name: e2e (${{ matrix.group }})
     # Step bounds (PostgreSQL client 3, cache restore 2, browser install 3.5, browser suite 15 min) plus measured
     # unbounded setup and a one-minute margin, so a slow but successful install never cuts into the suite:
     # docs/development/testing.md "CI browser install".
     timeout-minutes: 26
     runs-on: ubuntu-latest
+    # One leg per group in scripts/e2e-native-runner.py GROUPS (checked by that runner). Each leg has its own database,
+    # app processes and artifacts; `required` sees one `e2e` result that fails if any leg fails or is cancelled.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: items
+            browsers: chromium
+          - group: layout
+            browsers: chromium
+          - group: identity-accounts
+            browsers: chromium
+          - group: identity-admin
+            browsers: chromium
+          - group: browsers
+            browsers: chromium firefox webkit
     services:
       postgres:
         image: postgres:18.6-bookworm
@@ -217,20 +233,21 @@ jobs:
       - name: Install pinned Playwright browsers
         uses: ./.github/actions/playwright-browsers
         with:
-          browsers: chromium firefox webkit
+          browsers: ${{ matrix.browsers }}
       - name: Browser E2E against native production build and PostgreSQL
         id: e2e
         timeout-minutes: 15
         env:
-          E2E_CI_UPLOAD_DIR: ${{ runner.temp }}/e2e-ci-upload-${{ github.run_id }}-${{ github.run_attempt }}
+          TENDO_E2E_GROUP: ${{ matrix.group }}
+          E2E_CI_UPLOAD_DIR: ${{ runner.temp }}/e2e-ci-upload-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           E2E_DIAGNOSTICS_RECIPIENT: ci/e2e-artifact-recipient.asc
         run: bash scripts/e2e-smoke.sh
       - name: Upload E2E failure diagnostics
         if: ${{ (failure() || cancelled()) && steps.e2e.outputs.ci_upload == 'ready' }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: e2e-failure-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/e2e-ci-upload-${{ github.run_id }}-${{ github.run_attempt }}/
+          name: e2e-failure-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-ci-upload-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}/
           retention-days: 14
           if-no-files-found: warn
           include-hidden-files: false
