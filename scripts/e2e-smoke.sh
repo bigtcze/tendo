@@ -12,6 +12,26 @@ if [[ ! -x "$root/frontend/node_modules/.bin/playwright" ]]; then
   exit 1
 fi
 
+mode_count=0
+for mode in TENDO_README_SCREENSHOT TENDO_UX_AUDIT_DIR TENDO_SR_AUDIT_DIR TENDO_DESIGN_CAPTURE_DIR TENDO_VISUAL_MODE; do
+  [[ -n "${!mode:-}" ]] && ((mode_count+=1))
+done
+if (( mode_count > 1 )); then
+  printf 'TENDO_README_SCREENSHOT, TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
+  exit 1
+fi
+# Reject a bad group before the build; the runner validates it again (single source: its GROUPS).
+if [[ -n "${TENDO_E2E_GROUP:-}" ]]; then
+  if (( mode_count > 0 )); then
+    printf 'TENDO_E2E_GROUP selects a required suite group and cannot be combined with an opt-in mode\n' >&2
+    exit 1
+  fi
+  grep -qxF -- "$TENDO_E2E_GROUP" <<<"$(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)" || {
+    printf 'TENDO_E2E_GROUP=%s is not a required suite group (see scripts/e2e-native-runner.py --list-groups)\n' "$TENDO_E2E_GROUP" >&2
+    exit 1
+  }
+fi
+
 # Fixed, gitignored location: overwritten each run and never left behind by exec below.
 tmp="$root/frontend/test-results/e2e-bin"
 mkdir -p "$tmp"
@@ -21,14 +41,6 @@ find "$root/backend/internal/platform/webui/dist/assets" -type f -print -quit | 
 (cd "$root/backend" && go build -trimpath -o "$tmp/tendo" ./cmd/tendo && go build -trimpath -o "$tmp/oidc-provider" ./test/oidc-provider)
 [[ -s "$tmp/tendo" && -s "$tmp/oidc-provider" ]] || { printf 'native production binaries were not built\n' >&2; exit 1; }
 runner_args=(--root "$root" --app "$tmp/tendo" --provider "$tmp/oidc-provider")
-mode_count=0
-for mode in TENDO_README_SCREENSHOT TENDO_UX_AUDIT_DIR TENDO_SR_AUDIT_DIR TENDO_DESIGN_CAPTURE_DIR TENDO_VISUAL_MODE; do
-  [[ -n "${!mode:-}" ]] && ((mode_count+=1))
-done
-if (( mode_count > 1 )); then
-  printf 'TENDO_README_SCREENSHOT, TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
-  exit 1
-fi
 if [[ -n "${TENDO_README_SCREENSHOT:-}" ]]; then
   screenshot_path=$(realpath -m -- "$TENDO_README_SCREENSHOT")
   mkdir -p "$(dirname "$screenshot_path")"
@@ -51,4 +63,53 @@ elif [[ -n "${TENDO_VISUAL_MODE:-}" ]]; then
   if [[ "${TENDO_VISUAL_UPDATE:-0}" == 1 && -n "${CI:-}" ]]; then printf 'visual snapshots are never updated in CI\n' >&2; exit 1; fi
   runner_args+=(--visual)
 fi
-exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}"
+if [[ -n "${TENDO_E2E_GROUP:-}" ]]; then
+  # CI runs one group per leg: exec keeps signals and exit status exactly as the single-run path always had.
+  exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$TENDO_E2E_GROUP"
+fi
+if (( mode_count > 0 )); then
+  exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}"
+fi
+# Default: every required group, each on its own PostgreSQL database, one after another. The first failure stops the
+# run; a signal stops the group in progress and no later group starts.
+python3 "$root/scripts/e2e-native-runner.py" --root "$root" --check-groups
+mapfile -t groups < <(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)
+(( ${#groups[@]} > 0 )) || { printf 'no required E2E groups listed\n' >&2; exit 1; }
+cancelled=""
+child=""
+stop_group() {
+  # The first signal is forwarded once; a second one must not cut the child's cleanup short.
+  if [[ -z "$cancelled" ]]; then
+    cancelled=$1
+    if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; fi
+  fi
+}
+trap 'stop_group 15' TERM
+trap 'stop_group 2' INT
+for group in "${groups[@]}"; do
+  # A signal that arrived before this iteration started has set `cancelled`; no new group may start.
+  [[ -z "$cancelled" ]] || exit $((128 + cancelled))
+  python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$group" </dev/null &
+  child=$!
+  # A signal that landed between the trap and `child=$!` set `cancelled` without a child to signal, so forward it now.
+  [[ -z "$cancelled" ]] || kill -TERM "$child" 2>/dev/null || true
+  status=0
+  wait "$child" || status=$?
+  # A trapped signal ends wait while the child may still be cleaning up. Keep waiting until the child has exited.
+  while [[ -n "$cancelled" ]] && kill -0 "$child" 2>/dev/null; do
+    status=0
+    wait "$child" || status=$?
+  done
+  child=""
+  if [[ -n "$cancelled" ]]; then
+    (( status != 0 )) || status=$((128 + cancelled))
+    printf 'E2E group %s was cancelled (exit %s)\n' "$group" "$status" >&2
+    exit "$status"
+  fi
+  if (( status != 0 )); then
+    printf 'E2E group %s failed with exit %s\n' "$group" "$status" >&2
+    exit "$status"
+  fi
+  printf 'E2E group %s passed\n' "$group"
+done
+printf 'All required E2E groups passed.\n'

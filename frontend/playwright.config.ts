@@ -12,16 +12,30 @@ const projects: Project[] = [
   // testMatch lists this project's files; the order of the list is not the order they run in. The config sets no
   // ordering between files, and `dependencies` is the only ordering it sets between projects.
   {
-    name: 'e2e',
-    testMatch: ['all-items.spec.ts', 'app-shell.spec.ts', 'completion-history.spec.ts', 'create-recovery.spec.ts', 'home-groups.spec.ts', 'home-subject-labels.spec.ts', 'household-accessibility.spec.ts', 'item-assignment.spec.ts', 'item-detail.spec.ts', 'keyboard-item.spec.ts', 'keyboard-navigation.spec.ts', 'large-collections.spec.ts', 'loading-recovery.spec.ts', 'native-zoom.spec.ts', 'network-recovery.spec.ts', 'primitives-browser.spec.ts', 'recurrence-cadence.spec.ts', 'residual-controls.spec.ts', 'route-accessibility.spec.ts', 'responsive-routes.spec.ts', 'shell-keyboard-focus.spec.ts', 'subject-archive.spec.ts', 'subject-create.spec.ts', 'subject-edit.spec.ts', 'theme.spec.ts'],
+    name: 'e2e-items',
+    testMatch: ['all-items.spec.ts', 'app-shell.spec.ts', 'completion-history.spec.ts', 'create-recovery.spec.ts', 'home-groups.spec.ts', 'home-subject-labels.spec.ts', 'item-assignment.spec.ts', 'item-detail.spec.ts', 'large-collections.spec.ts', 'loading-recovery.spec.ts', 'network-recovery.spec.ts', 'recurrence-cadence.spec.ts', 'residual-controls.spec.ts', 'subject-archive.spec.ts', 'subject-create.spec.ts', 'subject-edit.spec.ts'],
     dependencies: ['onboarding'],
   },
-  // Accounts, sessions, households, membership, invitations, installation administration and connected apps. The
-  // runner starts it as its own Playwright invocation after `e2e` (with --no-deps, because onboarding is single-shot
-  // and has already run), so it gets a new app process and its own watchdog; the dependency documents the order.
+  // Routes, accessibility, responsive, keyboard and theme checks on signed-in households. Its own invocation (and CI
+  // leg), so it gets a new app process and its own watchdog. The dependency documents the order; the runner passes
+  // --no-deps because onboarding is single-shot and runs once per group first.
   {
-    name: 'e2e-identity',
-    testMatch: ['account-ai-apps.spec.ts', 'admin-account-deletion.spec.ts', 'admin-connected-apps.spec.ts', 'admin-household-create.spec.ts', 'admin-household-directory.spec.ts', 'admin-household-membership.spec.ts', 'admin-household-roles.spec.ts', 'admin-membership-removal.spec.ts', 'admin-password-reset.spec.ts', 'connect-errors.spec.ts', 'household-lifecycle.spec.ts', 'installation-ai-apps.spec.ts', 'invitation-existing-accounts.spec.ts', 'journey.spec.ts', 'mcp-consent-journey.spec.ts', 'mcp-consent-scopes.spec.ts', 'mcp-done-undo.spec.ts', 'member-invitation.spec.ts', 'member-profile.spec.ts', 'own-ai-apps.spec.ts', 'sign-in.spec.ts', 'tenancy.spec.ts'],
+    name: 'e2e-layout',
+    testMatch: ['household-accessibility.spec.ts', 'keyboard-item.spec.ts', 'keyboard-navigation.spec.ts', 'native-zoom.spec.ts', 'primitives-browser.spec.ts', 'route-accessibility.spec.ts', 'responsive-routes.spec.ts', 'shell-keyboard-focus.spec.ts', 'theme.spec.ts'],
+    dependencies: ['onboarding'],
+  },
+  // Sign-in, the serial journey (n9/n31), invitation acceptance, membership removal, account deletion, MCP consent and
+  // personal AI apps. Each identity project is its own Playwright invocation and CI leg (see GROUPS in
+  // scripts/e2e-native-runner.py), so it gets a new app process, fresh per-IP limiters and its own watchdog.
+  {
+    name: 'e2e-identity-accounts',
+    testMatch: ['account-ai-apps.spec.ts', 'admin-account-deletion.spec.ts', 'admin-household-roles.spec.ts', 'admin-membership-removal.spec.ts', 'admin-password-reset.spec.ts', 'connect-errors.spec.ts', 'invitation-existing-accounts.spec.ts', 'journey.spec.ts', 'mcp-consent-journey.spec.ts', 'mcp-consent-scopes.spec.ts', 'mcp-done-undo.spec.ts', 'member-invitation.spec.ts', 'member-profile.spec.ts', 'own-ai-apps.spec.ts', 'sign-in.spec.ts'],
+    dependencies: ['onboarding'],
+  },
+  // Installation administration, household directory, creation and lifecycle, membership and connected apps.
+  {
+    name: 'e2e-identity-admin',
+    testMatch: ['admin-connected-apps.spec.ts', 'admin-household-create.spec.ts', 'admin-household-directory.spec.ts', 'admin-household-membership.spec.ts', 'household-lifecycle.spec.ts', 'installation-ai-apps.spec.ts', 'tenancy.spec.ts'],
     dependencies: ['onboarding'],
   },
   { name: 'cross-browser-firefox', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'firefox' } },
