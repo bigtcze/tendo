@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../../api/generated/api';
 import type { Item, Subject } from '../features/items/itemsApi';
@@ -124,7 +124,7 @@ describe('signed-in page openings', () => {
     installFakeServer(signedInRoutes());
     open('/admin');
     expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
-    expect(window.location.pathname).toBe('/members');
+    await waitFor(() => expect(window.location.pathname).toBe('/members'));
   });
 
   it('opens on its title alone without a household as well', async () => {
