@@ -296,5 +296,23 @@ class WorkflowWiring(unittest.TestCase):
         self.assertIn('needs: verify', self.job('release.yml', 'image'))
 
 
+class PostgreSQL19UpgradeDumpName(unittest.TestCase):
+    """The 18 -> 19 docs must restore the file their own pg_dump wrote, and the smoke must write that same file."""
+
+    def test_docs_and_smoke_name_one_dump_file(self):
+        docs = (ROOT / 'docs' / 'admin' / 'update.md').read_text(encoding='utf-8')
+        section = docs.split('\n## Updating from PostgreSQL 18 to 19\n', 1)[1].split('\n## ', 1)[0]
+        smoke = (ROOT / 'scripts' / 'upgrade-smoke.sh').read_text(encoding='utf-8')
+        smoke_names = set(re.findall(r'^dump="\$temp_dir/([^"/]+\.dump)"$', smoke, re.MULTILINE))
+        self.assertEqual(len(smoke_names), 1, 'upgrade-smoke.sh must name exactly one dump file')
+        (name,) = smoke_names
+        dump_lines = [line for line in section.splitlines() if 'pg_dump' in line]
+        restore_lines = [line for line in section.splitlines() if 'pg_restore' in line]
+        self.assertEqual((len(dump_lines), len(restore_lines)), (1, 1), 'the section needs one pg_dump and one pg_restore command')
+        self.assertIn(f'> {name}', dump_lines[0], 'pg_dump must write the smoke dump file')
+        self.assertIn(f'< {name}', restore_lines[0], 'pg_restore must read the file that pg_dump wrote')
+        self.assertEqual(set(re.findall(r'[\w.-]+\.dump', section)), {name}, 'the section must name no other dump file')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -22,7 +22,7 @@ The deployment has exactly two services, `postgres` and `app`; there is no `migr
 Do not run `docker compose down --volumes`, and do not delete or move files by hand. The refusal changed nothing, so the PostgreSQL 18 data is intact:
 
 1. Stop the stack: `docker compose stop`.
-2. Restore the previous release's `compose.yaml` (`download/<previous tag>`, as in [Update](update.md#update) step 2) and its `TENDO_VERSION` in `.env`, then run `docker compose up -d --wait`. PostgreSQL 18 starts on its untouched data. The empty PostgreSQL 19 directory that the refusal may have left in the volume is ignored by PostgreSQL 18.
+2. Restore the previous release's `compose.yaml` (`download/<previous tag>`, as in [Update](update.md#update) step 2). Set `TENDO_VERSION` in `.env` to that release's exact tag, for example `v5.0.0`, not `latest`, then run `docker compose up -d --wait`. PostgreSQL 18 starts on its untouched data. The empty PostgreSQL 19 directory that the refusal may have left in the volume is ignored by PostgreSQL 18.
 3. Follow [Updating from PostgreSQL 18 to 19](update.md#updating-from-postgresql-18-to-19) from its step 1, with the new release's `compose.yaml`. Take a new backup there: an older dump is not the state of your data now.
 
 ## The app keeps restarting
