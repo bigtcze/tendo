@@ -234,7 +234,7 @@ describe('Members admin view: membership removal', () => {
     await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2));
   });
 
-  it('settles the only-administrators state when the removal is refused as a member', async () => {
+  it('drops to the member view and announces lost access when the removal is refused as a member', async () => {
     let householdCalls = 0;
     let refused = false;
     installFakeServer(adminMembersRoutes(household, [anna, petr], {
@@ -251,6 +251,7 @@ describe('Members admin view: membership removal', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     // The refusal drops the admin view: the member list takes its place, with no account rows left on screen.
+    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(rowsOnScreen()).toBe(0);
     await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Household members' })).toBeInTheDocument());

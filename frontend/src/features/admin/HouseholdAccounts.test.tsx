@@ -373,7 +373,7 @@ describe('Members admin view', () => {
     expect(fake.requests.filter((request) => request.method === 'PATCH' && request.path === `${base}/accounts/${petr.userId}`)).toHaveLength(0);
   });
 
-  it('settles the only-administrators state when the fresh account read is refused', async () => {
+  it('drops to the member view and announces lost access when the fresh account read is refused', async () => {
     let refused = false;
     installFakeServer(adminMembersRoutes(household, [owner, petr], {
       [`GET ${base}/members`]: () => memberPage(membersOf([owner, petr]).map((m) => ({ ...m, role: refused ? 'member' : m.role }))),
@@ -385,6 +385,7 @@ describe('Members admin view', () => {
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
+    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });
@@ -663,7 +664,7 @@ describe('Members admin view', () => {
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });
 
-  it('settles the only-administrators state when cancelling a link is refused', async () => {
+  it('drops to the member view and announces lost access when cancelling a link is refused', async () => {
     const outstanding: Account = { ...both, passwordReset: { createdAt: '2030-01-01T10:30:00Z', expiresAt: '2030-01-02T10:30:00Z' } };
     let refused = false;
     installFakeServer(adminMembersRoutes(household, [owner, outstanding], {
@@ -675,6 +676,7 @@ describe('Members admin view', () => {
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     await chooseRowAction('jana', 'Cancel link');
 
+    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });

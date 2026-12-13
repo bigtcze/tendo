@@ -127,6 +127,9 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
     const subjects = await apiPages(`${large}/subjects`, { archived: 'false' });
     // The administrator's Members page walks the accounts endpoint, so the expected pages come from the same endpoint.
     const members = await apiPages(`${large}/accounts`);
+    // The plain members endpoint (the member view's list) pages the same 1002 rows in the same order, so its 1000+ keyset
+    // walk keeps endpoint-level evidence here without a second sign-in.
+    const plainMembers = await apiPages(`${large}/members`);
     const invitations = await apiPages(`${large}/invitations`, { includeExpired: 'false' });
     // The default (full) list still returns the expired rows as history, interleaved between pending ones.
     const fullInvitations = (await apiPages(`${large}/invitations`)).flat();
@@ -135,7 +138,8 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
     expect(fullInvitations.length, 'n28 full invitation history keeps expired rows').toBe(1101);
     expect(hiddenPositions, 'n28 expired invitations are hidden').toHaveLength(100);
     expect(hiddenPositions.filter((index) => index % 50 !== 0 && index % 50 !== 49).length, 'n28 expired rows sit mid-page in the full list').toBeGreaterThan(50);
-    for (const [name, pages, total] of [['subjects', subjects, 1001], ['members', members, 1002], ['invitations', invitations, 1001]] as const) {
+    expect(plainMembers.map((page) => page.map((row) => row.id)), 'n28 /members pages equal the /accounts walk').toEqual(members.map((page) => page.map((row) => row.id)));
+    for (const [name, pages, total] of [['subjects', subjects, 1001], ['members', members, 1002], ['plain members', plainMembers, 1002], ['invitations', invitations, 1001]] as const) {
       expect(pages.flat().length, `n28 ${name} fixture size`).toBe(total);
       expect(new Set(pages.flat().map((row) => row.id)).size, `n28 ${name} fixture IDs unique`).toBe(total);
       expect(pages.slice(0, -1).every((page) => page.length === 50), `n28 ${name} full 50-row pages`).toBe(true);

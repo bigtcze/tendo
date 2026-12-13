@@ -90,7 +90,7 @@ describe('RemoveAccountDialog without a household name', () => {
 describe('RoleChangeDialog self-demotion warning', () => {
   const selfDemote: PendingChange = { account: { userId: 'anna', login: 'anna', role: 'admin' }, nextRole: 'member' };
 
-  it('warns that demoting yourself ends the Admin center by default', async () => {
+  it('warns that demoting yourself ends managing this household by default', async () => {
     renderDialog(roleDialog(selfDemote, 'anna'));
     const dialog = await screen.findByRole('dialog', { name: 'Make anna a member?' });
     expect(dialog).toHaveTextContent('You’ll lose access to managing this household. A household always needs at least one administrator.');
