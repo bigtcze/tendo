@@ -15,7 +15,7 @@ This runtime includes the household item and invitation flows described in the u
 
 - Docker Engine with the Compose plugin
 - Go 1.27.5, Node.js 26.13.0 (22.22.2+ also supported) with npm, Make, Python 3, curl, and OpenSSL for Compose checks
-- For the complete native pre-PR suite, also see [development testing](testing.md) for native PostgreSQL 18, sqlc, and Playwright prerequisites
+- For the complete native pre-PR suite, also see [development testing](testing.md) for native PostgreSQL 19, sqlc, and Playwright prerequisites
 - An unused local TCP port (default `8080`)
 
 ## Start and verify

@@ -15,6 +15,12 @@ The deployment has exactly two services, `postgres` and `app`; there is no `migr
 - **The port is already allocated:** choose a free `TENDO_HOST_PORT` in `.env`. If you use the local `http://localhost:…` address, change the port in `TENDO_PUBLIC_URL` too. Then run `docker compose up -d --wait`.
 - **PostgreSQL is unhealthy or exits:** read `docker compose logs --tail 50 postgres`. Keep the data volume while you investigate; never use `docker compose down --volumes` as a repair step.
 
+## PostgreSQL refuses to start after the update
+
+`docker compose logs --tail 50 postgres` shows `in 18+, these Docker images are configured to store database data in a format which is compatible with "pg_ctlcluster"` followed by `there appears to be PostgreSQL data in`. The release you started runs PostgreSQL 19, but the volume still holds PostgreSQL 18 data. PostgreSQL stops without changing anything, so the app never starts.
+
+Do not run `docker compose down --volumes`, and do not delete or move files by hand. Follow [Updating from PostgreSQL 18 to 19](update.md#updating-from-postgresql-18-to-19) from its step 1 (back up first, if you have not already), or go back to the release you ran before with the way back described there.
+
 ## The app keeps restarting
 
 `docker compose ps -a` shows `app` as `Restarting`. Find the reason in `docker compose logs --tail 20 app`:

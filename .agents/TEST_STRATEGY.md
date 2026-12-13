@@ -20,7 +20,7 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 - Independent review challenges meaningful assertions. Use targeted negative or mutation evidence for critical cases where existing evidence does not establish that the assertion detects a real defect; restore any deliberately modified code. Do not require mutation checks routinely.
 
 ## Native harness: real PostgreSQL, no Docker for native runs
-- The native integration and E2E harness uses a real PostgreSQL (PostgreSQL 18 is the reference) started natively, through the pinned toolchain and existing harness scripts. Docker is not introduced into local native integration or E2E execution.
+- The native integration and E2E harness uses a real PostgreSQL (PostgreSQL 19 is the reference) started natively, through the pinned toolchain and existing harness scripts. Docker is not introduced into local native integration or E2E execution.
 - Each run uses an isolated database and clean-up is rigorous. Shared production data and production credentials are never used. Tests use synthetic fixtures and local deterministic external-service substitutes; they must never call paid external services.
 - Use `TENDO_TEST_POSTGRES_ADMIN_URL` for the admin connection (see docs/development/testing.md).
 - Test-only application shortcuts are forbidden. The E2E backend is the real backend.

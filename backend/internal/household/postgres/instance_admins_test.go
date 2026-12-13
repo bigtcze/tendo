@@ -159,7 +159,7 @@ func TestInstanceAdminAccountDeleteRestricted(t *testing.T) {
 	}
 	_, err := admin.Exec(ctx, `DELETE FROM user_accounts WHERE id=$1`, targetID)
 	var pgErr *pgconn.PgError
-	// PostgreSQL 18 reports ON DELETE RESTRICT as restrict_violation (23001).
+	// PostgreSQL reports ON DELETE RESTRICT as restrict_violation (23001).
 	if !errors.As(err, &pgErr) || (pgErr.Code != "23503" && pgErr.Code != "23001") {
 		t.Fatalf("delete granted account error=%v, want a foreign key/restrict violation", err)
 	}

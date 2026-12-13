@@ -24,6 +24,8 @@ Run every command from the directory that holds Tendo's `compose.yaml` and `.env
 
 1. [Back up](backup-restore.md#back-up) first. An update can change the database, and the backup is the only way back.
 
+   If the installation runs a release with PostgreSQL 18 (every release up to and including 5.0.0) and the new release uses PostgreSQL 19, follow [Updating from PostgreSQL 18 to 19](#updating-from-postgresql-18-to-19) instead of steps 2 to 4.
+
 2. Get the Compose file of the new release. Releases can change it, for example to update PostgreSQL:
 
    ```sh
@@ -32,7 +34,7 @@ Run every command from the directory that holds Tendo's `compose.yaml` and `.env
 
    This overwrites `compose.yaml`. Keep your own changes in `.env` or in a separate Compose override file, never in `compose.yaml`. If you pin `TENDO_VERSION` to a version that is not the newest, download the Compose file of that release instead: replace `latest/download` with `download/v5.0.0` (or the tag for your version).
 
-3. Pull the new images and restart:
+3. Pull the new images and restart. On a PostgreSQL 18 installation moving to a PostgreSQL 19 release, do not run this step; follow [Updating from PostgreSQL 18 to 19](#updating-from-postgresql-18-to-19):
 
    ```sh
    docker compose pull
@@ -51,13 +53,90 @@ Run every command from the directory that holds Tendo's `compose.yaml` and `.env
 
 5. Compare the release's [`example.env`](https://github.com/bigtcze/tendo/releases/latest/download/example.env) with your `.env` and add any new settings you want. The [configuration reference](configuration.md) describes each one and its default.
 
+## Updating from PostgreSQL 18 to 19
+
+Releases up to and including 5.0.0 run PostgreSQL 18. A release that runs PostgreSQL 19 cannot start on that data as it is: PostgreSQL 19 needs a new data directory, and an update with a plain `docker compose up -d` stops PostgreSQL with `there appears to be PostgreSQL data in` and changes nothing. Upgrade PostgreSQL with a logical dump and restore, and keep the PostgreSQL 18 files in the same volume until you have checked the result. Read the release notes of the new release first.
+
+This procedure needs no change to `.env`. Run every command from the directory that holds Tendo's `compose.yaml` and `.env`.
+
+1. Stop the app and write a backup on the release you run now. Keep the backup file: it is the only way to restore the data into a PostgreSQL 19 installation if anything goes wrong. Follow [back up](backup-restore.md#back-up) steps 1 and 2, then check that the file is not empty:
+
+   ```sh
+   docker compose stop app
+   umask 077
+   docker compose exec -T postgres pg_dump -U postgres -d tendo --format=custom > tendo-backup.dump
+   test -s tendo-backup.dump
+   ```
+
+2. Stop PostgreSQL as well. Do not use `--volumes`:
+
+   ```sh
+   docker compose stop
+   ```
+
+3. Move the PostgreSQL 18 data inside the volume to another name, so that PostgreSQL 19 can create an empty cluster in the same volume. The files are not deleted:
+
+   ```sh
+   docker compose run --rm --no-deps --entrypoint mv postgres /var/lib/postgresql/18/docker /var/lib/postgresql/18/docker-before-19
+   ```
+
+4. Download the Compose file of the new release and set `TENDO_VERSION` in `.env` as in [Update](#update), steps 2 and 3, but stop before starting the app: run only `docker compose pull`.
+
+5. Start PostgreSQL alone. It creates an empty PostgreSQL 19 database with the passwords already in `.env`, and the restricted role is created in the next step:
+
+   ```sh
+   docker compose up -d --wait postgres
+   ```
+
+6. Confirm that the database is empty. The command must print `0`:
+
+   ```sh
+   docker compose exec -T postgres psql -U postgres -d tendo -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
+   ```
+
+   If it prints anything else, stop and ask for help before going on.
+
+7. Create the restricted runtime role, then restore the backup. On any error, nothing is written:
+
+   ```sh
+   docker compose run --rm --no-deps app ensure-role
+   docker compose exec -T postgres pg_restore --exit-on-error --single-transaction -U postgres -d tendo < tendo-backup.dump
+   ```
+
+8. Start the app. It applies the migrations that the restored data still needs, and only then reports healthy:
+
+   ```sh
+   docker compose up -d --wait --remove-orphans
+   ```
+
+9. Check `/health/ready`, sign in, and check your households, people and things, items, and history, as after any update.
+
+Until you run step 10, you can return to the PostgreSQL 18 release with its old data. Changes made after step 1 are lost, because the PostgreSQL 18 files hold the data as it was at the backup:
+
+```sh
+docker compose down
+docker compose run --rm --no-deps --entrypoint mv postgres /var/lib/postgresql/18/docker-before-19 /var/lib/postgresql/18/docker
+```
+
+Then set `TENDO_VERSION` in `.env` back to the previous release, download that release's `compose.yaml` as in [Update](#update) step 2, and run `docker compose up -d --wait`. `docker compose down` keeps the volume; do not add `--volumes`. The previous release reads its PostgreSQL 18 files again. A dump made by PostgreSQL 19 cannot be restored into a PostgreSQL 18 release, so after the PostgreSQL 19 release has written data, the way back is the backup from step 1, restored with the [restore steps of the earlier release](#go-back-to-an-earlier-version).
+
+10. When you are satisfied, reclaim the space of the PostgreSQL 18 files. The volume held both copies during the update, and this command deletes the old one permanently:
+
+    ```sh
+    docker compose run --rm --no-deps --entrypoint rm postgres -rf /var/lib/postgresql/18
+    ```
+
+    Until this step, the old files are still in the volume. Once the step has run, the way back in the previous paragraph is gone. Keep the backup from step 1 for as long as you need it.
+
+If you start the new release without step 3, PostgreSQL 19 refuses to start, reports `there appears to be PostgreSQL data in` and leaves the data untouched. The app then never starts, because it waits for a healthy PostgreSQL. Stop the app, move the data as in step 3 and follow the steps above from step 4; see [troubleshooting](troubleshooting.md#postgresql-refuses-to-start-after-the-update).
+
 ## Updating from 4.x to 5.0
 
 Read the [5.0 release notes](https://github.com/bigtcze/tendo/releases/tag/v5.0.0) first. 5.0 changes the database schema and keeps your data: accounts, passwords, connected identity-provider sign-ins, households, members and roles, people and things, items, completion history and pending invitations. The deployment stays two services and needs no new setting.
 
 1. [Back up](backup-restore.md#back-up) first. The schema changes, so the backup is the only way back to 4.0.
 2. Download the 5.0 `compose.yaml` and set `TENDO_VERSION` in `.env` to `v5` or `latest`. `v4` and `v4.0` stay on 4.0.0 and never install 5.0.
-3. Run `docker compose pull`, then `docker compose up -d --wait --remove-orphans`. The app migrates the existing volume in place before it reports healthy.
+3. Run `docker compose pull`, then `docker compose up -d --wait --remove-orphans`. The app migrates the existing volume in place before it reports healthy. This release runs PostgreSQL 18, so a later release that moves to PostgreSQL 19 needs [its own steps](#updating-from-postgresql-18-to-19).
 4. Check `/health/ready` and sign in. Everyone who was signed in stays signed in, but to change their own password in **Account** they sign out and sign in with their password once.
 5. Check the instance administrator, described below.
 
