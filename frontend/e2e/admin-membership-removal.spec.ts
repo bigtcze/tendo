@@ -150,7 +150,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     await chooseLocale(page, 'cs');
     await page.goto('/');
     await waitForSettledHome(page, householdName);
-    await page.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['nav.members'], exact: true }).click();
+    await page.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['home.members'], exact: true }).click();
     await expect(page).toHaveURL(/\/members$/);
     await expect(page.getByRole('heading', { level: 1, name: cs['members.title'] })).toBeVisible();
     const householdRows = page.getByRole('main').getByRole('list', { name: cs['members.list.title'] });
@@ -190,7 +190,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     //    no Admin center entry, and both installation sections are refused by the server.
     const adminNav = admin.page.getByRole('navigation', { name: en['nav.label'] });
     await expect(adminNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
-    await adminNav.getByRole('link', { name: en['nav.members'], exact: true }).click();
+    await adminNav.getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(admin.page).toHaveURL(/\/members$/);
     await expect(admin.page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
     const d1Rows = admin.page.getByRole('main').getByRole('list', { name: en['members.list.title'] });

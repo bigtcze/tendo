@@ -36,7 +36,7 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
   await page.goto('/');
   await waitForSettledHome(page, householdName);
   const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
-  await householdNav.getByRole('link', { name: en['nav.members'], exact: true }).click();
+  await householdNav.getByRole('link', { name: en['home.members'], exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
   const memberRow = page.getByRole('main').getByRole('list', { name: en['members.list.title'] })
     .getByRole('listitem').filter({ hasText: memberLogin });

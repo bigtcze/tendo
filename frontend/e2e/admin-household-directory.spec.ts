@@ -269,7 +269,7 @@ test('n7d. the installation administrator lists every household and manages hous
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px long household detail overflow').toBeLessThanOrEqual(0);
   expect(await longHeading.evaluate((heading) => heading.scrollWidth - heading.clientWidth), '320px long household heading is not clipped').toBeLessThanOrEqual(0);
   expect(await longHeading.evaluate((heading) => Math.max(...[...heading.getClientRects(), ...[...heading.querySelectorAll('span')].flatMap((span) => [...span.getClientRects()])].map((box) => box.right)) - window.innerWidth), '320px long household heading text ends inside the viewport').toBeLessThanOrEqual(0);
-  // The foreign household's own administrator reads the same long name in the top bar's household control, which wraps too.
+  // The foreign household's own administrator reads the same long name in the Members page's household settings, which wraps too.
   const foreignContext = await page.context().browser()!.newContext({ baseURL, locale: 'en-US', viewport: { width: 320, height: 640 } });
   try {
     const foreignPage = await foreignContext.newPage();
@@ -279,9 +279,10 @@ test('n7d. the installation administrator lists every household and manages hous
     await expect(foreignPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
     await waitForSettledAnimations(foreignPage);
     expect(await foreignPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px Members overflow for the long household').toBeLessThanOrEqual(0);
-    const householdControl = foreignPage.getByRole('banner').getByText(foreignHouseholdName, { exact: true });
-    await expect(householdControl).toBeVisible();
-    expect(await householdControl.evaluate((name) => name.scrollWidth - name.clientWidth), 'long household name in the top bar is not clipped').toBeLessThanOrEqual(0);
+    const householdName = foreignPage.getByRole('main').locator('[data-household-name]');
+    await expect(householdName).toHaveText(foreignHouseholdName);
+    expect(await householdName.evaluate((name) => name.scrollWidth - name.clientWidth), '320px long household name on Members is not clipped').toBeLessThanOrEqual(0);
+    expect(await householdName.evaluate((name) => Math.max(...[...name.getClientRects()].map((box) => box.right)) - window.innerWidth), '320px long household name ends inside the viewport').toBeLessThanOrEqual(0);
     foreignLedger.assertClean([]);
   } finally {
     await foreignContext.close();

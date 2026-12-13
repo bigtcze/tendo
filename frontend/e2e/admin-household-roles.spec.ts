@@ -42,7 +42,7 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     const householdNav = page.getByRole('navigation', { name: en['nav.label'] });
     // A household administrator manages the household on Members; there is no Admin center entry for them.
     await expect(householdNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
-    await householdNav.getByRole('link', { name: en['nav.members'], exact: true }).click();
+    await householdNav.getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(page).toHaveURL(/\/members$/);
     await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
     const main = page.getByRole('main');
@@ -104,8 +104,8 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
       await expect(memberPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
       const memberNav = memberPage.getByRole('navigation', { name: en['nav.label'] });
       // The promoted member's Members page now shows the household's people and their administration.
-      await expect(memberNav.getByRole('link', { name: en['nav.members'], exact: true })).toBeVisible();
-      await memberNav.getByRole('link', { name: en['nav.members'], exact: true }).click();
+      await expect(memberNav.getByRole('link', { name: en['home.members'], exact: true })).toBeVisible();
+      await memberNav.getByRole('link', { name: en['home.members'], exact: true }).click();
       await expect(memberPage.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
       await expect(memberPage.getByRole('main').getByRole('list', { name: en['members.list.title'] })).toBeVisible();
 
@@ -158,7 +158,7 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     await expect(soleDemote).toHaveAttribute('aria-describedby', reasonId!);
     await page.keyboard.press('Escape');
     await expect(main.getByRole('listitem').filter({ hasText: adminLogin })).toContainText(en['members.role.admin']);
-    await expect(householdNav.getByRole('link', { name: en['nav.members'], exact: true })).toBeVisible();
+    await expect(householdNav.getByRole('link', { name: en['home.members'], exact: true })).toBeVisible();
     // The server keeps the guard: a direct demotion is refused with last_admin and changes nothing. This is a
     // page.request call, which the page ledger does not record, so no allowance is needed.
     const currentOwner = await page.request.get(ownerAccountPath);
