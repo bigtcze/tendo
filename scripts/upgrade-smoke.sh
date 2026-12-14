@@ -536,7 +536,7 @@ cmp -s "$temp_dir/ledger-before.txt" "$temp_dir/ledger-recovered.txt" || { print
 dump="$temp_dir/tendo-before-postgres-19.dump"
 test ! -e "$dump"
 "${compose_source[@]}" stop app
-( umask 077; "${compose_source[@]}" exec -T postgres pg_dump -U postgres -d tendo --format=custom >"$dump" )
+"${compose_source[@]}" exec -T postgres pg_dump -U postgres -d tendo --format=custom >"$dump"
 test -s "$dump"
 "${compose_source[@]}" stop
 # Step 3 of the documented path: move the 18 files aside in one command; mv -T fails rather than nesting.
