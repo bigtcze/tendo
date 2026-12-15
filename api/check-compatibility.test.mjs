@@ -39,16 +39,16 @@ function oasdiffBreaks(baseFile, revisionFile) {
   return JSON.parse(stdout).filter(change => change.level >= oasdiffWarn).map(change => `${change.id}: ${change.text}`)
 }
 
-// oasdiff 1.43.0 covers top-level response-header format, type and bounds, and
-// top-level parameter enum, type, format, pattern and bounds. The custom checks
-// below cover what its coverage map waives or its probes showed it misses, and
-// nothing else:
-// - response headers: `pattern` and `const` changes (waived), and enum values
-//   lost or the enum lifted (not reported);
-// - nested response-header schemas (oneOf, anyOf and allOf branches and items,
-//   matched by index): a removed branch, a type the base did not allow or a
-//   dropped type, a bound loosened, and the header rules above (oasdiff also
-//   reports nested nullability, so that overlap is harmless);
+// oasdiff 1.43.0 covers top-level parameter enum, type, format, pattern and
+// bounds, and top-level response-header bounds, format and type changes, but not
+// a dropped or composed (oneOf, anyOf, allOf) response-header type. The custom
+// checks below cover what it waives or misses, and nothing else:
+// - response headers, at every level (top level, composed branches and items):
+//   `pattern`, `const` and `format` changes, enum values lost or the enum lifted,
+//   a type the base did not allow or a dropped type, and bounds loosened. This
+//   overlaps oasdiff's top-level checks and nested nullability, harmlessly;
+// - composed response-header schemas (oneOf, anyOf and allOf branches and items,
+//   matched by index): a removed branch;
 // - request parameters: `const` set or changed (waived);
 // - items of an array parameter: `pattern` and `const` set or changed, and
 //   bounds tightened or added (not reported).
@@ -63,15 +63,13 @@ function constraintBreaks({ where, kind, base, cur }) {
   const breaks = []
   if (kind === 'removed') return [`${where}: removed on the response`]
   if (kind === 'header' || kind === 'nested') {
-    for (const keyword of ['pattern', 'const']) {
+    for (const keyword of ['pattern', 'const', 'format']) {
       if (base[keyword] !== undefined && !same(cur[keyword], base[keyword])) breaks.push(`${where}: ${keyword} changed`)
     }
     if (base.enum && !cur.enum) breaks.push(`${where}: enum lifted`)
     for (const value of base.enum ?? []) {
       if (cur.enum && !cur.enum.includes(value)) breaks.push(`${where}: enum value ${JSON.stringify(value)} removed`)
     }
-  }
-  if (kind === 'nested') {
     // A response may not send a type or a bound the client did not allow before (old checker's response direction).
     const types = schema => (schema.type === undefined ? null : new Set([schema.type].flat()))
     const baseTypes = types(base)
@@ -84,8 +82,8 @@ function constraintBreaks({ where, kind, base, cur }) {
     for (const keyword of lowerBounds) {
       if (base[keyword] !== undefined && (cur[keyword] === undefined || cur[keyword] < base[keyword])) breaks.push(`${where}: ${keyword} loosened`)
     }
+    return breaks
   }
-  if (kind === 'header' || kind === 'nested') return breaks
   const setOrChanged = (b, c) => c !== undefined && !same(c, b)
   if (kind === 'parameter') {
     if (setOrChanged(base.const, cur.const)) breaks.push(`${where}: const changed`)
@@ -244,6 +242,7 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'header X-Request-ID: pattern changed': doc => { delete doc.components.headers.RequestId.schema.pattern },
     'header Retry-After oneOf[1]: pattern changed': doc => { findOp(doc, 'startOidc').responses['429'].headers['Retry-After'].schema.oneOf[1].pattern = '^[0-9]{2}$' },
     'header Set-Cookie items: type may now be integer': doc => { findOp(doc, 'completeOidcCallback').responses['303'].headers['Set-Cookie'].schema.items = { type: 'integer' } },
+    'header Set-Cookie: type widened': doc => { delete doc.components.headers.SetSessionCookie.schema.type },
     'header Retry-After oneOf[0]: minimum loosened': doc => { findOp(doc, 'startOidc').responses['429'].headers['Retry-After'].schema.oneOf[0].minimum = -5 },
     'header Retry-After oneOf[1]: removed on the response': doc => { findOp(doc, 'startOidc').responses['429'].headers['Retry-After'].schema.oneOf.splice(1, 1) },
     'response 200 header Cache-Control: const changed': doc => { findOp(doc, 'getItem').responses['200'].headers['Cache-Control'] = { schema: { type: 'string', const: 'private' } } },
