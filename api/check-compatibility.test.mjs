@@ -42,26 +42,39 @@ function oasdiffBreaks(baseFile, revisionFile) {
 // oasdiff 1.43.0 covers top-level parameter enum, type, format, pattern and
 // bounds, and top-level response-header bounds, format and type changes, but not
 // a dropped or composed (oneOf, anyOf, allOf) response-header type. The custom
-// checks below cover what it waives or misses, and nothing else:
+// checks below cover these cases:
 // - response headers, at every level (top level, composed branches and items):
 //   `pattern`, `const` and `format` changes, enum values lost or the enum lifted,
 //   a type the base did not allow or a dropped type, and bounds loosened. This
 //   overlaps oasdiff's top-level checks and nested nullability, harmlessly;
 // - composed response-header schemas (oneOf, anyOf and allOf branches and items,
 //   matched by index): a removed branch;
-// - request parameters: `const` set or changed (waived);
+// - request parameters: `const` set or changed (waived by oasdiff);
 // - items of an array parameter: `pattern` and `const` set or changed, and
-//   bounds tightened or added (not reported).
+//   bounds tightened or added (not reported by oasdiff);
+// - schemas using a shape outside these checks (parameterShapes and headerShapes
+//   below) are rejected as unsupported until the check supports them.
 const upperBounds = ['maxLength', 'maximum', 'exclusiveMaximum', 'maxItems']
 const lowerBounds = ['minLength', 'minimum', 'exclusiveMinimum', 'minItems']
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
+// Schema shapes the constraint checks do not model. Each one found on either side
+// of a parameter or response header is a break, so the gate fails until the
+// check supports it.
+const parameterShapes = ['oneOf', 'anyOf', 'allOf', 'properties', 'additionalProperties', 'multi-type']
+const headerShapes = ['properties', 'additionalProperties', 'maxProperties', 'minProperties']
+const unsupportedShapes = (where, schema, shapes) => shapes
+  .filter(shape => (shape === 'multi-type' ? Array.isArray(schema.type) && schema.type.filter(type => type !== 'null').length > 1 : schema[shape] !== undefined))
+  .map(shape => `${where}: unsupported schema shape (${shape}); extend check-compatibility before using it`)
+
 // constraintBreaks returns one line per break on one schema pair. Removing a
 // pattern or const, or widening a bound, is not a break for parameters or items.
-// Any changed pattern or const is reported, including on a response header.
+// For a response header and its nested schemas, any changed pattern, const or
+// format is reported, including a removed one.
 function constraintBreaks({ where, kind, base, cur }) {
-  const breaks = []
   if (kind === 'removed') return [`${where}: removed on the response`]
+  const shapes = kind === 'parameter' || kind === 'items' ? parameterShapes : headerShapes
+  const breaks = [base, cur].flatMap(schema => unsupportedShapes(where, schema, shapes))
   if (kind === 'header' || kind === 'nested') {
     for (const keyword of ['pattern', 'const', 'format']) {
       if (base[keyword] !== undefined && !same(cur[keyword], base[keyword])) breaks.push(`${where}: ${keyword} changed`)
@@ -118,7 +131,7 @@ function* nestedPairs(base, cur, where, baseSchema, curSchema) {
       yield* nestedPairs(base, cur, label, baseBranch, curBranch)
     }
   }
-  if (baseSchema.items) {
+  if (baseSchema.items || curSchema.items) {
     const baseItems = resolve(base, baseSchema.items) ?? {}
     const curItems = resolve(cur, curSchema.items)
     if (!curItems) yield { where: `${where} items`, kind: 'removed', base: baseItems }
@@ -165,7 +178,7 @@ function* constraintPairs(base, cur) {
         const baseSchema = resolve(base, rawParameter.schema) ?? {}
         const curSchema = resolve(cur, curParameter.schema) ?? {}
         yield { where, kind: 'parameter', base: baseSchema, cur: curSchema }
-        if (curSchema.items) yield { where: `${where} items`, kind: 'items', base: resolve(base, baseSchema.items) ?? {}, cur: resolve(cur, curSchema.items) ?? {} }
+        if (baseSchema.items || curSchema.items) yield { where: `${where} items`, kind: 'items', base: resolve(base, baseSchema.items) ?? {}, cur: resolve(cur, curSchema.items) ?? {} }
       }
     }
   }
@@ -251,6 +264,7 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'parameter query id items: const changed': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.const = '00000000-0000-0000-0000-000000000000' },
     'parameter query id items: minLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.minLength = 40 },
     'parameter query cursor: const changed': doc => { doc.components.parameters.Cursor.schema.const = 'x' },
+    'parameter query cursor: unsupported schema shape (oneOf)': doc => { doc.components.parameters.Cursor.schema.oneOf = [{ type: 'string' }] },
     'request-parameter-max-decreased': doc => { doc.components.parameters.Limit.schema.maximum = 10 },
     'request-property-max-length-set': doc => { schemas(doc).CreateSubjectRequest.properties.name.maxLength = 10 },
     'request-body-additional-properties-narrowed': doc => { schemas(doc).McpTokenRequest.additionalProperties = false },
