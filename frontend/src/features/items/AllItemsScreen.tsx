@@ -4,7 +4,7 @@ import { Layout } from '../../app/Layout';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { AddItemButton } from './AddItemButton';
 import { AllItemsFilters, AllItemsSearch } from './AllItemsControls';
 import { AllItemsResults, outcomeText, resultsView } from './AllItemsResults';
@@ -21,14 +21,14 @@ export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut,
   onSignedOut: () => void;
   onOpenItem: (itemId: string, returnTo: string) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useTranslation();
   const { context, cursors, draft, page, actions, resultRef, searchRef, onNoHousehold } = useAllItems(householdId, onSignedOut);
   const facets = useAllItemsFacets(householdId, onSignedOut, onNoHousehold);
   const view = resultsView(context, page, buildQuery(context));
   const subjects = new Map(facets.subjects.values.map((subject) => [subject.id, subject]));
   return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
     <section className="settle min-w-0 space-y-6 max-sm:space-y-4">
-      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{outcomeText(view, context, cursors, page, t, locale)}</p>
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{outcomeText(view, context, cursors, page, t)}</p>
       {/* The same compact band as Home: the screen name and its one primary action on the same line. */}
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <Heading className="min-w-0 text-h1 font-semibold text-ink">{t('allItems.title')}</Heading>

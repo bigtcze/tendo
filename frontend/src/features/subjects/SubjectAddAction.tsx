@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { SubjectForm, type SubjectValues, type SubmitOutcome } from './SubjectForm';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 
 /**
  * The screen's one primary action and its dialog. It sits in the header band (like Home's Add item) but keeps
@@ -11,7 +11,7 @@ import type { MessageKey } from '../../i18n';
 export function SubjectAddAction({ adding, createUncertain, createLocked, pendingInitial, addDisabled, t,
   onAdd, onCancelAdd, onAddSubmit }: {
   adding: boolean; createUncertain: boolean; createLocked: boolean; pendingInitial: SubjectValues;
-  addDisabled: boolean; t: (key: MessageKey, values?: Record<string, string>) => string;
+  addDisabled: boolean; t: Translate;
   onAdd: () => void; onCancelAdd: () => void;
   onAddSubmit: (values: SubjectValues) => Promise<SubmitOutcome>;
 }) {

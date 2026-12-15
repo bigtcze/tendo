@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Request } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { escapeRegExp, ownedHouseholdTest, required } from './appPage';
 import { addDays, linkedPersonId, pragueDate, type ServerCompletion } from './itemsApi';
 
@@ -23,7 +23,7 @@ type HistoryButton = 'itemDetail.historyNextPage' | 'itemDetail.historyPreviousP
 // raw U+00A0, so the expected text uses it explicitly.
 function doneRow(value: string) {
   const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
-  return new RegExp(`^${escapeRegExp(en['itemDetail.historyDone'].replace('{date}', date.replace(/\s/g, '\u00a0')))}`);
+  return new RegExp(`^${escapeRegExp(en['itemDetail.historyDone'].replace('{{date}}', date.replace(/\s/g, '\u00a0')))}`);
 }
 
 /** Creates a fixed daily item and records one receipt per date, in order, through the public completion API. */
@@ -63,7 +63,7 @@ test('n0. item history pages 20 receipts at a time, newest first, and every rece
   const button = (key: HistoryButton) => history.getByRole('button', { name: en[key], exact: true });
   // The current page is stated inside the History pages navigation, for sighted and screen-reader users alike.
   const currentPage = history.getByRole('navigation', { name: en['itemDetail.historyPages'] }).getByRole('status');
-  const expectPageNumber = (pageNumber: number) => expect(currentPage).toHaveText(en['itemDetail.historyPage'].replace('{page}', String(pageNumber)));
+  const expectPageNumber = (pageNumber: number) => expect(currentPage).toHaveText(en['itemDetail.historyPage'].replace('{{page}}', String(pageNumber)));
   // Every page row, in order.
   const expectPage = async (from: number, to: number) => {
     await expect(rows).toHaveText(newestFirst.slice(from, to).map(doneRow));

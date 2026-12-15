@@ -1,9 +1,8 @@
 import type { RefObject } from 'react';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Member } from '../members/membersApi';
 import type { Subject } from '../subjects/subjectsApi';
 import type { ItemGroup, ItemSummary } from './itemsApi';
-import { countPluralKey } from './itemsScreenHelpers';
 import { groups, type GroupData } from './homeGroups';
 import { HomeGroupSection } from './HomeGroupSection';
 import { HomeItemRow } from './HomeItemRow';
@@ -28,7 +27,8 @@ type HomeGroupListProps = {
 /** Attention first, then the quieter groups; one reading column, never a grid of cards. */
 export function HomeGroupList(props: HomeGroupListProps) {
   const { summary, groupData, sectionHeadingRefs, showMoreButtons, subjectName, subject, userId, members, membersLoaded, busy } = props;
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const renderGroup = (group: (typeof groups)[number]) => {
     const state = groupData[group.id];
     return <HomeGroupSection
@@ -36,7 +36,7 @@ export function HomeGroupList(props: HomeGroupListProps) {
       group={group}
       summary={summary[group.count]}
       state={state}
-      countLabel={t(countPluralKey(summary[group.count], locale), { count: String(summary[group.count]) })}
+      countLabel={t('items.group.count', { count: summary[group.count] })}
       headingRef={(node) => {
         if (node) sectionHeadingRefs.current.set(group.id, node); else sectionHeadingRefs.current.delete(group.id);
       }}

@@ -36,13 +36,19 @@ Vite proxies `/api` and `/health` to `http://localhost:8080` and rewrites the `O
 - `src/fonts.css`: self-hosted Inter Variable faces (`@fontsource-variable/inter` 5.3.1, SIL OFL 1.1; latin + latin-ext, no CDN)
 - `public/fonts/INTER-OFL-LICENSE.txt`: canonical OFL text, copied into the production build at `/fonts/INTER-OFL-LICENSE.txt`
 - `public/favicon.svg`, `public/favicon.ico`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/manifest.webmanifest`: the brand tile and app icons linked from `index.html`
-- `src/i18n`: translations (`en.ts`, `cs.ts`) and the language provider
+- `src/i18n`: i18next setup, the language provider, and the bundled catalogs in `locales/` (`en.json`, `cs.json`)
 - `src/lib`: the API client and small helpers
 - `src/test`: test setup and the fake server used by tests
 
 ## Localization
 
-Every user-visible string lives in `src/i18n`. Add each new key to both `en.ts` and `cs.ts`; types and a test fail if the locales differ. The language comes from the saved choice, otherwise from the browser language, and can be switched in the footer.
+Every user-visible string lives in `src/i18n/locales`. Add each new key to both `en.json` and `cs.json`, and read it with `useTranslation()` and `t('key', { name })`; placeholders use the i18next form `{{name}}`. Plurals are keyed by their base name with i18next suffixes (`_one`, `_few`, `_many`, `_other`); Czech uses all four, English uses `_one` and `_other`. The language comes from the saved choice, otherwise from the browser language, and can be switched in the footer. Keys are flat (`keySeparator` and `nsSeparator` are off), so dots are part of the key name.
+
+`npm run i18n:check` (run by `npm run check`) runs `i18next-cli lint`, then `status` for `en` and `cs`. It fails when a key used in code is missing from a catalog, when a translation is missing in either locale, when a value's `{{placeholders}}` differ from English within a plural group, and when a `t()` call's params do not match its key's placeholders. Czech plural forms are checked against the CLDR categories by the unit tests in `src/i18n/i18n.test.ts`, and `status` reports any category that is missing. Configuration lives in `frontend/i18next.config.ts`; the check has no ignore list, so a gap is fixed in the catalog or the code.
+
+Typed keys come from the catalog type: `src/i18n/index.tsx` types `t` from `typeof en`, so `tsc` (the typecheck step) rejects a key that is not in the English catalog. The check does not generate separate type files.
+
+i18next-cli also reads keys from comments, so a comment must not contain a literal `t('…')` example; write the key name without the call form, or describe it in prose.
 
 ## API types
 

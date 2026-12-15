@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { Label } from '../../components/ui/label';
 import { Select } from '../../components/ui/select';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Member } from '../members/membersApi';
 import type { Subject } from './subjectsApi';
 import type { MemberPersonPreview, MemberPersonTransferApi, TransferOutcome } from './useMemberPersonTransfer';
@@ -21,7 +21,7 @@ export function MemberPersonTransfer({ subject, etag, members, membersLoaded, ap
   subject: Subject; etag: string; members: Member[]; membersLoaded: boolean;
   api: MemberPersonTransferApi; onPendingChange?: (pending: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [memberId, setMemberId] = useState('');
   const [preview, setPreview] = useState<PreviewState>({ kind: 'idle' });
@@ -99,7 +99,7 @@ export function MemberPersonTransfer({ subject, etag, members, membersLoaded, ap
 function MemberPicker({ id, memberId, members, pending, onChange }: {
   id: string; memberId: string; members: Member[]; pending: boolean; onChange: (userId: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <div className="space-y-1">
     <Label htmlFor={id}>{t('subjects.transfer.memberLabel')}</Label>
     <Select id={id} value={memberId} disabled={pending} onChange={(event) => onChange(event.target.value)}>
@@ -112,7 +112,7 @@ function MemberPicker({ id, memberId, members, pending, onChange }: {
 function PreviewFeedback({ preview, member, memberId, subjectName, pending, onRetry }: {
   preview: PreviewState; member: Member | null; memberId: string; subjectName: string; pending: boolean; onRetry: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   // A preview for another member is never shown as this member's confirmation; treat it as still loading.
   if (preview.kind === 'loading' || (preview.kind !== 'idle' && preview.userId !== memberId)) {
     return <p className="text-sm text-muted">{t('subjects.transfer.checking')}</p>;

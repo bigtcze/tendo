@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { assertFieldsAtLeast16px } from './visual/capture';
 import { chooseRowAction, ownedHouseholdTest, required, waitForSettledHouseholdRequests } from './appPage';
 
@@ -15,8 +15,8 @@ test('n8b. member profiles are name-only, and an unlinked person can be reassoci
   await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
   await waitForSettledHouseholdRequests(page);
   const subjectRow = (name: string) => page.getByRole('listitem').filter({ has: page.locator('[data-subject-name]', { hasText: name }) });
-  const memberMarker = (login: string) => en['subjects.member.row'].replace('{login}', login);
-  const editLabel = (name: string) => en['subjects.edit.label'].replace('{name}', name);
+  const memberMarker = (login: string) => en['subjects.member.row'].replace('{{login}}', login);
+  const editLabel = (name: string) => en['subjects.edit.label'].replace('{{name}}', name);
   const version = (etag: string | undefined) => Number((etag ?? '').replaceAll('"', ''));
   const saveSubject = async (form: ReturnType<typeof page.getByRole>) => {
     const responsePromise = page.waitForResponse((response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname.includes('/subjects/'));
@@ -43,7 +43,7 @@ test('n8b. member profiles are name-only, and an unlinked person can be reassoci
 
   // A member's profile is locked to its name: no type, account selector or archive.
   // The row's menu offers Edit for the member's own person, and never Archive.
-  const ownerMenuTrigger = en['subjects.actions.label'].replace('{name}', ownerLogin);
+  const ownerMenuTrigger = en['subjects.actions.label'].replace('{{name}}', ownerLogin);
   await page.getByRole('main').getByRole('button', { name: ownerMenuTrigger, exact: true }).click();
   const ownerMenu = page.getByRole('group', { name: ownerMenuTrigger, exact: true });
   await expect(ownerMenu.getByRole('button', { name: en['subjects.edit'], exact: true })).toBeVisible();
@@ -101,8 +101,8 @@ test('n8b. member profiles are name-only, and an unlinked person can be reassoci
   await expect(memberSelect).toBeVisible();
   await assertFieldsAtLeast16px(page, 'person transfer member select');
   await memberSelect.selectOption(member!.userId);
-  await expect(manualEdit.dialog.getByText(en['subjects.transfer.confirm'].replace('{name}', manualName)
-    .replace('{login}', member!.login).replace('{current}', currentPerson.name))).toBeVisible();
+  await expect(manualEdit.dialog.getByText(en['subjects.transfer.confirm'].replace('{{name}}', manualName)
+    .replace('{{login}}', member!.login).replace('{{current}}', currentPerson.name))).toBeVisible();
   await page.setViewportSize({ width: 360, height: 740 });
   try {
     await expect(memberSelect).toBeVisible();
@@ -122,7 +122,7 @@ test('n8b. member profiles are name-only, and an unlinked person can be reassoci
   });
 
   await expect(page.getByRole('status').filter({ hasText: en['subjects.notice.transferred']
-    .replace('{name}', manualName).replace('{login}', member!.login).replace('{previous}', currentPerson.name) })).toBeVisible();
+    .replace('{{name}}', manualName).replace('{{login}}', member!.login).replace('{{previous}}', currentPerson.name) })).toBeVisible();
   await expect(subjectRow(manualName)).toContainText(memberMarker(member!.login));
   await expect(subjectRow(currentPerson.name)).toBeVisible();
   await expect(subjectRow(currentPerson.name).locator('[data-subject-member]')).toHaveCount(0);

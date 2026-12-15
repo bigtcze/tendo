@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 
 const OPTIONS_SECTION = 'border-t border-line px-5 py-5 sm:px-7';
 
@@ -27,7 +27,7 @@ export function LoginProviderOptions({
   retry: () => void;
   signIn: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   if (status === 'error') {
     return (
       <div className={OPTIONS_SECTION}>

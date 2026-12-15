@@ -13,9 +13,9 @@ function responsibleName({ latest, members, t }: Props) {
   return members.find((member) => member.userId === latest.responsibleUserId)?.login ?? t('items.responsible.unknown');
 }
 
-function latestRepeat({ latest, locale, t }: Props) {
+function latestRepeat({ latest, t }: Props) {
   if (!latest.recurrence) return t('itemDetail.edit.noRepeat');
-  const { interval, mode } = repeatLabel(latest.recurrence, locale, t);
+  const { interval, mode } = repeatLabel(latest.recurrence, t);
   return `${interval} · ${mode}`;
 }
 

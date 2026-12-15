@@ -1,7 +1,7 @@
 // Adapted from shadcn/ui (MIT) — native dialog semantics, focus return owned here.
 import type { ReactNode, RefObject } from 'react';
 import { useEffect, useId, useRef } from 'react';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/cn';
 import { Button } from './button';
 import { Glyph } from './glyph';
@@ -174,6 +174,6 @@ function CloseControl({ label, busy, onClose }: CloseControlProps & { label: str
  * harness, unit tests of dialog mechanics) can still pass an explicit label.
  */
 function TranslatedCloseControl(props: CloseControlProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <CloseControl label={t('dialog.close')} {...props} />;
 }

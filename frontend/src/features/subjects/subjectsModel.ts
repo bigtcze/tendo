@@ -2,7 +2,7 @@ import type { SubjectValues } from './SubjectForm';
 import type { PendingSubjectCreate } from './pendingSubjectCreate';
 import type { Subject } from './subjectsApi';
 import { typeLabelKey } from './SubjectForm';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 
 export type ListState =
   | { kind: 'loading' }
@@ -55,7 +55,7 @@ export function subjectChanges(values: SubjectValues, subject: Subject) {
 
 export function yourEntryText(
   editing: Editing | null,
-  t: (key: MessageKey, values?: Record<string, string>) => string,
+  t: Translate,
 ): string | undefined {
   const mine = editing?.mine;
   return mine && editing && (mine.name !== editing.subject.name || mine.type !== editing.subject.type)

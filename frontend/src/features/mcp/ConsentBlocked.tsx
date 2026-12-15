@@ -1,5 +1,5 @@
 import { Button } from '../../components/ui/button';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Session } from '../auth/sessionApi';
 import { ConnectDestination } from './ConnectDestination';
 import { ConnectSignedIn } from './ConnectSignedIn';
@@ -19,7 +19,7 @@ export function ConsentBlocked({ request, session, busy, decisionError, onBack, 
   onBack: () => void;
   onSignOut: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <div className="mt-8 rounded-2xl border border-line bg-raised p-5 sm:p-7">
     <div className="space-y-6">
       <div className="space-y-2">

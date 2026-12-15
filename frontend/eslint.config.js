@@ -30,11 +30,6 @@ export default tseslint.config(
     rules: { 'react-hooks/set-state-in-effect': 'off' },
   },
   {
-    files: ['src/i18n/{cs,en}.ts'],
-    // Flat translation tables stay together for translators; owner: frontend-localization.
-    rules: { 'max-lines': 'off' },
-  },
-  {
     files: ['**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
   },

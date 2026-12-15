@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { accountMenu, addItem, chooseDetailAction, group, homeHeadings, ownedHouseholdTest, required, row, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { addDays, addYearsClamped, linkedPersonId, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 
@@ -40,7 +40,7 @@ test('n4. item detail workflow preserves a fixed monthly schedule and history th
 
   const current = () => detailItem<{ workflowState: string; archived: boolean }>(page, itemId);
   async function openDetail() {
-    await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', title) }).click();
+    await page.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', title) }).click();
     await expect(page).toHaveURL(new RegExp(`/items/${itemId}$`));
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   }
@@ -86,8 +86,8 @@ test('n4. item detail workflow preserves a fixed monthly schedule and history th
   await expect(page.getByRole('heading', { level: 2, name: en['itemDetail.history'] })).toBeVisible();
   const history = page.locator('ol').getByRole('listitem');
   await expect(history).toHaveCount(1);
-  await expect(history).toContainText(en['itemDetail.historyDone'].replace('{date}', displayDate(completion.completedOn)));
-  await expect(history).toContainText(en['itemDetail.historyNext'].replace('{date}', displayDate(expected)));
+  await expect(history).toContainText(en['itemDetail.historyDone'].replace('{{date}}', displayDate(completion.completedOn)));
+  await expect(history).toContainText(en['itemDetail.historyNext'].replace('{{date}}', displayDate(expected)));
 
   await chooseDetailAction(page, en['itemDetail.pause']);
   await expect.poll(async () => (await current()).workflowState).toBe('paused');
@@ -96,7 +96,7 @@ test('n4. item detail workflow preserves a fixed monthly schedule and history th
   await chooseDetailAction(page, en['subjects.archive']);
   await expect.poll(async () => (await current()).archived).toBe(true);
   await expect(history).toHaveCount(1);
-  await expect(history).toContainText(en['itemDetail.historyDone'].replace('{date}', displayDate(completion.completedOn)));
+  await expect(history).toContainText(en['itemDetail.historyDone'].replace('{{date}}', displayDate(completion.completedOn)));
   await page.getByRole('button', { name: en['subjects.restore'] }).click();
   await expect.poll(async () => (await current()).archived).toBe(false);
 
@@ -131,7 +131,7 @@ test('n5. editing Repeat and Fluid on the detail screen keeps the attention date
     await expect(page.getByRole('status').filter({ hasText: en['itemDetail.updated'] })).toBeVisible();
   }
 
-  await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', title) }).click();
+  await page.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', title) }).click();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 
   await saveEdit(async (form) => {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Member } from '../members/membersApi';
 import { SubjectTypeIcon } from '../subjects/SubjectTypeIcon';
 import type { Subject } from '../subjects/subjectsApi';
@@ -32,7 +32,7 @@ export function ItemRowMeta({ item, subject, subjectName, members, membersLoaded
   /** The date or state fact, already rendered by the caller (Home and All items word it differently), or null. */
   date: ReactNode | null;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const responsible = responsibilityText({ item, subject, members, membersLoaded, userId, t });
   const kind = subject?.type ?? 'custom';
   // The glyph carries its own gap, so it sits one step after the fact it belongs to inside the same unit.

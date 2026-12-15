@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'r
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { fieldFailure, formMessageKey } from './passwordChangeModel';
 import type { Session } from './sessionApi';
 import { usePasswordChange } from './usePasswordChange';
@@ -51,7 +51,7 @@ type Change = ReturnType<typeof usePasswordChange>;
  * first; collapsing unmounts it, and the section clears the entries it held.
  */
 function PasswordForm({ change, onCancel }: { change: Change; onCancel: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const {
     currentPassword, setCurrentPassword, newPassword, setNewPassword, confirm, setConfirm,
     failure, pending, currentRef, newRef, confirmRef, submit,
@@ -135,7 +135,7 @@ export function AccountPasswordSection({ session, onChanged, onSignedOut }: {
   onChanged: (session: Session) => void;
   onSignedOut: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [refused, setRefused] = useState(false);
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);

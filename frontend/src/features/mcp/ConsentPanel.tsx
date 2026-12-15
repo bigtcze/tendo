@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Button } from '../../components/ui/button';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Session } from '../auth/sessionApi';
 import { ConnectDestination } from './ConnectDestination';
 import { Fill } from './ConnectFrame';
@@ -19,7 +20,7 @@ const SCOPE_TEXT: Record<Scope, MessageKey> = {
 
 /** A sentence and the scopes it introduces, named by that sentence for assistive tech. */
 export function ScopeList({ id, intro, scopes, muted = false }: { id: string; intro: MessageKey; scopes: Scope[]; muted?: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const tone = muted ? 'text-muted' : 'text-ink';
   return <div className="space-y-2">
     <p id={id} className={`text-body ${tone}`}>{t(intro)}</p>
@@ -34,7 +35,7 @@ export function ScopeList({ id, intro, scopes, muted = false }: { id: string; in
  * place to the page body.
  */
 export function DecisionError({ kind }: { kind: 'rateLimited' | 'unavailable' }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   // Layout effect, like Heading: the heading also focuses in a layout effect, and this message must win that race.
   useLayoutEffect(() => { ref.current?.focus(); }, []);
@@ -59,7 +60,8 @@ export type ConsentPanelProps = {
  * or confirmation.
  */
 export function ConsentPanel({ request, session, busy, allowEnabled, decisionError, onDecide, onSignOut }: ConsentPanelProps) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const expires = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(request.expiresAt));
   const { allowedScopes, withheldScopes } = grantedScopes(request);
   return <div className="mt-8 rounded-2xl border border-line bg-raised p-5 sm:p-7">

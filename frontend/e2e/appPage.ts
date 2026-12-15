@@ -1,7 +1,7 @@
 import { test as base, expect, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Locator, type Page, type Response as PlaywrightResponse } from '@playwright/test';
 import { pageLedger, type PageLedger } from './pageLedger';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 
 export function required(name: string): string {
   const value = process.env[name];
@@ -67,10 +67,10 @@ const homeLoadingStatus = new RegExp(`^(?:${homeLoadingTexts.map(escapeRegExp).j
 // The Home screen is named by its own headline in either language; the household name lives in the top bar.
 export const homeHeadings = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['home.overview'])).join('|')})$`);
 export const householdSelector = (name: string) => new RegExp(`^(?:${[en, cs]
-  .map((messages) => escapeRegExp(messages['household.menu.label'].replace('{name}', name))).join('|')})$`);
+  .map((messages) => escapeRegExp(messages['household.menu.label'].replace('{{name}}', name))).join('|')})$`);
 
 /** The top bar's one account control; Sign out lives in the menu it opens. */
-export const accountMenuName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.menu'].replace('{login}', ''))).join('|')})`);
+export const accountMenuName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.menu'].replace('{{login}}', ''))).join('|')})`);
 export const accountMenu = (page: Page) => page.getByRole('banner').getByRole('button', { name: accountMenuName });
 /** Sign out inside the open account menu, in either language. */
 export const accountSignOutName = new RegExp(`^(?:${[en, cs].map((messages) => escapeRegExp(messages['header.signOut'])).join('|')})$`);
@@ -93,7 +93,7 @@ export async function chooseDetailAction(page: Page, name: string, trigger: stri
  */
 export async function chooseRowAction(page: Page, rowName: string, action: 'subjects.edit' | 'subjects.archive', locale: Record<string, string> = en) {
   // `locale` is the catalogue of the page's language; English by default.
-  const trigger = locale['subjects.actions.label'].replace('{name}', rowName);
+  const trigger = locale['subjects.actions.label'].replace('{{name}}', rowName);
   await page.getByRole('main').getByRole('button', { name: trigger, exact: true }).click();
   await page.getByRole('group', { name: trigger, exact: true }).getByRole('button', { name: locale[action], exact: true }).click();
 }
@@ -109,7 +109,7 @@ export async function chooseAccountRowAction(page: Page, login: string, actionNa
 
 /** Opens an account row's "Actions for {login}" menu and returns its panel, so its items can be checked before choosing. */
 export async function openRowMenu(page: Page, login: string, locale: Record<string, string> = en) {
-  const trigger = locale['members.actions.label'].replace('{login}', login);
+  const trigger = locale['members.actions.label'].replace('{{login}}', login);
   await page.getByRole('main').getByRole('button', { name: trigger, exact: true }).click();
   return page.getByRole('group', { name: trigger, exact: true });
 }

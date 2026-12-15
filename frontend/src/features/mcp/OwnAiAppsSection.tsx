@@ -3,7 +3,8 @@ import { Button } from '../../components/ui/button';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type MessageKey, type Translate } from '../../i18n';
+import { type MessageKey, type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { AiAppsAccess, OwnAiApps } from '../installation/aiAppsApi';
 import { AccessChoice, OutcomeHosts, SettingSwitch } from '../installation/AiAppsFields';
 import { accessWord } from '../installation/useAccountAiApps';
@@ -21,7 +22,7 @@ const NOW: Record<ReturnType<typeof accessWord>, MessageKey> = {
  * once shown, the section stays for the visit, so a save never takes it away from under the reader.
  */
 export function OwnAiAppsSection({ onSignedOut }: { onSignedOut: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const own = useOwnAiApps({ onSignedOut });
   const [shown, setShown] = useState(false);
   const relevant = own.state === 'error' || own.state === 'refused'

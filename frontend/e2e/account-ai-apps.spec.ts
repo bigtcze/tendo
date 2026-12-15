@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -56,9 +56,9 @@ async function setAndRestoreAccountAiApps(page: Page, targetId: string, policyPa
   const search = page.getByRole('form', { name: en['install.accounts.searchForm'], exact: true });
   await search.getByLabel(en['install.add.query'], { exact: true }).fill(targetLogin);
   await search.getByRole('button', { name: en['install.add.search'], exact: true }).click();
-  await page.getByRole('link', { name: en['accountAiApps.openLabel'].replace('{login}', targetLogin), exact: true }).click();
+  await page.getByRole('link', { name: en['accountAiApps.openLabel'].replace('{{login}}', targetLogin), exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/accounts/${targetId}/ai-apps$`));
-  await expect(page.getByRole('heading', { level: 1, name: en['accountAiApps.titleFor'].replace('{login}', targetLogin) })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: en['accountAiApps.titleFor'].replace('{{login}}', targetLogin) })).toBeVisible();
   const useGroup = page.getByRole('group', { name: en['accountAiApps.use.title'], exact: true });
   const maxGroup = page.getByRole('group', { name: en['accountAiApps.max.title'], exact: true });
   await expect(useGroup.getByRole('radio', { name: en['accountAiApps.use.default'], exact: true })).toBeChecked();

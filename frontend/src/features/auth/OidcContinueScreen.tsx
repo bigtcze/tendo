@@ -1,7 +1,8 @@
 import { AUTH_TITLE_CLASS, Heading } from '../../app/Heading';
 import { Button, buttonLook } from '../../components/ui/button';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { OidcContinueLinkForm } from './OidcContinueLinkForm';
 import { useOidcContinue, type ContinueLoad } from './useOidcContinue';
 import { useOidcProviderStatus } from './useOidcProviderStatus';
@@ -13,12 +14,12 @@ type Flow = ReturnType<typeof useOidcContinue>;
 const noFocus = () => {};
 
 function LoadingPanel() {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <LoadingLine className="p-5 sm:p-7">{t('oidc.continue.loading')}</LoadingLine>;
 }
 
 function RecoveryPanel({ load, retry, cancel }: { load: ContinueLoad; retry: () => void; cancel: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="space-y-4 p-5 sm:p-7">
       <Notice tone="error">
@@ -33,7 +34,7 @@ function RecoveryPanel({ load, retry, cancel }: { load: ContinueLoad; retry: () 
 }
 
 function AlreadySignedInPanel() {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="space-y-4 p-5 sm:p-7">
       <Notice>{t('oidc.continue.alreadySignedIn')}</Notice>
@@ -43,7 +44,7 @@ function AlreadySignedInPanel() {
 }
 
 function ConflictPanel({ back }: { back: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="space-y-4 p-5 sm:p-7">
       <Notice tone="error">{t('oidc.continue.error.conflict')}</Notice>
@@ -53,7 +54,7 @@ function ConflictPanel({ back }: { back: () => void }) {
 }
 
 function OrDivider() {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="flex items-center gap-3 text-small text-muted" aria-hidden="true">
       <span className="h-px flex-1 bg-line" />
@@ -64,7 +65,7 @@ function OrDivider() {
 }
 
 function ChoosePanel({ invitation, flow }: { invitation: boolean; flow: Flow }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const pending = flow.action !== null;
   const notice = flow.linkOpen
     ? null
@@ -132,7 +133,7 @@ export function OidcContinueScreen({ onSignedIn, onCancelled, onExpired }: {
   onCancelled: () => void;
   onExpired: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const { provider } = useOidcProviderStatus(noFocus, noFocus);
   const flow = useOidcContinue({ signedIn: onSignedIn, expired: onExpired, cancelled: onCancelled });
   const title = provider

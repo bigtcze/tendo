@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/button';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { browserNavigation, startOidc, type StartResult } from '../auth/oidcApi';
 import { useOidcProviderStatus } from '../auth/useOidcProviderStatus';
 import { clearConnectEntry } from '../mcp/connectEntry';
@@ -24,7 +25,7 @@ const noFocus = () => {};
  * The invitation token travels with the provider round trip so the invitation survives it.
  */
 export function InviteProviderSignIn({ token, disabled }: { token: string; disabled: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<StartFailure | null>(null);

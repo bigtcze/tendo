@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { LOCALE_STORAGE_KEY, type Locale, type MessageKey } from '../../src/i18n';
-import { cs } from '../../src/i18n/cs';
-import { en } from '../../src/i18n/en';
+import cs from '../../src/i18n/locales/cs.json';
+import en from '../../src/i18n/locales/en.json';
 import { THEME_STORAGE_KEY } from '../../src/theme/theme';
 import { assertInterReady } from '../visual/capture';
 import { assertDateOrderFollowsLanguage } from '../visual/dateOrder';

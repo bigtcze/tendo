@@ -3,7 +3,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Select } from '../../components/ui/select';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Session } from './sessionApi';
 import { errorKey, errorTarget, formatTimezoneLabel, type FormError } from './onboardingModel';
 import { useOnboardingForm } from './useOnboardingForm';
@@ -37,7 +37,7 @@ function TimezoneField({ value, onChange, invalid, zones, locale }: {
   zones: string[];
   locale: string;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="space-y-2">
       <Label htmlFor="onboarding-timezone">{t('onboarding.timezone')}</Label>
@@ -85,7 +85,7 @@ function TextField({
 }
 
 function OnboardingError({ error }: { error: FormError | null }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div
       id="onboarding-error"
@@ -98,7 +98,7 @@ function OnboardingError({ error }: { error: FormError | null }) {
 }
 
 function OnboardingSubmit({ pending }: { pending: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <Button type="submit" disabled={pending} className="w-full sm:w-auto">
       {pending ? t('onboarding.submitting') : t('onboarding.submit')}
@@ -116,7 +116,7 @@ function StepHeading({ step, children }: { step: string; children: React.ReactNo
 }
 
 function OnboardingIntroduction() {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <Heading className="text-h1 leading-8 font-semibold text-balance text-ink">
       {t('onboarding.title')}
@@ -128,7 +128,7 @@ function SetupSection({ form, target }: {
   form: ReturnType<typeof useOnboardingForm>;
   target: ReturnType<typeof errorTarget>;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <section className="p-5 sm:p-7">
       <StepHeading step="1">{t('onboarding.setup.section')}</StepHeading>
@@ -169,7 +169,7 @@ function OwnerSection({ form, target, locale }: {
   target: ReturnType<typeof errorTarget>;
   locale: string;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <section className="border-t border-line p-5 sm:p-7">
       <StepHeading step="2">{t('onboarding.owner.section')}</StepHeading>
@@ -222,7 +222,8 @@ export function OnboardingScreen({
   onSignedIn: (session: Session) => void;
   onSetupComplete: () => void;
 }) {
-  const { locale } = useI18n();
+  const { i18n } = useTranslation();
+  const locale = i18n.language;
   const form = useOnboardingForm({ onSignedIn, onSetupComplete });
   const target = form.error ? errorTarget(form.error) : null;
 

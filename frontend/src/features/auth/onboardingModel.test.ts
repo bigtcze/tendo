@@ -13,7 +13,6 @@ describe('onboarding model', () => {
     [{ kind: 'empty', field: 'householdName' }, 'onboarding.error.householdNameEmpty'],
     [{ kind: 'empty', field: 'login' }, 'onboarding.error.loginEmpty'],
     [{ kind: 'empty', field: 'password' }, 'onboarding.error.passwordEmpty'],
-    [{ kind: 'empty', field: 'timezone' }, 'onboarding.error.timezoneEmpty'],
     [{ kind: 'setupDisabled' }, 'onboarding.error.setupDisabled'],
     [{ kind: 'rateLimited' }, 'onboarding.error.rateLimited'],
     [{ kind: 'unavailable' }, 'onboarding.error.unavailable'],

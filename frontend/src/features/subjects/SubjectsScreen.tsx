@@ -6,7 +6,7 @@ import { AccountActions } from '../../app/AccountActions';
 import { Layout } from '../../app/Layout';
 import { SubjectsScreenContent } from './SubjectsScreenContent';
 import { yourEntryText, type Editing, type Notice } from './subjectsModel';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { getPendingSubjectCreate, type PendingSubjectCreate } from './pendingSubjectCreate';
 import { useSubjectCreate } from './useSubjectCreate';
 import { useSubjectActions } from './useSubjectActions';
@@ -16,7 +16,7 @@ import { useMemberPersonTransfer } from './useMemberPersonTransfer';
 export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
   userId: string; householdId: string; login: string; onSignedOut: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const listData = useSubjectList(householdId, onSignedOut);
   const {
     showArchived, list: listState, loadingMore, mutationPending, cursorStack, currentCursor, pageLoad,
@@ -68,7 +68,7 @@ export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
   const interactionLocked = loadingMore || mutationPending || adding || editing !== null || busyId !== null;
   const items = listState.kind === 'ready' ? listState.items : [];
   const empty = listState.kind === 'ready' && items.length === 0;
-  const yourEntry = yourEntryText(editing, (key, values) => t(key, values));
+  const yourEntry = yourEntryText(editing, t);
 
   return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
     <SubjectsScreenContent

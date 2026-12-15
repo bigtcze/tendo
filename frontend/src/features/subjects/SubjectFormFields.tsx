@@ -2,7 +2,7 @@ import type { RefObject } from 'react';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { cn } from '../../lib/cn';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { subjectTypes, type SubjectType } from './subjectsApi';
 import { type ErrorTarget, typeLabelKey } from './subjectFormModel';
 
@@ -13,7 +13,7 @@ type FieldProps = {
 };
 
 export function SubjectFormFields(props: FieldProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const { initialFocusRef, name, changeName, errorId, target, type, changeType, uid, nameId, locked, memberPerson } = props;
   return <>
     <NameField {...{ name, changeName, errorId, target, locked }} id={nameId} inputRef={initialFocusRef} />
@@ -27,7 +27,7 @@ function NameField({ id, name, changeName, target, errorId, locked, inputRef }: 
   id: string; name: string; changeName: (name: string) => void; target: ErrorTarget;
   errorId: string; locked: boolean; inputRef?: RefObject<HTMLInputElement | null>;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <div className="space-y-2">
     <Label htmlFor={id}>{t('subjects.name')}</Label>
     <Input ref={inputRef} id={id} name="name" type="text" autoComplete="off" required value={name}
@@ -40,7 +40,7 @@ function TypeField({ uid, type, changeType, target, errorId, locked }: {
   uid: string; type: SubjectType; changeType: (type: SubjectType) => void; target: ErrorTarget;
   errorId: string; locked: boolean;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <fieldset role="radiogroup" className="min-w-0 space-y-2" aria-invalid={target === 'type'}
     aria-describedby={target === 'type' ? errorId : undefined}>
     <legend className="text-sm font-semibold text-ink">{t('subjects.type.legend')}</legend>

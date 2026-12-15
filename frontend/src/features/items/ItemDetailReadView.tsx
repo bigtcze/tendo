@@ -29,7 +29,7 @@ export function ItemDetailReadView({ item, t, locale, responsible }: { item: Ite
   return <dl data-item-facts className="mt-6 grid border-t border-line lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] lg:gap-x-8 lg:border-t-0 lg:pt-0">
     {lastDone ? <Fact name="lastDone" term={t('itemDetail.fact.lastDone')}>{lastDone}</Fact> : null}
     {recurrence ? <Fact name="repeat" term={t('itemDetail.fact.repeat')}>
-      <p>{intervalWords(t, recurrence, locale)}</p>
+      <p>{intervalWords(t, recurrence)}</p>
       <p className="mt-1 text-small text-muted">{t(recurrence.mode === 'after_completion' ? 'itemDetail.repeat.fluid' : 'itemDetail.repeat.fixed')}</p>
     </Fact> : null}
     {responsible ? <Fact name="responsible" term={t('itemDetail.fact.responsible')}>{responsible}</Fact> : null}

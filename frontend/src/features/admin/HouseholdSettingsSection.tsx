@@ -3,7 +3,8 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { HouseholdLifecycle, HouseholdSummary } from './useHouseholdLifecycle';
 
 /**
@@ -16,7 +17,7 @@ export function HouseholdSettingsSection({ household, lifecycle, headingId }: {
   lifecycle: HouseholdLifecycle;
   headingId: string;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const explanationId = `${headingId}-delete-why`;
   const deleteBlocked = household.deletable === false;
   return <section aria-labelledby={headingId} className="mt-6 border-t border-line pt-6 sm:mt-8">

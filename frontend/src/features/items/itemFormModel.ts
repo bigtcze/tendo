@@ -1,6 +1,7 @@
 import type { MessageKey } from '../../i18n';
 import { codePointLength } from '../../lib/textLength';
 import type { Invalid, Recurrence } from './itemsApi';
+import type { Translate } from '../../i18n';
 
 export type ItemFormValues = {
   title: string;
@@ -114,7 +115,7 @@ function invalidMessageKey(error: Invalid): MessageKey {
   return fieldMessages[error.field] ?? 'items.error.interval';
 }
 
-export function errorMessage(error: FormError | null, t: (key: MessageKey) => string): string {
+export function errorMessage(error: FormError | null, t: Translate): string {
   if (!error) return '';
   if (error.kind === 'empty') return t('items.error.titleEmpty');
   if (error.kind === 'failed') return t('items.error.save');

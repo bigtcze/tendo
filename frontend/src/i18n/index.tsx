@@ -1,15 +1,29 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { cs } from './cs';
-import { en, type MessageKey } from './en';
+import { useState, useEffect, type ReactNode } from 'react';
+import i18next, { type i18n as I18n, type TFunction } from 'i18next';
+import { I18nextProvider, initReactI18next } from 'react-i18next';
+import cs from './locales/cs.json';
+import en from './locales/en.json';
 
-export type { MessageKey };
 export type Locale = 'en' | 'cs';
+/** Every translation key. Plural families are named by their base key, e.g. `items.group.count`. */
+export type MessageKey = keyof typeof en;
 
 export const LOCALE_STORAGE_KEY = 'tendo.locale';
 
-const catalogs: Record<Locale, Record<MessageKey, string>> = { en, cs };
-
 export const localeNames: Record<Locale, string> = { en: 'English', cs: 'Čeština' };
+
+/** The translation function `useTranslation` returns, for helpers that receive `t` from a component. */
+export type Translate = TFunction;
+
+// Typed keys: a `t` call must name a key of the English catalog (a plural family by its base key).
+declare module 'i18next' {
+  interface CustomTypeOptions {
+    defaultNS: 'translation';
+    resources: { translation: typeof en };
+    keySeparator: false;
+    nsSeparator: false;
+  }
+}
 
 export function detectLocale(): Locale {
   try {
@@ -22,46 +36,50 @@ export function detectLocale(): Locale {
   return languages.some((l) => l?.toLowerCase().startsWith('cs')) ? 'cs' : 'en';
 }
 
-export type Translate = (key: MessageKey, params?: Record<string, string>) => string;
-
-interface I18nValue {
-  locale: Locale;
-  setLocale: (locale: Locale) => void;
-  t: Translate;
+/**
+ * A fresh instance per provider, so each test and the app start from their own detected locale. Resources are bundled and
+ * loaded synchronously, so the first render already has text. Keys are flat and not split on `.` or `:`, and React escapes
+ * interpolated values, so i18next does not escape them a second time.
+ */
+export function createI18n(locale: Locale = detectLocale()): I18n {
+  const instance = i18next.createInstance();
+  void instance.use(initReactI18next).init({
+    lng: locale,
+    fallbackLng: 'en',
+    supportedLngs: ['en', 'cs'],
+    resources: { en: { translation: en }, cs: { translation: cs } },
+    keySeparator: false,
+    nsSeparator: false,
+    interpolation: { escapeValue: false },
+    initAsync: false,
+  });
+  return instance;
 }
-
-const I18nContext = createContext<I18nValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(detectLocale);
-
+  const [instance] = useState(() => createI18n());
   useEffect(() => {
-    document.documentElement.lang = locale;
-  }, [locale]);
-
-  const setLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
-    try {
-      localStorage.setItem(LOCALE_STORAGE_KEY, next);
-    } catch {
-      // Preference simply won't persist.
-    }
-  }, []);
-
-  const value = useMemo<I18nValue>(() => {
-    const t: Translate = (key, params) => {
-      let text = catalogs[locale][key];
-      for (const [name, v] of Object.entries(params ?? {})) text = text.replaceAll(`{${name}}`, v);
-      return text;
+    document.documentElement.lang = instance.language;
+    const onChange = (language: string) => {
+      document.documentElement.lang = language;
+      try {
+        localStorage.setItem(LOCALE_STORAGE_KEY, language);
+      } catch {
+        // Preference simply won't persist.
+      }
     };
-    return { locale, setLocale, t };
-  }, [locale, setLocale]);
-
-  return <I18nContext value={value}>{children}</I18nContext>;
+    instance.on('languageChanged', onChange);
+    return () => { instance.off('languageChanged', onChange); };
+  }, [instance]);
+  return <I18nextProvider i18n={instance}>{children}</I18nextProvider>;
 }
 
-export function useI18n(): I18nValue {
-  const value = useContext(I18nContext);
-  if (!value) throw new Error('useI18n must be used inside I18nProvider');
-  return value;
+/**
+ * Translates a key chosen at runtime, such as a notice's key from its record. The typed `t` overloads cannot accept a
+ * union of every catalog key together with a params record, so this helper narrows the signature once. Callers stay
+ * typed: the key must be a MessageKey, which tsc checks against the English catalog.
+ */
+export function translateKey(t: Translate, key: MessageKey, params?: Record<string, string>): string {
+  const translate = t as unknown as (key: MessageKey, options?: Record<string, string>) => string;
+  return translate(key, params);
 }

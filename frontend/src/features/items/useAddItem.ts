@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { listMembers, type Member } from '../members/membersApi';
 import { idempotencyKey } from '../../lib/idempotencyKey';
 import { getPendingItemCreate, setPendingItemCreate, type PendingItemCreate } from './pendingItemCreate';
@@ -36,7 +36,7 @@ type AddItemOptions = {
 export function useAddItem(options: AddItemOptions) {
   const { userId, householdId, mounted, lock, refresh, invalidateHome, dataHousehold, labelNames } = options;
   const { setNotice, onSignedOut, addRef, memberLoadGenerationRef } = options;
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [members, setMembers] = useState<Member[]>([]);
   const recovery = usePendingCreate(userId, householdId);
   const { pendingCreate, createUncertain, recoveryEditable } = recovery;

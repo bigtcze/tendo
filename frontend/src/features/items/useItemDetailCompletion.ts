@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { idempotencyKey } from '../../lib/idempotencyKey';
 import { completeItem, getItem, trackItemWrite, undoCompletion } from './itemsApi';
 import { getPendingCompletion, setPendingCompletion } from './pendingCompletions';
@@ -23,7 +23,8 @@ type Options = {
 };
 
 export function useItemDetailCompletion({ userId, householdId, itemId, onSignedOut, detail, busy, loads, noticeRef, history }: Options) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const { current, generationRef } = loads;
   const focusedRowRef = useRef(false);
   const retryHadFocusRef = useRef(false);

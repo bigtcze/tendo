@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { assertFieldsAtLeast16px } from './visual/capture';
 import { createInvitedAccount, formSignIn, newAccountAcceptPath, submitNewAccountInvite, homeHeadings, ownedHouseholdTest, required, signOutFromMenu, trackInFlightApiFetches, waitForSettledHouseholdRequests } from './appPage';

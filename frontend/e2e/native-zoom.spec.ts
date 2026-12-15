@@ -2,8 +2,8 @@ import { chromium, expect, test, type BrowserContext, type Locator, type Page } 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 import { chooseDetailAction, formSignIn, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { addDays, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 import { pageLedger } from './pageLedger';
@@ -114,7 +114,7 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     const homeRow = main.getByRole('listitem').filter({ hasText: title });
     await expect(homeRow).toBeVisible();
     await measure(zoomed, 200, 'home with the new row');
-    const done = homeRow.getByRole('button', { name: en['items.done.label'].replace('{title}', title), exact: true });
+    const done = homeRow.getByRole('button', { name: en['items.done.label'].replace('{{title}}', title), exact: true });
     await inView(done, 'Done at 200%');
     await done.click();
     await expect(zoomed.getByRole('status').filter({ hasText: title })).toContainText('Next time:');
@@ -129,7 +129,7 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     expect(await currentItem(itemId)).toMatchObject({ attentionOn: anchor, lastCompletedOn: null, done: false });
     await expect(homeRow).toBeVisible();
 
-    await zoomed.getByRole('link', { name: en['itemDetail.open'].replace('{title}', title) }).click();
+    await zoomed.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', title) }).click();
     await expect(zoomed.getByRole('heading', { level: 1, name: title })).toBeVisible();
     await waitForSettledHouseholdRequests(zoomed);
     await measure(zoomed, 200, 'item detail');

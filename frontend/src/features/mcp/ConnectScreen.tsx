@@ -1,7 +1,7 @@
 import { Heading } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
 import { LoadingScreen } from '../../app/StatusScreens';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Session } from '../auth/sessionApi';
 import type { ConnectOutcome } from '../../app/useConnectVisit';
 import { ConnectFrame, Fill, HEADING_CLASS } from './ConnectFrame';
@@ -23,7 +23,7 @@ type ConsentProps = Omit<ConnectScreenProps, 'outcome'> & { handle: string };
 
 /** The request is answered: the browser is leaving for the app. Final, with no buttons ever again. */
 function Returning() {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <ConnectFrame heading={<Heading className={HEADING_CLASS}>{t('connect.returning')}</Heading>}>
     <p className="mt-3 text-center text-base text-muted">{t('connect.returningHint')}</p>
   </ConnectFrame>;
@@ -39,7 +39,7 @@ function Decision({ state, session, onSignOut, decide }: {
   onSignOut: () => void;
   decide: Parameters<typeof ConsentPanel>[0]['onDecide'];
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const { request } = state;
   const blocked = isBlocked(request);
   return <ConnectFrame
@@ -69,7 +69,7 @@ function Decision({ state, session, onSignOut, decide }: {
 
 /** Owns the consent state machine for one visit to `/connect` with a valid request handle. */
 function ConsentRequest({ handle, session, onSignOut, onSessionEnded, onHome }: ConsentProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const { state, decide, retry } = useConnectConsent(handle, { onSessionEnded });
   switch (state.kind) {
     case 'loading':

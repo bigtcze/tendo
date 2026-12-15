@@ -1,8 +1,8 @@
 import { EmptyState } from '../../components/ui/empty-state';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 
 export function SubjectsEmpty({ showArchived, cursorStackEmpty, adding, t }: {
-  showArchived: boolean; cursorStackEmpty: boolean; adding: boolean; t: (key: MessageKey) => string;
+  showArchived: boolean; cursorStackEmpty: boolean; adding: boolean; t: Translate;
 }) {
   return cursorStackEmpty && !adding ? <div className="max-w-2xl">
     <EmptyState title={showArchived ? t('subjects.emptyArchived') : t('subjects.empty.title')}>

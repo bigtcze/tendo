@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { addDays, linkedPersonId, pragueDate, serverCompletions, serverItem } from './itemsApi';
 import { addItem, applyReadDelay, chooseLocale, escapeRegExp, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
@@ -109,7 +109,7 @@ test('n17. network failure and server errors show recoverable states', async ({ 
     const revokeAbort = ledger.allowNetworkFailure(new URL(completionPath, baseURL).href, 'net::ERR_FAILED');
     await ownRoute(`${new URL(completionPath, baseURL).href}`, abortCompletion);
     const failureRow = main.getByRole('listitem').filter({ hasText: failureTitle });
-    await failureRow.getByRole('button', { name: en['items.done.label'].replace('{title}', failureTitle), exact: true }).click();
+    await failureRow.getByRole('button', { name: en['items.done.label'].replace('{{title}}', failureTitle), exact: true }).click();
     await expect(main.getByRole('status').getByText(en['items.notice.retry'], { exact: true })).toBeVisible();
     const itemAfterFailure = await page.request.get(`/api/v1/households/${householdId}/items/${itemBeforeFailure.id}`);
     expect(itemAfterFailure.status()).toBe(200);
@@ -118,7 +118,7 @@ test('n17. network failure and server errors show recoverable states', async ({ 
     await removeRoute(new URL(completionPath, baseURL).href, abortCompletion);
     revokeAbort();
     await main.getByRole('status').getByRole('button', { name: en['items.retry'], exact: true }).click();
-    await expect(main.getByRole('status').getByText(en['items.notice.done'].replace('{title}', failureTitle), { exact: true })).toBeVisible();
+    await expect(main.getByRole('status').getByText(en['items.notice.done'].replace('{{title}}', failureTitle), { exact: true })).toBeVisible();
     const completedFailureItem = await page.request.get(`/api/v1/households/${householdId}/items/${itemBeforeFailure.id}`);
     expect(completedFailureItem.status()).toBe(200);
     expect(await completedFailureItem.json()).toMatchObject({ done: true });
@@ -147,7 +147,7 @@ test('n17. network failure and server errors show recoverable states', async ({ 
     const revokeLost = ledger.allowNetworkFailure(lostURL, 'net::ERR_FAILED');
     await ownRoute(lostURL, loseCompletionResponse);
     const lostResponseRow = main.getByRole('listitem').filter({ hasText: lostResponseTitle });
-    await lostResponseRow.getByRole('button', { name: en['items.done.label'].replace('{title}', lostResponseTitle), exact: true }).click();
+    await lostResponseRow.getByRole('button', { name: en['items.done.label'].replace('{{title}}', lostResponseTitle), exact: true }).click();
     await expect(main.getByRole('status').getByText(en['items.notice.retry'], { exact: true })).toBeVisible();
     const itemAfterLostResponse = await page.request.get(`/api/v1/households/${householdId}/items/${itemBeforeLostResponse.id}`);
     expect(itemAfterLostResponse.status()).toBe(200);
@@ -158,7 +158,7 @@ test('n17. network failure and server errors show recoverable states', async ({ 
     expect(completionKeys).toHaveLength(1);
     expect(completionKeys[0]).toMatch(/^[0-9a-f-]{32,}$/i);
     await main.getByRole('status').getByRole('button', { name: en['items.retry'], exact: true }).click();
-    await expect(main.getByRole('status').getByText(en['items.notice.done'].replace('{title}', lostResponseTitle), { exact: true })).toBeVisible();
+    await expect(main.getByRole('status').getByText(en['items.notice.done'].replace('{{title}}', lostResponseTitle), { exact: true })).toBeVisible();
     expect(completionKeys).toHaveLength(2);
     expect(completionKeys[1]).toBe(completionKeys[0]);
     const receiptAfterRetry = await serverCompletions(page.request, householdId, itemBeforeLostResponse.id);

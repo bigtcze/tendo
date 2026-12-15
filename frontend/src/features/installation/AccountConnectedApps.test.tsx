@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
-import { cs } from '../../i18n/cs';
-import { en } from '../../i18n/en';
+import cs from '../../i18n/locales/cs.json';
+import en from '../../i18n/locales/en.json';
 import {
   HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, type RecordedRequest,
 } from '../../test/fakeServer';

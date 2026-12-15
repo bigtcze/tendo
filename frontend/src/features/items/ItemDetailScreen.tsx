@@ -2,7 +2,8 @@ import { useLocation } from 'react-router';
 import { AccountActions } from '../../app/AccountActions';
 import { Layout } from '../../app/Layout';
 import { NavLink } from '../../app/NavLink';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { ItemDetailReady } from './ItemDetailReady';
 import { ItemDetailLoadStates } from './ItemDetailLoadStates';
 import { DETAIL_BACK_LINK_CLASS } from './itemDetailStyles';
@@ -25,7 +26,8 @@ function BackToAllItems({ returnTo, onBack, t }: { returnTo: string | null; onBa
 }
 
 export function ItemDetailScreen({ householdId, itemId, login, userId, onBack, onSignedOut }: Props) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const returnTo = allItemsReturnTo(useLocation().state);
   const loads = useLoadGeneration();
   const screen = useItemDetailScreenState({ householdId, itemId, userId, onSignedOut, t, loads });

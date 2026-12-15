@@ -1,5 +1,5 @@
 import { expect, request as playwrightRequest, test, type APIRequestContext } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { acceptInvitationAsNewAccount, applyReadDelay, householdSelector, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -138,7 +138,7 @@ test('the household administrator renames and deletes a household, and the API r
   await field.fill(renamed);
   await renameDialog.getByRole('button', { name: en['household.rename.submit'], exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByText(en['household.notice.renamed'].replace('{household}', renamed), { exact: true })).toBeVisible();
+  await expect(page.getByText(en['household.notice.renamed'].replace('{{household}}', renamed), { exact: true })).toBeVisible();
   await expect(settings.getByText(renamed, { exact: true })).toBeVisible();
   await expect(page.getByRole('banner').getByRole('button', { name: householdSelector(renamed) })).toBeVisible();
 
@@ -149,7 +149,7 @@ test('the household administrator renames and deletes a household, and the API r
   await page.setViewportSize({ width: 390, height: 844 });
   await remove.click();
   const confirm = page.getByRole('dialog');
-  await expect(confirm.getByRole('heading', { name: en['household.delete.title'].replace('{household}', renamed) })).toBeVisible();
+  await expect(confirm.getByRole('heading', { name: en['household.delete.title'].replace('{{household}}', renamed) })).toBeVisible();
   await expect(confirm).toContainText(en['household.delete.accounts']);
   const confirmButton = confirm.getByRole('button', { name: en['household.delete.confirm'], exact: true });
   await expect(confirmButton).toBeInViewport();
@@ -171,7 +171,7 @@ test('the household administrator renames and deletes a household, and the API r
   await page.getByRole('dialog').getByRole('button', { name: en['household.delete.confirm'], exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await waitForSettledHome(page, keptNextName);
-  await expect(page.getByText(en['home.notice.deleted.households'].replace('{household}', renamed), { exact: true })).toBeVisible();
+  await expect(page.getByText(en['home.notice.deleted.households'].replace('{{household}}', renamed), { exact: true })).toBeVisible();
   await expect(page.getByRole('banner').getByRole('button', { name: householdSelector(renamed) })).toHaveCount(0);
   const gone = await page.request.get(`/api/v1/households/${doomedId}`);
   expect(gone.status(), 'the deleted household is no longer readable').toBe(404);

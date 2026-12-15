@@ -1,4 +1,5 @@
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { Fill } from './ConnectFrame';
 import { describeRedirect } from './connectApi';
 
@@ -8,7 +9,7 @@ import { describeRedirect } from './connectApi';
  * blocked request, which never offers Allow, leaves it out.
  */
 export function ConnectDestination({ redirectUri, allowNote = true }: { redirectUri: string; allowNote?: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const destination = describeRedirect(redirectUri);
   const text: Record<typeof destination.kind, MessageKey> = {
     web: 'connect.destination.web',

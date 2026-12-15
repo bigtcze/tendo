@@ -8,7 +8,8 @@ import { Button } from '../../components/ui/button';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type MessageKey, type Translate } from '../../i18n';
+import { type MessageKey, type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import type { AccountAiApps } from './aiAppsApi';
 import { ChoiceOption, OutcomeHosts } from './AiAppsFields';
@@ -53,7 +54,7 @@ export function InstallationAccountAiAppsScreen({ userId, accountLogin, login, o
   onForbidden: () => void;
   onBack: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const refusalHeadingRef = useRef<HTMLHeadingElement>(null);
   // The shell re-reads the session once, whichever part of the page found the grant gone first.
   const toldShell = useRef(false);

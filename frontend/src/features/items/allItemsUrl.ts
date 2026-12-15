@@ -1,6 +1,5 @@
-import type { MessageKey } from '../../i18n';
-import { pluralKey } from '../../lib/pluralKey';
 import type { AllItemsFilters, AllItemsStatus, ItemSummary } from './itemsApi';
+import type { MessageKey } from '../../i18n';
 
 /** The All items view state that lives in the URL: filters, status and the current page cursor. */
 export type Context = AllItemsFilters & { status: AllItemsStatus; cursor?: string };
@@ -60,10 +59,6 @@ export function activeFilters(context: Context): AllItemsFilters {
 
 export function hasFilters(context: Context): boolean {
   return Boolean(context.q || context.subjectId || context.responsibleUserId || context.recurring !== undefined);
-}
-
-export function countKey(count: number, locale: string): MessageKey {
-  return pluralKey('items.group.count', count, locale);
 }
 
 const statusCounts: Record<AllItemsStatus, (summary: ItemSummary) => number> = {

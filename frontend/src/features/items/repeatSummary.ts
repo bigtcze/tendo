@@ -1,23 +1,20 @@
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 import type { Recurrence } from './itemsApi';
 
-type Translate = (key: MessageKey, values?: Record<string, string>) => string;
-
-/** "2 weeks" / "5 let": the count with its plural-aware unit word, without string surgery on a sentence. */
-export function intervalWords(t: Translate, recurrence: Recurrence, locale: string): string {
-  return `${recurrence.intervalValue} ${unitWord(t, locale, recurrence.intervalValue, recurrence.intervalUnit)}`;
+/** "2 weeks" / "5 let": the count with its plural-aware unit word, chosen by i18next from the `count`. */
+export function intervalWords(t: Translate, recurrence: Recurrence): string {
+  return `${recurrence.intervalValue} ${unitWord(t, recurrence.intervalValue, recurrence.intervalUnit)}`;
 }
 
 /** The interval and the sentence that explains how the next date is chosen, for readers who need both parts. */
-export function repeatLabel(recurrence: Recurrence, locale: string, t: Translate) {
+export function repeatLabel(recurrence: Recurrence, t: Translate) {
   return {
-    interval: intervalWords(t, recurrence, locale),
+    interval: intervalWords(t, recurrence),
     mode: t(recurrence.mode === 'after_completion' ? 'itemDetail.repeat.fluid' : 'itemDetail.repeat.fixed'),
   };
 }
 
-/** The unit word that agrees with a count ("1 rok", "2 roky", "5 let"); fractional "many" falls back to "other". */
-export function unitWord(t: Translate, locale: string, count: number, unit: Recurrence['intervalUnit']): string {
-  const category = new Intl.PluralRules(locale).select(count);
-  return t(`items.unitWord.${unit}.${category === 'one' || category === 'few' ? category : 'other'}` as MessageKey);
+/** The unit word that agrees with a count ("1 rok", "2 roky", "5 let"). i18next selects the plural form for the locale. */
+export function unitWord(t: Translate, count: number, unit: Recurrence['intervalUnit']): string {
+  return t(`items.unitWord.${unit}`, { count });
 }

@@ -1,6 +1,6 @@
 import { AccountScreen } from '../features/auth/AccountScreen';
 import { useCallback, useState } from 'react';
-import { useI18n } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { fetchSession } from '../features/auth/sessionApi';
 import type { useAppNavigation } from './useAppNavigation';
 import type { useAppSession } from './useAppSession';
@@ -42,7 +42,7 @@ export function SignedInApp(incoming: Props) {
   // `/admin` resolves to the screen that manages the viewer's access before anything renders.
   const props = { ...incoming, route: resolveAdminRoute(incoming.route, incoming.session) };
   const { route, session, navigation, sessionActions } = props;
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [announcement, setAnnouncement] = useState('');
   // The installation Admin center's notice about the viewer's own membership, or about a household just created. It
   // lives here, above the household keys, because a re-read session can move the default household and remount the

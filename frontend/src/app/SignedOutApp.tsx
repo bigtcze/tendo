@@ -2,7 +2,8 @@ import { useLocation } from 'react-router';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import { OidcContinueScreen } from '../features/auth/OidcContinueScreen';
 import { OnboardingScreen } from '../features/auth/OnboardingScreen';
-import { useI18n, type MessageKey, type Translate } from '../i18n';
+import { type MessageKey, type Translate } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { ErrorScreen, LoadingScreen, NotFoundScreen } from './StatusScreens';
 import { Layout } from './Layout';
 import { routeForPath, type Route } from './routes';
@@ -45,7 +46,7 @@ function connectProblemMessage(outcome: ConnectOutcome): MessageKey {
 const goHome = () => window.location.assign('/');
 
 export function SignedOutApp(props: Props) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const { pathname } = useLocation();
   const route = routeForPath(pathname);
   const notice = getLoginNotice(props, t, route);

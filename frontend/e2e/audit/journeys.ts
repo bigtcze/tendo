@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { en } from '../../src/i18n/en';
+import en from '../../src/i18n/locales/en.json';
 import { chooseDetailAction } from '../appPage';
 
 export interface JourneyResult {

@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { designTokens } from '../src/designTokens';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { addItem, chooseDetailAction, chooseLocale, chooseRowAction, group, homeHeadings, ownedHouseholdTest, required, row, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { auditContrast, contrastShortfalls } from './contrastAudit';
@@ -197,7 +197,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
 
     await row(page, title).getByRole('button', { name: en['items.done'] }).click();
     await expect.poll(async () => (await serverCompletions(page.request, householdId, itemId)).length).toBe(1);
-    await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', title) }).click();
+    await page.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', title) }).click();
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
     await expect(page.locator('ol').getByRole('listitem')).toHaveCount(1);
     const detailSnapshot = await snapshot('item-detail-with-history');
@@ -266,12 +266,12 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
     await page.getByRole('link', { name: en['home.people'], exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
     await chooseRowAction(page, 'Anička', 'subjects.edit');
-    await expect(page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Anička') })).toBeVisible();
+    await expect(page.getByRole('form', { name: en['subjects.edit.label'].replace('{{name}}', 'Anička') })).toBeVisible();
     const peopleSnapshot = await snapshot('people-edit-form');
     expect(peopleSnapshot).toContain(en['subjects.name']);
     await checkTargets('people-edit-form');
     await expectNoAxeViolations(page, 'people-edit-form');
-    const peopleForm = page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Anička') });
+    const peopleForm = page.getByRole('form', { name: en['subjects.edit.label'].replace('{{name}}', 'Anička') });
     const peopleControls = async (where: string) => {
       await expect(peopleForm.getByLabel(en['subjects.name']), `name field ${where}`).toBeVisible();
       for (const name of [en['subjects.save'], en['subjects.cancel']]) {
@@ -282,7 +282,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
     };
     await atPageZoom('People and things edit', (percent) => peopleControls(`at ${percent}%`));
     await at320('people-edit-form', () => peopleControls('at 320px'));
-    await page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Anička') }).getByRole('button', { name: en['subjects.cancel'], exact: true }).click();
+    await page.getByRole('form', { name: en['subjects.edit.label'].replace('{{name}}', 'Anička') }).getByRole('button', { name: en['subjects.cancel'], exact: true }).click();
 
     await page.getByRole('link', { name: en['home.account'], exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
@@ -382,7 +382,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
       await reducedAddForm.getByRole('button', { name: en['items.cancel'], exact: true }).click();
 
       await openHome();
-      await reducedPage.getByRole('link', { name: en['itemDetail.open'].replace('{title}', title) }).click();
+      await reducedPage.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', title) }).click();
       await expect(reducedPage.getByRole('heading', { level: 1, name: title })).toBeVisible();
       await waitForSettledHouseholdRequests(reducedPage);
       await measureState('Item detail');
@@ -402,7 +402,7 @@ test('n14. accessibility: WCAG scans, 200% zoom reflow and reduced motion across
       await waitForSettledHouseholdRequests(reducedPage);
       await measureState('People and things');
       await chooseRowAction(reducedPage, 'Anička', 'subjects.edit');
-      const reducedPeopleForm = reducedPage.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', 'Anička') });
+      const reducedPeopleForm = reducedPage.getByRole('form', { name: en['subjects.edit.label'].replace('{{name}}', 'Anička') });
       await expect(reducedPeopleForm).toBeVisible();
       await measureState('People and things edit form');
       await reducedPeopleForm.getByRole('button', { name: en['subjects.cancel'], exact: true }).click();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { logout } from '../auth/sessionApi';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { Fill } from './ConnectFrame';
 
 /**
@@ -8,7 +8,7 @@ import { Fill } from './ConnectFrame';
  * said in place, because the consent stays usable until the sign-out really happens.
  */
 export function ConnectSignedIn({ login, busy, onSignOut }: { login: string; busy: boolean; onSignOut: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
 

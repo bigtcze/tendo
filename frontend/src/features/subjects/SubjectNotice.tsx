@@ -2,9 +2,8 @@ import type { MutableRefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { BUSY_LOOK } from '../../app/ActionMenu';
 import { type Notice, type TransferProblem } from './subjectsModel';
-import type { MessageKey } from '../../i18n';
+import type { MessageKey, Translate } from '../../i18n';
 
-type Translate = (key: MessageKey, values?: Record<string, string>) => string;
 
 const transferProblemKeys: Record<TransferProblem, MessageKey> = {
   changed: 'subjects.transfer.error.changed',
@@ -21,13 +20,13 @@ function noticeText(notice: Notice, t: Translate) {
       return t('subjects.notice.transferred', {
         name: notice.subject.name, previous: notice.previous.name, login: notice.login,
       });
-    case 'gone':
-    case 'changed':
-    case 'uncertain':
-    case 'reused':
-      return t(`subjects.notice.${notice.kind}`);
-    default:
-      return t(`subjects.notice.${notice.kind}`, { name: notice.subject.name });
+    case 'gone': return t('subjects.notice.gone');
+    case 'changed': return t('subjects.notice.changed');
+    case 'uncertain': return t('subjects.notice.uncertain');
+    case 'reused': return t('subjects.notice.reused');
+    case 'added': return t('subjects.notice.added', { name: notice.subject.name });
+    case 'archived': return t('subjects.notice.archived', { name: notice.subject.name });
+    case 'restored': return t('subjects.notice.restored', { name: notice.subject.name });
   }
 }
 

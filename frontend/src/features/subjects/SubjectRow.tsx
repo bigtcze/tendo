@@ -8,7 +8,7 @@ import { SubjectTypeIcon } from './SubjectTypeIcon';
 import type { Member } from '../members/membersApi';
 import { typeLabelKey } from './SubjectForm';
 import type { SubjectValues, SubmitOutcome } from './SubjectForm';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 import { isMemberPerson, type Editing } from './subjectsModel';
 import type { Subject } from './subjectsApi';
 import type { MemberPersonTransferApi } from './useMemberPersonTransfer';
@@ -23,7 +23,6 @@ const TEXT = 'flex min-w-0 grow flex-col sm:grid sm:grid-cols-[minmax(0,1fr)_min
 const META = 'mt-0.5 block text-meta leading-snug text-muted sm:mt-0';
 const SEPARATOR = 'select-none';
 
-type Translate = (key: MessageKey, values?: Record<string, string>) => string;
 
 /** The subject-type tile: a soft square with the real type glyph, decorative because the type is written beside it. */
 function SubjectTile({ type }: { type: Subject['type'] }) {

@@ -1,7 +1,7 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { en } from '../../src/i18n/en';
-import { cs } from '../../src/i18n/cs';
+import en from '../../src/i18n/locales/en.json';
+import cs from '../../src/i18n/locales/cs.json';
 import type { MessageKey } from '../../src/i18n';
 import { applySavedDarkPreference } from './appearance';
 import { chooseRowAction } from '../appPage';
@@ -97,7 +97,7 @@ export async function seedPeopleExtras(page: Page, api: Api, root: string) {
 
 async function editDialog(page: Page, m: Messages, name: string) {
   await chooseRowAction(page, name, 'subjects.edit', m);
-  const form = page.getByRole('form', { name: m['subjects.edit.label'].replace('{name}', name) });
+  const form = page.getByRole('form', { name: m['subjects.edit.label'].replace('{{name}}', name) });
   await expect(form.getByLabel(m['subjects.name'])).toBeFocused();
   return form;
 }
@@ -114,7 +114,7 @@ async function conflict(page: Page, api: Api, root: string, width: number, dir: 
   expect(renamed.status(), 'server-side rename for the conflict capture').toBe(200);
   await form.getByLabel(en['subjects.name']).fill('Petr Novák');
   await form.getByRole('button', { name: en['subjects.save'], exact: true }).click();
-  const latest = page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', server) });
+  const latest = page.getByRole('form', { name: en['subjects.edit.label'].replace('{{name}}', server) });
   await expect(latest.getByText(en['subjects.notice.conflict'], { exact: true })).toBeVisible();
   await expect(latest.getByLabel(en['subjects.name'])).toHaveValue(server);
   await capture(page, join(dir, `audit-people-conflict-en-${width}.png`), false);
@@ -127,7 +127,7 @@ export async function capturePeopleStates(page: Page, browser: Browser, dir: str
   for (const width of WIDTHS) {
     await openPeople(page, en, width);
     await expect(page.getByRole('main').getByText(LONG_PERSON, { exact: true })).toBeVisible();
-    await expect(page.getByRole('main').getByText(en['subjects.member.row'].replace('{login}', 'audit_member'), { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText(en['subjects.member.row'].replace('{{login}}', 'audit_member'), { exact: true })).toBeVisible();
     await capture(page, join(dir, `audit-people-en-${width}.png`), false);
     evidence[`endClearance-en-${width}`] = await assertEndClearsBar(page, en, `en ${width}px`);
     const { context, csPage } = await czechPage(browser, page, width);
@@ -163,7 +163,7 @@ export async function capturePeopleStates(page: Page, browser: Browser, dir: str
     if (width === 390) {
       await darkCapture(browser, page, capture, join(dir, 'audit-people-edit-person-dark-en-390.png'), async (dark) => { await editDialog(dark, en, LONG_PERSON); });
     }
-    await page.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', LONG_PERSON) })
+    await page.getByRole('form', { name: en['subjects.edit.label'].replace('{{name}}', LONG_PERSON) })
       .getByRole('button', { name: en['subjects.cancel'], exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -171,18 +171,18 @@ export async function capturePeopleStates(page: Page, browser: Browser, dir: str
     else await conflict(page, api, root, width, dir, capture, 'Petr Svoboda', 'Petr');
 
     await chooseRowAction(page, 'Kolo', 'subjects.archive', en);
-    const archived = page.getByRole('status').filter({ hasText: en['subjects.notice.archived'].replace('{name}', 'Kolo') });
+    const archived = page.getByRole('status').filter({ hasText: en['subjects.notice.archived'].replace('{{name}}', 'Kolo') });
     await expect(archived).toBeVisible();
     await expect(archived.getByRole('button', { name: en['subjects.undo'], exact: true })).toBeVisible();
     await capture(page, join(dir, `audit-people-archived-undo-en-${width}.png`), false);
     await archived.getByRole('button', { name: en['subjects.undo'], exact: true }).click();
     // Undo clears the notice and returns focus to the restored row's actions menu trigger.
-    await expect(page.getByRole('main').getByRole('button', { name: en['subjects.actions.label'].replace('{name}', 'Kolo'), exact: true })).toBeFocused();
+    await expect(page.getByRole('main').getByRole('button', { name: en['subjects.actions.label'].replace('{{name}}', 'Kolo'), exact: true })).toBeFocused();
     await expect(rows(page).filter({ hasText: 'Kolo' })).toHaveCount(1);
 
     await page.getByRole('main').getByRole('button', { name: en['subjects.showArchived'], exact: true }).click();
     await expect(page.getByRole('main').getByRole('heading', { name: en['subjects.archived.title'] })).toBeVisible();
-    await expect(page.getByRole('main').getByRole('button', { name: en['subjects.restore.label'].replace('{name}', 'Rex'), exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: en['subjects.restore.label'].replace('{{name}}', 'Rex'), exact: true })).toBeVisible();
     await capture(page, join(dir, `audit-people-archived-view-en-${width}.png`), false);
     if (width === 1440) {
       await darkCapture(browser, page, capture, join(dir, 'audit-people-archived-view-dark-en-1440.png'), async (dark) => {
@@ -199,7 +199,7 @@ export async function capturePeopleStates(page: Page, browser: Browser, dir: str
   await openPeople(csPage, cs, 390);
   await editDialog(csPage, cs, LONG_PLACE);
   await capture(csPage, join(dir, 'audit-people-edit-cs-390.png'), false);
-  await csPage.getByRole('form', { name: cs['subjects.edit.label'].replace('{name}', LONG_PLACE) })
+  await csPage.getByRole('form', { name: cs['subjects.edit.label'].replace('{{name}}', LONG_PLACE) })
     .getByRole('button', { name: cs['subjects.cancel'], exact: true }).click();
   await csPage.getByRole('main').getByRole('button', { name: cs['subjects.showArchived'], exact: true }).click();
   await expect(csPage.getByRole('main').getByRole('heading', { name: cs['subjects.archived.title'] })).toBeVisible();
@@ -289,7 +289,7 @@ export async function capturePeopleScale(page: Page, dir: string, capture: Captu
     await expect(rows(page)).toHaveCount(PAGE_SIZE);
     const main = page.getByRole('main');
     await main.getByRole('button', { name: en['subjects.page.next'], exact: true }).click();
-    await expect(main.getByText(en['subjects.page.number'].replace('{n}', '2'), { exact: true })).toBeVisible();
+    await expect(main.getByText(en['subjects.page.number'].replace('{{n}}', '2'), { exact: true })).toBeVisible();
     await expect(rows(page)).toHaveCount(PAGE_SIZE);
     await capture(page, join(dir, `audit-people-1000-page2-en-${width}.png`), false);
     await pagerInView(page, join(dir, `audit-people-1000-page2-pager-en-${width}.png`), true);
@@ -308,7 +308,7 @@ export async function capturePeopleScale(page: Page, dir: string, capture: Captu
         for (;;) {
           pages++;
           expect(pages, 'People paging terminates within the expected number of pages').toBeLessThanOrEqual(maxPages);
-          await expect(main.getByText(en['subjects.page.number'].replace('{n}', String(pages)), { exact: true })).toBeVisible();
+          await expect(main.getByText(en['subjects.page.number'].replace('{{n}}', String(pages)), { exact: true })).toBeVisible();
           const names = await rows(page).locator('[data-subject-name]').allTextContents();
           maxRows = Math.max(maxRows, names.length); visited.push(...names);
           maxDom = Math.max(maxDom, await page.evaluate(() => document.getElementsByTagName('*').length));

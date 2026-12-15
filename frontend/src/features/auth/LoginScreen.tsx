@@ -4,7 +4,8 @@ import { NoticeRegion } from '../../components/ui/notice';
 import { LoginProviderOptions } from './LoginProviderOptions';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Session } from './sessionApi';
 import { type StartResult } from './oidcApi';
 import { useLoginActions } from './useLoginActions';
@@ -42,7 +43,7 @@ function LoginForm({
   submit: (event: React.FormEvent<HTMLFormElement>) => void;
   passwordRef: React.RefObject<HTMLInputElement | null>;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="p-5 sm:p-7">
       <NoticeRegion message={notice} className={notice ? 'mb-5' : undefined} />
@@ -97,7 +98,7 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
   initialLogin?: string;
   onSignInStart?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const oidcButtonRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const status = useOidcProviderStatus(

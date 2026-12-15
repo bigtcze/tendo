@@ -2,7 +2,8 @@ import type { RefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { PendingChange } from './useRoleChange';
 
 /**
@@ -20,7 +21,7 @@ export function RoleChangeDialog({ pending, viewerId, busy, triggerRef, onConfir
   /** What demoting yourself costs on this screen; the installation Admin center keeps its own access. */
   selfDemoteBody?: MessageKey;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const promote = pending?.nextRole === 'admin';
   const self = pending?.account.userId === viewerId;
   const login = pending?.account.login ?? '';

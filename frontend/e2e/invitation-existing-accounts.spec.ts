@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { waitForSettledAnimations } from './motion';
 import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, newAccountAcceptPath, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
@@ -190,7 +190,7 @@ test('n25. existing accounts accept invitations, join a second household, and in
     await expect(page.getByRole('textbox', { name: en['members.invite.link'] })).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(memberInviteBody.token);
     await member.actor.goto(memberInviteLink);
-    await expect(member.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'g4_member_e2e') })).toBeVisible();
+    await expect(member.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{{login}}', 'g4_member_e2e') })).toBeVisible();
     await member.actor.getByRole('button', { name: en['invite.join'] }).click();
     await expect(member.actor.getByRole('status')).toContainText(en['invite.error.alreadyMember']);
     await expect(member.actor.getByRole('link', { name: en['invite.home'] })).toBeVisible();
@@ -210,14 +210,14 @@ test('n25. existing accounts accept invitations, join a second household, and in
   try {
     await signIntoExisting(joining, 'existing_conflict_e2e');
     await waitForSettledHome(joining.actor, 'Conflict household');
-    await expect(joining.actor.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{login}', 'existing_conflict_e2e'), exact: true })).toBeVisible();
+    await expect(joining.actor.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{{login}}', 'existing_conflict_e2e'), exact: true })).toBeVisible();
     const beforeJoinSession = await joining.actor.request.get('/api/v1/session');
     expect(beforeJoinSession.status()).toBe(200);
     expect((await beforeJoinSession.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(conflictHouseholdId);
     // Before joining, the invited household is not reachable through this account's own browser context.
     expect((await joining.actor.request.get(`/api/v1/households/${householdId}/items`)).status()).toBe(404);
     await joining.actor.goto(joinInvite.link);
-    await expect(joining.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'existing_conflict_e2e') })).toBeVisible();
+    await expect(joining.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{{login}}', 'existing_conflict_e2e') })).toBeVisible();
     await waitForSettledHouseholdRequests(joining.actor);
     const joinAcceptResponse = joining.actor.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/invitations/accept');
     await joining.actor.getByRole('button', { name: en['invite.join'] }).click();
@@ -314,7 +314,7 @@ test('n25. existing accounts accept invitations, join a second household, and in
     await signIntoExisting(free, 'existing_free_e2e');
     await expect(free.actor.getByRole('heading', { level: 1, name: en['home.noHousehold.title'] })).toBeVisible();
     await free.actor.goto(freeInvite.link);
-    await expect(free.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'existing_free_e2e') })).toBeVisible();
+    await expect(free.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{{login}}', 'existing_free_e2e') })).toBeVisible();
     await waitForSettledHouseholdRequests(free.actor);
     const sessionPath = '/api/v1/session';
     let injectedRefreshFailure = false;
@@ -353,7 +353,7 @@ test('n25. existing accounts accept invitations, join a second household, and in
     await free.actor.getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(free.actor.getByRole('listitem').filter({ hasText: 'existing_free_e2e' })).toContainText(en['members.role.member']);
     await free.actor.goto(freeInvite.link);
-    await expect(free.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{login}', 'existing_free_e2e') })).toBeVisible();
+    await expect(free.actor.getByRole('heading', { level: 1, name: en['invite.signedIn.title'].replace('{{login}}', 'existing_free_e2e') })).toBeVisible();
     free.setInvalidInviteFailureActive(true);
     await free.actor.getByRole('button', { name: en['invite.join'] }).click();
     await expect(free.actor.getByRole('status')).toContainText(en['invite.error.invalid']);
@@ -388,7 +388,7 @@ test('n25. existing accounts accept invitations, join a second household, and in
     await carry.goto(`${baseURL}/invite#${carryInvite.token}`);
     await expect(carry.getByRole('heading', { level: 1, name: en['invite.title'] })).toBeVisible();
     await carry.route(`${issuer}/authorize**`, (route) => route.continue({ url: `${route.request().url()}&sub=invited-subject` }));
-    await carry.getByRole('button', { name: en['invite.oidc.submit'].replace('{provider}', provider) }).click();
+    await carry.getByRole('button', { name: en['invite.oidc.submit'].replace('{{provider}}', provider) }).click();
     await expect(carry.getByText(en['oidc.continue.invitation'], { exact: true })).toBeVisible();
     await carry.getByRole('button', { name: en['oidc.continue.create.action'], exact: true }).click();
     await expect(carry.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();

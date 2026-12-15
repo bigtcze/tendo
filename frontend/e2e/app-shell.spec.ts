@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { accountMenu, chooseLocale, homeHeadings, ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
 
@@ -103,7 +103,7 @@ test('h. People and things opens from home at /people and lists the owner’s me
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ name: shellLogin, type: 'person', archived: false, linkedUserId: userId });
   await expect(row(page, shellLogin)).toContainText(en['subjects.type.person']);
-  await expect(row(page, shellLogin)).toContainText(en['subjects.member.row'].replace('{login}', shellLogin));
+  await expect(row(page, shellLogin)).toContainText(en['subjects.member.row'].replace('{{login}}', shellLogin));
 });
 
 test('m. People navigation survives reload, Back, and a deep link', async ({ page }) => {

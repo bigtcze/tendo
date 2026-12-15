@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
-import { en } from '../../i18n/en';
+import en from '../../i18n/locales/en.json';
 import { emptyHome, household, HOUSEHOLD_ID, installFakeServer, json, session } from '../../test/fakeServer';
 
 const problem = (status: number, code?: string) => json(status, {

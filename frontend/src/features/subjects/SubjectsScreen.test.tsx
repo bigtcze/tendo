@@ -15,7 +15,7 @@ import {
 import type { Subject } from './subjectsApi';
 import { SubjectsScreen } from './SubjectsScreen';
 import { clearPendingSubjectCreates } from './pendingSubjectCreate';
-import { cs } from '../../i18n/cs';
+import cs from '../../i18n/locales/cs.json';
 import { LocaleProbe, type LocaleSetterRef } from '../../test/localeProbe';
 import { findSignOut, openAccountMenu } from '../../test/accountMenu';
 
@@ -275,7 +275,7 @@ describe('list', () => {
     expect(main.getByText('Page 2')).toBeVisible();
     const listsBefore = fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/subjects` && request.query.get('limit') === '50').length;
     await act(async () => { setterRef.current?.('cs'); });
-    expect(await main.findByText(cs['subjects.page.number'].replace('{n}', '2'), { exact: true })).toBeVisible();
+    expect(await main.findByText(cs['subjects.page.number'].replace('{{n}}', '2'), { exact: true })).toBeVisible();
     expect(main.getByText('Octavia')).toBeVisible();
     expect(main.queryByText('Anna')).not.toBeInTheDocument();
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/subjects` && request.query.get('limit') === '50')).toHaveLength(listsBefore);

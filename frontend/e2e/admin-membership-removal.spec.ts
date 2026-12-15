@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { acceptInvitationAsNewAccount, accountMenu, chooseAccountRowAction, chooseLocale, escapeRegExp, openRowMenu, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { acceptInvitationAsNewAccount, accountMenu, applyReadDelay, escapeRegExp, formSignIn, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -34,11 +34,11 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
     const adminHouseholdsPath = '/api/v1/admin/households';
     const directoryPath = '/api/v1/admin/accounts';
     const deletionsPath = '/api/v1/admin/account-deletions';
-    const deleteLabel = (login: string) => en['install.accounts.delete.label'].replace('{login}', login);
-    const dialogTitle = en['install.accounts.delete.title'].replace('{login}', probeLogin);
-    const lastAdminText = en['install.accounts.delete.error.lastAdmin'].replace('{login}', probeLogin);
-    const deletedNotice = en['install.notice.deleted'].replace('{login}', probeLogin);
-    const confirmLabel = en['install.accounts.delete.confirm'].replace('{login}', probeLogin);
+    const deleteLabel = (login: string) => en['install.accounts.delete.label'].replace('{{login}}', login);
+    const dialogTitle = en['install.accounts.delete.title'].replace('{{login}}', probeLogin);
+    const lastAdminText = en['install.accounts.delete.error.lastAdmin'].replace('{{login}}', probeLogin);
+    const deletedNotice = en['install.notice.deleted'].replace('{{login}}', probeLogin);
+    const confirmLabel = en['install.accounts.delete.confirm'].replace('{{login}}', probeLogin);
     /** The directory's own answer for one login: the server-side search, not the rendered rows. */
     const directoryMatches = async (needle: string) => {
       const response = await page.request.get(`${directoryPath}?limit=20&q=${encodeURIComponent(needle)}`);
@@ -221,7 +221,7 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
     await expect(heading).toBeVisible();
     await searchField.fill(probeLogin);
     await searchButton.click();
-    const noMatch = en['install.accounts.emptySearch'].replace('{q}', probeLogin);
+    const noMatch = en['install.accounts.emptySearch'].replace('{{q}}', probeLogin);
     await expect(page.getByRole('main').getByText(noMatch, { exact: true })).toBeVisible();
     // That sentence repeats the login as well, so it wraps at 320 px too.
     await page.setViewportSize({ width: 320, height: 640 });

@@ -1,7 +1,7 @@
 import { useId, useRef, type RefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { DialogActions } from '../../components/ui/dialog';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Member } from '../members/membersApi';
 import { ItemFormFields } from './ItemFormFields';
 import type { ItemFormOutcome, ItemFormValues } from './itemFormModel';
@@ -32,7 +32,7 @@ type ItemFormProps = {
 
 export function ItemForm(props: ItemFormProps) {
   const { subjects, members, onCancel, busy = false, mode = 'add', notice, locked = false, initialFocusRef } = props;
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const id = useId();
   const noticeRef = useRef<HTMLDivElement>(null);
   const initialTitleRef = useRef<HTMLInputElement>(null);
@@ -66,7 +66,7 @@ export function ItemForm(props: ItemFormProps) {
 type ActionProps = Pick<ItemFormProps, 'retryLabel' | 'submittingLabel' | 'onCancel'> & { busy: boolean; mode: Mode; locked: boolean; pending: boolean };
 
 function FormActions({ busy, mode, locked, pending, onCancel, retryLabel, submittingLabel }: ActionProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const idleLabel = locked ? (retryLabel ?? t('items.add.submit')) : t(mode === 'edit' ? 'itemDetail.save' : 'items.add.submit');
   const label = pending ? (submittingLabel ?? t(mode === 'edit' ? 'itemDetail.saving' : 'items.add.submitting')) : idleLabel;
   return <DialogActions>

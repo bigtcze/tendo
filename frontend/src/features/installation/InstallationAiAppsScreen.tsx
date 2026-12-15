@@ -8,7 +8,8 @@ import { Button } from '../../components/ui/button';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { AiAppsChanges, useAiAppsChanges } from './AiAppsChanges';
 import { AccessChoice, OutcomeHosts, SettingSwitch } from './AiAppsFields';
@@ -28,7 +29,7 @@ export function InstallationAiAppsScreen({ login, onSignedOut, onForbidden, onOp
   /** One account is set differently from its row in Accounts. */
   onOpenAccounts: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const forbiddenHeadingRef = useRef<HTMLHeadingElement>(null);
   const refusedRef = useRef(false);
   const [changesRefused, setChangesRefused] = useState(false);

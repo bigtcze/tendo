@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 
 function required(name: string): string {
   const value = process.env[name];

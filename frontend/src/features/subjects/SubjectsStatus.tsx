@@ -1,9 +1,9 @@
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import type { ListState } from './subjectsModel';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 
-export function SubjectsStatus({ list, t, onRetry }: { list: ListState; t: (key: MessageKey) => string; onRetry: () => void }) {
+export function SubjectsStatus({ list, t, onRetry }: { list: ListState; t: Translate; onRetry: () => void }) {
   // WCAG 4.1.3: a persistent polite host announces a failed list load; the visible Notice stays presentational.
   // It has no status/alert role so it never competes with the screen's mutation notice or action alert, and it says
   // exactly the sentence the visible notice shows, as All items does.

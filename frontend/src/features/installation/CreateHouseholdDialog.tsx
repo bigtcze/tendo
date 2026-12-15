@@ -5,7 +5,7 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Notice } from '../../components/ui/notice';
 import { Select } from '../../components/ui/select';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { formatTimezoneLabel } from '../auth/onboardingModel';
 import { AccountPicker } from './AccountPicker';
 import type { HouseholdCreate } from './useHouseholdCreate';
@@ -26,7 +26,7 @@ function describedBy(...ids: (string | undefined)[]): string | undefined {
  * one press away.
  */
 export function CreateHouseholdDialog({ create }: { create: HouseholdCreate }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const uid = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const zoneRef = useRef<HTMLSelectElement>(null);
@@ -68,7 +68,7 @@ type FieldProps = { create: HouseholdCreate; error: string | null; uid: string }
 
 /** The name the server will trim and count in code points; the hint says the rule before the server has to. */
 function NameField({ create, error, uid, fieldRef }: FieldProps & { fieldRef: RefObject<HTMLInputElement | null> }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const id = `${uid}-name`;
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -92,7 +92,8 @@ function NameField({ create, error, uid, fieldRef }: FieldProps & { fieldRef: Re
 
 /** The zone every date in the household follows; the hint repeats the chosen one in the reader's own words. */
 function TimezoneField({ create, error, uid, fieldRef }: FieldProps & { fieldRef: RefObject<HTMLSelectElement | null> }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const id = `${uid}-zone`;
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -118,7 +119,7 @@ function TimezoneField({ create, error, uid, fieldRef }: FieldProps & { fieldRef
 
 /** The account directory, named for what this choice means here: the household's first administrator. */
 function AdminField({ create, error, uid, fieldRef }: FieldProps & { fieldRef: RefObject<HTMLInputElement | null> }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const headingId = `${uid}-admin-heading`;
   return <div role="group" aria-labelledby={headingId} className="space-y-1.5">
     <h3 id={headingId} className="text-label font-semibold text-ink">{t('install.create.admin')}</h3>
@@ -145,7 +146,7 @@ function AdminField({ create, error, uid, fieldRef }: FieldProps & { fieldRef: R
 
 /** Cancel leaves everything as it was; Create waits until a name, a zone and an account are all there. */
 function Footer({ create }: { create: HouseholdCreate }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <DialogActions>
     <Button disabled={create.busy || !create.canSubmit} onClick={() => { void create.submit(); }}>
       {create.busy ? t('install.create.creating') : t('install.create.submit')}

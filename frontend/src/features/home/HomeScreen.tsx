@@ -3,19 +3,20 @@ import { useHouseholdData } from '../../app/HouseholdData';
 import type { NoticeMessage } from '../../app/notices';
 import { Layout } from '../../app/Layout';
 import { ErrorScreen, LoadingScreen } from '../../app/StatusScreens';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Session } from '../auth/sessionApi';
 import { ItemsScreen } from '../items/ItemsScreen';
 import { Button } from '../../components/ui/button';
 import { Notice } from '../../components/ui/notice';
 import { NoHouseholdScreen } from './NoHouseholdScreen';
+import { translateKey } from '../../i18n';
 
 /** One-time calm note about the result of a provider sign-in or leaving a household; dismissible so it never blocks. */
 function HomeNotice({ notice, onDismiss }: { notice: NoticeMessage; onDismiss: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="mb-5 flex max-w-3xl flex-wrap items-start gap-2">
-      <Notice className="min-w-0 flex-1">{t(notice.key, notice.params)}</Notice>
+      <Notice className="min-w-0 flex-1">{translateKey(t, notice.key, notice.params)}</Notice>
       <Button variant="quiet" size="small" onClick={onDismiss}>{t('notice.dismiss')}</Button>
     </div>
   );
@@ -45,7 +46,7 @@ export function HomeScreen({
   onDismissNotice?: () => void;
   onContinuePending?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const household = useHouseholdData();
   if (!household) throw new Error('HomeScreen must render inside the HouseholdData provider');
 

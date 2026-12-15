@@ -1,6 +1,7 @@
 import { Heading } from '../../app/Heading';
 import { Button } from '../../components/ui/button';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { ConnectFrame, ConnectHomeLink, HEADING_CLASS } from './ConnectFrame';
 import type { ConnectErrorCode } from './connectEntry';
 
@@ -29,7 +30,7 @@ export function ConnectProblem({ messageKey, onHome, onRetry }: {
   onHome: () => void;
   onRetry?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <ConnectFrame heading={<Heading className={HEADING_CLASS}>{t('connect.problem.title')}</Heading>}>
     <p className="mt-3 text-center text-base text-muted">{t(messageKey)}</p>
     <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border border-line bg-raised p-5 sm:p-7">

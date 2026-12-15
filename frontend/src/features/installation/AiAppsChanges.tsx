@@ -4,7 +4,8 @@ import { useShowMoreList, type ShowMoreList } from '../../app/useShowMoreList';
 import { Button } from '../../components/ui/button';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
-import { useI18n, type MessageKey, type Translate } from '../../i18n';
+import { type MessageKey, type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { listAiAppsChanges, type AiAppsChange, type AiAppsChangesPage } from './aiAppsApi';
 import { accessWord, type AccessWord } from './useAccountAiApps';
 
@@ -95,7 +96,8 @@ function ChangeRow({ change, format, t }: { change: AiAppsChange; format: Intl.D
  * setting became in the same words as the settings, never ids or access codes.
  */
 export function AiAppsChanges({ changes }: { changes: ShowMoreList<AiAppsChange> }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const format = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }), [locale]);
   const listRef = useRef<HTMLUListElement>(null);
   const markMore = useAppendedRowFocus(listRef, changes.items.length, changes.loadingMore);

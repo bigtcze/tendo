@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, homeHeadings, required, trackInFlightApiFetches } from './appPage';
 import { pageLedger, type PageLedger } from './pageLedger';

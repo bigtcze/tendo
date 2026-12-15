@@ -1,6 +1,6 @@
 import { expect, test, type Request } from '@playwright/test';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, chooseLocale, escapeRegExp, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -35,10 +35,10 @@ test('n7d. the installation administrator lists every household and manages hous
   const adminHouseholdsPath = '/api/v1/admin/households';
   const unknownAccountsPath = `${adminHouseholdsPath}/${unknownHouseholdId}/accounts`;
   const foreignAccountsPath = `${adminHouseholdsPath}/${foreignHouseholdId}/accounts`;
-  const promoteLabel = (login: string) => en['admin.action.promoteLabel'].replace('{login}', login);
-  const demoteLabel = (login: string) => en['admin.action.demoteLabel'].replace('{login}', login);
-  const removeLabel = (login: string) => en['admin.action.removeLabel'].replace('{login}', login);
-  const leaveLabel = (login: string) => en['admin.action.leaveLabel'].replace('{login}', login);
+  const promoteLabel = (login: string) => en['admin.action.promoteLabel'].replace('{{login}}', login);
+  const demoteLabel = (login: string) => en['admin.action.demoteLabel'].replace('{{login}}', login);
+  const removeLabel = (login: string) => en['admin.action.removeLabel'].replace('{{login}}', login);
+  const leaveLabel = (login: string) => en['admin.action.leaveLabel'].replace('{{login}}', login);
   /** The role the installation's own account route reports: the UI change is only proven once it is persisted. */
   const installedRole = async (login: string) => {
     const response = await page.request.get(`${adminHouseholdsPath}/${directoryHouseholdId}/accounts?limit=50`);
@@ -147,10 +147,10 @@ test('n7d. the installation administrator lists every household and manages hous
   try {
     await memberRow.getByRole('button', { name: promoteLabel(memberLogin), exact: true }).click();
     const promoteDialog = page.getByRole('dialog');
-    await expect(promoteDialog.getByRole('heading', { name: en['admin.dialog.promote.title'].replace('{login}', memberLogin) })).toBeVisible();
+    await expect(promoteDialog.getByRole('heading', { name: en['admin.dialog.promote.title'].replace('{{login}}', memberLogin) })).toBeVisible();
     await expectNoAxeViolations(page, 'admin-installation-household-dialog');
     await promoteDialog.getByRole('button', { name: en['admin.action.promote'], exact: true }).click();
-    await expect(page.getByText(en['admin.notice.promoted'].replace('{login}', memberLogin))).toBeVisible();
+    await expect(page.getByText(en['admin.notice.promoted'].replace('{{login}}', memberLogin))).toBeVisible();
     await expect(memberRow).toContainText(en['members.role.admin']);
     expect(await installedRole(memberLogin), 'the promotion is persisted').toBe('admin');
 
@@ -158,9 +158,9 @@ test('n7d. the installation administrator lists every household and manages hous
     // trusting it: every later step sees the directory member as a member.
     await memberRow.getByRole('button', { name: demoteLabel(memberLogin), exact: true }).click();
     const demoteDialog = page.getByRole('dialog');
-    await expect(demoteDialog.getByRole('heading', { name: en['admin.dialog.demote.title'].replace('{login}', memberLogin) })).toBeVisible();
+    await expect(demoteDialog.getByRole('heading', { name: en['admin.dialog.demote.title'].replace('{{login}}', memberLogin) })).toBeVisible();
     await demoteDialog.getByRole('button', { name: en['admin.action.demote'], exact: true }).click();
-    await expect(page.getByText(en['admin.notice.demoted'].replace('{login}', memberLogin))).toBeVisible();
+    await expect(page.getByText(en['admin.notice.demoted'].replace('{{login}}', memberLogin))).toBeVisible();
     await expect(memberRow).toContainText(en['members.role.member']);
     expect(await installedRole(memberLogin), 'the demotion is persisted').toBe('member');
   } finally {

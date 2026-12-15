@@ -4,7 +4,8 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { LoadError } from '../../components/ui/load-error';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/cn';
 import { ConnectedAppRow, OWN_VOICE, type ConnectedAppsVoice } from './ConnectedAppRow';
 import { ownGrants, type McpGrant } from './mcpGrantsApi';
@@ -40,7 +41,7 @@ export function ConnectedAppsSection({ onSignedOut, pageHeadingRef }: {
   onSignedOut: () => void;
   pageHeadingRef: RefObject<HTMLHeadingElement | null>;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const apps = useConnectedApps(ownGrants, { onSignedOut });
   const disconnect = useAppDisconnect(apps);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -83,7 +84,7 @@ export function ConnectedAppsList({ apps, listRef, disconnect, voice }: {
   disconnect: AppDisconnect;
   voice: ConnectedAppsVoice;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const retry = () => apps.retry();
   const markMore = useAppendedRowFocus(listRef, apps.grants.length, apps.loadingMore);
   const more = () => { markMore(apps.grants.length); void apps.loadMore(); };
@@ -110,7 +111,7 @@ export function ConnectedAppsList({ apps, listRef, disconnect, voice }: {
 
 /** Asks before an app loses access. Its refusals stay in the dialog, and the confirm control is disabled only while in flight. */
 export function DisconnectDialog({ disconnect, voice }: { disconnect: AppDisconnect; voice: ConnectedAppsVoice }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const { pending, busy, dialogError, triggerRef, cancel, confirm } = disconnect;
   const client = pending?.clientName ?? '';
   return <Dialog

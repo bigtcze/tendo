@@ -3,7 +3,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { ConnectedAppsVoice } from '../mcp/ConnectedAppRow';
 import { ConnectedAppsList, DIALOG_ERRORS, DisconnectDialog, useFocusAfterRemoval } from '../mcp/ConnectedAppsSection';
 import { accountGrants, revokeAllAccountMcpGrants } from '../mcp/mcpGrantsApi';
@@ -30,7 +30,7 @@ export function AccountConnectedApps({ userId, onSignedOut, onForbidden, onGone 
   onForbidden: (duringAction: boolean) => void;
   onGone: (duringAction: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const callbacks = { onSignedOut, onForbidden, onGone };
   // The screen mounts anew for another account, so the source is fixed for the section's life.
   const source = useMemo(() => accountGrants(userId), [userId]);
@@ -69,7 +69,7 @@ export function AccountConnectedApps({ userId, onSignedOut, onForbidden, onGone 
 
 /** Asks once before every app of the account loses access, and says how to keep them from coming back. */
 function DisconnectAllDialog({ all }: { all: DisconnectAll }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <Dialog
     open={all.open}
     onOpenChange={(open) => { if (!open) all.cancel(); }}

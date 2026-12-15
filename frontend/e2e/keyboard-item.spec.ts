@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 import { linkedPersonId, serverCompletions, serverItem } from './itemsApi';
 
@@ -65,9 +65,9 @@ test('n16. keyboard only: add, complete, undo, open, edit and save an item', asy
     }
     throw new Error(`Could not tab to ${name}`);
   };
-  await tabToRowButton(en['items.done.label'].replace('{title}', originalTitle));
+  await tabToRowButton(en['items.done.label'].replace('{{title}}', originalTitle));
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status').filter({ hasText: originalTitle })).toContainText(en['items.notice.done'].replace('{title}', originalTitle));
+  await expect(page.getByRole('status').filter({ hasText: originalTitle })).toContainText(en['items.notice.done'].replace('{{title}}', originalTitle));
   // The notice itself is the focused element (the card carries tabindex -1 and role=status), so Undo is the next
   // Tab stop and the outcome is announced from the control the reader is standing on.
   await expect.poll(() => page.evaluate(() => {
@@ -75,13 +75,13 @@ test('n16. keyboard only: add, complete, undo, open, edit and save an item', asy
     if (!active) return '';
     const status = active.matches('[role="status"]') ? active : active.querySelector('[role="status"]');
     return status?.textContent ?? '';
-  })).toContain(en['items.notice.done'].replace('{title}', originalTitle));
+  })).toContain(en['items.notice.done'].replace('{{title}}', originalTitle));
   await pressTabUntil((name) => name === en['items.undo'], 'Undo');
   await page.keyboard.press('Enter');
   await expect(itemRow).toBeVisible();
-  await expect(itemRow.getByRole('button', { name: en['items.done.label'].replace('{title}', originalTitle) })).toBeFocused();
+  await expect(itemRow.getByRole('button', { name: en['items.done.label'].replace('{{title}}', originalTitle) })).toBeFocused();
 
-  const titleLink = main.getByRole('link', { name: en['itemDetail.open'].replace('{title}', originalTitle), exact: true });
+  const titleLink = main.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', originalTitle), exact: true });
   for (let i = 0; i < 200 && !(await titleLink.evaluate((element) => element === document.activeElement)); i += 1) await page.keyboard.press('Tab');
   await expect(titleLink).toBeFocused();
   await page.keyboard.press('Enter');

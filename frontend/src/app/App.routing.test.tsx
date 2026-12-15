@@ -1,11 +1,10 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Translate } from '../i18n';
-import { en } from '../i18n/en';
+import en from '../i18n/locales/en.json';
 import { App } from './App';
 import { getLoginNotice, type Props as SignedOutProps } from './SignedOutApp';
-import { I18nProvider } from '../i18n';
+import { I18nProvider, createI18n } from '../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, instanceAdminSession, json, session } from '../test/fakeServer';
 import { itemRoutes } from '../test/fakeItems';
 import { findSignOut, openAccountMenu } from '../test/accountMenu';
@@ -86,13 +85,13 @@ describe('App route characterization', () => {
       continueExpired: vi.fn(),
       connectOutcome: { kind: 'none' },
     } satisfies SignedOutProps;
-    const translate: Translate = (key) => key;
-    expect(getLoginNotice(noticeProps, translate)).toBe('invite.error.accountReady');
-    expect(getLoginNotice({ ...noticeProps, accountReadyNotice: false }, translate)).toBe('oidc.error.identity_conflict');
-    expect(getLoginNotice({ ...noticeProps, accountReadyNotice: false, oidcOutcome: null }, translate)).toBe('login.sessionEnded');
+    const translate = createI18n('en').t;
+    expect(getLoginNotice(noticeProps, translate)).toBe(en['invite.error.accountReady']);
+    expect(getLoginNotice({ ...noticeProps, accountReadyNotice: false }, translate)).toBe(en['oidc.error.identity_conflict']);
+    expect(getLoginNotice({ ...noticeProps, accountReadyNotice: false, oidcOutcome: null }, translate)).toBe(en['login.sessionEnded']);
     expect(getLoginNotice({
       ...noticeProps, accountReadyNotice: false, oidcOutcome: null, oidcContinueExpired: true,
-    }, translate)).toBe('oidc.continue.expired');
+    }, translate)).toBe(en['oidc.continue.expired']);
 
     window.history.replaceState(null, '', '/login#oidcError=identity_conflict');
     installFakeServer({

@@ -1,5 +1,5 @@
 import { expect, test, type ConsoleMessage, type Frame, type Page, type Request, type Response } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { applyReadDelay, formSignIn, homeHeadings, required, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
@@ -197,7 +197,7 @@ test.describe('Tendo production journey', () => {
 
     await signOutFromMenu(page);
     await expect(page.getByRole('heading', { name: en['login.title'] })).toBeVisible();
-    const oidcButton = page.getByRole('button', { name: en['login.oidc.submit'].replace('{provider}', provider) });
+    const oidcButton = page.getByRole('button', { name: en['login.oidc.submit'].replace('{{provider}}', provider) });
 
     const issuer = process.env.E2E_OIDC_ISSUER;
     if (!issuer) throw new Error('E2E_OIDC_ISSUER is required; run scripts/e2e-smoke.sh');
@@ -213,7 +213,7 @@ test.describe('Tendo production journey', () => {
     // instead of attaching the identity automatically.
     await page.route(authorize, (route) => route.continue({ url: `${route.request().url()}&sub=owner-subject` }));
     await oidcButton.click();
-    await expect(page.getByRole('heading', { level: 1, name: en['oidc.continue.title'].replace('{provider}', provider) })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: en['oidc.continue.title'].replace('{{provider}}', provider) })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe('/login');
     await expect.poll(() => new URL(page.url()).hash).toBe('');
     await page.getByRole('button', { name: en['oidc.continue.link.action'], exact: true }).click();
@@ -273,7 +273,7 @@ test.describe('Tendo production journey', () => {
       await visitor.unroute(authorize).catch(() => undefined);
       await visitor.route(authorize, (route) => route.continue({ url: `${route.request().url()}&sub=${subject}` }));
     };
-    const providerButton = visitor.getByRole('button', { name: en['login.oidc.submit'].replace('{provider}', provider), exact: true });
+    const providerButton = visitor.getByRole('button', { name: en['login.oidc.submit'].replace('{{provider}}', provider), exact: true });
     try {
       await visitor.goto('/login');
       await expect(visitor.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
@@ -281,7 +281,7 @@ test.describe('Tendo production journey', () => {
       // An unverified provider email never auto-attaches to the account that already uses that address.
       await authorizeFor('unknown-subject');
       await providerButton.click();
-      await expect(visitor.getByRole('heading', { level: 1, name: en['oidc.continue.title'].replace('{provider}', provider) })).toBeVisible();
+      await expect(visitor.getByRole('heading', { level: 1, name: en['oidc.continue.title'].replace('{{provider}}', provider) })).toBeVisible();
       expect(new URL(visitor.url()).pathname).toBe('/login');
       await expect.poll(() => new URL(visitor.url()).hash).toBe('');
       await visitor.getByRole('button', { name: en['oidc.continue.create.action'], exact: true }).click();
@@ -410,7 +410,7 @@ test.describe('Tendo production journey', () => {
       await otherPage.goto('/login');
       await expect(otherPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
       await otherPage.route(authorize, (route) => route.continue({ url: `${route.request().url()}&sub=owner-subject` }));
-      await otherPage.getByRole('button', { name: en['login.oidc.submit'].replace('{provider}', provider), exact: true }).click();
+      await otherPage.getByRole('button', { name: en['login.oidc.submit'].replace('{{provider}}', provider), exact: true }).click();
       await waitForSettledHome(otherPage, householdName);
       expect(await (await otherPage.request.get('/api/v1/session')).json(), 'the second browser signed in through the provider')
         .toMatchObject({ login: ownerLogin, signInMethod: 'oidc' });

@@ -1,4 +1,4 @@
-import { useI18n } from '../i18n';
+import { useTranslation } from 'react-i18next';
 
 const WORDMARK = 'text-xl font-semibold tracking-tight text-ink';
 
@@ -9,7 +9,7 @@ const WORDMARK = 'text-xl font-semibold tracking-tight text-ink';
  * name at every width, and those are the pages where a first-time visitor most needs to see which app this is.
  */
 export function BrandMark({ named = false }: { named?: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="flex min-w-0 shrink-0 items-center gap-3">
       <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-on-accent">

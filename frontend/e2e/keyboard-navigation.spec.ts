@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { ownedHouseholdTest, required } from './appPage';
 
 // n16b is one cohesive keyboard-only journey: the item is filed under the subject created in its People step.
@@ -54,37 +54,37 @@ test('n16b. keyboard only: People add/type/edit/archive/undo, Members invite/rev
   await expect(addForm.getByRole('radio', { name: en['subjects.type.home'] })).toBeChecked();
   await tabTo(addForm.getByRole('button', { name: en['subjects.add.submit'], exact: true }), 'People submit');
   await page.keyboard.press('Enter');
-  await expect(main.getByRole('status')).toContainText(en['subjects.notice.added'].replace('{name}', subjectName));
+  await expect(main.getByRole('status')).toContainText(en['subjects.notice.added'].replace('{{name}}', subjectName));
   const created = (await activeSubjects()).items.find((subject) => subject.name === subjectName);
   expect(created, 'n16b keyboard-added subject persisted').toMatchObject({ type: 'home', archived: false });
   const subjectId = created!.id;
 
   // The row's actions menu is the keyboard path to Edit: its trigger opens a group whose first row is Edit.
-  const rowMenu = main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true });
+  const rowMenu = main.getByRole('button', { name: en['subjects.actions.label'].replace('{{name}}', subjectName), exact: true });
   await tabTo(rowMenu, 'Row actions before archive');
   await page.keyboard.press('Enter');
-  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }).getByRole('button', { name: en['subjects.edit'], exact: true }), 'Edit in row menu');
+  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{{name}}', subjectName), exact: true }).getByRole('button', { name: en['subjects.edit'], exact: true }), 'Edit in row menu');
   await page.keyboard.press('Enter');
-  const editDialogForm = main.getByRole('form', { name: en['subjects.edit.label'].replace('{name}', subjectName) });
+  const editDialogForm = main.getByRole('form', { name: en['subjects.edit.label'].replace('{{name}}', subjectName) });
   await expect(editDialogForm.getByLabel(en['subjects.name']), 'n16b edit dialog focuses the name').toBeFocused();
   // Close the dialog with Cancel (focus returns to the row's trigger), then archive from that trigger's menu.
   await tabTo(editDialogForm.getByRole('button', { name: en['subjects.cancel'], exact: true }), 'Cancel edit before archive');
   await page.keyboard.press('Enter');
-  await expect(main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }), 'n16b cancel returns focus to the row').toBeFocused();
+  await expect(main.getByRole('button', { name: en['subjects.actions.label'].replace('{{name}}', subjectName), exact: true }), 'n16b cancel returns focus to the row').toBeFocused();
   await page.keyboard.press('Enter');
-  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }).getByRole('button', { name: en['subjects.archive'], exact: true }), 'Archive in row menu');
+  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{{name}}', subjectName), exact: true }).getByRole('button', { name: en['subjects.archive'], exact: true }), 'Archive in row menu');
   await page.keyboard.press('Enter');
-  await expect(main.getByRole('status')).toContainText(en['subjects.notice.archived'].replace('{name}', subjectName));
+  await expect(main.getByRole('status')).toContainText(en['subjects.notice.archived'].replace('{{name}}', subjectName));
   expect((await activeSubjects()).items.some((subject) => subject.id === subjectId), 'n16b archived subject leaves active list').toBe(false);
   await tabTo(main.getByRole('button', { name: en['subjects.undo'], exact: true }), 'Undo archive');
   await page.keyboard.press('Enter');
-  const editButton = main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true });
+  const editButton = main.getByRole('button', { name: en['subjects.actions.label'].replace('{{name}}', subjectName), exact: true });
   await expect(editButton, 'n16b undo returns focus to the restored row').toBeFocused();
   expect((await activeSubjects()).items.some((subject) => subject.id === subjectId), 'n16b undo restores subject').toBe(true);
 
   // Focus is back on the row's menu trigger, so reopen it and choose Edit from the keyboard, as before.
   await page.keyboard.press('Enter');
-  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{name}', subjectName), exact: true }).getByRole('button', { name: en['subjects.edit'], exact: true }), 'Edit in row menu after undo');
+  await tabTo(main.getByRole('group', { name: en['subjects.actions.label'].replace('{{name}}', subjectName), exact: true }).getByRole('button', { name: en['subjects.edit'], exact: true }), 'Edit in row menu after undo');
   await page.keyboard.press('Enter');
   const editName = main.getByLabel(en['subjects.name']);
   await expect(editName).toBeFocused();
@@ -92,7 +92,7 @@ test('n16b. keyboard only: People add/type/edit/archive/undo, Members invite/rev
   await page.keyboard.type(renamedSubject);
   await tabTo(main.getByRole('button', { name: en['subjects.save'], exact: true }), 'People Save');
   await page.keyboard.press('Enter');
-  await expect(main.getByRole('button', { name: en['subjects.actions.label'].replace('{name}', renamedSubject), exact: true }), 'n16b save returns focus to the row').toBeFocused();
+  await expect(main.getByRole('button', { name: en['subjects.actions.label'].replace('{{name}}', renamedSubject), exact: true }), 'n16b save returns focus to the row').toBeFocused();
   expect((await activeSubjects()).items.find((subject) => subject.id === subjectId), 'n16b keyboard rename persisted').toMatchObject({ name: renamedSubject, type: 'home' });
 
   // Members: Create invite link focuses the link; Revoke → Cancel restores focus; Revoke → Yes revokes.

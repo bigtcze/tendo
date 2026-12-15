@@ -1,6 +1,6 @@
 import { expect, test, type ConsoleMessage, type Page, type Request, type Route } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { addItem, applyReadDelay, chooseRowAction, escapeRegExp, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { pragueDate, serverItem } from './itemsApi';
 
@@ -234,7 +234,7 @@ test('n29. residual controls recover against the production API and PostgreSQL',
     const linkedMember = ((await members.json()) as { items: Array<{ login: string; userId: string; role: string }> }).items.find((member) => member.login === memberLogin);
     expect(linkedMember).toMatchObject({ login: memberLogin, role: 'member' });
     await expect(page.getByRole('listitem').filter({ has: page.locator('[data-subject-name]', { hasText: ownerLogin }) }))
-      .toContainText(en['subjects.member.row'].replace('{login}', ownerLogin));
+      .toContainText(en['subjects.member.row'].replace('{{login}}', ownerLogin));
     const linkedName = 'N29 manual person residual';
     await page.getByRole('button', { name: en['subjects.add'], exact: true }).click();
     const personForm = page.getByRole('form', { name: en['subjects.add.formLabel'] });
@@ -249,14 +249,14 @@ test('n29. residual controls recover against the production API and PostgreSQL',
     expect(currentPerson.status()).toBe(200);
     const previous = await currentPerson.json() as { id: string; name: string };
     await chooseRowAction(page, linkedName, 'subjects.edit');
-    const linkedDialog = page.getByRole('dialog', { name: en['subjects.edit.label'].replace('{name}', linkedName) });
+    const linkedDialog = page.getByRole('dialog', { name: en['subjects.edit.label'].replace('{{name}}', linkedName) });
     await linkedDialog.getByRole('button', { name: en['subjects.transfer.action'], exact: true }).click();
     await linkedDialog.getByRole('combobox', { name: en['subjects.transfer.memberLabel'] }).selectOption(linkedMember!.userId);
     const transferResponse = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === memberPersonPath);
     await linkedDialog.getByRole('button', { name: en['subjects.transfer.confirmAction'] }).click();
     expect((await transferResponse).status()).toBe(200);
     await expect(page.getByRole('listitem').filter({ hasText: linkedName })).toContainText(
-      en['subjects.member.row'].replace('{login}', linkedMember!.login),
+      en['subjects.member.row'].replace('{{login}}', linkedMember!.login),
     );
     expect((await (await page.request.get(memberPersonPath)).json() as { id: string }).id).toBe(linkedSubject!.id);
     expect((await (await page.request.get(`${peoplePath}/${previous.id}`)).json() as { linkedUserId: string | null; archived: boolean }))

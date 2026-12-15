@@ -1,6 +1,6 @@
 import { expect, test as baseTest, type BrowserContext, type Locator } from '@playwright/test';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json';
 import { applyReadDelay, chooseDetailAction, chooseLocale, homeHeadings, ownedHouseholdTest, required, signInSession, waitForSettledHome } from './appPage';
 import { linkedPersonId } from './itemsApi';
 import { pageLedger } from './pageLedger';

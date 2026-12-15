@@ -1,6 +1,6 @@
 import { expect, request, test, type BrowserContext } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json';
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -96,15 +96,15 @@ test('n33c. the installation administrator disconnects one account’s apps from
     await expectNoAxeViolations(page, 'admin-account-connected-apps');
 
     // One app from its row: nothing is removed before the confirmation, and the 204 ends that app's token only.
-    const label = en['connectedApps.disconnectLabel'].replace('{client}', 'Admin disconnect client');
+    const label = en['connectedApps.disconnectLabel'].replace('{{client}}', 'Admin disconnect client');
     await rows.first().getByRole('button', { name: label, exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: en['connectedApps.dialog.title'].replace('{client}', 'Admin disconnect client'), exact: true });
+    const dialog = page.getByRole('dialog', { name: en['connectedApps.dialog.title'].replace('{{client}}', 'Admin disconnect client'), exact: true });
     await expect(dialog).toBeVisible();
     expect(await serverGrants(), 'nothing is removed before the confirmation').toHaveLength(2);
     const removal = page.waitForResponse((response) => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `${grantsPath}/${newer!.id}`);
     await dialog.getByRole('button', { name: en['connectedApps.dialog.confirm'], exact: true }).click();
     expect((await removal).status()).toBe(204);
-    await expect(page.getByText(en['connectedApps.notice.disconnected'].replace('{client}', 'Admin disconnect client'), { exact: true })).toBeVisible();
+    await expect(page.getByText(en['connectedApps.notice.disconnected'].replace('{{client}}', 'Admin disconnect client'), { exact: true })).toBeVisible();
     await expect(rows).toHaveCount(1);
     expect((await serverGrants()).map((grant) => grant.id)).toEqual([older!.id]);
     // Focus moves to the row that took the removed row's place.

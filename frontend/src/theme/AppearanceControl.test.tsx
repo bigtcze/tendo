@@ -2,8 +2,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { I18nProvider } from '../i18n';
-import { en } from '../i18n/en';
-import { cs } from '../i18n/cs';
+import en from '../i18n/locales/en.json';
+import cs from '../i18n/locales/cs.json';
 import { THEME_STORAGE_KEY } from './theme';
 import { AppearanceControl } from './AppearanceControl';
 

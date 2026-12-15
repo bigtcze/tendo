@@ -1,5 +1,5 @@
 import { LanguageSwitch } from '../../app/LanguageSwitch';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { AppearanceControl } from '../../theme/AppearanceControl';
 
 /**
@@ -24,7 +24,7 @@ function PreferenceRow({ title, description, children }: {
 
 /** Appearance and language inside the Preferences group: one run of rows, with a hairline only between them. */
 export function AccountPreferences() {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="divide-y divide-line">
       <PreferenceRow title={t('account.appearance.title')} description={t('account.appearance.body')}>

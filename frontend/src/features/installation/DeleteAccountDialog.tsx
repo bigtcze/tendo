@@ -4,7 +4,8 @@ import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { AccountDeletion, DeletionFailure } from './useAccountDeletion';
 
 /** The sentence a refusal that changed nothing says, under the consequences and in the dialog's quiet voice. */
@@ -17,14 +18,6 @@ const FAILURES: Record<Exclude<DeletionFailure['kind'], 'mismatch'>, MessageKey>
 };
 
 /** The consequences, in the order a reader needs them: what stops, what stays, and that it is final. */
-const CONSEQUENCES = [
-  'install.accounts.delete.signIn',
-  'install.accounts.delete.households',
-  'install.accounts.delete.history',
-  'install.accounts.delete.person',
-  'install.accounts.delete.undone',
-] as const;
-
 /** The refusal that speaks about the whole action; a mismatch is never one of them, because it belongs on the field. */
 function refusalKind(failure: DeletionFailure | null | undefined) {
   return failure && failure.kind !== 'mismatch' ? failure.kind : null;
@@ -39,7 +32,7 @@ function refusalKind(failure: DeletionFailure | null | undefined) {
  * nothing keeps the dialog and what was typed, so fixing the cause and trying again is one press away.
  */
 export function DeleteAccountDialog({ deletion }: { deletion: AccountDeletion }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const uid = useId();
   const confirmRef = useRef<HTMLInputElement>(null);
   const refusalRef = useRef<HTMLSpanElement>(null);
@@ -71,7 +64,11 @@ export function DeleteAccountDialog({ deletion }: { deletion: AccountDeletion })
     <div className="space-y-4">
       <p className="max-w-prose text-body text-ink">{t('install.accounts.delete.lead')}</p>
       <ul className="max-w-prose list-disc space-y-1.5 pl-5 text-body text-muted">
-        {CONSEQUENCES.map((key) => <li key={key}>{t(key)}</li>)}
+        <li>{t('install.accounts.delete.signIn')}</li>
+        <li>{t('install.accounts.delete.households')}</li>
+        <li>{t('install.accounts.delete.history')}</li>
+        <li>{t('install.accounts.delete.person')}</li>
+        <li>{t('install.accounts.delete.undone')}</li>
       </ul>
       <div className="space-y-2">
         <Label htmlFor={`${uid}-confirm`} className="min-w-0 break-words">{t('install.accounts.delete.confirm', { login })}</Label>

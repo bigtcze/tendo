@@ -9,7 +9,8 @@ import { CursorPager } from '../../components/ui/cursor-pager';
 import { ListSkeleton } from '../../components/ui/list-skeleton';
 import { LoadError } from '../../components/ui/load-error';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate, translateKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { signInMethod } from '../admin/adminApi';
 import { HouseholdSettingsSection } from '../admin/HouseholdSettingsSection';
 import { isSoleAdmin } from '../admin/soleAdmin';
@@ -70,7 +71,7 @@ export function InstallationHouseholdScreen({
   /** The household was deleted here: the shell returns to the households list, with its notice. */
   onDeleted: (name: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { notice, announce } = useLiveNotice(handoffNotice, headingRef, onHandoffDone);
   const list = useAdminHouseholdAccounts(householdId, { onSignedOut, onForbidden });
@@ -101,7 +102,7 @@ export function InstallationHouseholdScreen({
       </Heading>
       {/* The one live host, right under the heading, exactly as the household Admin center keeps it. */}
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
-        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null}>{t(notice.key, notice.params)}</Notice> : null}
+        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null}>{translateKey(t, notice.key, notice.params)}</Notice> : null}
       </div>
       <AdminSectionSwitcher current="households" />
       <NavLink href="/admin/households" onNavigate={onBack} {...BACK_LINK_LOOK}>{t('install.household.back')}</NavLink>

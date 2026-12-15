@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -64,6 +64,9 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 | `frontend`: `vite` / `vitest` | 8.4.2 / 5.1.2 | |
 | `frontend`: `@vitest/coverage-v8` | 5.1.2 | MIT; test-only, must match the `vitest` version exactly (peer dependency; Renovate's `config:recommended` monorepo grouping updates them in one PR); measures statement coverage on demand via `mise run coverage-frontend` |
 | `frontend`: `react` / `react-dom` | 19.3.1 | |
+| `frontend`: `i18next` | 27.2.13 | MIT; bundled catalogs only (no HTTP backend, no language detector, no Locize or `saveMissing`); used through `src/i18n` |
+| `frontend`: `react-i18next` | 18.0.3 | MIT; `useTranslation`, `I18nextProvider` and `initReactI18next` only |
+| `frontend`: `i18next-cli` | 1.98.0 | MIT; test-only dev tool behind `npm run i18n:check`, not shipped in the bundle. Two low-severity `npm audit` findings (GHSA-3924-r96c-gp9w, minimatch 11.0.6–11.0.9) sit in a nested `node_modules/i18next-cli/node_modules/minimatch`; both are dev-only and below the `--audit-level=moderate` gate. npm's offered fix is a downgrade to 1.91.0, which was not taken; revisit when a fixed release ships |
 | `frontend`: `react-router` | 8.5.4 | MIT; declarative mode only (`BrowserRouter`, `Link`, `matchRoutes`, `useLocation`, `useNavigate`, `useNavigationType`), no data or framework routers |
 | `frontend`: `@fontsource-variable/inter` | 5.3.1 | Self-hosted Inter Variable (SIL OFL 1.1); bundled `woff2` under `/assets/` and `/fonts/INTER-OFL-LICENSE.txt`, no CDN; see [V4 design system](../design/v4-design-system.md) |
 | `frontend`: `typescript` | 6.0.3 | Held; see below |

@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { AUTH_TITLE_CLASS } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
 import { NavLink } from '../../app/NavLink';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type MessageKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
+import { translateKey } from '../../i18n';
 
 /** The auth-shell heading: centered like the sign-in and password-reset screens, and wrapping long client names. */
 export const HEADING_CLASS = `${AUTH_TITLE_CLASS} [overflow-wrap:anywhere]`;
@@ -12,12 +14,16 @@ export const HEADING_CLASS = `${AUTH_TITLE_CLASS} [overflow-wrap:anywhere]`;
  * login, a host), so each one is wrapped in `bdi`: its own text direction cannot reorder the sentence around it.
  */
 export function Fill({ id, values }: { id: MessageKey; values: Record<string, string> }) {
-  const { t } = useI18n();
-  const parts = t(id).split(/(\{\w+\})/);
+  const { t } = useTranslation();
+  // i18next fills each value with a private-use marker, which no catalog or client name contains; splitting on the
+  // markers then wraps each value in its own `bdi` as nodes.
+  const names = Object.keys(values);
+  const marker = (name: string) => `\uE000${name}\uE001`;
+  const filled = translateKey(t, id, Object.fromEntries(names.map((name) => [name, marker(name)])));
+  const parts = filled.split(/\uE000(\w+)\uE001/);
   return <>{parts.map((part, index) => {
-    const name = /^\{(\w+)\}$/.exec(part)?.[1];
-    if (name === undefined) return part;
-    return <bdi key={index}>{values[name] ?? ''}</bdi>;
+    if (index % 2 === 0) return part;
+    return <bdi key={index}>{values[part] ?? ''}</bdi>;
   })}</>;
 }
 
@@ -33,7 +39,7 @@ export function ConnectFrame({ heading, children }: { heading: ReactNode; childr
 
 /** Link back to Home; a plain click runs the caller's `onHome` move, the href keeps it a real link for assistive tech. */
 export function ConnectHomeLink({ onHome }: { onHome: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <NavLink
     href="/"
     onNavigate={onHome}

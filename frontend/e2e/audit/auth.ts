@@ -1,7 +1,7 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { en } from '../../src/i18n/en';
-import { cs } from '../../src/i18n/cs';
+import en from '../../src/i18n/locales/en.json';
+import cs from '../../src/i18n/locales/cs.json';
 import { expectNoAxeViolations } from '../a11y';
 import { applySavedDarkPreference, applySystemAppearance } from './appearance';
 
@@ -180,7 +180,7 @@ export async function captureAuth(page: Page, browser: Browser, dir: string, cap
   const oidc = await oidcContext.newPage();
   await oidc.route('**/api/v1/auth/oidc', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, displayName: 'OIDC Smoke Provider' }) }));
   await oidc.goto('/login');
-  await expect(oidc.getByRole('button', { name: en['login.oidc.submit'].replace('{provider}', 'OIDC Smoke Provider'), exact: true })).toBeVisible();
+  await expect(oidc.getByRole('button', { name: en['login.oidc.submit'].replace('{{provider}}', 'OIDC Smoke Provider'), exact: true })).toBeVisible();
   await shot(oidc, dir, 'auth-login-oidc-available-en-390.png', capture, 390);
   await oidc.unroute('**/api/v1/auth/oidc');
   let providerChecks = 0;
@@ -192,7 +192,7 @@ export async function captureAuth(page: Page, browser: Browser, dir: string, cap
   await expect(oidc.getByRole('button', { name: en['app.error.retry'], exact: true })).toBeVisible();
   await shot(oidc, dir, 'auth-login-oidc-provider-error-en-390.png', capture, 390);
   await oidc.getByRole('button', { name: en['app.error.retry'], exact: true }).click();
-  await expect(oidc.getByRole('button', { name: en['login.oidc.submit'].replace('{provider}', 'OIDC Smoke Provider'), exact: true })).toBeVisible();
+  await expect(oidc.getByRole('button', { name: en['login.oidc.submit'].replace('{{provider}}', 'OIDC Smoke Provider'), exact: true })).toBeVisible();
   const oidcOutcomePage = await oidcContext.newPage();
   await oidcOutcomePage.route('**/api/v1/session', route => route.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', title: 'Unauthorized', status: 401 }) }));
   await oidcOutcomePage.route('**/api/v1/auth/setup', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ required: false }) }));
