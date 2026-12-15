@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-The complete local gate targets Go 1.27.5, a C compiler (`gcc`) for race-enabled tests, Python 3, Node.js 26.13.0 with npm, native PostgreSQL `psql` 19, native `sqlc` 1.31.1, and Playwright 1.65.2 with its matching Chromium, Firefox and WebKit browsers. Repository-pinned generators and test tools include oapi-codegen v2.9.0 (run by `api/Makefile` with `go run`), openapi-typescript 7.13.0 and `@playwright/test` 1.65.2. Node 22.22.2+ remains compatible with package engines; CI and the Docker web build use Node 26.13.0. See [dependency and toolchain inventory](dependencies.md).
+The complete local gate targets Go 1.27.5, a C compiler (`gcc`) for race-enabled tests, Python 3, Node.js 26.13.0 with npm, native PostgreSQL `psql` 19, native `sqlc` 1.31.1, oasdiff 1.43.0 (API compatibility), and Playwright 1.65.2 with its matching Chromium, Firefox and WebKit browsers. Repository-pinned generators and test tools include oapi-codegen v2.9.0 (run by `api/Makefile` with `go run`), openapi-typescript 7.13.0 and `@playwright/test` 1.65.2. Node 22.22.2+ remains compatible with package engines; CI and the Docker web build use Node 26.13.0. See [dependency and toolchain inventory](dependencies.md).
 
 ## Pinned toolchain
 
@@ -152,7 +152,7 @@ History: until #359 these checks used a Python ratchet with JSON baselines, a fr
 
 ## CI job map
 
-The required workflow retains one stable branch-protection aggregate check named `required`. Backend, API, frontend, PostgreSQL, browser E2E, visual regression and an eight-entry deployment-smoke matrix run independently. The aggregate requires all seven job results to succeed. Every job installs Go, Node.js, sqlc, golangci-lint, actionlint and ShellCheck through `.github/actions/toolchain` (`mise install --locked`), so CI and native Mise tasks use the same verified archives.
+The required workflow retains one stable branch-protection aggregate check named `required`. Backend, API, frontend, PostgreSQL, browser E2E, visual regression and an eight-entry deployment-smoke matrix run independently. The aggregate requires all seven job results to succeed. Every job installs Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck and oasdiff through `.github/actions/toolchain` (`mise install --locked`), so CI and native Mise tasks use the same verified archives.
 
 | Job | Commands and prerequisites |
 |---|---|

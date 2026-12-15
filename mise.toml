@@ -10,6 +10,7 @@ node = "26.13.0"
 "aqua:golangci/golangci-lint" = "2.15.0"
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:koalaman/shellcheck" = "0.12.0"
+"github:oasdiff/oasdiff" = "1.43.0"
 
 [settings]
 locked = true

@@ -13,6 +13,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | sqlc | 1.31.1 | 1.31.1 | Current; release archive SHA-256 verified against the GitHub release asset digest |
 | golangci-lint | 2.15.0 | 2.15.0 | Current; GPL-3.0 developer/CI tool, not linked into Tendo; release archive SHA-256 verified against the release's `checksums.txt` |
 | actionlint, ShellCheck | 1.7.12, 0.12.0 | 1.7.12, 0.12.0 | Current; workflow lint, MIT and GPL-3.0 developer/CI tools, not linked into Tendo; release archive SHA-256 verified against the GitHub release asset digests |
+| oasdiff | 1.43.0 | 1.45.0 (published 2026-12-14; 1.44.0 and 1.45.0 are inside Renovate's three-day release age) | Apache-2.0 developer/CI tool for API compatibility, not linked into Tendo; `github:` backend, archive SHA-256 verified against the release's `checksums.txt` and asset digests |
 | mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | CI binary 2026.12.6; local minimum `min_version` 2026.11.0 | 2026.12.7 (published upstream 2026-12-12, not yet adopted; Renovate is holding it for stability days) | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
 | oapi-codegen | v2.9.0 | v2.9.0 | Current; see migration notes below |
 | Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
@@ -70,7 +71,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 
 ## Upgrading a pin
 
-1. Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck: change the version in `mise.toml`, run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64` in the checkout (locked mode and CI refuse a stale lock), and commit `mise.toml` and `mise.lock` together. Check the new checksums against upstream (Go `https://go.dev/dl/?mode=json&include=all`, Node.js `SHASUMS256.txt`, sqlc, actionlint and ShellCheck release asset digests via `gh api repos/<owner>/<repo>/releases/tags/<tag> --jq '.assets[] | [.name, .digest]'`). Go and Node.js version changes also update the Dockerfile images in the same branch.
+1. Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff: change the version in `mise.toml`, run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64` in the checkout (locked mode and CI refuse a stale lock), and commit `mise.toml` and `mise.lock` together. Check the new checksums against upstream (Go `https://go.dev/dl/?mode=json&include=all`, Node.js `SHASUMS256.txt`, sqlc, actionlint, ShellCheck and oasdiff release asset digests (oasdiff's `checksums.txt` too) via `gh api repos/<owner>/<repo>/releases/tags/<tag> --jq '.assets[] | [.name, .digest]'`). Go and Node.js version changes also update the Dockerfile images in the same branch.
 2. mise in CI: update `version` and `sha256` (the `mise-v<version>-linux-x64` entry of the release's `SHASUMS256.txt`) in `.github/actions/toolchain/action.yml`. Raise `min_version` in `mise.toml` only when the configuration needs a newer mise.
 3. Playwright: update `@playwright/test` with npm; `npx --no-install playwright install chromium` installs the browser revision that the locked package expects.
 4. Run the complete gate through the wrapper. Tools install side by side under the wrapper's private directory, so a candidate version never replaces what other branches or tools use.
@@ -91,6 +92,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 | sqlc | Native mise manager (`mise.toml`, aqua backend) | Developer refreshes `mise.lock`, regenerates code and passes the drift check. |
 | golangci-lint | Native mise manager (`mise.toml`, aqua backend) | Developer refreshes `mise.lock`, reads the release notes for new or changed `standard` checks and fixes findings rather than excluding them. |
 | actionlint, ShellCheck | Native mise manager (`mise.toml`, aqua backend) | Developer refreshes `mise.lock` and fixes new findings in workflow files rather than ignoring them. |
+| oasdiff | Native mise manager (`mise.toml`, `github:` backend) | Developer refreshes `mise.lock`, reads the release notes for changed check IDs or levels, and re-runs `npm run check`; a finding is a contract decision, not something to exclude. |
 | mise | Native GitHub Actions manager (`jdx/mise-action` `version`/`sha256` inputs) | Renovate proposes the version and checksum together; developer checks release notes and `min_version` compatibility. |
 | oapi-codegen | `api/Makefile` regex against official GitHub releases | Regenerate Go output, migrate behavior and validate contracts. |
 | openapi-typescript / Playwright | Native npm manager | Package and lockfile agree; generator drift or Playwright E2E checks must pass. |
