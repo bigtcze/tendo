@@ -25,7 +25,7 @@ A pull request is merged only when all of these hold:
 
 ## Set up and run the checks
 
-The [development and tests guide](docs/development/testing.md) describes the pinned toolchain (Go, Node.js and sqlc through [mise](https://mise.jdx.dev), checksum-verified) and the dedicated PostgreSQL 18 test service you need to provide. Then run the complete gate:
+The [development and tests guide](docs/development/testing.md) describes the pinned toolchain (Go, Node.js and sqlc through [mise](https://mise.jdx.dev), checksum-verified) and the dedicated PostgreSQL 19 test service you need to provide. Then run the complete gate:
 
 ```sh
 mise run verify

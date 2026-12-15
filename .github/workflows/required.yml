@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18.6-bookworm
+        image: postgres:19.0-bookworm
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -111,7 +111,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/toolchain
-      - name: Install native PostgreSQL 18 client
+      - name: Install native PostgreSQL 19 client
         shell: bash
         run: |
           set -euo pipefail
@@ -122,13 +122,13 @@ jobs:
           . /etc/os-release
           echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-18
+          sudo apt-get install -y postgresql-client-19
           psql_version=$(psql --version)
-          if [[ ! "$psql_version" =~ PostgreSQL\)\ 18([.]|$) ]]; then
-            printf 'PostgreSQL client major 18 is required; found %s\n' "$psql_version" >&2
+          if [[ ! "$psql_version" =~ PostgreSQL\)\ 19([.]|$) ]]; then
+            printf 'PostgreSQL client major 19 is required; found %s\n' "$psql_version" >&2
             exit 1
           fi
-      - name: Bootstrap PostgreSQL 18 integration service
+      - name: Bootstrap PostgreSQL 19 integration service
         shell: bash
         run: |
           set -euo pipefail
@@ -137,7 +137,7 @@ jobs:
             if pg_isready -h 127.0.0.1 -U postgres -d postgres; then ready=1; break; fi
             sleep 1
           done
-          if (( ready == 0 )); then echo 'PostgreSQL 18 service did not become ready' >&2; exit 1; fi
+          if (( ready == 0 )); then echo 'PostgreSQL 19 service did not become ready' >&2; exit 1; fi
           PGPASSWORD=ci-postgres-password psql "$TENDO_TEST_POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$ BEGIN
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='tendo') THEN
@@ -176,7 +176,7 @@ jobs:
             browsers: chromium firefox webkit
     services:
       postgres:
-        image: postgres:18.6-bookworm
+        image: postgres:19.0-bookworm
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -191,7 +191,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/toolchain
-      - name: Install native PostgreSQL 18 client
+      - name: Install native PostgreSQL 19 client
         timeout-minutes: 3
         shell: bash
         run: |
@@ -203,13 +203,13 @@ jobs:
           . /etc/os-release
           echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-18
+          sudo apt-get install -y postgresql-client-19
           psql_version=$(psql --version)
-          if [[ ! "$psql_version" =~ PostgreSQL\)\ 18([.]|$) ]]; then
-            printf 'PostgreSQL client major 18 is required; found %s\n' "$psql_version" >&2
+          if [[ ! "$psql_version" =~ PostgreSQL\)\ 19([.]|$) ]]; then
+            printf 'PostgreSQL client major 19 is required; found %s\n' "$psql_version" >&2
             exit 1
           fi
-      - name: Bootstrap PostgreSQL 18 E2E service
+      - name: Bootstrap PostgreSQL 19 E2E service
         shell: bash
         run: |
           set -euo pipefail
@@ -218,7 +218,7 @@ jobs:
             if pg_isready -h 127.0.0.1 -U postgres -d postgres; then ready=1; break; fi
             sleep 1
           done
-          if (( ready == 0 )); then echo 'PostgreSQL 18 service did not become ready' >&2; exit 1; fi
+          if (( ready == 0 )); then echo 'PostgreSQL 19 service did not become ready' >&2; exit 1; fi
           PGPASSWORD=ci-postgres-password psql "$TENDO_TEST_POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$ BEGIN
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='tendo') THEN
@@ -261,7 +261,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18.6-bookworm
+        image: postgres:19.0-bookworm
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -277,7 +277,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/toolchain
-      - name: Install native PostgreSQL 18 client
+      - name: Install native PostgreSQL 19 client
         timeout-minutes: 3
         shell: bash
         run: |
@@ -289,9 +289,9 @@ jobs:
           . /etc/os-release
           echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-18
-          [[ "$(psql --version)" =~ PostgreSQL\)\ 18([.]|$) ]]
-      - name: Bootstrap PostgreSQL 18 visual service
+          sudo apt-get install -y postgresql-client-19
+          [[ "$(psql --version)" =~ PostgreSQL\)\ 19([.]|$) ]]
+      - name: Bootstrap PostgreSQL 19 visual service
         shell: bash
         run: |
           set -euo pipefail

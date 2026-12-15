@@ -99,7 +99,7 @@ Use this after losing a server, or when moving Tendo to another one. The target 
 
 To keep the old installation's data volume untouched while you check the restore on the same machine, give the new installation its own Compose project name, for example `docker compose -p tendo-restored …` in every command above. Stop the old app first, so both installations never use the same port.
 
-Restore with the same PostgreSQL image version that `compose.yaml` uses for your Tendo release. PostgreSQL cannot restore into an older major version.
+Restore with the same PostgreSQL image version that `compose.yaml` uses for your Tendo release, or a newer one. PostgreSQL cannot restore into an older major version: a dump taken on a PostgreSQL 19 release cannot be restored into a release that runs PostgreSQL 18. A dump taken on PostgreSQL 18 restores into PostgreSQL 19, which is how [updating from PostgreSQL 18 to 19](update.md#updating-from-postgresql-18-to-19) works.
 
 ## Test a backup without touching your installation
 

@@ -435,7 +435,7 @@ func lockDiscardableAccount(ctx context.Context, tx pgx.Tx, userValue, issuer, w
 }
 
 // isStillReferenced covers both the deleting-side FK failure (23503) and
-// PostgreSQL 18's ON DELETE RESTRICT restrict_violation (23001). Both mean the
+// PostgreSQL's ON DELETE RESTRICT restrict_violation (23001). Both mean the
 // account row is still referenced and must not be discarded.
 func isStillReferenced(err error) bool {
 	var pg *pgconn.PgError

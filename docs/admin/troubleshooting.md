@@ -15,6 +15,16 @@ The deployment has exactly two services, `postgres` and `app`; there is no `migr
 - **The port is already allocated:** choose a free `TENDO_HOST_PORT` in `.env`. If you use the local `http://localhost:…` address, change the port in `TENDO_PUBLIC_URL` too. Then run `docker compose up -d --wait`.
 - **PostgreSQL is unhealthy or exits:** read `docker compose logs --tail 50 postgres`. Keep the data volume while you investigate; never use `docker compose down --volumes` as a repair step.
 
+## PostgreSQL refuses to start after the update
+
+`docker compose logs --tail 50 postgres` shows `in 18+, these Docker images are configured to store database data in a format which is compatible with "pg_ctlcluster"` followed by `there appears to be PostgreSQL data in`. The release you started runs PostgreSQL 19, but the volume still holds PostgreSQL 18 data. PostgreSQL stops without changing anything, so the app never starts.
+
+Do not run `docker compose down --volumes`, and do not delete or move files by hand. The refusal changed nothing, so the PostgreSQL 18 data is intact:
+
+1. Stop the stack: `docker compose stop`.
+2. Restore the previous release's `compose.yaml` (`download/<previous tag>`, as in [Update](update.md#update) step 2). Set `TENDO_VERSION` in `.env` to that release's exact tag, for example `v5.0.0`, not `latest`, then run `docker compose up -d --wait`. PostgreSQL 18 starts on its untouched data. The empty PostgreSQL 19 directory that the refusal may have left in the volume is ignored by PostgreSQL 18.
+3. Follow [Updating from PostgreSQL 18 to 19](update.md#updating-from-postgresql-18-to-19) from its step 1, with the new release's `compose.yaml`. Take a new backup there: an older dump is not the state of your data now.
+
 ## The app keeps restarting
 
 `docker compose ps -a` shows `app` as `Restarting`. Find the reason in `docker compose logs --tail 20 app`:

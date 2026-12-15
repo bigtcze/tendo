@@ -112,8 +112,8 @@ class Service:
         if self.conn["dbname"] != "postgres":
             raise RuntimeError("admin URL must connect to the dedicated test service's postgres maintenance database, not an application database")
         version = self.run("SHOW server_version_num", tuples=True)
-        if int(version) // 10000 != 18:
-            raise RuntimeError(f"dedicated PostgreSQL 18 test service required; server_version_num={version}")
+        if int(version) // 10000 != 19:
+            raise RuntimeError(f"dedicated PostgreSQL 19 test service required; server_version_num={version}")
         self.validate_runtime_role("tendo")
         suffix = secrets.token_hex(10)
         self.migrator, self.runtime, self.database = f"tendo_m_{suffix}", f"tendo_r_{suffix}", f"tendo_db_{suffix}"

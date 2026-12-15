@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-: "${TENDO_TEST_POSTGRES_ADMIN_URL:?Set TENDO_TEST_POSTGRES_ADMIN_URL to the dedicated PostgreSQL 18 service}"
+: "${TENDO_TEST_POSTGRES_ADMIN_URL:?Set TENDO_TEST_POSTGRES_ADMIN_URL to the dedicated PostgreSQL 19 service}"
 : "${TENDO_TEST_CLOCK_ACK:=isolated-e2e-only}"
 if [[ "$TENDO_TEST_CLOCK_ACK" != isolated-e2e-only ]]; then
   printf 'TENDO_TEST_CLOCK_ACK must be isolated-e2e-only\n' >&2

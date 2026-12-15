@@ -2,6 +2,10 @@
 # Prove a published release installation upgrades in place to this checkout without losing data.
 # TENDO_UPGRADE_FROM selects the published source release (default v1.0.0) from scripts/upgrade-sources.tsv;
 # required CI runs the ci=required source, release qualification runs every listed source.
+# Every listed source ships PostgreSQL 18 and this checkout runs PostgreSQL 19, so the upgrade follows the
+# documented major-version path (docs/admin/update.md): dump on the source release, keep its data files in the
+# volume, and restore the dump into a fresh PostgreSQL 19 cluster before the app migrates. The smoke then proves
+# the documented way back to the source release's data.
 set -Eeuo pipefail
 umask 077
 
@@ -502,9 +506,52 @@ snapshot_recurrence "${compose_source[@]}" >"$temp_dir/recurrence-before.txt"
 declare -A recurrence_item
 while IFS=$'\t' read -r recurrence_name recurrence_id; do recurrence_item[$recurrence_name]=$recurrence_id; done <"$temp_dir/recurrence.tsv"
 
-# Reuse the same Postgres service/volume. The checkout app bootstraps the role and schema
-# itself; --remove-orphans deletes the source release's one-shot migrate container.
+# Fail-closed refusal: the checkout PostgreSQL 19 must refuse the untouched 18 data and leave it in place.
+# Bounded by timeout: a 19 server that starts instead of refusing would never exit on its own.
+refuse_untouched_18() {
+  local rc=0 refusal
+  refusal=$(timeout 120 "${compose_build[@]}" run --rm --no-deps -T postgres 2>&1) || rc=$?
+  if (( rc == 124 )); then
+    "${compose_build[@]}" down --remove-orphans >/dev/null 2>&1 || true
+    printf 'PostgreSQL 19 neither refused nor exited within 120 s on the 18 data\n' >&2
+    exit 1
+  fi
+  (( rc != 0 )) || { printf 'PostgreSQL 19 started on untouched PostgreSQL 18 data\n' >&2; exit 1; }
+  grep -q 'there appears to be PostgreSQL data in' <<<"$refusal" || { printf 'PostgreSQL 19 refused the 18 data with an unexpected error: %s\n' "$refusal" >&2; exit 1; }
+  "${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'test -s /var/lib/postgresql/18/docker/PG_VERSION'
+}
+
+# Documented PostgreSQL 18 -> 19 path (docs/admin/update.md, troubleshooting): stop PostgreSQL, prove the refusal
+# on the untouched 18 data, then restart the source release on that data (the same recovery an operator runs).
+"${compose_source[@]}" stop
+refuse_untouched_18
+TENDO_VERSION=$source_version "${compose_source[@]}" up -d --wait --wait-timeout 240
+wait_ready
+# Restarting the source stack must not have moved the data the snapshots describe.
+snapshot_counts "${compose_source[@]}" >"$temp_dir/counts-recovered.txt"
+cmp -s "$temp_dir/counts-before.txt" "$temp_dir/counts-recovered.txt" || { diff -u "$temp_dir/counts-before.txt" "$temp_dir/counts-recovered.txt" >&2 || true; printf 'Restarting %s changed table row counts before the backup\n' "$source_version" >&2; exit 1; }
+snapshot_ledger "${compose_source[@]}" >"$temp_dir/ledger-recovered.txt"
+cmp -s "$temp_dir/ledger-before.txt" "$temp_dir/ledger-recovered.txt" || { printf 'Restarting %s changed the migration ledger before the backup\n' "$source_version" >&2; exit 1; }
+# Step 1 of the documented path, on the restarted source release, under a new name that is never overwritten.
+dump="$temp_dir/tendo-before-postgres-19.dump"
+test ! -e "$dump"
+"${compose_source[@]}" stop app
+"${compose_source[@]}" exec -T postgres pg_dump -U postgres -d tendo --format=custom >"$dump"
+test -s "$dump"
+"${compose_source[@]}" stop
+# Step 3 of the documented path: move the 18 files aside in one command; mv -T fails rather than nesting.
+"${compose_source[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'mv -T /var/lib/postgresql/18/docker /var/lib/postgresql/18/docker-before-19'
+"${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'test ! -e /var/lib/postgresql/18/docker && test -s /var/lib/postgresql/18/docker-before-19/PG_VERSION'
+# Fresh, empty PostgreSQL 19 cluster on the same volume; restore the dump into it before the app migrates.
 unset TENDO_VERSION
+"${compose_build[@]}" up -d --wait --wait-timeout 240 postgres
+empty=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")
+[[ "$empty" == 0 ]] || { printf 'PostgreSQL 19 database is not empty before the restore: %s tables\n' "$empty" >&2; exit 1; }
+"${compose_build[@]}" run -T --rm --no-deps --build app ensure-role
+"${compose_build[@]}" exec -T postgres pg_restore --exit-on-error --single-transaction -U postgres -d tendo <"$dump"
+
+# The checkout app bootstraps the role and schema
+# itself; --remove-orphans deletes the source release's one-shot migrate container.
 "${compose_build[@]}" up -d --build --wait --wait-timeout 240 --remove-orphans
 wait_ready
 published=$("${compose_build[@]}" port app 8080)
@@ -653,4 +700,24 @@ api exercise
 # Accounts created after the upgrade (exercise) get their default policy row from the trigger.
 mcp_policy_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1")
 [[ "$mcp_policy_after" == "0" ]] || { printf 'Migration 032: %s accounts lack exactly one default MCP policy row after exercise\n' "$mcp_policy_after" >&2; exit 1; }
+# Documented way back (docs/admin/update.md): stop the checkout stack, keep the volume, move the PostgreSQL 18
+# files back, and start the source release's PostgreSQL. Its tables must equal the pre-upgrade snapshot.
+"${compose_build[@]}" down
+# One command, same as docs/admin/update.md: the 19 cluster is moved out of the */docker pattern before the 18 files return.
+"${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'if [ -e /var/lib/postgresql/19/docker ]; then mv -T /var/lib/postgresql/19/docker /var/lib/postgresql/19/docker-rolled-back; fi && mv -T /var/lib/postgresql/18/docker-before-19 /var/lib/postgresql/18/docker'
+TENDO_VERSION=$source_version "${compose_source[@]}" up -d --wait --wait-timeout 240
+wait_ready
+snapshot_counts "${compose_source[@]}" >"$temp_dir/counts-rolled-back.txt"
+if ! cmp -s "$temp_dir/counts-before.txt" "$temp_dir/counts-rolled-back.txt"; then
+  diff -u "$temp_dir/counts-before.txt" "$temp_dir/counts-rolled-back.txt" >&2 || true
+  printf 'Rolling back to %s did not restore its table row counts\n' "$source_version" >&2
+  exit 1
+fi
+snapshot_ledger "${compose_source[@]}" >"$temp_dir/ledger-rolled-back.txt"
+cmp -s "$temp_dir/ledger-before.txt" "$temp_dir/ledger-rolled-back.txt" || { printf 'Rolling back to %s did not restore its migration ledger\n' "$source_version" >&2; exit 1; }
+"${compose_source[@]}" stop
+# The retry must refuse again: the 19 cluster was moved aside, so a later 19 start cannot skip the check and serve stale data.
+"${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'test ! -e /var/lib/postgresql/19/docker/PG_VERSION'
+refuse_untouched_18
+printf 'Rolled back to %s: %s table row counts and the migration ledger match the pre-upgrade snapshot; a retried 19 start refuses again.\n' "$source_version" "$(wc -l <"$temp_dir/counts-before.txt")"
 printf 'Published %s in-place upgrade smoke passed.\n' "$source_version"
