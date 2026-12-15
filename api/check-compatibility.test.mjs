@@ -40,8 +40,8 @@ function oasdiffBreaks(baseFile, revisionFile) {
 }
 
 // oasdiff 1.43.0 covers response-header format, type and bounds, and parameter
-// top-level pattern, format and bounds. The custom checks below cover what its
-// coverage map waives or its probes showed it misses, and nothing else:
+// top-level enum, type, format, pattern and bounds. The custom checks below cover
+// what its coverage map waives or its probes showed it misses, and nothing else:
 // - response headers: `pattern` and `const` changes (waived), and enum values
 //   lost or the enum lifted (not reported);
 // - request parameters: `const` set or changed (waived);
@@ -51,10 +51,9 @@ const upperBounds = ['maxLength', 'maximum', 'exclusiveMaximum', 'maxItems']
 const lowerBounds = ['minLength', 'minimum', 'exclusiveMinimum', 'minItems']
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-// constraintBreaks returns one line per lost constraint on one schema pair.
-// For parameters and items, loosening (removing a pattern or const, widening a
-// bound) is never a break. A response header's pattern or const may not change
-// in any way, so removing one is a break.
+// constraintBreaks returns one line per break on one schema pair. Removing a
+// pattern or const, or widening a bound, is not a break for parameters or items.
+// Any changed pattern or const is reported, including on a response header.
 function constraintBreaks({ where, kind, base, cur }) {
   const breaks = []
   if (kind === 'header') {
@@ -67,14 +66,14 @@ function constraintBreaks({ where, kind, base, cur }) {
     }
     return breaks
   }
-  const tightened = (b, c) => c !== undefined && !same(c, b)
+  const setOrChanged = (b, c) => c !== undefined && !same(c, b)
   if (kind === 'parameter') {
-    if (tightened(base.const, cur.const)) breaks.push(`${where}: const changed`)
+    if (setOrChanged(base.const, cur.const)) breaks.push(`${where}: const changed`)
     return breaks
   }
   // kind === 'items': the items schema of an array parameter.
-  if (tightened(base.pattern, cur.pattern)) breaks.push(`${where}: pattern changed`)
-  if (tightened(base.const, cur.const)) breaks.push(`${where}: const changed`)
+  if (setOrChanged(base.pattern, cur.pattern)) breaks.push(`${where}: pattern changed`)
+  if (setOrChanged(base.const, cur.const)) breaks.push(`${where}: const changed`)
   for (const keyword of upperBounds) {
     if (cur[keyword] !== undefined && (base[keyword] === undefined || cur[keyword] < base[keyword])) breaks.push(`${where}: ${keyword} tightened`)
   }
@@ -189,8 +188,12 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'optional-response-header-removed': doc => { delete findOp(doc, 'getItem').responses['200'].headers.ETag },
     'response 200 header ETag: pattern changed': doc => { findOp(doc, 'getItem').responses['200'].headers.ETag = { schema: { type: 'string', pattern: '^W/".*"$' } } },
     'header ETag: enum value': doc => { doc.paths['/api/v1/auth/setup'].get.responses['200'].headers.ETag.schema.enum = ['"setup-v1-complete"'] },
+    'header ETag: enum lifted': doc => { delete doc.paths['/api/v1/auth/setup'].get.responses['200'].headers.ETag.schema.enum },
+    'response 200 header Cache-Control: const changed': doc => { findOp(doc, 'getItem').responses['200'].headers['Cache-Control'] = { schema: { type: 'string', const: 'private' } } },
     'parameter query id items: pattern changed': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.pattern = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     'parameter query id items: maxLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.maxLength = 3 },
+    'parameter query id items: const changed': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.const = '00000000-0000-0000-0000-000000000000' },
+    'parameter query id items: minLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.minLength = 40 },
     'parameter query cursor: const changed': doc => { doc.components.parameters.Cursor.schema.const = 'x' },
     'request-parameter-max-decreased': doc => { doc.components.parameters.Limit.schema.maximum = 10 },
     'request-property-max-length-set': doc => { schemas(doc).CreateSubjectRequest.properties.name.maxLength = 10 },
@@ -210,8 +213,9 @@ test('the compatibility checks report each kind of breaking change', async () =>
 })
 
 // Edits that keep existing clients working must not be reported: a reworded
-// description, a header name in another case, and additive response fields and
-// enum values (Tendo policy: additive response changes are accepted).
+// description, a header name in another case, additive response fields and enum
+// values (Tendo policy: additive response changes are accepted), and loosening a
+// parameter (removing an items pattern, raising a maximum).
 test('the compatibility checks do not report harmless or additive edits', async () => {
   const edited = structuredClone(current)
   edited.components.securitySchemes.SessionCookie.description = 'Reworded.'
@@ -220,6 +224,9 @@ test('the compatibility checks do not report harmless or additive edits', async 
   delete etag.ETag
   edited.components.schemas.WorkflowState.enum.push('archived')
   edited.components.schemas.Session.properties.extra = { type: 'string', description: 'Additive.' }
+  const listSubjects = Object.values(edited.paths).map(pathItem => pathItem.get).find(get => get?.operationId === 'listSubjects')
+  delete listSubjects.parameters.find(parameter => parameter.name === 'id').schema.items.pattern
+  edited.components.parameters.Limit.schema.maximum = 500
   const file = path.join(scratch, 'harmless.yaml')
   await writeFile(file, stringify(edited))
   assert.deepEqual(compatibilityBreaks(contractFile, current, file, edited), [])
