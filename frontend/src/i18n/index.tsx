@@ -8,12 +8,13 @@ import type Resources from './resources';
 export type Locale = 'en' | 'cs';
 /** i18next's plural suffixes; a raw suffixed key is a catalog entry, never a key a caller names. */
 type PluralSuffix = '_zero' | '_one' | '_two' | '_few' | '_many' | '_other';
-/** Every translation key a caller can name. Plural families are named by their base key, e.g. `items.group.count`. */
+/**
+ * Every translation key a caller can pass around as a value. Plural families exist in the catalog only as suffixed keys,
+ * so they are not MessageKeys: they are read through literal `t()` calls with `count`, which i18next's own typing checks.
+ */
 export type MessageKey = Exclude<keyof Resources['en'], `${string}${PluralSuffix}`>;
-/** The English text of a key, as the generated literal type holds it (`'{{login}} was removed.'`). A plural family is
- * named by its base key, so its text is its `_other` form: every form names the same variables, which the Vitest sync
- * test already requires. */
-type EnglishText<K extends MessageKey> = K extends keyof Resources['en'] ? Resources['en'][K] : Resources['en'][`${K}_other` & keyof Resources['en']];
+/** The English text of a key, as the generated literal type holds it (`'{{login}} was removed.'`). */
+type EnglishText<K extends MessageKey> = Resources['en'][K];
 type Placeholders<S> = S extends `${string}{{${infer Name}}}${infer Rest}` ? Name | Placeholders<Rest> : never;
 /**
  * The keys whose English text has no `{{…}}` placeholder, so a caller may name them with no params. A label, status or
@@ -87,21 +88,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * The one place `t` is called with a key that is only a union at runtime. `t`'s overloads cannot take a union of keys, so
- * the cast is here, and each caller's key and values are checked by its own parameter type.
+ * Translates a key with values, for `Fill` and `translateKey`, whose own signatures check the key and its values. This is
+ * the one place `t` is called with a key that is only a union at runtime.
  */
-function callT(t: Translate, key: string, options?: Record<string, string>): string {
+export function translateMarked(t: Translate, key: MessageKey, values?: Record<string, string>): string {
   // Justified cast: `t`'s overloads cannot accept a runtime key union; the callers' parameter types check key and values.
   const translate = t as unknown as (key: string, options?: Record<string, string>) => string;
-  return translate(key, options);
+  return translate(key, values);
 }
 
 /** Translates a message chosen at runtime: a plain key, or a key with its params (checked per key by `KeyedMessage`). */
 export function translateKey(t: Translate, message: KeyedMessage | PlainKey): string {
-  return typeof message === 'string' ? callT(t, message) : callT(t, message.key, message.params);
-}
-
-/** Translates a key with its values as markers, for `Fill`. `Fill`'s signature checks the key and its values. */
-export function translateMarked<K extends MessageKey>(t: Translate, key: K, values: Record<string, string>): string {
-  return callT(t, key, values);
+  return typeof message === 'string' ? translateMarked(t, message) : translateMarked(t, message.key, message.params);
 }
