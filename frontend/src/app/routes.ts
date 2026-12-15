@@ -26,12 +26,16 @@ export type Route =
 const UUID = /^[0-9a-f-]{36}$/i;
 const isUuid = (value: string | undefined): value is string => value !== undefined && UUID.test(value);
 
+/** A route's id is its screen kind, so an id outside the kind union does not compile. `invalidItem` is not a route. */
+type RouteId = Exclude<Route['kind'], 'invalidItem'>;
+type AppRoute = RouteObject & { id: RouteId };
+
 /**
  * The address table. Each entry is a React Router pattern; the screen it shows is named by its `id`. Patterns that
  * need an identifier match any segment and let the screen decide: a malformed identifier is `invalidItem` for an item
  * and simply not a page for an installation target, exactly as before. The catch-all keeps every other address out.
  */
-const APP_ROUTES: RouteObject[] = [
+const APP_ROUTES: AppRoute[] = [
   { id: 'home', path: '/', caseSensitive: true },
   { id: 'people', path: PEOPLE_PATH, caseSensitive: true },
   { id: 'members', path: MEMBERS_PATH, caseSensitive: true },
@@ -51,14 +55,6 @@ const APP_ROUTES: RouteObject[] = [
   { id: 'notFound', path: '*' },
 ];
 
-/** Pages whose id is also their screen kind; the parameterised entries are mapped separately below. */
-const PLAIN_KINDS = [
-  'home', 'people', 'members', 'invite', 'resetPassword', 'login', 'connect', 'account', 'admin', 'allItems',
-  'adminHouseholds', 'adminAccounts', 'adminAiApps',
-] as const;
-type PlainKind = (typeof PLAIN_KINDS)[number];
-const isPlainKind = (id: string | undefined): id is PlainKind => (PLAIN_KINDS as readonly string[]).includes(id ?? '');
-
 /**
  * An encoded address is never a page: the matcher decodes every segment, static ones too, so `/%70eople` would match
  * a page the raw address never named. Its only meaning is an item id, and an encoded id is not the id the address
@@ -70,11 +66,9 @@ function encodedAddress(pathname: string): Route {
 }
 
 /**
- * The screen an address shows, from the first matching pattern; React Router does the segment matching.
- *
- * Identifiers are gated on the raw address segment, not the decoded one the matcher returns: an encoded identifier
- * (`%30…`) is not the identifier the address names, so it is not a page, exactly as before the router. The raw-path
- * pre-checks above exist for that same exact parity with the previous parser.
+ * The screen an address shows, from the first matching pattern; React Router does the segment matching. The `%` check
+ * above leaves the matcher nothing to decode: each parameter is the segment as typed, so an encoded identifier
+ * (`%30…`) never reaches the gate as a page.
  */
 export function routeForPath(pathname: string): Route {
   // Only `/items/` (an empty item segment) is an invalid item; any other trailing slash is not an address of a page.
@@ -82,14 +76,15 @@ export function routeForPath(pathname: string): Route {
   if (pathname !== '/' && pathname.endsWith('/')) return { kind: 'notFound' };
   if (pathname.includes('%')) return encodedAddress(pathname);
   const match = matchRoutes(APP_ROUTES, pathname)?.at(-1);
-  const id = match?.route.id;
-  // The raw text of the identifier segment: the matcher decodes parameters, so the gate reads the address as typed.
-  const raw = (position: number) => pathname.split('/')[position];
-  if (id === 'item') return isUuid(raw(2)) ? { kind: 'item', itemId: raw(2) } : { kind: 'invalidItem' };
-  if (id === 'adminHousehold' && isUuid(raw(3))) return { kind: 'adminHousehold', householdId: raw(3) };
-  if (id === 'adminAccountAiApps' && isUuid(raw(3))) return { kind: 'adminAccountAiApps', userId: raw(3) };
-  if (isPlainKind(id)) return { kind: id };
-  return { kind: 'notFound' };
+  if (!match) return { kind: 'notFound' };
+  const id = match.route.id;
+  const { itemId, householdId, userId } = match.params;
+  switch (id) {
+    case 'item': return isUuid(itemId) ? { kind: 'item', itemId } : { kind: 'invalidItem' };
+    case 'adminHousehold': return isUuid(householdId) ? { kind: 'adminHousehold', householdId } : { kind: 'notFound' };
+    case 'adminAccountAiApps': return isUuid(userId) ? { kind: 'adminAccountAiApps', userId } : { kind: 'notFound' };
+    default: return { kind: id };
+  }
 }
 
 /** The address of one account's AI apps. */
