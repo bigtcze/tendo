@@ -39,11 +39,15 @@ function oasdiffBreaks(baseFile, revisionFile) {
   return JSON.parse(stdout).filter(change => change.level >= oasdiffWarn).map(change => `${change.id}: ${change.text}`)
 }
 
-// oasdiff 1.43.0 covers response-header format, type and bounds, and parameter
-// top-level enum, type, format, pattern and bounds. The custom checks below cover
-// what its coverage map waives or its probes showed it misses, and nothing else:
+// oasdiff 1.43.0 covers top-level response-header format, type and bounds, and
+// top-level parameter enum, type, format, pattern and bounds. The custom checks
+// below cover what its coverage map waives or its probes showed it misses, and
+// nothing else:
 // - response headers: `pattern` and `const` changes (waived), and enum values
 //   lost or the enum lifted (not reported);
+// - nested response-header schemas (oneOf, anyOf and allOf branches and items,
+//   matched by index): a removed branch, a type the base did not allow or a
+//   dropped type, a bound loosened, and the header rules above (not reported);
 // - request parameters: `const` set or changed (waived);
 // - items of an array parameter: `pattern` and `const` set or changed, and
 //   bounds tightened or added (not reported).
@@ -56,7 +60,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // Any changed pattern or const is reported, including on a response header.
 function constraintBreaks({ where, kind, base, cur }) {
   const breaks = []
-  if (kind === 'header') {
+  if (kind === 'removed') return [`${where}: removed on the response`]
+  if (kind === 'header' || kind === 'nested') {
     for (const keyword of ['pattern', 'const']) {
       if (base[keyword] !== undefined && !same(cur[keyword], base[keyword])) breaks.push(`${where}: ${keyword} changed`)
     }
@@ -64,8 +69,22 @@ function constraintBreaks({ where, kind, base, cur }) {
     for (const value of base.enum ?? []) {
       if (cur.enum && !cur.enum.includes(value)) breaks.push(`${where}: enum value ${JSON.stringify(value)} removed`)
     }
-    return breaks
   }
+  if (kind === 'nested') {
+    // A response may not send a type or a bound the client did not allow before (old checker's response direction).
+    const types = schema => (schema.type === undefined ? null : new Set([schema.type].flat()))
+    const baseTypes = types(base)
+    const curTypes = types(cur)
+    if (baseTypes && !curTypes) breaks.push(`${where}: type widened from ${[...baseTypes]}`)
+    if (baseTypes && curTypes) for (const type of curTypes) if (!baseTypes.has(type)) breaks.push(`${where}: type may now be ${type}`)
+    for (const keyword of upperBounds) {
+      if (base[keyword] !== undefined && (cur[keyword] === undefined || cur[keyword] > base[keyword])) breaks.push(`${where}: ${keyword} loosened`)
+    }
+    for (const keyword of lowerBounds) {
+      if (base[keyword] !== undefined && (cur[keyword] === undefined || cur[keyword] < base[keyword])) breaks.push(`${where}: ${keyword} loosened`)
+    }
+  }
+  if (kind === 'header' || kind === 'nested') return breaks
   const setOrChanged = (b, c) => c !== undefined && !same(c, b)
   if (kind === 'parameter') {
     if (setOrChanged(base.const, cur.const)) breaks.push(`${where}: const changed`)
@@ -81,6 +100,34 @@ function constraintBreaks({ where, kind, base, cur }) {
     if (cur[keyword] !== undefined && (base[keyword] === undefined || cur[keyword] > base[keyword])) breaks.push(`${where}: ${keyword} tightened`)
   }
   return breaks
+}
+
+// nestedPairs yields the composed branches (oneOf, anyOf, allOf, matched by index)
+// and the items of a response-header schema, recursing into each. A branch the
+// current schema lacks is a break; the kind 'removed' carries no current schema.
+function* nestedPairs(base, cur, where, baseSchema, curSchema) {
+  for (const keyword of ['oneOf', 'anyOf', 'allOf']) {
+    for (const [index, rawBranch] of (baseSchema[keyword] ?? []).entries()) {
+      const label = `${where} ${keyword}[${index}]`
+      const baseBranch = resolve(base, rawBranch) ?? {}
+      const curBranch = resolve(cur, curSchema[keyword]?.[index])
+      if (!curBranch) {
+        yield { where: label, kind: 'removed', base: baseBranch }
+        continue
+      }
+      yield { where: label, kind: 'nested', base: baseBranch, cur: curBranch }
+      yield* nestedPairs(base, cur, label, baseBranch, curBranch)
+    }
+  }
+  if (baseSchema.items) {
+    const baseItems = resolve(base, baseSchema.items) ?? {}
+    const curItems = resolve(cur, curSchema.items)
+    if (!curItems) yield { where: `${where} items`, kind: 'removed', base: baseItems }
+    else {
+      yield { where: `${where} items`, kind: 'nested', base: baseItems, cur: curItems }
+      yield* nestedPairs(base, cur, `${where} items`, baseItems, curItems)
+    }
+  }
 }
 
 // constraintPairs is the one walker behind the custom checks. For each operation
@@ -104,7 +151,11 @@ function* constraintPairs(base, cur) {
         for (const [name, rawHeader] of Object.entries(baseResponse.headers ?? {})) {
           const curHeader = curHeaders.get(name.toLowerCase())
           if (!curHeader) continue
-          yield { where: `${op} response ${status} header ${name}`, kind: 'header', base: resolve(base, resolve(base, rawHeader)?.schema) ?? {}, cur: resolve(cur, resolve(cur, curHeader)?.schema) ?? {} }
+          const where = `${op} response ${status} header ${name}`
+          const baseSchema = resolve(base, resolve(base, rawHeader)?.schema) ?? {}
+          const curSchema = resolve(cur, resolve(cur, curHeader)?.schema) ?? {}
+          yield { where, kind: 'header', base: baseSchema, cur: curSchema }
+          yield* nestedPairs(base, cur, where, baseSchema, curSchema)
         }
       }
       const curParameters = operationParameters(cur, curPathItem, curOp)
@@ -190,6 +241,8 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'header ETag: enum value': doc => { doc.paths['/api/v1/auth/setup'].get.responses['200'].headers.ETag.schema.enum = ['"setup-v1-complete"'] },
     'header ETag: enum lifted': doc => { delete doc.paths['/api/v1/auth/setup'].get.responses['200'].headers.ETag.schema.enum },
     'header X-Request-ID: pattern changed': doc => { delete doc.components.headers.RequestId.schema.pattern },
+    'header Retry-After oneOf[1]: pattern changed': doc => { findOp(doc, 'startOidc').responses['429'].headers['Retry-After'].schema.oneOf[1].pattern = '^[0-9]{2}$' },
+    'header Set-Cookie items: type may now be integer': doc => { findOp(doc, 'completeOidcCallback').responses['303'].headers['Set-Cookie'].schema.items = { type: 'integer' } },
     'response 200 header Cache-Control: const changed': doc => { findOp(doc, 'getItem').responses['200'].headers['Cache-Control'] = { schema: { type: 'string', const: 'private' } } },
     'parameter query id items: pattern changed': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.pattern = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     'parameter query id items: maxLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.maxLength = 3 },
