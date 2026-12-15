@@ -534,8 +534,8 @@ describe('All items', () => {
     const form = await screen.findByRole('form', { name: 'Add an item' });
     expect(window.location.pathname + window.location.search).toBe('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
-    // No Add item request is carried in history: the router's own entry has no application state.
-    expect(window.history.state?.usr ?? null).toBeNull();
+    // No Add item request is carried in history: the router's own entry holds no application state (`usr` is null).
+    expect(window.history.state).toEqual({ usr: null, key: expect.any(String), idx: expect.any(Number) });
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Add an item' })).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add item' })).toHaveFocus());

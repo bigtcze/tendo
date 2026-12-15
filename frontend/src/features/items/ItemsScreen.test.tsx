@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -381,7 +382,7 @@ describe('item creation', () => {
     const baseB = '/api/v1/households/household-b';
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), ...itemRoutes(baseB, [item({ id: 'b-1', title: 'Household B row' })]), [subjectList]: (request) => request.query.has('id') ? json(200, { items: [subject], nextCursor: null }) : deferred, [memberList]: memberPage(), [`GET ${baseB}`]: json(200, householdB), [`GET ${baseB}/subjects`]: json(200, { items: [], nextCursor: null }), [`GET ${baseB}/members`]: memberPage() });
     const signedOut = vi.fn();
-    const home = (householdId: string) => <I18nProvider><HouseholdDataProvider householdId={householdId} onSignedOut={signedOut}><HomeScreen session={{ ...session(), defaultHouseholdId: householdId }} onSignedOut={signedOut} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} /></HouseholdDataProvider></I18nProvider>;
+    const home = (householdId: string) => <MemoryRouter><I18nProvider><HouseholdDataProvider householdId={householdId} onSignedOut={signedOut}><HomeScreen session={{ ...session(), defaultHouseholdId: householdId }} onSignedOut={signedOut} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} /></HouseholdDataProvider></I18nProvider></MemoryRouter>;
     const view = render(home(HOUSEHOLD_ID));
     await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`).filter((request) => !request.query.has('id'))).toHaveLength(1));
@@ -506,11 +507,11 @@ describe('item creation', () => {
       let subjectCalls = 0;
       const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: () => ++subjectCalls <= 2 ? deferred : json(200, { items: [subject], nextCursor: null }), [memberList]: memberPage(), 'GET /api/v1/auth/setup': json(200, { required: false }) });
       const signedOut = vi.fn();
-      const view = render(<I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider>);
+      const view = render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider></MemoryRouter>);
       await screen.findByText('Renew passport');
       await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(2));
       view.unmount();
-      render(<I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider>);
+      render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider></MemoryRouter>);
       await screen.findByText('Anna');
       await act(async () => release(result));
       expect(screen.queryByText('Obsolete labels')).not.toBeInTheDocument();
@@ -538,7 +539,7 @@ describe('item creation', () => {
           [memberList]: () => { if (target !== 'members' || ++memberCalls === 1) return memberPage(); unmountLater(); return json(401); },
         });
         const lateSignOut = vi.fn();
-        views.push(render(<I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={() => { if (!mounted) lateSignOut(); }} /></I18nProvider>));
+        views.push(render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={() => { if (!mounted) lateSignOut(); }} /></I18nProvider></MemoryRouter>));
         await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
         await waitFor(() => expect(mounted).toBe(false));
         await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -553,7 +554,7 @@ describe('item creation', () => {
     const deferred = new Promise<Response>((resolve) => { release = resolve; });
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: () => deferred, [memberList]: memberPage(), 'GET /api/v1/auth/setup': json(200, { required: false }) });
     const signedOut = vi.fn();
-    render(<I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider>);
+    render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider></MemoryRouter>);
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(2));
     cleanup();
     await act(async () => { release(json(401)); });

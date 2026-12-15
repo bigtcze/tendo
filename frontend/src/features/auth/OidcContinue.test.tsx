@@ -258,6 +258,22 @@ describe('signed-in OIDC notices', () => {
     expect(await screen.findByText(en['home.notice.invitationInvalid'], { exact: true })).toBeVisible();
   });
 
+  it('stays on the screen the reader moves to after the notice fragment was consumed', async () => {
+    window.history.replaceState(null, '', '/#oidcNotice=invitation_accepted');
+    installFakeServer({ ...signedInHome, ...provider, [`GET /api/v1/households/${HOUSEHOLD_ID}/members`]: json(200, { items: [], nextCursor: null }) });
+    renderApp();
+    expect(await screen.findByText(en['home.notice.invitationAccepted'], { exact: true })).toBeVisible();
+    expect(window.location.pathname).toBe('/');
+    const nav = await screen.findByRole('navigation', { name: en['nav.label'] });
+    await userEvent.click(within(nav).getByRole('link', { name: 'Household members' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
+    expect(window.location.pathname).toBe('/members');
+    // The scrub ran once for the entry that carried the fragment; a later move is not bounced back to Home.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(window.location.pathname).toBe('/members');
+    expect(screen.getByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
+  });
+
   it('ignores an unknown notice value and leaves the URL untouched', async () => {
     window.history.replaceState(null, '', '/#oidcNotice=something_else');
     installFakeServer({ ...signedInHome, ...provider });

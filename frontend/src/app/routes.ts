@@ -32,23 +32,23 @@ const isUuid = (value: string | undefined): value is string => value !== undefin
  * and simply not a page for an installation target, exactly as before. The catch-all keeps every other address out.
  */
 const APP_ROUTES: RouteObject[] = [
-  { id: 'home', path: '/' },
-  { id: 'people', path: PEOPLE_PATH },
-  { id: 'members', path: MEMBERS_PATH },
-  { id: 'invite', path: INVITE_PATH },
-  { id: 'resetPassword', path: RESET_PASSWORD_PATH },
-  { id: 'login', path: LOGIN_PATH },
-  { id: 'connect', path: CONNECT_PATH },
-  { id: 'account', path: ACCOUNT_PATH },
-  { id: 'admin', path: ADMIN_PATH },
-  { id: 'allItems', path: '/items' },
-  { id: 'item', path: '/items/:itemId' },
-  { id: 'adminHouseholds', path: ADMIN_HOUSEHOLDS_PATH },
-  { id: 'adminHousehold', path: `${ADMIN_HOUSEHOLDS_PATH}/:householdId` },
-  { id: 'adminAccounts', path: ADMIN_ACCOUNTS_PATH },
-  { id: 'adminAccountAiApps', path: `${ADMIN_ACCOUNTS_PATH}/:userId/ai-apps` },
-  { id: 'adminAiApps', path: ADMIN_AI_APPS_PATH },
-  { id: 'notFound', path: '*' },
+  { id: 'home', path: '/', caseSensitive: true },
+  { id: 'people', path: PEOPLE_PATH, caseSensitive: true },
+  { id: 'members', path: MEMBERS_PATH, caseSensitive: true },
+  { id: 'invite', path: INVITE_PATH, caseSensitive: true },
+  { id: 'resetPassword', path: RESET_PASSWORD_PATH, caseSensitive: true },
+  { id: 'login', path: LOGIN_PATH, caseSensitive: true },
+  { id: 'connect', path: CONNECT_PATH, caseSensitive: true },
+  { id: 'account', path: ACCOUNT_PATH, caseSensitive: true },
+  { id: 'admin', path: ADMIN_PATH, caseSensitive: true },
+  { id: 'allItems', path: '/items', caseSensitive: true },
+  { id: 'item', path: '/items/:itemId', caseSensitive: true },
+  { id: 'adminHouseholds', path: ADMIN_HOUSEHOLDS_PATH, caseSensitive: true },
+  { id: 'adminHousehold', path: `${ADMIN_HOUSEHOLDS_PATH}/:householdId`, caseSensitive: true },
+  { id: 'adminAccounts', path: ADMIN_ACCOUNTS_PATH, caseSensitive: true },
+  { id: 'adminAccountAiApps', path: `${ADMIN_ACCOUNTS_PATH}/:userId/ai-apps`, caseSensitive: true },
+  { id: 'adminAiApps', path: ADMIN_AI_APPS_PATH, caseSensitive: true },
+  { id: 'notFound', path: '*', caseSensitive: true },
 ];
 
 /** Pages whose id is also their screen kind; the parameterised entries are mapped separately below. */
@@ -59,16 +59,23 @@ const PLAIN_KINDS = [
 type PlainKind = (typeof PLAIN_KINDS)[number];
 const isPlainKind = (id: string | undefined): id is PlainKind => (PLAIN_KINDS as readonly string[]).includes(id ?? '');
 
-/** The screen an address shows, from the first matching pattern; React Router does the segment matching. */
+/**
+ * The screen an address shows, from the first matching pattern; React Router does the segment matching.
+ *
+ * Identifiers are gated on the raw address segment, not the decoded one the matcher returns: an encoded identifier
+ * (`%30…`) is not the identifier the address names, so it is not a page, exactly as before the router.
+ */
 export function routeForPath(pathname: string): Route {
-  // The matcher ignores a trailing slash; an address with one is not a page, and an item list slash is an invalid item.
-  if (pathname !== '/' && pathname.endsWith('/')) return pathname.startsWith('/items/') ? { kind: 'invalidItem' } : { kind: 'notFound' };
+  // Only `/items/` (an empty item segment) is an invalid item; any other trailing slash is not an address of a page.
+  if (pathname === '/items/') return { kind: 'invalidItem' };
+  if (pathname !== '/' && pathname.endsWith('/')) return { kind: 'notFound' };
   const match = matchRoutes(APP_ROUTES, pathname)?.at(-1);
   const id = match?.route.id;
-  const params = match?.params ?? {};
-  if (id === 'item') return isUuid(params.itemId) ? { kind: 'item', itemId: params.itemId } : { kind: 'invalidItem' };
-  if (id === 'adminHousehold' && isUuid(params.householdId)) return { kind: 'adminHousehold', householdId: params.householdId };
-  if (id === 'adminAccountAiApps' && isUuid(params.userId)) return { kind: 'adminAccountAiApps', userId: params.userId };
+  // The raw text of the identifier segment: the matcher decodes parameters, so the gate reads the address as typed.
+  const raw = (position: number) => pathname.split('/')[position];
+  if (id === 'item') return isUuid(raw(2)) ? { kind: 'item', itemId: raw(2) } : { kind: 'invalidItem' };
+  if (id === 'adminHousehold' && isUuid(raw(3))) return { kind: 'adminHousehold', householdId: raw(3) };
+  if (id === 'adminAccountAiApps' && isUuid(raw(3))) return { kind: 'adminAccountAiApps', userId: raw(3) };
   if (isPlainKind(id)) return { kind: id };
   return { kind: 'notFound' };
 }

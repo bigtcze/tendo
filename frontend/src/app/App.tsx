@@ -48,10 +48,10 @@ function AppRoutes() {
   const { state } = session;
 
   if (routeState.route.kind === 'resetPassword') {
-    return <ResetRoute token={resetToken} signedIn={state.kind === 'signedIn'} transitioned={routeState.transitioned} onRedeemed={session.passwordResetCompleted} />;
+    return <ResetRoute token={resetToken} signedIn={state.kind === 'signedIn'} transitioned={routeState.screenTransitions} onRedeemed={session.passwordResetCompleted} />;
   }
   if (state.kind === 'signedIn' && routeState.route.kind === 'connect') {
-    return <ConnectRoute visit={connect} session={state.session} transitioned={routeState.transitioned} onSignedOut={session.connectSignedOut} onHome={navigation.goHome} />;
+    return <ConnectRoute visit={connect} session={state.session} transitioned={routeState.screenTransitions} onSignedOut={session.connectSignedOut} onHome={navigation.goHome} />;
   }
   if (state.kind === 'signedIn') {
     return (
@@ -61,7 +61,7 @@ function AppRoutes() {
         inviteVisit={invite.inviteVisit}
         inviteToken={invite.inviteToken}
         allItemsVisit={routeState.allItemsVisit}
-        transitioned={routeState.transitioned}
+        transitioned={routeState.screenTransitions}
         homeNotice={homeNotice}
         onDismissNotice={dismissHomeNotice}
         onContinuePending={session.pendingSignedOut}
@@ -72,7 +72,7 @@ function AppRoutes() {
   }
 
   return (
-    <ScreenTransitionContext value={routeState.transitioned}>
+    <ScreenTransitionContext value={routeState.screenTransitions}>
       {state.kind === 'signedOut' && routeState.route.kind === 'invite' ? (
         <InviteScreen
           key={invite.inviteVisit}

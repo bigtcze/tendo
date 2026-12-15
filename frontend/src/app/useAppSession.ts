@@ -35,7 +35,7 @@ type Options = {
 
 export function useAppSession({ transitionedRef, setOidcOutcome, entry }: Options) {
   const navigate = useNavigate();
-  const { state: entryState } = useLocation();
+  const { state: entryState, pathname } = useLocation();
   // The invite visit of the entry being left, which a replaced invite entry keeps so Back to it still finds its token.
   const inviteVisit = typeof entryState?.inviteVisit === 'string' ? entryState.inviteVisit : null;
   const [state, setState] = useState<BootState>({ kind: 'loading' });
@@ -63,6 +63,9 @@ export function useAppSession({ transitionedRef, setOidcOutcome, entry }: Option
   // The boot read happens once per attempt; navigation identity changes on every move and must not re-read the session.
   const navigateRef = useRef(navigate);
   useEffect(() => { navigateRef.current = navigate; });
+  // The address the boot read sees is the router's, so the connect return is decided by the same location the screens use.
+  const pathnameRef = useRef(pathname);
+  useEffect(() => { pathnameRef.current = pathname; });
 
   useEffect(() => {
     let cancelled = false;
@@ -73,7 +76,7 @@ export function useAppSession({ transitionedRef, setOidcOutcome, entry }: Option
         clearContinue();
         // A reload of the consent sign-in lands on the consent page once; the flag is consumed, so a later boot
         // does not repeat it. Any other address keeps its own destination.
-        if (CONNECT_RETURN_FROM.has(window.location.pathname) && takeConnectReturn()) {
+        if (CONNECT_RETURN_FROM.has(pathnameRef.current) && takeConnectReturn()) {
           navigateRef.current(CONNECT_PATH, { replace: true });
         }
       }

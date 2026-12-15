@@ -1,8 +1,10 @@
-import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { Link, type LinkProps } from 'react-router';
 
 /**
- * A real link (so it can be opened in a new tab) whose plain click is handled in the app: the caller's `onNavigate`
- * performs the move through the router, so the link itself never navigates a second time. While `disabled` it stays a
+ * A router link whose plain click is handled in the app: the caller's `onNavigate` performs the move through the
+ * router. `Link` skips its own navigation once the click is default-prevented, so the move happens once. Modifier
+ * and non-primary clicks are left to the browser (a new tab or window), as for any link. While `disabled` it stays a
  * link for assistive technology but is `aria-disabled`, and every click, including a middle click that would open a
  * new tab, is cancelled.
  */
@@ -19,14 +21,13 @@ export function NavLink({
   disabled?: boolean;
   className?: string;
   children: ReactNode;
-} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick' | 'onAuxClick' | 'children' | 'className'>) {
+} & Omit<LinkProps, 'to' | 'onClick' | 'onAuxClick' | 'children' | 'className' | 'reloadDocument'>) {
   function onClick(event: MouseEvent<HTMLAnchorElement>) {
     if (disabled) {
       event.preventDefault();
       return;
     }
-    if (event.defaultPrevented || event.button !== 0) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onNavigate();
   }
@@ -34,9 +35,9 @@ export function NavLink({
     if (disabled) event.preventDefault();
   }
   return (
-    <a {...anchorProps} href={href} aria-disabled={disabled || undefined} onClick={onClick} onAuxClick={onAuxClick}
+    <Link {...anchorProps} to={href} aria-disabled={disabled || undefined} onClick={onClick} onAuxClick={onAuxClick}
       className={className}>
       {children}
-    </a>
+    </Link>
   );
 }

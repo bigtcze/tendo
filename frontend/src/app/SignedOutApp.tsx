@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import { OidcContinueScreen } from '../features/auth/OidcContinueScreen';
 import { OnboardingScreen } from '../features/auth/OnboardingScreen';
@@ -41,12 +41,13 @@ function connectProblemMessage(outcome: ConnectOutcome): MessageKey {
   return 'connect.problem.request';
 }
 
+/** Signed out, Home is the sign-in screen at `/`, so a full navigation there is the simplest honest way back. */
+const goHome = () => window.location.assign('/');
+
 export function SignedOutApp(props: Props) {
   const { t } = useI18n();
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const route = routeForPath(pathname);
-  const goHome = () => navigate('/');
   const notice = getLoginNotice(props, t, route);
   return <Layout>
     {props.state.kind === 'loading' ? <LoadingScreen message={t('app.loading')} signedOut /> : null}

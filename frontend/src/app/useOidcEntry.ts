@@ -28,10 +28,12 @@ export function useOidcEntry(): OidcEntry & OidcEntryActions {
   const [continueRequested, setContinueRequested] = useState(initial.continueRequested);
   const [notice, setNotice] = useState<MessageKey | null>(initial.notice);
 
-  // The notice fragment is read once at start; keep the address bar clean without leaving the Home path.
+  // The notice fragment is consumed by the scrub that removes it from the address, so it is gated on that fragment
+  // still being there: a later move (the navigate identity and `state` change with every move) is never bounced back.
+  const pendingNotice = initial.notice !== null && oidcNoticeFromFragment(pathname, hash) !== null;
   useEffect(() => {
-    if (initial.notice) navigate('/', { replace: true, state });
-  }, [initial, navigate, state]);
+    if (pendingNotice) navigate('/', { replace: true, state });
+  }, [navigate, pendingNotice, state]);
 
   const clearContinue = useCallback(() => setContinueRequested(false), []);
   const requestContinue = useCallback(() => {

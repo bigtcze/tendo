@@ -10,10 +10,21 @@ describe('routeForPath', () => {
     ['/items/0198a2f0-0000-7000-8000-000000000002', { kind: 'item', itemId: '0198a2f0-0000-7000-8000-000000000002' }],
     ['/items/0198A2F0-0000-7000-8000-000000000002', { kind: 'item', itemId: '0198A2F0-0000-7000-8000-000000000002' }],
     ['/items/not-a-uuid', { kind: 'invalidItem' }],
-    // The matcher ignores a trailing slash; the parser this replaces did not, so the address stays what it was.
+    // The matcher ignores a trailing slash; the parser this replaces did not. Only the empty item segment is an invalid
+    // item; every other trailing-slash address is not a page.
     ['/items/', { kind: 'invalidItem' }],
+    ['/items/a/', { kind: 'notFound' }],
+    [`/items/${householdId}/`, { kind: 'notFound' }],
     ['/people/', { kind: 'notFound' }],
     ['/items/a/b', { kind: 'notFound' }],
+    // Address matching is case-sensitive, as the parser was.
+    ['/PEOPLE', { kind: 'notFound' }],
+    ['/Items', { kind: 'notFound' }],
+    [`/ITEMS/${householdId}`, { kind: 'notFound' }],
+    // An encoded identifier is not the identifier the address shows: the gate reads the address as typed.
+    [`/items/%30${householdId.slice(1)}`, { kind: 'invalidItem' }],
+    // A UUID has no characters that encoding changes, so the plain form is the same address and stays an item.
+    [`/items/${encodeURIComponent(householdId)}`, { kind: 'item', itemId: householdId }],
     ['/people', { kind: 'people' }],
     ['/members', { kind: 'members' }],
     ['/invite', { kind: 'invite' }],
@@ -37,6 +48,10 @@ describe('routeForPath for the installation Admin center', () => {
     ['/admin/households/not-a-uuid', { kind: 'notFound' }],
     ['/admin/households/', { kind: 'notFound' }],
     [`/admin/households/${householdId}/accounts`, { kind: 'notFound' }],
+    [`/admin/households/${householdId}/`, { kind: 'notFound' }],
+    // An encoded identifier is not an identifier the page can be opened with, as before.
+    [`/admin/households/%30${householdId.slice(1)}`, { kind: 'notFound' }],
+    ['/ADMIN/HOUSEHOLDS', { kind: 'notFound' }],
     ['/admin/household', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
     expect(routeForPath(path)).toEqual(route);
@@ -51,6 +66,8 @@ describe('routeForPath for the installation account list', () => {
     [`/admin/accounts/${householdId}`, { kind: 'notFound' }],
     [`/admin/accounts/${householdId}/ai-apps`, { kind: 'adminAccountAiApps', userId: householdId }],
     [`/admin/accounts/${householdId}/ai-apps/`, { kind: 'notFound' }],
+    [`/admin/accounts/%30${householdId.slice(1)}/ai-apps`, { kind: 'notFound' }],
+    [`/Admin/accounts/${householdId}/ai-apps`, { kind: 'notFound' }],
     [`/admin/accounts/${householdId}/ai-apps/x`, { kind: 'notFound' }],
     [`/admin/accounts/${householdId}/other`, { kind: 'notFound' }],
     ['/admin/accounts/not-a-uuid/ai-apps', { kind: 'notFound' }],
