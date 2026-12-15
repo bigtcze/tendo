@@ -29,10 +29,15 @@ function parseRecurring(raw: string | null): boolean | undefined {
   return raw === 'false' ? false : undefined;
 }
 
-/** Replaces the current history entry with the context's canonical URL and the given previous-page cursor stack. */
+/**
+ * Replaces the current history entry with the context's canonical URL and the given previous-page cursor stack.
+ * TEMPORARY BRIDGE (slice 2 removes it): the router owns `history.state` and keeps its own data under `usr`, so the
+ * cursor stack is written inside `usr` and the router's `key`/`idx` are kept as they are.
+ */
 export function writeLocation(context: Context, cursors: string[]): void {
   const query = buildQuery(context);
-  window.history.replaceState({ ...(window.history.state ?? {}), allItemsCursors: cursors }, '', `/items${query ? `?${query}` : ''}`);
+  const current = window.history.state ?? {};
+  window.history.replaceState({ ...current, usr: { ...(current.usr ?? {}), allItemsCursors: cursors } }, '', `/items${query ? `?${query}` : ''}`);
 }
 
 /** Reads the context from the URL and normalizes the URL in place when it was not canonical. */
@@ -52,8 +57,9 @@ export function readContext(): Context {
   return context;
 }
 
+/** The cursor stack the current entry carries; the router keeps location state under `usr`. */
 export function cursorStack(): string[] {
-  const state = window.history.state?.allItemsCursors;
+  const state = window.history.state?.usr?.allItemsCursors;
   return Array.isArray(state) ? state.filter((cursor: unknown): cursor is string => typeof cursor === 'string') : [];
 }
 

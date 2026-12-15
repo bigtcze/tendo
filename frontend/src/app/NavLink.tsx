@@ -1,9 +1,10 @@
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from 'react';
 
 /**
- * A real link (so it can be opened in a new tab) that navigates inside the app on a plain click. While `disabled` it
- * stays a link for assistive technology but is `aria-disabled`, and every click, including a middle click that would
- * open a new tab, is cancelled.
+ * A real link (so it can be opened in a new tab) whose plain click is handled in the app: the caller's `onNavigate`
+ * performs the move through the router, so the link itself never navigates a second time. While `disabled` it stays a
+ * link for assistive technology but is `aria-disabled`, and every click, including a middle click that would open a
+ * new tab, is cancelled.
  */
 export function NavLink({
   href,

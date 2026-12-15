@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { RefObject } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { fetchSession, fetchSetupRequired, type Session } from '../features/auth/sessionApi';
 import type { NoticeMessage } from './notices';
-import type { Route } from './routes';
 import type { OidcEntryActions } from './useOidcEntry';
 import { clearPendingStores, useSessionTransitions } from './useSessionTransitions';
 import { takeConnectReturn } from '../features/mcp/connectEntry';
@@ -28,13 +28,16 @@ async function boot(): Promise<BootState> {
 }
 
 type Options = {
-  setRoute: Dispatch<SetStateAction<Route>>;
   transitionedRef: RefObject<boolean>;
   setOidcOutcome: (outcome: null) => void;
   entry: OidcEntryActions;
 };
 
-export function useAppSession({ setRoute, transitionedRef, setOidcOutcome, entry }: Options) {
+export function useAppSession({ transitionedRef, setOidcOutcome, entry }: Options) {
+  const navigate = useNavigate();
+  const { state: entryState } = useLocation();
+  // The invite visit of the entry being left, which a replaced invite entry keeps so Back to it still finds its token.
+  const inviteVisit = typeof entryState?.inviteVisit === 'string' ? entryState.inviteVisit : null;
   const [state, setState] = useState<BootState>({ kind: 'loading' });
   const [sessionGeneration, setSessionGeneration] = useState(0);
   const sessionGenerationRef = useRef(0);
@@ -57,6 +60,9 @@ export function useAppSession({ setRoute, transitionedRef, setOidcOutcome, entry
     [sessionGeneration, state.kind],
   );
   const { clearContinue } = entry;
+  // The boot read happens once per attempt; navigation identity changes on every move and must not re-read the session.
+  const navigateRef = useRef(navigate);
+  useEffect(() => { navigateRef.current = navigate; });
 
   useEffect(() => {
     let cancelled = false;
@@ -68,8 +74,7 @@ export function useAppSession({ setRoute, transitionedRef, setOidcOutcome, entry
         // A reload of the consent sign-in lands on the consent page once; the flag is consumed, so a later boot
         // does not repeat it. Any other address keeps its own destination.
         if (CONNECT_RETURN_FROM.has(window.location.pathname) && takeConnectReturn()) {
-          window.history.replaceState(null, '', CONNECT_PATH);
-          setRoute({ kind: 'connect' });
+          navigateRef.current(CONNECT_PATH, { replace: true });
         }
       }
       // Nothing is pending for a signed-out visitor: drop drafts owned by the previous signed-in session.
@@ -77,7 +82,7 @@ export function useAppSession({ setRoute, transitionedRef, setOidcOutcome, entry
       setState(next);
     });
     return () => { cancelled = true; };
-  }, [attempt, advanceSessionGeneration, clearContinue, setRoute]);
+  }, [attempt, advanceSessionGeneration, clearContinue]);
 
   const retry = useCallback(() => {
     transitionedRef.current = true;
@@ -95,7 +100,7 @@ export function useAppSession({ setRoute, transitionedRef, setOidcOutcome, entry
   }, []);
 
   const transitions = useSessionTransitions({
-    setRoute, transitionedRef, setOidcOutcome, entry, setState, advanceSessionGeneration, isCurrentSession,
+    transitionedRef, setOidcOutcome, entry, setState, advanceSessionGeneration, isCurrentSession, navigate, inviteVisit,
     setAccountReadyNotice, setSessionEndedNotice, setOidcContinueExpired, setInviteFocusLogin,
     setLoginPrefill, setPasswordResetNotice, setHouseholdLeftNotice,
   });

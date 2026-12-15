@@ -1,3 +1,4 @@
+import { BrowserRouter } from 'react-router';
 import { InviteScreen } from '../features/members/InviteScreen';
 import { ConnectRoute } from './ConnectRoute';
 import { ResetRoute } from './ResetRoute';
@@ -14,7 +15,16 @@ import { usePasswordResetVisit } from './usePasswordResetVisit';
 import { useOidcEntry } from './useOidcEntry';
 import { useOidcOutcome } from './useOidcOutcome';
 
+/**
+ * The one router for the app; every route, link and history entry goes through it. Location updates are not wrapped in
+ * a transition: the screen and the session state a move depends on (a household switch, a sign-in, a membership change)
+ * commit in the same render, as they did before the router, so no frame shows the old screen with the new state.
+ */
 export function App() {
+  return <BrowserRouter useTransitions={false}><AppRoutes /></BrowserRouter>;
+}
+
+function AppRoutes() {
   const [oidcOutcome, setOidcOutcome] = useOidcOutcome();
   const entry = useOidcEntry();
   const invite = useInviteVisit();
@@ -22,7 +32,6 @@ export function App() {
   const connect = useConnectVisit();
   const routeState = useAppRoute();
   const session = useAppSession({
-    setRoute: routeState.setRoute,
     transitionedRef: routeState.transitioned,
     setOidcOutcome,
     entry,
@@ -30,7 +39,6 @@ export function App() {
   const [homeNotice, dismissHomeNotice] = useHomeNotice(session, entry);
   const navigation = useAppNavigation({
     route: routeState.route,
-    setRoute: routeState.setRoute,
     transitionedRef: routeState.transitioned,
     setAllItemsVisit: routeState.setAllItemsVisit,
     setOidcOutcome,

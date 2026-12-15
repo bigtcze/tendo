@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { Button, buttonLook } from '../components/ui/button';
 import { LoadingLine } from '../components/ui/loading-line';
 import { useI18n } from '../i18n';
@@ -38,9 +39,9 @@ export function NotFoundScreen({ signedOut = false }: { signedOut?: boolean }) {
       <Heading className="text-h1 leading-8 font-semibold text-ink">{t('app.notFound.title')}</Heading>
       <p className={bodyText(signedOut)}>{t(signedOut ? 'app.notFound.bodySignedOut' : 'app.notFound.body')}</p>
       <div className={actionRow(signedOut)}>
-        <a href={signedOut ? '/login' : '/'} onClick={signedOut ? (event) => { event.preventDefault(); window.history.replaceState(null, '', '/login'); window.dispatchEvent(new PopStateEvent('popstate')); } : undefined} {...buttonLook()}>
+        <Link to={signedOut ? '/login' : '/'} replace={signedOut} {...buttonLook()}>
           {t(signedOut ? 'app.notFound.signIn' : 'app.notFound.home')}
-        </a>
+        </Link>
       </div>
     </section>
   );

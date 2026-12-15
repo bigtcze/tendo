@@ -1,13 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { I18nProvider } from '../i18n';
 import { cs } from '../i18n/cs';
 import { en } from '../i18n/en';
 import { ErrorScreen, LoadingScreen, NotFoundScreen } from './StatusScreens';
 
 function renderInApp(node: React.ReactNode) {
-  return render(<I18nProvider>{node}</I18nProvider>);
+  return render(<MemoryRouter><I18nProvider>{node}</I18nProvider></MemoryRouter>);
 }
 
 describe('secondary status screens', () => {

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { INVITE_PATH } from './routes';
 
 let inviteVisitFallbackCounter = 0;
@@ -13,52 +14,59 @@ export function createInviteVisitId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${inviteVisitFallbackCounter.toString(36)}`;
 }
 
+/** The visit id this entry carries in its location state; only the id is ever in history, never the token. */
+function visitIdOf(state: unknown): string | null {
+  const visit = state && typeof state === 'object' ? (state as { inviteVisit?: unknown }).inviteVisit : undefined;
+  return typeof visit === 'string' ? visit : null;
+}
+
+/** The invitation token in the fragment of the link, without the `#`; empty when there is none. */
+function fragmentToken(hash: string): string {
+  return hash.startsWith('#') ? hash.slice(1) : '';
+}
+
+type Visit = { id: string; token: string };
+type Book = {
+  /** The fragment last seen, so one fragment starts one visit however many renders show it. */
+  seenFragment: string;
+  /** The visit a fragment on the current entry started; it is scrubbed into that entry's state. */
+  arrival: { fragment: string; visit: Visit } | null;
+  /** Every visit started on this page, so Back and Forward to an entry find its token again. */
+  visits: Visit[];
+};
+
+/** Starts a visit for a fragment this book has not seen yet. Pure apart from minting the id, which is kept in state. */
+function noticeFragment(book: Book, token: string): Book {
+  if (token === book.seenFragment) return book;
+  if (!token) return { ...book, seenFragment: '' };
+  const visit = { id: createInviteVisitId(), token };
+  return { seenFragment: token, arrival: { fragment: token, visit }, visits: [...book.visits, visit] };
+}
+
+/**
+ * The invite token is the fragment of the invitation link. It lives in memory only: the history entry carries just a
+ * per-visit id, and the token is kept under that id for the life of the page, so Back and Forward to that entry restore
+ * the same visit's token.
+ *
+ * A fragment on the page starts a visit. It is shown at once from the fragment, and an effect replaces the entry
+ * without the fragment, recording the visit id in the entry's state, so the visit id does not change when it is scrubbed.
+ */
 export function useInviteVisit() {
-  const [inviteVisit, setInviteVisit] = useState<string | null>(() => {
-    const initialVisit = window.history.state?.inviteVisit;
-    return typeof initialVisit === 'string' ? initialVisit : null;
-  });
-  const inviteTokens = useRef(new Map<string, string>());
-  const [inviteToken, setInviteToken] = useState<string | null>(() => {
-    if (window.location.pathname !== INVITE_PATH) return null;
-    const hash = window.location.hash;
-    return hash.startsWith('#') ? hash.slice(1) || null : null;
-  });
+  const { pathname, hash, state } = useLocation();
+  const navigate = useNavigate();
+  const onInvite = pathname === INVITE_PATH;
+  const pendingToken = onInvite ? fragmentToken(hash) : '';
+  const [book, setBook] = useState<Book>(() => noticeFragment({ seenFragment: '', arrival: null, visits: [] }, pendingToken));
+  if (book.seenFragment !== pendingToken) setBook(noticeFragment(book, pendingToken));
+  const arrival = book.arrival?.fragment === pendingToken ? book.arrival : null;
 
   useEffect(() => {
-    const captureInviteVisit = () => {
-      if (window.location.pathname !== INVITE_PATH) return;
-      if (window.location.hash) {
-        const token = window.location.hash.slice(1);
-        const visit = createInviteVisitId();
-        inviteTokens.current.set(visit, token);
-        window.history.replaceState({ inviteVisit: visit }, '', INVITE_PATH);
-        setInviteToken(token || null);
-        setInviteVisit(visit);
-        return;
-      }
-      const visit = window.history.state?.inviteVisit;
-      if (typeof visit === 'string') {
-        setInviteVisit(visit);
-        setInviteToken(inviteTokens.current.get(visit) ?? null);
-      } else {
-        setInviteVisit(null);
-        setInviteToken(null);
-      }
-    };
-    if (window.location.pathname === INVITE_PATH && window.location.hash) {
-      const token = window.location.hash.slice(1);
-      const visit = createInviteVisitId();
-      inviteTokens.current.set(visit, token);
-      window.history.replaceState({ inviteVisit: visit }, '', INVITE_PATH);
-    }
-    window.addEventListener('hashchange', captureInviteVisit);
-    window.addEventListener('popstate', captureInviteVisit);
-    return () => {
-      window.removeEventListener('hashchange', captureInviteVisit);
-      window.removeEventListener('popstate', captureInviteVisit);
-    };
-  }, []);
+    if (!pendingToken || !arrival) return;
+    navigate(INVITE_PATH, { replace: true, state: { inviteVisit: arrival.visit.id } });
+  }, [arrival, navigate, pendingToken]);
 
-  return { inviteVisit, inviteToken };
+  if (pendingToken) return { inviteVisit: arrival?.visit.id ?? null, inviteToken: pendingToken };
+  const entryVisit = onInvite ? visitIdOf(state) : null;
+  if (!entryVisit) return { inviteVisit: null, inviteToken: null };
+  return { inviteVisit: entryVisit, inviteToken: book.visits.find((visit) => visit.id === entryVisit)?.token ?? null };
 }

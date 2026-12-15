@@ -1,3 +1,4 @@
+import { matchRoutes, type RouteObject } from 'react-router';
 import type { HouseholdRoute } from './HouseholdNavigation';
 
 export const PEOPLE_PATH = '/people';
@@ -21,53 +22,54 @@ export type Route =
   /** One account's AI apps, reached from its row in the account directory. */
   | { kind: 'adminAccountAiApps'; userId: string };
 
-const SIMPLE_ROUTES = new Map<string, Route>([
-  [PEOPLE_PATH, { kind: 'people' }],
-  [MEMBERS_PATH, { kind: 'members' }],
-  [INVITE_PATH, { kind: 'invite' }],
-  [RESET_PASSWORD_PATH, { kind: 'resetPassword' }],
-  [LOGIN_PATH, { kind: 'login' }],
-  [CONNECT_PATH, { kind: 'connect' }],
-  [ACCOUNT_PATH, { kind: 'account' }],
-  [ADMIN_PATH, { kind: 'admin' }],
-  [ADMIN_HOUSEHOLDS_PATH, { kind: 'adminHouseholds' }],
-  [ADMIN_ACCOUNTS_PATH, { kind: 'adminAccounts' }],
-  [ADMIN_AI_APPS_PATH, { kind: 'adminAiApps' }],
-  ['/', { kind: 'home' }],
-  ['/items', { kind: 'allItems' }],
-]);
-
 /** Identifiers are opaque to the client; the same shape gate as an item keeps a stray address out of a request. */
 const UUID = /^[0-9a-f-]{36}$/i;
-
-export function readRoute(path = window.location.pathname): Route {
-  const simple = SIMPLE_ROUTES.get(path);
-  if (simple) return simple;
-  const match = /^\/items\/([^/]+)$/.exec(path);
-  if (match) {
-    const itemId = match[1];
-    return itemId && UUID.test(itemId) ? { kind: 'item', itemId } : { kind: 'invalidItem' };
-  }
-  if (path.startsWith('/items/')) {
-    const segments = path.slice('/items/'.length).split('/');
-    return segments.length === 1 ? { kind: 'invalidItem' } : { kind: 'notFound' };
-  }
-  return readInstallationTarget(path);
-}
+const isUuid = (value: string | undefined): value is string => value !== undefined && UUID.test(value);
 
 /**
- * One household's accounts, or one account's AI apps. A malformed identifier and any other address are both simply
- * not a page; there is no partial screen for them.
+ * The address table. Each entry is a React Router pattern; the screen it shows is named by its `id`. Patterns that
+ * need an identifier match any segment and let the screen decide: a malformed identifier is `invalidItem` for an item
+ * and simply not a page for an installation target, exactly as before. The catch-all keeps every other address out.
  */
-function readInstallationTarget(path: string): Route {
-  if (path.startsWith(`${ADMIN_HOUSEHOLDS_PATH}/`)) {
-    const [householdId, ...rest] = path.slice(ADMIN_HOUSEHOLDS_PATH.length + 1).split('/');
-    if (rest.length === 0 && householdId && UUID.test(householdId)) return { kind: 'adminHousehold', householdId };
-  }
-  if (path.startsWith(`${ADMIN_ACCOUNTS_PATH}/`)) {
-    const [userId, page, ...rest] = path.slice(ADMIN_ACCOUNTS_PATH.length + 1).split('/');
-    if (rest.length === 0 && page === 'ai-apps' && userId && UUID.test(userId)) return { kind: 'adminAccountAiApps', userId };
-  }
+const APP_ROUTES: RouteObject[] = [
+  { id: 'home', path: '/' },
+  { id: 'people', path: PEOPLE_PATH },
+  { id: 'members', path: MEMBERS_PATH },
+  { id: 'invite', path: INVITE_PATH },
+  { id: 'resetPassword', path: RESET_PASSWORD_PATH },
+  { id: 'login', path: LOGIN_PATH },
+  { id: 'connect', path: CONNECT_PATH },
+  { id: 'account', path: ACCOUNT_PATH },
+  { id: 'admin', path: ADMIN_PATH },
+  { id: 'allItems', path: '/items' },
+  { id: 'item', path: '/items/:itemId' },
+  { id: 'adminHouseholds', path: ADMIN_HOUSEHOLDS_PATH },
+  { id: 'adminHousehold', path: `${ADMIN_HOUSEHOLDS_PATH}/:householdId` },
+  { id: 'adminAccounts', path: ADMIN_ACCOUNTS_PATH },
+  { id: 'adminAccountAiApps', path: `${ADMIN_ACCOUNTS_PATH}/:userId/ai-apps` },
+  { id: 'adminAiApps', path: ADMIN_AI_APPS_PATH },
+  { id: 'notFound', path: '*' },
+];
+
+/** Pages whose id is also their screen kind; the parameterised entries are mapped separately below. */
+const PLAIN_KINDS = [
+  'home', 'people', 'members', 'invite', 'resetPassword', 'login', 'connect', 'account', 'admin', 'allItems',
+  'adminHouseholds', 'adminAccounts', 'adminAiApps',
+] as const;
+type PlainKind = (typeof PLAIN_KINDS)[number];
+const isPlainKind = (id: string | undefined): id is PlainKind => (PLAIN_KINDS as readonly string[]).includes(id ?? '');
+
+/** The screen an address shows, from the first matching pattern; React Router does the segment matching. */
+export function routeForPath(pathname: string): Route {
+  // The matcher ignores a trailing slash; an address with one is not a page, and an item list slash is an invalid item.
+  if (pathname !== '/' && pathname.endsWith('/')) return pathname.startsWith('/items/') ? { kind: 'invalidItem' } : { kind: 'notFound' };
+  const match = matchRoutes(APP_ROUTES, pathname)?.at(-1);
+  const id = match?.route.id;
+  const params = match?.params ?? {};
+  if (id === 'item') return isUuid(params.itemId) ? { kind: 'item', itemId: params.itemId } : { kind: 'invalidItem' };
+  if (id === 'adminHousehold' && isUuid(params.householdId)) return { kind: 'adminHousehold', householdId: params.householdId };
+  if (id === 'adminAccountAiApps' && isUuid(params.userId)) return { kind: 'adminAccountAiApps', userId: params.userId };
+  if (isPlainKind(id)) return { kind: id };
   return { kind: 'notFound' };
 }
 

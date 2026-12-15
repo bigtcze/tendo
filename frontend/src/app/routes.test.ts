@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { adminLanding, householdNavRoute, readRoute, resolveAdminRoute } from './routes';
+import { adminLanding, householdNavRoute, resolveAdminRoute, routeForPath } from './routes';
 
 const householdId = '0198a2f0-0000-7000-8000-000000000002';
 
-describe('readRoute', () => {
+describe('routeForPath', () => {
   it.each([
     ['/', { kind: 'home' }],
     ['/items', { kind: 'allItems' }],
     ['/items/0198a2f0-0000-7000-8000-000000000002', { kind: 'item', itemId: '0198a2f0-0000-7000-8000-000000000002' }],
     ['/items/0198A2F0-0000-7000-8000-000000000002', { kind: 'item', itemId: '0198A2F0-0000-7000-8000-000000000002' }],
     ['/items/not-a-uuid', { kind: 'invalidItem' }],
+    // The matcher ignores a trailing slash; the parser this replaces did not, so the address stays what it was.
+    ['/items/', { kind: 'invalidItem' }],
+    ['/people/', { kind: 'notFound' }],
     ['/items/a/b', { kind: 'notFound' }],
     ['/people', { kind: 'people' }],
     ['/members', { kind: 'members' }],
@@ -21,11 +24,11 @@ describe('readRoute', () => {
     ['/admin', { kind: 'admin' }],
     ['/unknown', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 
-describe('readRoute for the installation Admin center', () => {
+describe('routeForPath for the installation Admin center', () => {
   it.each([
     ['/admin/households', { kind: 'adminHouseholds' }],
     [`/admin/households/${householdId}`, { kind: 'adminHousehold', householdId }],
@@ -36,11 +39,11 @@ describe('readRoute for the installation Admin center', () => {
     [`/admin/households/${householdId}/accounts`, { kind: 'notFound' }],
     ['/admin/household', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 
-describe('readRoute for the installation account list', () => {
+describe('routeForPath for the installation account list', () => {
   it.each([
     ['/admin/accounts', { kind: 'adminAccounts' }],
     // An account has no page of its own: only its AI apps, and a malformed identifier is not a page at all.
@@ -54,18 +57,18 @@ describe('readRoute for the installation account list', () => {
     ['/admin/accounts/', { kind: 'notFound' }],
     ['/admin/account', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 
-describe('readRoute for the installation AI apps', () => {
+describe('routeForPath for the installation AI apps', () => {
   it.each([
     ['/admin/ai-apps', { kind: 'adminAiApps' }],
     ['/admin/ai-apps/', { kind: 'notFound' }],
     ['/admin/ai-apps/x', { kind: 'notFound' }],
     ['/admin/ai', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 

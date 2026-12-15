@@ -43,7 +43,7 @@ describe('invitation acceptance', () => {
     window.history.pushState(null, '', `/invite#${tokenA}`); window.dispatchEvent(new PopStateEvent('popstate'));
     await screen.findByLabelText('Login');
     await waitFor(() => expect(window.location.hash).toBe(''));
-    window.location.hash = tokenB;
+    window.history.pushState(null, '', `/invite#${tokenB}`); window.dispatchEvent(new PopStateEvent('popstate'));
     await waitFor(() => expect(window.location.hash).toBe(''));
     await userEvent.type(screen.getByLabelText('Login'), 'newuser'); await userEvent.type(screen.getByLabelText('Password'), 'a sufficiently long password');
     await userEvent.click(screen.getByRole('button', { name: 'Create account and join' }));
@@ -78,7 +78,7 @@ describe('invitation acceptance', () => {
 
     const secondMount = renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'This invite link isn’t complete' })).toBeVisible();
-    window.location.hash = tokenB;
+    window.history.pushState(null, '', `/invite#${tokenB}`); window.dispatchEvent(new PopStateEvent('popstate'));
     await waitFor(() => expect(location.hash).toBe(''));
     await screen.findByRole('heading', { level: 1, name: 'You’ve been invited to Tendo' });
 
@@ -119,7 +119,7 @@ describe('invitation acceptance', () => {
     const fake = installFakeServer(signedOutRoutes({ 'POST /api/v1/auth/invitations/accept': json(201, {}), 'POST /api/v1/session': problem(401), 'GET /api/v1/auth/setup': json(200, { required: false }) }));
     const rendered = renderApp();
     await screen.findByLabelText('Login');
-    window.location.hash = tokenB;
+    window.history.pushState(null, '', `/invite#${tokenB}`); window.dispatchEvent(new PopStateEvent('popstate'));
     if (window.location.hash !== `#${tokenB}`) window.history.replaceState(null, '', `/invite#${tokenB}`);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await waitFor(() => { expect(location.pathname).toBe('/invite'); expect(location.hash).toBe(''); });

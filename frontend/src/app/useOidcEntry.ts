@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import type { MessageKey } from '../i18n';
 import { isOidcContinueFragment, oidcNoticeFromFragment } from './oidcEntry';
 
@@ -18,17 +19,19 @@ export type OidcEntryActions = {
 };
 
 export function useOidcEntry(): OidcEntry & OidcEntryActions {
+  const { pathname, hash, state } = useLocation();
+  const navigate = useNavigate();
   const [initial] = useState(() => ({
-    continueRequested: isOidcContinueFragment(window.location.pathname, window.location.hash),
-    notice: oidcNoticeFromFragment(window.location.pathname, window.location.hash),
+    continueRequested: isOidcContinueFragment(pathname, hash),
+    notice: oidcNoticeFromFragment(pathname, hash),
   }));
   const [continueRequested, setContinueRequested] = useState(initial.continueRequested);
   const [notice, setNotice] = useState<MessageKey | null>(initial.notice);
 
   // The notice fragment is read once at start; keep the address bar clean without leaving the Home path.
   useEffect(() => {
-    if (initial.notice) window.history.replaceState(window.history.state, '', '/');
-  }, [initial]);
+    if (initial.notice) navigate('/', { replace: true, state });
+  }, [initial, navigate, state]);
 
   const clearContinue = useCallback(() => setContinueRequested(false), []);
   const requestContinue = useCallback(() => {

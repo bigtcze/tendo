@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import type { NavigateFunction } from 'react-router';
 import type { MessageKey } from '../i18n';
 import type { NoticeMessage } from './notices';
 import type { Session } from '../features/auth/sessionApi';
 import { clearPendingCompletions } from '../features/items/pendingCompletions';
 import { clearPendingItemCreates } from '../features/items/pendingItemCreate';
 import { clearPendingSubjectCreates } from '../features/subjects/pendingSubjectCreate';
-import { CONNECT_PATH, INVITE_PATH, LOGIN_PATH, type Route } from './routes';
+import { CONNECT_PATH, INVITE_PATH, LOGIN_PATH } from './routes';
 import type { OidcEntryActions } from './useOidcEntry';
 import type { BootState } from './useAppSession';
 import { clearConnectEntry, markConnectReturn, takeConnectReturn } from '../features/mcp/connectEntry';
@@ -16,29 +17,27 @@ export function clearPendingStores(): void {
   clearPendingItemCreates();
 }
 
-function preserveInviteHistoryEntry(): void {
-  const inviteVisit = window.history.state?.inviteVisit;
-  window.history.replaceState(typeof inviteVisit === 'string' ? { inviteVisit } : null, '', INVITE_PATH);
+/** Replaces the invite entry, keeping its visit id in location state so Back to it still finds its token. */
+function preserveInviteHistoryEntry(navigate: NavigateFunction, inviteVisit: string | null): void {
+  navigate(INVITE_PATH, { replace: true, state: inviteVisit ? { inviteVisit } : null });
 }
 
 /** Every membership change lands on Home, with the transition recorded so the fresh screen fades in. */
-function enterHome(transitionedRef: RefObject<boolean>, setRoute: Dispatch<SetStateAction<Route>>): void {
+function enterHome(transitionedRef: RefObject<boolean>, navigate: NavigateFunction): void {
   transitionedRef.current = true;
-  if (window.location.pathname !== '/') window.history.replaceState(null, '', '/');
-  setRoute({ kind: 'home' });
+  navigate('/', { replace: true });
 }
 
 /** The consent page after a sign-in that began there: the same transition as Home, but a different destination. */
-function enterConnect(transitionedRef: RefObject<boolean>, setRoute: Dispatch<SetStateAction<Route>>): void {
+function enterConnect(transitionedRef: RefObject<boolean>, navigate: NavigateFunction): void {
   transitionedRef.current = true;
-  if (window.location.pathname !== CONNECT_PATH) window.history.replaceState(null, '', CONNECT_PATH);
-  setRoute({ kind: 'connect' });
+  navigate(CONNECT_PATH, { replace: true });
 }
 
 /** A sign-in that began on the consent page returns there once; Home never renders in between. */
-function enterSignedIn(transitionedRef: RefObject<boolean>, setRoute: Dispatch<SetStateAction<Route>>): void {
-  if (takeConnectReturn()) enterConnect(transitionedRef, setRoute);
-  else enterHome(transitionedRef, setRoute);
+function enterSignedIn(transitionedRef: RefObject<boolean>, navigate: NavigateFunction): void {
+  if (takeConnectReturn()) enterConnect(transitionedRef, navigate);
+  else enterHome(transitionedRef, navigate);
 }
 
 /** Leaving and being removed read differently; so does having a household left and having none. */
@@ -49,7 +48,9 @@ function leftNoticeKey(remaining: boolean, alreadyGone: boolean): MessageKey {
 }
 
 type Deps = {
-  setRoute: Dispatch<SetStateAction<Route>>;
+  navigate: NavigateFunction;
+  /** The invite visit id of the entry being left; preserved on the replaced invite entry. */
+  inviteVisit: string | null;
   transitionedRef: RefObject<boolean>;
   setOidcOutcome: (outcome: null) => void;
   entry: OidcEntryActions;
@@ -76,10 +77,10 @@ function landOnHome(deps: Deps, session: Session, notice: NoticeMessage): void {
   deps.advanceSessionGeneration();
   deps.setHouseholdLeftNotice(notice);
   deps.setState({ kind: 'signedIn', session });
-  enterHome(deps.transitionedRef, deps.setRoute);
+  enterHome(deps.transitionedRef, deps.navigate);
 }
 
-type LeaveOptions = { path: string; route?: Route; expired?: boolean; sessionEnded?: boolean };
+type LeaveOptions = { path: string; expired?: boolean; sessionEnded?: boolean };
 
 /**
  * Every way out of the signed-in shell clears the same transient state before the sign-in screen
@@ -94,8 +95,7 @@ function leaveSignedIn(deps: Deps, options: LeaveOptions): void {
   deps.setSessionEndedNotice(Boolean(options.sessionEnded));
   deps.setOidcContinueExpired(Boolean(options.expired));
   deps.transitionedRef.current = true;
-  if (window.location.pathname !== options.path) window.history.replaceState(null, '', options.path);
-  deps.setRoute(options.route ?? { kind: 'home' });
+  deps.navigate(options.path, { replace: true });
   deps.setState({ kind: 'signedOut' });
 }
 
@@ -111,7 +111,7 @@ function leaveAbandoningConsent(leave: (options: LeaveOptions) => void) {
 /** All session transitions in one place so every entry/exit clears the same transient state. */
 export function useSessionTransitions(deps: Deps) {
   const {
-    setRoute, transitionedRef, setOidcOutcome, entry, setState, advanceSessionGeneration,
+    navigate, transitionedRef, setOidcOutcome, entry, setState, advanceSessionGeneration,
     setAccountReadyNotice, setSessionEndedNotice, setOidcContinueExpired, setInviteFocusLogin,
     setLoginPrefill, setPasswordResetNotice,
   } = deps;
@@ -129,22 +129,21 @@ export function useSessionTransitions(deps: Deps) {
     clearContinue();
     clearNotice();
     transitionedRef.current = true;
-    preserveInviteHistoryEntry();
-    setRoute({ kind: 'invite' });
+    preserveInviteHistoryEntry(navigate, depsRef.current.inviteVisit);
     setInviteFocusLogin(true);
     setState({ kind: 'signedOut' });
-  }, [advanceSessionGeneration, clearContinue, clearNotice, setInviteFocusLogin, setRoute, setState, transitionedRef]);
+  }, [advanceSessionGeneration, clearContinue, clearNotice, navigate, setInviteFocusLogin, setState, transitionedRef]);
 
   const accountReady = useCallback(() => {
     advanceSessionGeneration();
     clearContinue();
     clearNotice();
-    enterHome(transitionedRef, setRoute);
+    enterHome(transitionedRef, navigate);
     setOidcOutcome(null);
     setSessionEndedNotice(false);
     setAccountReadyNotice(true);
     setState({ kind: 'signedOut' });
-  }, [advanceSessionGeneration, clearContinue, clearNotice, setAccountReadyNotice, setOidcOutcome, setRoute, setSessionEndedNotice, setState, transitionedRef]);
+  }, [advanceSessionGeneration, clearContinue, clearNotice, navigate, setAccountReadyNotice, setOidcOutcome, setSessionEndedNotice, setState, transitionedRef]);
 
   const sessionEnded = useCallback(() => {
     if (depsRef.current.isCurrentSession()) leave({ path: '/', sessionEnded: true });
@@ -152,18 +151,18 @@ export function useSessionTransitions(deps: Deps) {
 
   /** The account was discarded server-side; a fresh continuation waits behind the pending cookie. */
   const pendingSignedOut = useCallback(() => {
-    leave({ path: LOGIN_PATH, route: { kind: 'login' } });
+    leave({ path: LOGIN_PATH });
     requestContinue();
   }, [leave, requestContinue]);
 
   /** The continuation was cancelled: the ordinary sign-in screen, without a notice. */
   const continueCancelled = useCallback(() => {
-    leave({ path: LOGIN_PATH, route: { kind: 'login' } });
+    leave({ path: LOGIN_PATH });
   }, [leave]);
 
   /** The continuation is gone: the ordinary sign-in screen explains the expiry. */
   const continueExpired = useCallback(() => {
-    leave({ path: LOGIN_PATH, route: { kind: 'login' }, expired: true });
+    leave({ path: LOGIN_PATH, expired: true });
   }, [leave]);
 
   /**
@@ -171,13 +170,13 @@ export function useSessionTransitions(deps: Deps) {
    * is marked to return to the consent page, so the person finishes the same consent.
    */
   const connectSignedOut = useCallback(() => {
-    leave({ path: CONNECT_PATH, route: { kind: 'connect' } });
+    leave({ path: CONNECT_PATH });
     markConnectReturn();
   }, [leave]);
 
   /** The link replaced the password and deleted that account's sessions, so the only next step is sign-in. */
   const passwordResetCompleted = useCallback((login: string) => {
-    leave({ path: LOGIN_PATH, route: { kind: 'login' } });
+    leave({ path: LOGIN_PATH });
     setLoginPrefill(login);
     setPasswordResetNotice(true);
   }, [leave, setLoginPrefill, setPasswordResetNotice]);
@@ -206,10 +205,10 @@ export function useSessionTransitions(deps: Deps) {
     setOidcContinueExpired(false);
     setLoginPrefill(null);
     setPasswordResetNotice(false);
-    enterSignedIn(transitionedRef, setRoute);
+    enterSignedIn(transitionedRef, navigate);
     setOidcOutcome(null);
     setState({ kind: 'signedIn', session });
-  }, [advanceSessionGeneration, clearContinue, setAccountReadyNotice, setOidcContinueExpired, setOidcOutcome, setRoute, setSessionEndedNotice, setState, setInviteFocusLogin, setLoginPrefill, setPasswordResetNotice, showNotice, transitionedRef]);
+  }, [advanceSessionGeneration, clearContinue, setAccountReadyNotice, setOidcContinueExpired, setOidcOutcome, navigate, setSessionEndedNotice, setState, setInviteFocusLogin, setLoginPrefill, setPasswordResetNotice, showNotice, transitionedRef]);
 
   return {
     inviteSignedOut, accountReady, signedOut, sessionEnded, pendingSignedOut, continueCancelled, continueExpired,

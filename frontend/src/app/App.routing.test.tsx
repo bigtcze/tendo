@@ -131,12 +131,10 @@ describe('App route characterization', () => {
 
   it('signed-in visitor at /login replaces URL with home', async () => {
     window.history.replaceState(null, '', '/login');
-    const replaceState = vi.spyOn(window.history, 'replaceState');
     installFakeServer(signedInRoutes());
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/');
   });
 
   it('shows an explicit not-found screen for signed-in visitors and gives a working home link', async () => {
@@ -183,12 +181,10 @@ describe('App route characterization', () => {
 
   it('signed-in visitor at /people without household replaces URL with home', async () => {
     window.history.replaceState(null, '', '/people');
-    const replaceState = vi.spyOn(window.history, 'replaceState');
     installFakeServer({ 'GET /api/v1/session': json(200, session(false)) });
     renderApp();
     expect(await screen.findByText('Join your household by invitation')).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/');
   });
 
   it('item detail Back uses history.back for All items returnTo and Home push for deep links', async () => {
@@ -198,18 +194,16 @@ describe('App route characterization', () => {
     const listVisit = screen.getByRole('heading', { level: 1, name: 'All items' });
     await userEvent.click(await screen.findByRole('link', { name: 'Routing item' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Routing item' })).toBeVisible();
-    const back = vi.spyOn(window.history, 'back');
     await userEvent.click(screen.getByRole('link', { name: 'Back to all items' }));
-    expect(back).toHaveBeenCalled();
     expect(await screen.findByRole('heading', { name: 'All items' })).not.toBe(listVisit);
+    expect(window.location.pathname).toBe('/items');
 
     window.history.replaceState(null, '', `/items/${validId}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
     await screen.findByRole('heading', { level: 1, name: 'Routing item' });
-    const pushState = vi.spyOn(window.history, 'pushState');
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(pushState).toHaveBeenCalledWith(null, '', '/');
     await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    expect(window.location.pathname).toBe('/');
   });
 
   it('highlights the Home, All items or Archive entry an item was opened from', async () => {

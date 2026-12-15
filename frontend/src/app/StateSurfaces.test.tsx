@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { en } from '../i18n/en';
 import { I18nProvider } from '../i18n';
 import { emptyHome, HOUSEHOLD_ID, household, installFakeServer, json, session } from '../test/fakeServer';
@@ -48,7 +49,7 @@ function app(path: string, routes: Routes) {
 }
 
 function renderInApp(node: React.ReactNode) {
-  return render(<I18nProvider>{node}</I18nProvider>);
+  return render(<MemoryRouter><I18nProvider>{node}</I18nProvider></MemoryRouter>);
 }
 
 /** What a decorative card frame looks like: a rounded raised box with centred content. */
