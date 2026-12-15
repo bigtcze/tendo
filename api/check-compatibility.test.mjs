@@ -52,6 +52,9 @@ function oasdiffBreaks(baseFile, revisionFile) {
 // - request parameters: `const` set or changed (waived by oasdiff);
 // - items of an array parameter: `pattern` and `const` set or changed, and
 //   bounds tightened or added (not reported by oasdiff);
+// - request and response body schemas, at every level reachable through
+//   properties, items, additionalProperties and composed branches: `items` of an
+//   array schema may not be removed (oasdiff 1.43.0 leaves `items` unchecked);
 // - any schema keyword outside the allowlists below (allowedKeywords) is rejected
 //   as unsupported until the check supports it.
 const upperBounds = ['maxLength', 'maximum', 'exclusiveMaximum', 'maxItems']
@@ -87,6 +90,7 @@ const schemaOf = (doc, raw) => {
 // format is reported, including a removed one.
 function constraintBreaks({ where, kind, base, cur }) {
   if (kind === 'removed') return [`${where}: removed on the response`]
+  if (kind === 'body') return base.items !== undefined && cur.items === undefined ? [`${where}: items removed`] : []
   const breaks = [base, cur].flatMap(schema => unsupportedShapes(where, kind, schema))
   if (kind === 'header' || kind === 'nested') {
     for (const keyword of ['pattern', 'const', 'format']) {
@@ -156,11 +160,50 @@ function* nestedPairs(base, cur, where, baseSchema, curSchema) {
   }
 }
 
+// bodyPairs yields the base and current schemas of a request or response body
+// (kind 'body') and of each schema reachable from it through properties, items,
+// additionalProperties and composed branches, matched by name or index. A base
+// `$ref` already on this path is not entered again, so a recursive schema ends.
+function* bodyPairs(base, cur, where, rawBase, rawCur, ancestors = []) {
+  const ref = rawBase?.$ref
+  if (ref !== undefined) {
+    if (ancestors.includes(ref)) return
+    ancestors = [...ancestors, ref]
+  }
+  const baseSchema = schemaOf(base, rawBase)
+  const curSchema = schemaOf(cur, rawCur)
+  yield { where, kind: 'body', base: baseSchema, cur: curSchema }
+  const schemaNode = value => typeof value === 'object' && value !== null
+  for (const [name, rawProperty] of Object.entries(baseSchema.properties ?? {})) {
+    const rawCurProperty = curSchema.properties?.[name]
+    if (resolve(cur, rawCurProperty)) yield* bodyPairs(base, cur, `${where} properties.${name}`, rawProperty, rawCurProperty, ancestors)
+  }
+  for (const keyword of ['items', 'additionalProperties']) {
+    if (schemaNode(baseSchema[keyword]) && schemaNode(curSchema[keyword])) yield* bodyPairs(base, cur, `${where} ${keyword}`, baseSchema[keyword], curSchema[keyword], ancestors)
+  }
+  for (const keyword of ['oneOf', 'anyOf', 'allOf']) {
+    for (const [index, rawBranch] of (baseSchema[keyword] ?? []).entries()) {
+      const rawCurBranch = curSchema[keyword]?.[index]
+      if (resolve(cur, rawCurBranch)) yield* bodyPairs(base, cur, `${where} ${keyword}[${index}]`, rawBranch, rawCurBranch, ancestors)
+    }
+  }
+}
+
+// mediaPairs yields bodyPairs for the schema of each media type that both
+// contracts define on a request body or a response.
+function* mediaPairs(base, cur, where, baseNode, curNode) {
+  for (const [mediaType, baseMedia] of Object.entries(baseNode?.content ?? {})) {
+    const curMedia = curNode?.content?.[mediaType]
+    if (baseMedia.schema && curMedia?.schema) yield* bodyPairs(base, cur, `${where} body ${mediaType}`, baseMedia.schema, curMedia.schema)
+  }
+}
+
 // constraintPairs is the one walker behind the custom checks. For each operation
 // present in both contracts it yields the base and current schemas of every
-// response header (kind 'header') and every parameter (kind 'parameter'), and for
-// array parameters, the items schemas (kind 'items'). Parameters come from
-// operationParameters, so path-level and operation-level parameters both count.
+// response header (kind 'header'), every request and response body schema (kind
+// 'body') and every parameter (kind 'parameter'), and for array parameters, the
+// items schemas (kind 'items'). Parameters come from operationParameters, so
+// path-level and operation-level parameters both count.
 function* constraintPairs(base, cur) {
   for (const [route, basePathItem] of Object.entries(base.paths ?? {})) {
     for (const method of httpMethods) {
@@ -183,7 +226,9 @@ function* constraintPairs(base, cur) {
           yield { where, kind: 'header', base: baseSchema, cur: curSchema }
           yield* nestedPairs(base, cur, where, baseSchema, curSchema)
         }
+        yield* mediaPairs(base, cur, `${op} response ${status}`, baseResponse, curResponse)
       }
+      yield* mediaPairs(base, cur, `${op} request`, resolve(base, baseOp.requestBody), resolve(cur, curOp.requestBody))
       const curParameters = operationParameters(cur, curPathItem, curOp)
       for (const [key, rawParameter] of operationParameters(base, basePathItem, baseOp)) {
         const curParameter = curParameters.get(key)
@@ -262,6 +307,7 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'response-property-became-optional': doc => { schemas(doc).Session.required = schemas(doc).Session.required.filter(name => name !== 'login') },
     'response-property-became-nullable': doc => { schemas(doc).Session.properties.login = { type: ['string', 'null'] } },
     'response-header-type-compatible': doc => { findOp(doc, 'getItem').responses['200'].headers.ETag.schema.type = 'integer' },
+    'response 200 body application/json properties.items: items removed': doc => { delete schemas(doc).ItemList.properties.items.items },
     'request-body-became-required': doc => { findOp(doc, 'issueHouseholdAccountPasswordReset').requestBody.required = true },
     'optional-response-header-removed': doc => { delete findOp(doc, 'getItem').responses['200'].headers.ETag },
     'response 200 header ETag: pattern changed': doc => { findOp(doc, 'getItem').responses['200'].headers.ETag = { schema: { type: 'string', pattern: '^W/".*"$' } } },
