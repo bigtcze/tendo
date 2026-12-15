@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { en } from '../../i18n/en';
+import en from '../../i18n/locales/en.json' with { type: 'json' };
 import { inviteErrorMessageKey, isFieldError, isLoginError, isPasswordError, isValidInviteToken, mapNewAccountResult, mapSignedInResult } from './inviteAcceptModel';
 
 describe('invite acceptance model', () => {

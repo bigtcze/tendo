@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router';
-import type { MessageKey } from '../i18n';
+import type { PlainKey } from '../i18n';
 import type { NoticeMessage } from './notices';
 import type { Session } from '../features/auth/sessionApi';
 import { clearPendingCompletions } from '../features/items/pendingCompletions';
@@ -41,7 +41,7 @@ function enterSignedIn(transitionedRef: RefObject<boolean>, navigate: NavigateFu
 }
 
 /** Leaving and being removed read differently; so does having a household left and having none. */
-function leftNoticeKey(remaining: boolean, alreadyGone: boolean): MessageKey {
+function leftNoticeKey(remaining: boolean, alreadyGone: boolean): 'home.notice.removed.households' | 'home.notice.removed.none' | 'home.notice.left.households' | 'home.notice.left.none' {
   return alreadyGone
     ? (remaining ? 'home.notice.removed.households' : 'home.notice.removed.none')
     : (remaining ? 'home.notice.left.households' : 'home.notice.left.none');
@@ -68,7 +68,7 @@ type Deps = {
 };
 
 /** A household deleted by its administrator reads the same as a left one, with its own words. */
-function deletedNoticeKey(remaining: boolean): MessageKey {
+function deletedNoticeKey(remaining: boolean): 'home.notice.deleted.households' | 'home.notice.deleted.none' {
   return remaining ? 'home.notice.deleted.households' : 'home.notice.deleted.none';
 }
 
@@ -195,7 +195,7 @@ export function useSessionTransitions(deps: Deps) {
     landOnHome(depsRef.current, session, { key: deletedNoticeKey(Boolean(session.defaultHouseholdId)), params: { household } });
   }, []);
 
-  const signedIn = useCallback((session: Session, notice: MessageKey | null = null) => {
+  const signedIn = useCallback((session: Session, notice: PlainKey | null = null) => {
     advanceSessionGeneration();
     clearContinue();
     showNotice(notice);

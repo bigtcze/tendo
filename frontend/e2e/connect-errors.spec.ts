@@ -1,5 +1,5 @@
 import { expect, test as base } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, homeHeadings, ownerSessionState, required, trackInFlightApiFetches, type SessionState } from './appPage';
 import { pageLedger } from './pageLedger';

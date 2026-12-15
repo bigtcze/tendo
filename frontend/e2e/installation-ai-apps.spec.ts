@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -98,10 +98,10 @@ async function saveAndRestoreAiApps(page: Page, before: StoredPolicy, viewerId: 
   });
   // B4a3b: the save is read back onto Recent changes without a reload, newest first and naming the administrator.
   const recent = page.getByRole('list', { name: en['aiApps.changes.title'], exact: true }).getByRole('listitem');
-  const readOnly = en['aiApps.changes.most'].replace('{access}', en['aiApps.changes.access.read']);
+  const readOnly = en['aiApps.changes.most'].replace('{{access}}', en['aiApps.changes.access.read']);
   await expect(recent.first()).toContainText(en['aiApps.changes.everyone']);
   await expect(recent.first()).toContainText(readOnly);
-  await expect(recent.first()).toContainText(en['aiApps.changes.by'].replace('{login}', adminLogin).replace('{when}', ''));
+  await expect(recent.first()).toContainText(en['aiApps.changes.by'].replace('{{login}}', adminLogin).replace('{{when}}', ''));
   await expectNoAxeViolations(page, 'admin-ai-apps-changes');
 
   // A reload shows what is stored, and putting change back restores the starting settings.
@@ -111,6 +111,6 @@ async function saveAndRestoreAiApps(page: Page, before: StoredPolicy, viewerId: 
   await page.getByRole('button', { name: en['aiApps.save'], exact: true }).click();
   await expect(page.getByText(en['aiApps.notice.saved'], { exact: true })).toBeVisible();
   expect((await storedPolicy(page)).body).toEqual(before.body);
-  await expect(recent.first()).toContainText(en['aiApps.changes.most'].replace('{access}', en['aiApps.changes.access.both']));
+  await expect(recent.first()).toContainText(en['aiApps.changes.most'].replace('{{access}}', en['aiApps.changes.access.both']));
   await expect(recent.nth(1)).toContainText(readOnly);
 }

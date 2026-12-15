@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Button, buttonLook } from '../components/ui/button';
 import { LoadingLine } from '../components/ui/loading-line';
-import { useI18n } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { Heading, useMarkScreenTransition } from './Heading';
 import { NavLink } from './NavLink';
 
@@ -34,7 +34,7 @@ function actionRow(signedOut: boolean) {
  * heading alone, so no panel frame or eyebrow line is drawn around it.
  */
 export function NotFoundScreen({ signedOut = false, onHome }: { signedOut?: boolean; onHome?: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const markTransition = useMarkScreenTransition();
   return (
     <section className={`settle ${stateColumn(signedOut)}`}>
@@ -52,7 +52,7 @@ export function NotFoundScreen({ signedOut = false, onHome }: { signedOut?: bool
 }
 
 export function LoadingScreen({ message, signedOut = false }: { message?: string; signedOut?: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <section className={stateColumn(signedOut)}>
       <LoadingLine>{message ?? t('app.loading')}</LoadingLine>
@@ -61,7 +61,7 @@ export function LoadingScreen({ message, signedOut = false }: { message?: string
 }
 
 export function ErrorScreen({ onRetry, signedOut = false }: { onRetry: () => void; signedOut?: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <section className={`settle ${stateColumn(signedOut)}`}>
       <Heading className="text-h1 leading-8 font-semibold text-ink">{t('app.error.title')}</Heading>

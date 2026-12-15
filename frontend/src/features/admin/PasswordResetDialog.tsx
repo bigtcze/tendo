@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { IssuedReset, PendingReset } from './usePasswordReset';
 
 function Confirmation({ pending, busy, onConfirm, onCancel, t }: {
@@ -32,7 +33,8 @@ function LinkShown({ issued, inputRef, onClose }: {
   inputRef: RefObject<HTMLInputElement | null>;
   onClose: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const [copied, setCopied] = useState(false);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const expires = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(issued.expiresAt));
@@ -87,7 +89,7 @@ export function PasswordResetDialog({ pending, issued, busy, triggerRef, onConfi
   onCancel: () => void;
   onCloseLink: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const linkRef = useRef<HTMLInputElement | null>(null);
   const open = pending !== null || issued !== null;
   const title = issued

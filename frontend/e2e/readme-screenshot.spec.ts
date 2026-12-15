@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { REFERENCE_HOUSEHOLD, REFERENCE_OWNER_LOGIN, REFERENCE_TITLES, seedReferenceFixture } from './referenceFixture';
 
 function required(name: string): string {
@@ -25,7 +25,7 @@ test('capture populated README household home screen', async ({ page }) => {
   await page.locator('#onboarding-password').fill(ownerPassword);
   await page.getByRole('button', { name: en['onboarding.submit'] }).click();
   await expect(page.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
-  await expect(page.getByRole('button', { name: en['household.menu.label'].replace('{name}', REFERENCE_HOUSEHOLD) })).toBeVisible();
+  await expect(page.getByRole('button', { name: en['household.menu.label'].replace('{{name}}', REFERENCE_HOUSEHOLD) })).toBeVisible();
 
   const sessionResponse = await page.request.get('/api/v1/session');
   expect(sessionResponse.status()).toBe(200);
@@ -47,7 +47,7 @@ test('capture populated README household home screen', async ({ page }) => {
     expect(fixture.items[index]?.title).toBe(title);
   }
   // Each group states its status once and carries its own count on the heading line.
-  const countLabel = (count: number) => (count === 1 ? en['items.group.count.one'] : en['items.group.count.other']).replace('{count}', String(count));
+  const countLabel = (count: number) => (count === 1 ? en['items.group.count_one'] : en['items.group.count_other']).replace('{{count}}', String(count));
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
     `${en['items.group.needs']} ${countLabel(4)}`,
     `${en['items.group.inProgress']} ${countLabel(2)}`,
@@ -56,7 +56,7 @@ test('capture populated README household home screen', async ({ page }) => {
   ]);
   // Rows keep the real subject pill, attention date and responsible member as separate readable facts.
   const main = page.getByRole('main');
-  await expect(main.getByText(en['items.responsible.read'].replace('{name}', 'anna_novak')).first()).toBeVisible();
+  await expect(main.getByText(en['items.responsible.read'].replace('{{name}}', 'anna_novak')).first()).toBeVisible();
   await expect(main.getByText(en['items.responsible.you']).first()).toBeVisible();
 
   mkdirSync(dirname(screenshotPath), { recursive: true });

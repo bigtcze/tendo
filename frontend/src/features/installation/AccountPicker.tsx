@@ -4,8 +4,7 @@ import { CursorPager } from '../../components/ui/cursor-pager';
 import { Input } from '../../components/ui/input';
 import { LoadError } from '../../components/ui/load-error';
 import { cn } from '../../lib/cn';
-import { pluralKey } from '../../lib/pluralKey';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { DirectoryAccount } from './instanceAdminApi';
 import type { DirectorySearch } from './useDirectorySearch';
 
@@ -48,7 +47,7 @@ export function AccountPicker({
   id, query, chosen, search, queryError, refusals, choiceError = null, hint = null, inputRef: callerRef, busy,
   onQuery, onSearch, onChoose, onNext, onPrevious, onRetry,
 }: AccountPickerProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const inputId = `${id}-query`;
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = `${id}-error`;
@@ -97,12 +96,12 @@ function DirectoryPane({ search, chosen, busy, onChoose, onNext, onPrevious, onR
   onPrevious: () => void;
   onRetry: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useTranslation();
   const count = search.items.length;
   const searching = search.state === 'searching';
   return <div className="mt-4 min-w-0">
     <p aria-live="polite" aria-atomic="true" className="text-meta text-muted">
-      {count ? t(pluralKey('install.add.count', count, locale), { count: String(count) }) : ''}
+      {count ? t('install.add.count', { count }) : ''}
     </p>
     {searching && !count ? <p className="mt-1 text-small text-muted">{t('install.add.searching')}</p> : null}
     {count
@@ -133,7 +132,7 @@ function AccountChoice({ items, chosen, disabled, onChoose }: {
   disabled: boolean;
   onChoose: (account: DirectoryAccount) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const name = useId();
   return <fieldset className="mt-1 min-w-0">
     <legend className="text-label font-semibold text-ink">{t('install.add.results')}</legend>

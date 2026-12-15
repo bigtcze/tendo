@@ -9,8 +9,8 @@ import type { Member } from '../members/membersApi';
 import type { Subject } from './subjectsApi';
 import type { SubjectValues, SubmitOutcome } from './SubjectForm';
 import type { MemberPersonTransferApi } from './useMemberPersonTransfer';
-import type { MessageKey } from '../../i18n';
 import { pendingFormInitial } from './subjectsModel';
+import type { Translate } from '../../i18n';
 
 export function SubjectsScreenContent({
   showArchived, list, notice, noticeRef, interactionLocked, actionFailed, retryLoad, adding, empty, items,
@@ -22,7 +22,7 @@ export function SubjectsScreenContent({
   items: Subject[]; cursorStack: string[]; members: Member[]; membersLoaded: boolean; editing: Editing | null;
   transfer: MemberPersonTransferApi;
   createUncertain: boolean; pendingCreate: import('./pendingSubjectCreate').PendingSubjectCreate | undefined;
-  t: (key: MessageKey, values?: Record<string, string>) => string; yourEntry?: string;
+  t: Translate; yourEntry?: string;
   startAdding: () => void; cancelAdding: () => void; add: (values: SubjectValues) => Promise<SubmitOutcome>;
   startEditing: (subject: Subject) => void; changeArchived: (subject: Subject, archived: boolean, undo: boolean) => void;
   undoArchive: (notice: Notice & { kind: 'archived' | 'restored' }) => void;

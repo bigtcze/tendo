@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, chooseAccountRowAction, formSignIn, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -43,8 +43,8 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
     .getByRole('listitem').filter({ hasText: memberLogin });
   await expect(memberRow).toContainText(en['admin.signIn.password']);
   // The reset action lives in the row's own menu, so the menu opens before the action is looked for.
-  await memberRow.getByRole('button', { name: en['members.actions.label'].replace('{login}', memberLogin), exact: true }).click();
-  await expect(page.getByRole('group', { name: en['members.actions.label'].replace('{login}', memberLogin), exact: true })
+  await memberRow.getByRole('button', { name: en['members.actions.label'].replace('{{login}}', memberLogin), exact: true }).click();
+  await expect(page.getByRole('group', { name: en['members.actions.label'].replace('{{login}}', memberLogin), exact: true })
     .getByRole('button', { name: resetAction, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -68,18 +68,18 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
     await chooseAccountRowAction(page, memberLogin, resetAction);
     const confirmDialog = page.getByRole('dialog');
     await expect(confirmDialog.getByRole('heading', {
-      name: en['admin.reset.dialog.title'].replace('{login}', memberLogin),
+      name: en['admin.reset.dialog.title'].replace('{{login}}', memberLogin),
     })).toBeVisible();
     await expect(confirmDialog).toContainText(en['admin.reset.dialog.oldPassword']);
     await expect(confirmDialog).toContainText(en['admin.reset.dialog.signsOut']);
     await confirmDialog.getByRole('button', { name: en['admin.reset.dialog.confirm'], exact: true }).click();
 
-    const linkDialog = page.getByRole('dialog', { name: en['admin.reset.link.title'].replace('{login}', memberLogin) });
+    const linkDialog = page.getByRole('dialog', { name: en['admin.reset.link.title'].replace('{{login}}', memberLogin) });
     const linkField = linkDialog.getByRole('textbox', { name: en['admin.reset.link.label'] });
     const link = await linkField.inputValue();
     expect(link.startsWith(`${baseURL}/reset-password#`)).toBe(true);
     expect(new URL(link).hash).toMatch(/^#[A-Za-z0-9_-]{43}$/);
-    await expect(memberRow).toContainText(en['admin.reset.active'].replace(' {date}', ''));
+    await expect(memberRow).toContainText(en['admin.reset.active'].replace(' {{date}}', ''));
     await expectNoAxeViolations(page, 'admin-reset-link-dialog');
 
     await linkDialog.getByRole('button', { name: en['admin.reset.link.copy'], exact: true }).click();

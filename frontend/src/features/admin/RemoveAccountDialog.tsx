@@ -2,7 +2,8 @@ import type { RefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { RemovalTarget } from './useAccountRemoval';
 
 /**
@@ -20,7 +21,7 @@ export function RemoveAccountDialog({ pending, viewerId, householdName, busy, tr
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const self = pending?.userId === viewerId;
   const login = pending?.login ?? '';
   const lastAdmin = pending?.role === 'admin';

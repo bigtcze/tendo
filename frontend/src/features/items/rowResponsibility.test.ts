@@ -3,10 +3,10 @@ import type { Member } from '../members/membersApi';
 import type { Subject } from '../subjects/subjectsApi';
 import type { Item } from './itemsApi';
 import { responsibilityText } from './rowResponsibility';
-import type { Translate } from '../../i18n';
+import { createI18n } from '../../i18n';
 
-// Returns the key and any name, so assertions check which line was chosen rather than catalogue wording.
-const translate: Translate = (key, params) => (params ? `${key} ${params.name}` : key);
+// Real translations, so the assertions check the line that was chosen and the name it was given.
+const translate = createI18n('en').t;
 
 const USER = 'user-me';
 const ANNA = 'user-anna';
@@ -30,15 +30,15 @@ describe('responsibilityText', () => {
   it('shows the line when a person subject is linked to a different member', () => {
     expect(responsibilityText({
       item: item(ANNA), subject: subject('person', 'user-someone-else'), members, membersLoaded: true, userId: USER, t: translate,
-    })).toBe('items.responsible.read anna_novak');
+    })).toBe('Looked after by anna_novak');
   });
 
   it('shows the line for an unlinked subject, and for a subject that is not a person', () => {
     expect(responsibilityText({
       item: item(ANNA), subject: subject('person', null), members, membersLoaded: true, userId: USER, t: translate,
-    })).toBe('items.responsible.read anna_novak');
+    })).toBe('Looked after by anna_novak');
     expect(responsibilityText({
       item: item(ANNA), subject: subject('vehicle', ANNA), members, membersLoaded: true, userId: USER, t: translate,
-    })).toBe('items.responsible.read anna_novak');
+    })).toBe('Looked after by anna_novak');
   });
 });

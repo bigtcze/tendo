@@ -1,5 +1,5 @@
 import { expect, test, type Request } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { waitForSettledAnimations } from './motion';
@@ -79,7 +79,7 @@ test('n7f. the installation administrator creates a household with an existing a
     const createdId = new URL(page.url()).pathname.split('/').pop() ?? '';
     expect(createdId).toMatch(/^[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1, name: createdName })).toBeFocused();
-    const createdNotice = page.getByText(en['install.notice.created'].replace('{household}', createdName), { exact: true });
+    const createdNotice = page.getByText(en['install.notice.created'].replace('{{household}}', createdName), { exact: true });
     await expect(createdNotice).toBeVisible();
     // At phone width the success notice and heading carry the whole unbroken name and wrap it inside the page.
     const viewportBeforeNoticeCheck = page.viewportSize();

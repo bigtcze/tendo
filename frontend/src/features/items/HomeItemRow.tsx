@@ -1,5 +1,6 @@
 import { NavLink } from '../../app/NavLink';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Member } from '../members/membersApi';
 import type { Subject } from '../subjects/subjectsApi';
 import { formatRelativeAttention } from './formatDate';
@@ -49,7 +50,7 @@ type Props = {
 /** One calm row: a completion box, the title, then the date, the subject, who looks after it and a repeat glyph. */
 export function HomeItemRow(props: Props) {
   const { item, group, evaluatedOn, subject, subjectName, locale, userId, members, membersLoaded, busy, rowRef, onDone, onOpenItem } = props;
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <li ref={rowRef} data-item-id={item.id} className="relative flex items-start gap-2 py-2 pr-1">
       <button

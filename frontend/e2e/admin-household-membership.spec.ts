@@ -1,5 +1,5 @@
 import { expect, test, type Request } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, required, signInSession, trackInFlightApiFetches, waitForSettledHouseholdRequests } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -16,7 +16,7 @@ const addedLogin = required('E2E_ADMIN_MEMBERSHIP_ADD_LOGIN');
 const householdsPath = '/api/v1/admin/households';
 const accountsPath = (id: string) => `${householdsPath}/${id}/accounts`;
 const directoryPath = '/api/v1/admin/accounts';
-const removeLabel = (login: string) => en['admin.action.removeLabel'].replace('{login}', login);
+const removeLabel = (login: string) => en['admin.action.removeLabel'].replace('{{login}}', login);
 
 test('n7e. the installation administrator adds an existing account to a household without opening it', async ({ page }) => {
   test.setTimeout(120_000);
@@ -60,7 +60,7 @@ test('n7e. the installation administrator adds an existing account to a househol
     await page.setViewportSize({ width: 320, height: 640 });
     try {
       await main.getByRole('button', { name: en['install.add.action'], exact: true }).click();
-      await expect(addDialog.getByRole('heading', { name: en['install.add.titleNamed'].replace('{household}', 'Admin membership empty target') })).toBeVisible();
+      await expect(addDialog.getByRole('heading', { name: en['install.add.titleNamed'].replace('{{household}}', 'Admin membership empty target') })).toBeVisible();
       await expect(addDialog.locator('[aria-live="polite"][aria-atomic="true"]')).toHaveText(/^\d+ accounts? on this page$/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px add dialog page overflow').toBeLessThanOrEqual(0);
       expect(await addDialog.evaluate((element) => element.scrollWidth - element.clientWidth), '320px add dialog content overflow').toBeLessThanOrEqual(0);
@@ -71,7 +71,7 @@ test('n7e. the installation administrator adds an existing account to a househol
     }
 
     await main.getByRole('button', { name: en['install.add.action'], exact: true }).click();
-    await expect(addDialog.getByRole('heading', { name: en['install.add.titleNamed'].replace('{household}', 'Admin membership empty target') })).toBeVisible();
+    await expect(addDialog.getByRole('heading', { name: en['install.add.titleNamed'].replace('{{household}}', 'Admin membership empty target') })).toBeVisible();
     const emptyLoginField = addDialog.getByLabel(en['install.add.query'], { exact: true });
     await expect(emptyLoginField).toBeFocused();
     const countLine = addDialog.locator('[aria-live="polite"][aria-atomic="true"]');
@@ -128,7 +128,7 @@ test('n7e. the installation administrator adds an existing account to a househol
     await expect(singleDialog.getByRole('radio', { name: en['members.role.member'], exact: true })).toBeChecked();
     await singleDialog.getByRole('button', { name: en['install.add.submit'], exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText(en['install.notice.added'].replace('{login}', addedLogin))).toBeVisible();
+    await expect(page.getByText(en['install.notice.added'].replace('{{login}}', addedLogin))).toBeVisible();
     await expect(main.getByRole('button', { name: en['install.add.action'], exact: true })).toBeFocused();
     const addedRow = accounts.getByRole('listitem').filter({ hasText: addedLogin });
     await expect(addedRow).toContainText(en['members.role.member']);
@@ -137,11 +137,11 @@ test('n7e. the installation administrator adds an existing account to a househol
     await addedRow.getByRole('button', { name: removeLabel(addedLogin), exact: true }).click();
     const removeDialog = page.getByRole('dialog');
     await expect(removeDialog.getByRole('heading', {
-      name: en['admin.remove.dialog.title'].replace('{login}', addedLogin).replace('{household}', singleAdminName),
+      name: en['admin.remove.dialog.title'].replace('{{login}}', addedLogin).replace('{{household}}', singleAdminName),
     })).toBeVisible();
     await removeDialog.getByRole('button', { name: en['admin.remove.confirm'], exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText(en['admin.notice.removed'].replace('{login}', addedLogin))).toBeVisible();
+    await expect(page.getByText(en['admin.notice.removed'].replace('{{login}}', addedLogin))).toBeVisible();
     await expect(accounts.getByRole('listitem').filter({ hasText: addedLogin })).toHaveCount(0);
     expect(await roleOf(singleAdminHouseholdId, addedLogin), 'the removal is persisted').toBeUndefined();
     expect(await roleOf(singleAdminHouseholdId, targetAdminLogin), 'the seeded administrator is untouched').toBe('admin');

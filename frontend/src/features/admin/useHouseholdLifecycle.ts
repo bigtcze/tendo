@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import type { NoticeSpec } from './useRoleChange';
 
 /** A household as the lifecycle needs it: its id and name, and the advisory `deletable`, which the server sends only to administrators. */
@@ -14,7 +14,7 @@ type RenameResult<H> =
 type DeleteResult = { kind: 'ok' } | { kind: 'lastHousehold' | 'stale' | Refusal };
 type Fresh<T> = { refused: Refusal } | { answer: T };
 
-const RENAME_MESSAGES: Record<'invalid_length' | 'invalid_characters', MessageKey> = {
+const RENAME_MESSAGES: Record<'invalid_length' | 'invalid_characters', PlainKey> = {
   invalid_length: 'household.rename.error.length',
   invalid_characters: 'household.rename.error.characters',
 };
@@ -59,7 +59,7 @@ function speakRefusal<H extends HouseholdSummary>(out: Outcomes<H>, kind: string
  */
 export function useHouseholdLifecycle<H extends HouseholdSummary>(outcomes: Outcomes<H>) {
   const [renameOpen, setRenameOpen] = useState(false);
-  const [renameError, setRenameError] = useState<MessageKey | null>(null);
+  const [renameError, setRenameError] = useState<PlainKey | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);

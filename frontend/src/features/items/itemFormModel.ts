@@ -1,6 +1,7 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { codePointLength } from '../../lib/textLength';
 import type { Invalid, Recurrence } from './itemsApi';
+import type { Translate } from '../../i18n';
 
 export type ItemFormValues = {
   title: string;
@@ -95,26 +96,26 @@ export function errorField(error: FormError | null): FormField | null {
   return error.kind === 'empty' ? 'title' : error.field;
 }
 
-const fieldMessages: Partial<Record<FormField, MessageKey>> = {
+const fieldMessages: Partial<Record<FormField, PlainKey>> = {
   subjectId: 'items.error.subject',
   responsibleUserId: 'items.error.responsible',
   attentionOn: 'items.error.date',
   notes: 'items.error.notes',
 };
-const historicalMessages = new Map<string, MessageKey>([
+const historicalMessages = new Map<string, PlainKey>([
   ['future_date', 'items.error.historicalFuture'],
   ['conflicting_fields', 'items.error.historicalConflict'],
   ['requires_recurrence', 'items.error.historicalRecurrence'],
 ]);
 
-function invalidMessageKey(error: Invalid): MessageKey {
+function invalidMessageKey(error: Invalid): PlainKey {
   if (error.field === 'title') return error.code === 'invalid_length' ? 'items.error.titleLength' : 'items.error.titleInvalid';
   if (error.field === 'historicalCompletedOn') return historicalMessages.get(error.code) ?? 'items.error.historicalDate';
   if (error.field === 'recurrence' && error.code === 'date_overflow') return 'items.error.dateOverflow';
   return fieldMessages[error.field] ?? 'items.error.interval';
 }
 
-export function errorMessage(error: FormError | null, t: (key: MessageKey) => string): string {
+export function errorMessage(error: FormError | null, t: Translate): string {
   if (!error) return '';
   if (error.kind === 'empty') return t('items.error.titleEmpty');
   if (error.kind === 'failed') return t('items.error.save');

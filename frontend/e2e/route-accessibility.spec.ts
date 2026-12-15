@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { chooseDetailAction, homeHeadings, ownedHouseholdTest, required, trackInFlightApiFetches } from './appPage';
 import { linkedPersonId, pragueDate, serverCompletions, serverItem } from './itemsApi';
@@ -494,7 +494,7 @@ routeTest('n21. exploratory accessibility evidence: route semantics, target sizi
     await expect(auditPage).toHaveTitle(`${undoneHistoryTitle} — Tendo`);
     const historySection = auditPage.getByRole('main').getByRole('heading', { level: 2, name: en['itemDetail.history'], exact: true }).locator('xpath=ancestor::section[1]');
     const undoneDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${undoneReceipts[0]!.completedOn}T00:00:00Z`));
-    const undoneText = en['itemDetail.historyUndone'].replace('{date}', undoneDate);
+    const undoneText = en['itemDetail.historyUndone'].replace('{{date}}', undoneDate);
     await expect(historySection.getByText(undoneText, { exact: true }).first()).toBeVisible();
     const historyRows = await measureContrast(auditPage, 'item-detail-undone-history');
     expect(historyRows.filter((row) => row.kind === 'text' && !row.exempt && row.ratio !== null).length, 'undone history text measured').toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Member } from '../members/membersApi';
 import { ItemForm, type ItemFormValues } from './ItemForm';
 import type { Subject } from './itemsApi';
@@ -22,7 +22,7 @@ type CatalogueStatusProps = {
 /** Catalogue loading and error states shown above the home overview while the add form opens. */
 export function AddItemCatalogueStatus(props: CatalogueStatusProps) {
   const { adding, subjectLoading, subjectState, editingRecovery, formShown, retryRef, onRetry, onCancel } = props;
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <>
     {adding && subjectLoading && !editingRecovery
       ? <LoadingLine>{t('items.subjects.loading')}</LoadingLine>
@@ -63,7 +63,7 @@ type AddItemPanelProps = {
 export function AddItemPanel(props: AddItemPanelProps) {
   const { adding, busy, subjectLoading, subjectState, recovering, recoveryEditable, createUncertain } = props;
   const { selectable, recoverySubjects, members, initialValues, noSubjectsRef, subjectFieldRef, initialFocusRef, onSubmit, onCancel, onOpenPeople } = props;
-  const { t } = useI18n();
+  const { t } = useTranslation();
   if (!adding) return null;
   const showForm = recovering || recoveryEditable || (subjectState === 'ready' && selectable.length > 0);
   const showEmpty = !recovering && !recoveryEditable && subjectState === 'ready' && selectable.length === 0;

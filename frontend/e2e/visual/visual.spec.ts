@@ -3,9 +3,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { en } from '../../src/i18n/en';
+import en from '../../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseDetailAction, openRowMenu } from '../appPage';
-import { cs } from '../../src/i18n/cs';
+import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
 import { assertInterReady, capture } from './capture';
 import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
 import { assertArchiveSettled, assertHistoryPage, openMoreSheet, seedPagedHistory } from './archiveHistory';
@@ -198,11 +198,11 @@ async function openDetailMenu(page: Page) {
 
 /** Opens the top bar's account menu and pins it open through capture()'s blur, as openMoreSheet does for More. */
 async function openAccountMenu(page: Page) {
-  const trigger = page.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{login}', OWNER_LOGIN), exact: true });
+  const trigger = page.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{{login}}', OWNER_LOGIN), exact: true });
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   const panel = page.locator(`[id="${await trigger.getAttribute('aria-controls')}"]`);
-  await expect(panel.getByText(en['header.signedInAs'].replace('{login}', OWNER_LOGIN), { exact: true })).toBeVisible();
+  await expect(panel.getByText(en['header.signedInAs'].replace('{{login}}', OWNER_LOGIN), { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: en['header.signOut'], exact: true })).toBeVisible();
   const box = (await panel.boundingBox())!;
   expect(box.x, 'account panel left edge').toBeGreaterThanOrEqual(0);
@@ -316,7 +316,7 @@ function escapeRegExp(value: string) {
 async function assertSettledReference(page: Page, locale: 'en' | 'cs') {
   const catalog = locale === 'cs' ? cs : en;
   await expect(page.getByRole('heading', { level: 1, name: catalog['home.overview'] })).toBeVisible();
-  await expect(page.getByRole('button', { name: catalog['household.menu.label'].replace('{name}', REFERENCE_HOUSEHOLD) })).toBeVisible();
+  await expect(page.getByRole('button', { name: catalog['household.menu.label'].replace('{{name}}', REFERENCE_HOUSEHOLD) })).toBeVisible();
   await expect(page.locator('main li[data-item-id]')).toHaveCount(REFERENCE_TITLES.length);
   const headings: Array<[string, number]> = [
     [catalog['items.group.needs'], REFERENCE_COUNTS.needsAttention],
@@ -356,7 +356,7 @@ async function assertReferenceFactsAt390(page: Page, locale: 'en' | 'cs') {
   const catalog = locale === 'cs' ? cs : en;
   const tom = page.locator('main li[data-item-id]').filter({ hasText: "Renew Tom's passport" });
   await expect(tom.locator('[data-item-fact="attention"]')).toContainText(relativeDay(-2, locale));
-  await expect(tom.getByText(catalog['items.responsible.read'].replace('{name}', 'anna_novak'), { exact: true }).first()).toBeVisible();
+  await expect(tom.getByText(catalog['items.responsible.read'].replace('{{name}}', 'anna_novak'), { exact: true }).first()).toBeVisible();
   const car = page.locator('main li[data-item-id]').filter({ hasText: 'Schedule the car inspection' });
   // Fourteen days ahead is beyond the six-day window, so the row shows the bare date.
   await expect(car.locator('[data-item-fact="attention"]')).toContainText(referenceDate('2026-05-28', locale));
@@ -519,12 +519,12 @@ async function darkScreen(browser: Browser, storageState: string | undefined, pa
 /** The signed-in bar names the household only once the household read has landed; signed-out routes have no such read. */
 async function shellSettled(page: Page, signedIn: boolean) {
   if (!signedIn) return;
-  await expect(page.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{name}', HOUSEHOLD), exact: true })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{{name}}', HOUSEHOLD), exact: true })).toBeVisible();
 }
 
 /** The seeded rows' responsible lines, in row order: they need the members read, which lands after the rows. */
 function seededResponsible() {
-  return [en['items.responsible.you'], en['items.responsible.read'].replace('{name}', 'visual_member')];
+  return [en['items.responsible.you'], en['items.responsible.read'].replace('{{name}}', 'visual_member')];
 }
 
 /** Home with every seeded row, its subject names and its responsible lines read. */
@@ -569,7 +569,7 @@ async function membersAdminSettled(page: Page) {
 async function peopleSettled(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: en['subjects.title'] })).toBeVisible();
   await expect(page.getByRole('main').locator('[data-subject-member]'))
-    .toHaveText([OWNER_LOGIN, REFERENCE_MEMBER_LOGIN, 'visual_member'].map((login) => en['subjects.member.row'].replace('{login}', login)));
+    .toHaveText([OWNER_LOGIN, REFERENCE_MEMBER_LOGIN, 'visual_member'].map((login) => en['subjects.member.row'].replace('{{login}}', login)));
 }
 
 // First run intentionally precedes fixture creation to capture authentic onboarding and empty Home.
@@ -591,7 +591,7 @@ test('onboarding and empty Home', async ({ page }) => {
   await page.context().storageState({ path: statePath });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
-  await expect(page.getByRole('button', { name: en['household.menu.label'].replace('{name}', HOUSEHOLD) })).toBeVisible();
+  await expect(page.getByRole('button', { name: en['household.menu.label'].replace('{{name}}', HOUSEHOLD) })).toBeVisible();
   await expect(page.locator('main li[data-item-id]')).toHaveCount(0);
   await captureScreen(page, 'home-empty');
 });
@@ -606,7 +606,7 @@ test('approved reference fixture at approved widths, locales and themes', async 
   const reference = await seedReferenceFixture(page, { householdId, apiRoot, ownerPassword });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
-  await expect(page.getByRole('button', { name: en['household.menu.label'].replace('{name}', REFERENCE_HOUSEHOLD) })).toBeVisible();
+  await expect(page.getByRole('button', { name: en['household.menu.label'].replace('{{name}}', REFERENCE_HOUSEHOLD) })).toBeVisible();
   await expect(page.locator('main li[data-item-id]')).toHaveCount(REFERENCE_TITLES.length);
   const summaryResponse = await page.request.get(`${apiRoot}/items/summary`);
   expect(summaryResponse.status()).toBe(200);
@@ -678,7 +678,7 @@ test('approved reference fixture at approved widths, locales and themes', async 
   // Fourteen days ahead of the fixed business day is beyond the six-day window: the same-year short date.
   await expect(upcomingRow.locator('[data-item-state]')).toContainText(referenceDate('2026-05-28', 'en'));
   await expect(upcomingRow.locator('[data-item-state]')).not.toContainText('Needs attention');
-  const upcomingRange = en['allItems.range'].replace('{from}', '1').replace('{to}', '3').replace('{total}', '3');
+  const upcomingRange = en['allItems.range'].replace('{{from}}', '1').replace('{{to}}', '3').replace('{{total}}', '3');
   await expect(page.getByRole('main').getByRole('heading', { level: 2, name: upcomingRange })).toBeVisible();
   await capture(page, 'all-items-upcoming-en-light-1440', 1440, 1080, false);
   await page.goto('/');
@@ -1138,7 +1138,7 @@ test('Members owner and non-owner', async ({ browser }) => {
   await memberPage.getByLabel(en['login.password'], { exact: true }).fill(`${ownerPassword}-member`);
   await memberPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
   await expect(memberPage.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
-  await expect(memberPage.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{name}', HOUSEHOLD), exact: true })).toBeVisible();
+  await expect(memberPage.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{{name}}', HOUSEHOLD), exact: true })).toBeVisible();
   await memberPage.goto('/members'); await captureScreen(memberPage, 'members-non-owner', true);
   await memberContext.close();
 });
@@ -1180,7 +1180,7 @@ test('Members admin view and the member view', async ({ browser }) => {
   await memberPage.getByLabel(en['login.password'], { exact: true }).fill(`${ownerPassword}-member`);
   await memberPage.getByRole('button', { name: en['login.submit'], exact: true }).click();
   await expect(memberPage.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
-  await expect(memberPage.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{name}', HOUSEHOLD), exact: true })).toBeVisible();
+  await expect(memberPage.getByRole('banner').getByRole('button', { name: en['household.menu.label'].replace('{{name}}', HOUSEHOLD), exact: true })).toBeVisible();
   // `/admin` is an old address: for a member of a household it lands on Members in its member view — the household's
   // list with Leave on the member's own row, no administration controls — and no Admin center entry in the navigation.
   await memberPage.goto('/admin');
@@ -1207,7 +1207,7 @@ test('Installation households and one household’s accounts with their actions'
   await expect(ownRow.getByRole('link', { name: HOUSEHOLD, exact: true })).toBeVisible();
   // The created line renders the pinned server timestamp (the test clock only drives item dates), so a baseline
   // that depends on it cannot go stale, and this assertion fails if the pin is dropped.
-  await expect(ownRow).toContainText(en['install.created'].replace('{date}', 'May 14, 2026'));
+  await expect(ownRow).toContainText(en['install.created'].replace('{{date}}', 'May 14, 2026'));
 
   // The create dialog starts a household from this list: a name, the zone its dates follow and the account that
   // administers it. The seeded installation's directory is small and ordered by login, so the search settles on one
@@ -1239,10 +1239,10 @@ test('Installation households and one household’s accounts with their actions'
   await expect(accounts.getByRole('listitem').filter({ hasText: OWNER_LOGIN })).toContainText(en['members.role.admin']);
   await expect(accounts.getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toContainText(en['members.role.member']);
   // Each row carries its two membership actions; the viewer's own row asks about leaving.
-  await expect(accounts.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{login}', OWNER_LOGIN), exact: true })).toBeVisible();
-  await expect(accounts.getByRole('button', { name: en['admin.action.leaveLabel'].replace('{login}', OWNER_LOGIN), exact: true })).toBeVisible();
-  await expect(accounts.getByRole('button', { name: en['admin.action.promoteLabel'].replace('{login}', REFERENCE_MEMBER_LOGIN), exact: true })).toBeVisible();
-  await expect(accounts.getByRole('button', { name: en['admin.action.removeLabel'].replace('{login}', REFERENCE_MEMBER_LOGIN), exact: true })).toBeVisible();
+  await expect(accounts.getByRole('button', { name: en['admin.action.demoteLabel'].replace('{{login}}', OWNER_LOGIN), exact: true })).toBeVisible();
+  await expect(accounts.getByRole('button', { name: en['admin.action.leaveLabel'].replace('{{login}}', OWNER_LOGIN), exact: true })).toBeVisible();
+  await expect(accounts.getByRole('button', { name: en['admin.action.promoteLabel'].replace('{{login}}', REFERENCE_MEMBER_LOGIN), exact: true })).toBeVisible();
+  await expect(accounts.getByRole('button', { name: en['admin.action.removeLabel'].replace('{{login}}', REFERENCE_MEMBER_LOGIN), exact: true })).toBeVisible();
   // The third action opens the add dialog on the installation's account directory. The seeded visual installation has
   // a small, fixed set of accounts, and the server orders them by login, so the empty search settles on stable rows;
   // the capture waits for the count line and every row before it, and Cancel leaves the page as it was.
@@ -1254,8 +1254,8 @@ test('Installation households and one household’s accounts with their actions'
   const directory = (await directoryResponse.json() as { items: Array<{ login: string }> }).items;
   expect(directory.length, 'the visual installation has a fixed, small account directory').toBeGreaterThan(0);
   // The count names this page, not the whole match; the visual fixture's directory fits one page.
-  const addCountTemplate = directory.length === 1 ? en['install.add.count.one'] : en['install.add.count.other'];
-  await expect(addDialog.locator('[aria-live="polite"][aria-atomic="true"]')).toHaveText(addCountTemplate.replace('{count}', String(directory.length)));
+  const addCountTemplate = directory.length === 1 ? en['install.add.count_one'] : en['install.add.count_other'];
+  await expect(addDialog.locator('[aria-live="polite"][aria-atomic="true"]')).toHaveText(addCountTemplate.replace('{{count}}', String(directory.length)));
   const addChoices = addDialog.getByRole('listitem');
   await expect(addChoices).toHaveCount(directory.length);
   for (const [index, entry] of directory.entries()) await expect(addChoices.nth(index)).toHaveText(entry.login);
@@ -1313,11 +1313,11 @@ test('Installation accounts and the delete dialog', async ({ browser }) => {
 
   // The dialog asks for the login itself, so the capture shows the confirmation text before the enabled action. It is
   // only a capture: Cancel is pressed, no account is deleted, and the list stays exactly as it was found.
-  const deleteLabel = en['install.accounts.delete.label'].replace('{login}', REFERENCE_MEMBER_LOGIN);
+  const deleteLabel = en['install.accounts.delete.label'].replace('{{login}}', REFERENCE_MEMBER_LOGIN);
   await referenceRow.getByRole('button', { name: deleteLabel, exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: en['install.accounts.delete.title'].replace('{login}', REFERENCE_MEMBER_LOGIN) })).toBeVisible();
-  const confirmField = dialog.getByLabel(en['install.accounts.delete.confirm'].replace('{login}', REFERENCE_MEMBER_LOGIN), { exact: true });
+  await expect(dialog.getByRole('heading', { name: en['install.accounts.delete.title'].replace('{{login}}', REFERENCE_MEMBER_LOGIN) })).toBeVisible();
+  const confirmField = dialog.getByLabel(en['install.accounts.delete.confirm'].replace('{{login}}', REFERENCE_MEMBER_LOGIN), { exact: true });
   await confirmField.fill(REFERENCE_MEMBER_LOGIN);
   await expect(dialog.getByRole('button', { name: en['install.accounts.delete.action'], exact: true })).toBeEnabled();
   await capture(page, 'admin-accounts-delete-390', 390, 900, false);
@@ -1375,9 +1375,9 @@ test('Installation AI apps', async ({ browser }) => {
   await expect(page.getByText(en['aiApps.serverOff'])).toHaveCount(0);
   await aiAppsSettled(page, en);
   const changes = page.getByRole('list', { name: en['aiApps.changes.title'], exact: true }).getByRole('listitem');
-  await expect(changes.nth(0)).toContainText(en['aiApps.changes.most'].replace('{access}', en['aiApps.changes.access.both']));
-  await expect(changes.nth(1)).toContainText(en['aiApps.changes.most'].replace('{access}', en['aiApps.changes.access.read']));
-  await expect(changes.nth(0)).toContainText(en['aiApps.changes.by'].replace('{login}', OWNER_LOGIN).replace('{when}', ''));
+  await expect(changes.nth(0)).toContainText(en['aiApps.changes.most'].replace('{{access}}', en['aiApps.changes.access.both']));
+  await expect(changes.nth(1)).toContainText(en['aiApps.changes.most'].replace('{{access}}', en['aiApps.changes.access.read']));
+  await expect(changes.nth(0)).toContainText(en['aiApps.changes.by'].replace('{{login}}', OWNER_LOGIN).replace('{{when}}', ''));
   await captureScreen(page, 'admin-ai-apps', true);
   await page.setViewportSize({ width: 320, height: 640 });
   await capture(page, 'admin-ai-apps-320', 320, 640, true);
@@ -1410,12 +1410,12 @@ test('Installation account AI apps', async ({ browser }) => {
   // Reached from the reference member's row in Accounts. Nothing is set for that account and nothing is saved, so it
   // follows the shipped installation defaults and the captures that follow find apps as they were.
   await page.goto('/admin/accounts');
-  const openLabel = en['accountAiApps.openLabel'].replace('{login}', REFERENCE_MEMBER_LOGIN);
+  const openLabel = en['accountAiApps.openLabel'].replace('{{login}}', REFERENCE_MEMBER_LOGIN);
   const link = page.getByRole('link', { name: openLabel, exact: true });
   const href = await link.getAttribute('href');
   expect(href).toMatch(/^\/admin\/accounts\/[0-9a-f-]{36}\/ai-apps$/);
   await link.click();
-  const heading = en['accountAiApps.titleFor'].replace('{login}', REFERENCE_MEMBER_LOGIN);
+  const heading = en['accountAiApps.titleFor'].replace('{{login}}', REFERENCE_MEMBER_LOGIN);
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   const useGroup = page.getByRole('group', { name: en['accountAiApps.use.title'], exact: true });
   await expect(useGroup.getByRole('radio', { name: en['accountAiApps.use.default'], exact: true })).toBeChecked();
@@ -1652,7 +1652,7 @@ async function issueVisualReset(page: Page): Promise<string> {
   await menu.getByRole('button', { name: en['admin.reset.action'], exact: true })
     .or(menu.getByRole('button', { name: en['admin.reset.renew'], exact: true })).click();
   await page.getByRole('dialog').getByRole('button', { name: en['admin.reset.dialog.confirm'], exact: true }).click();
-  const linkDialog = page.getByRole('dialog', { name: en['admin.reset.link.title'].replace('{login}', 'visual_member') });
+  const linkDialog = page.getByRole('dialog', { name: en['admin.reset.link.title'].replace('{{login}}', 'visual_member') });
   const field = linkDialog.getByRole('textbox', { name: en['admin.reset.link.label'] });
   await expect(field).toBeFocused();
   const link = await field.inputValue();
@@ -1863,7 +1863,7 @@ test('MCP consent and Connected apps', async ({ browser }) => {
   const handle = location.slice('/connect#request='.length);
   const allow = (catalog: Record<keyof typeof en, string>) => page.getByRole('main').getByRole('button', { name: catalog['connect.allow'], exact: true });
   const settled = async (catalog: Record<keyof typeof en, string>) => {
-    await expect(page.getByRole('heading', { level: 1, name: catalog['connect.heading'].replace('{client}', clientName) })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: catalog['connect.heading'].replace('{{client}}', clientName) })).toBeVisible();
     await expect(page.getByRole('main').getByText(catalog['connect.allowHint'], { exact: true })).toBeVisible();
     await expect(allow(catalog)).toBeDisabled();
   };
@@ -1917,8 +1917,8 @@ test('MCP consent and Connected apps', async ({ browser }) => {
   const row = apps.page.locator('main li[data-grant-id]');
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(clientName);
-  await expect(row).toContainText(en['connectedApps.connected'].replace('{date}', 'May 14, 2026'));
-  await expect(row).toContainText(en['connectedApps.expires'].replace('{date}', 'Aug 12, 2026'));
+  await expect(row).toContainText(en['connectedApps.connected'].replace('{{date}}', 'May 14, 2026'));
+  await expect(row).toContainText(en['connectedApps.expires'].replace('{{date}}', 'Aug 12, 2026'));
   await captureScreen(apps.page, 'account-apps', true);
   await apps.page.setViewportSize({ width: 390, height: 900 });
   await apps.page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));
@@ -1958,7 +1958,7 @@ test('MCP consent with less allowed and blocked', async ({ browser }) => {
     // Read only: the app asks for read and change, so the card lists what it gets and, quieter, what it does not.
     await setOwnAiApps(page, true, ['tendo:read']);
     await openConsent(page, clientName, redirect);
-    await expect(page.getByRole('heading', { level: 1, name: en['connect.heading'].replace('{client}', clientName) })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: en['connect.heading'].replace('{{client}}', clientName) })).toBeVisible();
     const granted = page.getByRole('list', { name: en['connect.scopes.intro'], exact: true }).getByRole('listitem');
     await expect(granted).toHaveText([en['connect.scope.read']]);
     const withheld = page.getByRole('list', { name: en['connect.scopes.withheld'], exact: true }).getByRole('listitem');
@@ -1970,7 +1970,7 @@ test('MCP consent with less allowed and blocked', async ({ browser }) => {
     await setOwnAiApps(page, false, ['tendo:read', 'tendo:write']);
     await openConsent(page, clientName, redirect);
     const blocked = (catalog: Record<keyof typeof en, string>) => page.getByRole('heading', {
-      level: 1, name: catalog['connect.blocked.heading'].replace('{client}', clientName),
+      level: 1, name: catalog['connect.blocked.heading'].replace('{{client}}', clientName),
     });
     await expect(blocked(en)).toBeVisible();
     await expect(page.getByRole('main').getByRole('button', { name: en['connect.back'], exact: true })).toBeEnabled();

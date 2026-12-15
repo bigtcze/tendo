@@ -4,7 +4,7 @@ import { LOGIN_PATH } from '../../app/routes';
 import { Button, buttonLook } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { resetFailureKey } from './passwordResetModel';
 import { usePasswordResetRedeem } from './usePasswordResetRedeem';
 
@@ -13,7 +13,7 @@ import { usePasswordResetRedeem } from './usePasswordResetRedeem';
  * state, ends in the screen's one way out drawn as its primary action. There is no form, so no panel is drawn.
  */
 function InvalidLink({ signedIn }: { signedIn: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <Layout><section className="settle mx-auto w-full max-w-md lg:mt-10">
     <Heading className={AUTH_TITLE_CLASS}>{t('reset.invalid.title')}</Heading>
     <p className="mt-3 text-center text-base text-muted">{t('reset.invalid.body')}</p>
@@ -31,7 +31,7 @@ export function ResetPasswordScreen({ token, signedIn, onRedeemed }: {
   signedIn: boolean;
   onRedeemed: (login: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const {
     password, setPassword, confirm, setConfirm, failure, pending, invalidLink,
     passwordRef, confirmRef, submit,

@@ -1,4 +1,4 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { passwordProblem } from './passwordResetModel';
 
 export type ChangeField = 'current' | 'newPassword' | 'confirm';
@@ -12,25 +12,25 @@ const FIELD_FAILURES = {
   incorrect: { field: 'current', message: 'account.password.error.current' },
   length: { field: 'newPassword', message: 'account.password.error.length' },
   mismatch: { field: 'confirm', message: 'account.password.error.mismatch' },
-} as const satisfies Record<string, { field: ChangeField; message: MessageKey }>;
+} as const satisfies Record<string, { field: ChangeField; message: PlainKey }>;
 
 export type FieldFailure = keyof typeof FIELD_FAILURES;
 /** The form-level refusals leave every field as it was, so the form stays usable and a retry is the whole recovery. */
 export type FormFailure = 'rateLimited' | 'unavailable';
 export type ChangeFailure = FieldFailure | FormFailure;
 
-const FORM_MESSAGES: Record<FormFailure, MessageKey> = {
+const FORM_MESSAGES: Record<FormFailure, PlainKey> = {
   rateLimited: 'account.password.error.rateLimited',
   unavailable: 'account.password.error.unavailable',
 };
 
-export function fieldFailure(failure: ChangeFailure | null): { field: ChangeField; message: MessageKey } | null {
+export function fieldFailure(failure: ChangeFailure | null): { field: ChangeField; message: PlainKey } | null {
   return failure !== null && failure in FIELD_FAILURES
     ? FIELD_FAILURES[failure as FieldFailure]
     : null;
 }
 
-export function formMessageKey(failure: ChangeFailure | null): MessageKey | null {
+export function formMessageKey(failure: ChangeFailure | null): PlainKey | null {
   return failure === 'rateLimited' || failure === 'unavailable' ? FORM_MESSAGES[failure] : null;
 }
 

@@ -1,6 +1,6 @@
 import { expect, request } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { escapeRegExp, ownedHouseholdTest, required } from './appPage';
 import { pragueDate, serverCompletions, type ServerItem } from './itemsApi';
@@ -32,9 +32,9 @@ test('n33f. 13. an MCP client completes and undoes a repeating item, and item de
   const medium = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
     .format(new Date(`${value}T00:00:00Z`)).replace(/\s/g, '\u00a0');
   const historyRow = (doneKey: 'itemDetail.historyDone' | 'itemDetail.historyUndone', done: string, planned: string, next: string) => new RegExp(
-    `^${escapeRegExp(en[doneKey].replace('{date}', medium(done)))}\\s*`
-    + `${escapeRegExp(en['itemDetail.historyPlanned'].replace('{date}', medium(planned)))}\\s*`
-    + `${escapeRegExp(en['itemDetail.historyNext'].replace('{date}', medium(next)))}$`,
+    `^${escapeRegExp(en[doneKey].replace('{{date}}', medium(done)))}\\s*`
+    + `${escapeRegExp(en['itemDetail.historyPlanned'].replace('{{date}}', medium(planned)))}\\s*`
+    + `${escapeRegExp(en['itemDetail.historyNext'].replace('{{date}}', medium(next)))}$`,
   );
   const main = page.getByRole('main');
   const attentionFact = (value: string) => expect(page.locator('[data-item-fact="attention"]')).toContainText(medium(value));
@@ -105,9 +105,9 @@ test('n33f. 13. an MCP client completes and undoes a repeating item, and item de
     await expect(historyRows.nth(0)).toHaveText(historyRow('itemDetail.historyDone', expectedCompletionDate, '2026-01-31', '2026-02-28'));
 
     // 2. Done in the app continues the same cadence: the 31st is restored, exactly as after two app completions.
-    await main.getByRole('button', { name: en['items.done.label'].replace('{title}', title), exact: true }).click();
+    await main.getByRole('button', { name: en['items.done.label'].replace('{{title}}', title), exact: true }).click();
     await expect(main.getByRole('status').filter({ hasText: title })).toHaveText(
-      en['items.notice.doneNext'].replace('{title}', title).replace('{date}', medium('2026-03-31')));
+      en['items.notice.doneNext'].replace('{{title}}', title).replace('{{date}}', medium('2026-03-31')));
     await attentionFact('2026-03-31');
     await expect.poll(async () => (await serverCompletions(page.request, householdId, itemId)).length).toBe(2);
     const appReceipt = (await serverCompletions(page.request, householdId, itemId))[1]!;

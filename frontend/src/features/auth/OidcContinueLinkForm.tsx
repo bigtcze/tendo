@@ -2,7 +2,7 @@ import { useEffect, useRef, type FormEvent } from 'react';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { ContinueFailure } from './useOidcContinue';
 
 const failureKeys = {
@@ -26,7 +26,7 @@ type Props = {
 export function OidcContinueLinkForm({
   pending, failure, loginName, setLoginName, password, setPassword, submit, cancel,
 }: Props) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const loginRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const invalid = failure === 'invalid';

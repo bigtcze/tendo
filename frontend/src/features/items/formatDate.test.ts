@@ -1,20 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { formatAttentionDate, formatDate, formatRelativeAttention, nonBreaking } from './formatDate';
-import { cs } from '../../i18n/cs';
-import { en } from '../../i18n/en';
-import type { MessageKey, Translate } from '../../i18n';
+import { createI18n } from '../../i18n';
 
 const NBSP = '\u00a0';
 
-// The translator the helper receives, built on the shipped catalogues so the test pins the real wording.
-function translatorFor(catalog: Record<string, string>): Translate {
-  return (key: MessageKey, values?: Record<string, string>) => Object.entries(values ?? {}).reduce(
-    (text, [name, value]) => text.replace(`{${name}}`, value),
-    catalog[key],
-  );
-}
-const translateEn = translatorFor(en);
-const translateCs = translatorFor(cs);
+// The translator the helper receives: the real i18next instance over the shipped catalogues, so the test pins the wording
+// and the plural forms the app uses.
+const translateEn = createI18n('en').t;
+const translateCs = createI18n('cs').t;
 
 describe('formatRelativeAttention', () => {
   // The business day is 2026-01-15; distances are calendar days from it, read in UTC.

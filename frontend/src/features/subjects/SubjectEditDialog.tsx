@@ -1,18 +1,18 @@
 import { useRef, useState, type RefObject } from 'react';
 import { Dialog } from '../../components/ui/dialog';
-import type { MessageKey } from '../../i18n';
 import type { Member } from '../members/membersApi';
 import { isMemberPerson } from './subjectsModel';
 import type { Subject } from './subjectsApi';
 import type { MemberPersonTransferApi } from './useMemberPersonTransfer';
 import { MemberPersonTransfer } from './MemberPersonTransfer';
 import { SubjectForm, type SubjectValues, type SubmitOutcome } from './SubjectForm';
+import type { Translate } from '../../i18n';
 
 export function SubjectEditDialog({ subject, etag, conflict, transfer, members, membersLoaded, yourEntry, triggerRef, t,
   onSave, onCancel }: {
   subject: Subject; etag: string; conflict: boolean; transfer: MemberPersonTransferApi;
   members: Member[]; membersLoaded: boolean; yourEntry?: string;
-  triggerRef: RefObject<HTMLButtonElement | null>; t: (key: MessageKey, values?: Record<string, string>) => string;
+  triggerRef: RefObject<HTMLButtonElement | null>; t: Translate;
   onSave: (values: SubjectValues) => Promise<SubmitOutcome>; onCancel: () => void;
 }) {
   const initialFocusRef = useRef<HTMLInputElement | null>(null);

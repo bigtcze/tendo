@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
-import type { MessageKey, Translate } from '../../i18n';
+import type { Translate, PlainKey } from '../../i18n';
 import { CursorPager } from '../../components/ui/cursor-pager';
 
 /**
@@ -17,7 +17,7 @@ export function MemberListShell({ headingRef, stack, cursor, busy, onPrevious, o
   onNext: (event: MouseEvent<HTMLButtonElement>) => void;
   /** Whether there are rows to show; with none and `emptyKey` set, that text stands in for the list. */
   hasRows: boolean;
-  emptyKey?: MessageKey;
+  emptyKey?: PlainKey;
   children: ReactNode;
   t: Translate;
 }) {

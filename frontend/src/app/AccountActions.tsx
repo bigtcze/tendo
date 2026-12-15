@@ -4,7 +4,7 @@ import { NavLink } from './NavLink';
 import { HouseholdNavigationContext } from './HouseholdNavigation';
 import { useDismiss } from './useDismiss';
 import { logout } from '../features/auth/sessionApi';
-import { useI18n } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { initialOf } from '../lib/initial';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
@@ -31,7 +31,7 @@ function Chevron({ open }: { open: boolean }) {
  * which would close the menu and with it a failure message the reader still needs.
  */
 export function AccountActions({ login, onSignedOut }: { login: string; onSignedOut: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const contextSignOut = useContext(SignOutContext);
   const navigation = useContext(HouseholdNavigationContext);
   const [open, setOpen] = useState(false);

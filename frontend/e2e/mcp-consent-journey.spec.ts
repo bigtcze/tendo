@@ -1,6 +1,6 @@
 import { expect, request, test } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { required } from './appPage';
 import { pageLedger } from './pageLedger';
@@ -31,7 +31,7 @@ test('n32. 17. MCP OAuth consent: sign in from the consent page, Allow after its
   const provider = 'OIDC Smoke Provider';
   const issuer = required('E2E_OIDC_ISSUER');
   const fill = (template: string, params: Record<string, string>) => Object.entries(params)
-    .reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), template);
+    .reduce((text, [key, value]) => text.replaceAll(`{{${key}}}`, value), template);
   const requestPath = (handle: string) => `/api/v1/mcp/authorization-requests/${handle}`;
 
   // The MCP client is its own HTTP client: it never shares the browser's cookies.
@@ -132,7 +132,7 @@ test('n32. 17. MCP OAuth consent: sign in from the consent page, Allow after its
     // The runner-linked identity signed in to its own account with no first-login choice.
     expect(await (await consent.request.get('/api/v1/session')).json(), 'the provider session belongs to the seeded owner')
       .toMatchObject({ login: ownerLogin, signInMethod: 'oidc', defaultHouseholdId: householdId });
-    const expiresLine = new RegExp(`^${en['connect.expires'].replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{time}', '.+')}$`);
+    const expiresLine = new RegExp(`^${en['connect.expires'].replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{{time}}', '.+')}$`);
     await expect(main.getByText(expiresLine)).toBeVisible();
     await expect(deny).toBeEnabled();
 

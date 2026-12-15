@@ -1,4 +1,4 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { getSubject } from '../subjects/subjectsApi';
 import type { Member } from '../members/membersApi';
 import { listActiveSubjects, type Item, type Subject } from './itemsApi';
@@ -9,7 +9,7 @@ const MAX_SUBJECT_PAGES = 20;
 export type EditChoices =
   | { kind: 'ok'; subjects: Subject[]; members: Member[] }
   | { kind: 'stale' } | { kind: 'unauthenticated' } | { kind: 'gone' }
-  | { kind: 'failed'; notice: MessageKey };
+  | { kind: 'failed'; notice: PlainKey };
 
 /**
  * Loads what the edit form can choose from: up to 20 pages of active subjects plus the item's own

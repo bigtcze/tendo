@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
-import { cs } from '../../src/i18n/cs';
-import { en } from '../../src/i18n/en';
+import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../../src/i18n/locales/en.json' with { type: 'json' };
 import { api, idempotencyKey, type Fixture, type VisualItem } from './fixtures';
 
 type Locale = 'en' | 'cs';
@@ -50,9 +50,9 @@ export async function assertHistoryPage(page: Page, locale: Locale, pageNumber: 
     .format(new Date(`${value}T00:00:00Z`)).replace(/\s/g, '\u00a0');
   const newestFirst = historyDates().reverse().slice((pageNumber - 1) * HISTORY_PAGE, pageNumber * HISTORY_PAGE);
   await expect(section.getByRole('listitem')).toHaveText(newestFirst.map((value) =>
-    new RegExp(`^${escapeRegExp(catalog['itemDetail.historyDone'].replace('{date}', display(value)))}`)));
+    new RegExp(`^${escapeRegExp(catalog['itemDetail.historyDone'].replace('{{date}}', display(value)))}`)));
   const pages = section.getByRole('navigation', { name: catalog['itemDetail.historyPages'] });
-  await expect(pages.getByRole('status')).toHaveText(catalog['itemDetail.historyPage'].replace('{page}', String(pageNumber)));
+  await expect(pages.getByRole('status')).toHaveText(catalog['itemDetail.historyPage'].replace('{{page}}', String(pageNumber)));
   const button = (key: 'itemDetail.historyNextPage' | 'itemDetail.historyPreviousPage' | 'itemDetail.historyFirstPage') =>
     pages.getByRole('button', { name: catalog[key], exact: true });
   // Previous page and Next page are always there and disabled at their boundary; First page appears from page 3 only.
@@ -69,7 +69,7 @@ export async function assertArchiveSettled(page: Page, locale: Locale, total: nu
   await expect(main.getByRole('heading', { level: 1, name: catalog['allItems.title'] })).toBeVisible();
   const status = main.getByRole('combobox', { name: catalog['allItems.status.label'] });
   await expect(status.locator('option:checked')).toHaveText(`${catalog['allItems.status.archived']} (${total})`);
-  const range = catalog['allItems.range'].replace('{from}', '1').replace('{to}', String(total)).replace('{total}', String(total));
+  const range = catalog['allItems.range'].replace('{{from}}', '1').replace('{{to}}', String(total)).replace('{{total}}', String(total));
   await expect(main.getByRole('heading', { level: 2, name: range })).toBeVisible();
   const rows = main.locator('li[data-item-id]');
   await expect(rows).toHaveCount(total);

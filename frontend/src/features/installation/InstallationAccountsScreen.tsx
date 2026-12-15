@@ -11,7 +11,8 @@ import { ListSkeleton } from '../../components/ui/list-skeleton';
 import { LoadError } from '../../components/ui/load-error';
 import { Notice } from '../../components/ui/notice';
 import { codePointLength } from '../../lib/textLength';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate, translateKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { NoticeSpec } from '../admin/useRoleChange';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
@@ -41,7 +42,7 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
   /** Opens one account's AI apps; the row's login names the page on the way in. */
   onOpenAiApps: (userId: string, login: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const queryRef = useRef<HTMLInputElement>(null);
   const forbiddenHeadingRef = useRef<HTMLHeadingElement>(null);
   /** Set by the dialog's own refusal: that calm refusal replaces the list the trigger lived in. */
@@ -89,7 +90,7 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       {/* The one live host, exactly where the other installation screens keep it. */}
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
-        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null} className="min-w-0 break-words">{t(notice.key, notice.params)}</Notice> : null}
+        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null} className="min-w-0 break-words">{translateKey(t, notice)}</Notice> : null}
       </div>
       <AdminSectionSwitcher current="accounts" />
       {list.state === 'forbidden'
@@ -175,7 +176,7 @@ function SearchField({ query, invalid, fieldRef, onQuery, onSearch }: {
   onQuery: (value: string) => void;
   onSearch: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <form aria-label={t('install.accounts.searchForm')}
     onSubmit={(event) => { event.preventDefault(); onSearch(); }} className="mt-4">
     <label htmlFor={QUERY_ID} className="block text-label font-semibold text-ink">{t('install.add.query')}</label>

@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { en } from '../src/i18n/en';
-import { cs } from '../src/i18n/cs';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
 import { HOME_GROUP_ROW_CAP } from '../src/features/items/homeGroups';
 import { measureCapture, type CaptureMetrics } from './audit/metrics';
 import { JourneyRecorder, runFirstRunSetup, runHouseholdJourneys } from './audit/journeys';
@@ -393,7 +393,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
       const accentCounts = await accentSummary.json() as { needsAttention: number; inProgress: number; waiting: number; upcoming: number; paused: number };
       const accentActive = accentCounts.needsAttention + accentCounts.inProgress + accentCounts.waiting + accentCounts.upcoming + accentCounts.paused;
       expect(accentActive, '500-stage accent-insensitive matches').toBeGreaterThan(0);
-      const range = (from: number, to: number, total: number) => en['allItems.range'].replace('{from}', String(from)).replace('{to}', String(to)).replace('{total}', String(total));
+      const range = (from: number, to: number, total: number) => en['allItems.range'].replace('{{from}}', String(from)).replace('{{to}}', String(to)).replace('{{total}}', String(total));
       const apiCalls: string[] = [];
       const onApi = (req: import('@playwright/test').Request) => { const url = new URL(req.url()); if (url.pathname.startsWith('/api/')) apiCalls.push(`${req.method()} ${url.pathname}`); };
       await page.setViewportSize({ width: 390, height: 900 });
@@ -468,7 +468,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
       for (const width of [320, 360, 390, 768, 1024, 1440]) {
         const height = width === 320 ? 640 : width === 390 ? 844 : 900;
         await page.setViewportSize({ width, height }); await page.goto('/items');
-        const range = new RegExp(en['allItems.range'].replace('{from}', '\\d+').replace('{to}', '\\d+').replace('{total}', '\\d+'));
+        const range = new RegExp(en['allItems.range'].replace('{{from}}', '\\d+').replace('{{to}}', '\\d+').replace('{{total}}', '\\d+'));
         await expect(page.getByRole('main').getByRole('heading', { name: range })).toBeVisible();
         const searchLabel = page.locator('label[for="all-items-search"]');
         const pageTitle = page.getByRole('heading', { level: 1, name: en['allItems.title'], exact: true });
@@ -603,7 +603,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
           await csItemsContext.addCookies(await page.context().cookies());
           const csItemsPage = await csItemsContext.newPage();
           await csItemsPage.goto('/'); await csItemsPage.evaluate(() => localStorage.setItem('tendo.locale', 'cs')); await csItemsPage.reload(); await csItemsPage.goto('/items');
-          const csRange = new RegExp(cs['allItems.range'].replace('{from}', '\\d+').replace('{to}', '\\d+').replace('{total}', '\\d+'));
+          const csRange = new RegExp(cs['allItems.range'].replace('{{from}}', '\\d+').replace('{{to}}', '\\d+').replace('{{total}}', '\\d+'));
           await expect(csItemsPage.getByRole('main').getByRole('heading', { name: csRange })).toBeVisible();
           if (width === 320) {
             await csItemsPage.evaluate(() => window.scrollTo(0, 0));
@@ -799,10 +799,10 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
           await capture(page, join(dir, `audit-item-detail-archived-en-${width}.png`));
           // Done then Undo on detail: the fixture ends open again, so later stages see the same household.
           await page.goto(`/items/${openDetailFixture!.id}`);
-          const detailDone = page.getByRole('button', { name: en['items.done.label'].replace('{title}', openDetailFixture!.title), exact: true });
+          const detailDone = page.getByRole('button', { name: en['items.done.label'].replace('{{title}}', openDetailFixture!.title), exact: true });
           await expect(detailDone).toBeEnabled({ timeout: 10_000 });
           await detailDone.click();
-          await expect(page.getByText(en['items.notice.done'].replace('{title}', openDetailFixture!.title), { exact: true })).toBeVisible({ timeout: 10_000 });
+          await expect(page.getByText(en['items.notice.done'].replace('{{title}}', openDetailFixture!.title), { exact: true })).toBeVisible({ timeout: 10_000 });
           await capture(page, join(dir, `audit-item-detail-done-notice-en-${width}.png`), false);
           await page.getByRole('button', { name: en['items.undo'], exact: true }).click();
           await expect(page.getByText(en['itemDetail.completionUndone'], { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -820,7 +820,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         }
         await page.goto(`/items/${recurringHistoryItemId}`);
         await expect(page.getByRole('heading', { name: en['itemDetail.history'] })).toBeVisible();
-        const history = page.getByRole('main').getByRole('list').filter({ has: page.getByText(new RegExp(en['itemDetail.historyDone'].replace('{date}', ''))) });
+        const history = page.getByRole('main').getByRole('list').filter({ has: page.getByText(new RegExp(en['itemDetail.historyDone'].replace('{{date}}', ''))) });
         await expect(history.locator('li')).toHaveCount(2);
         expect(recurringHistoryItemId).toBe(tall!.id);
         await capture(page, join(dir, `audit-item-detail-en-${width}.png`));

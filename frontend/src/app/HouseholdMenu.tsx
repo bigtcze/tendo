@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { useI18n, type MessageKey } from '../i18n';
+import type { PlainKey } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { HouseholdNavigationContext } from './HouseholdNavigation';
 import { HouseholdSwitchContext } from './HouseholdSwitchContext';
 import type { HouseholdSummary } from './householdsApi';
@@ -21,7 +22,7 @@ const FAULT_ROW = `flex min-h-11 w-full items-center rounded-lg px-2.5 text-left
 const ADMIN_ROW = `mt-1 flex min-h-11 items-center rounded-lg border-t border-line px-2.5 text-small font-medium text-ink transition-colors hover:bg-sand ${FOCUS}`;
 const HELP = 'mt-1 border-t border-line px-2.5 pb-1.5 pt-2.5 text-meta text-muted';
 const QUIET = 'px-2.5 py-1.5 text-meta text-muted';
-const FAILURE: Record<SwitchFailure, MessageKey> = {
+const FAILURE: Record<SwitchFailure, PlainKey> = {
   gone: 'household.menu.gone',
   unavailable: 'household.menu.unavailable',
 };
@@ -43,7 +44,7 @@ function Check() {
 
 /** The household this account works in now: the panel's current row, never a button of its own. */
 function ActiveRow({ name }: { name: string }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <p aria-current="true" className="flex items-start gap-2 rounded-lg px-2.5 py-2">
     <Check />
     <span className="min-w-0">
@@ -88,7 +89,7 @@ function FailureLine({ message, retryLabel, onRetry }: { message: string; retryL
 function HouseholdChoices({ list, activeId, busy, onChoose }: {
   list: HouseholdList; activeId: string; busy: boolean; onChoose: (household: HouseholdSummary) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   if (list.state === 'error') {
     return <FailureLine message={t('household.menu.loadFailed')} retryLabel={t('household.menu.retry')} onRetry={list.reload} />;
   }
@@ -124,7 +125,7 @@ function HouseholdChoices({ list, activeId, busy, onChoose }: {
  * carries the whole thing.
  */
 export function HouseholdMenu({ householdId, name, canManage }: { householdId: string; name: string; canManage: boolean }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const navigation = useContext(HouseholdNavigationContext);
   const switching = useContext(HouseholdSwitchContext);
   const [open, setOpen] = useState(false);

@@ -1,5 +1,5 @@
 import { Button } from '../../components/ui/button';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { AccountRole } from '../admin/adminApi';
 import { readViewerMembership, removeAccount } from '../admin/adminApi';
 import { RemoveAccountDialog } from '../admin/RemoveAccountDialog';
@@ -27,7 +27,7 @@ export function LeaveHousehold({ userId, login, household, role, adminCount, ref
   /** Speaks the outcome on the page's status host. */
   notify: (notice: NoticeSpec | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const removal = useAccountRemoval({
     viewerId: userId,
     onSignedOut,

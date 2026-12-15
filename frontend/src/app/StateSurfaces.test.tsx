@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
-import { en } from '../i18n/en';
+import en from '../i18n/locales/en.json' with { type: 'json' };
 import { I18nProvider } from '../i18n';
 import { emptyHome, HOUSEHOLD_ID, household, installFakeServer, json, session } from '../test/fakeServer';
 import type { Item } from '../features/items/itemsApi';

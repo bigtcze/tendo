@@ -1,3 +1,4 @@
+import type { Translate } from '../../i18n';
 import { clearPendingCompletion } from './pendingCompletions';
 import { formatDate } from './formatDate';
 import { focusUnclaimed } from './itemsScreenHelpers';
@@ -24,7 +25,7 @@ export function undoConflictNoticeKey(code: string) {
       : 'items.notice.archived';
 }
 export type CompletionTools = {
-  userId: string; householdId: string; t: ReturnType<typeof import('../../i18n').useI18n>['t']; locale: string;
+  userId: string; householdId: string; t: Translate; locale: string;
   refresh: () => Promise<void>; setNotice: (notice: Notice | null) => void; onSignedOut: () => void;
   /** Set when a completion outcome should move focus to the notice once it renders. */
   focusedRowRef: { current: boolean };

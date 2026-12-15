@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { errorKey, type SubmitOutcome, type SubjectValues } from './subjectFormModel';
 import { SubjectFormFields } from './SubjectFormFields';
 import { useSubjectFormState } from './useSubjectFormState';
@@ -28,7 +28,7 @@ export function SubjectForm({
   onCancel: () => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const uid = useId();
   const nameId = `${uid}-name`;
   const errorId = `${uid}-error`;

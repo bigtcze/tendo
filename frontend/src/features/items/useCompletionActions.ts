@@ -1,4 +1,4 @@
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { getPendingCompletion, setPendingCompletion } from './pendingCompletions';
 import { completeItem, getItem, trackItemWrite, undoCompletion, type ItemGroup } from './itemsApi';
 import { idempotencyKey } from '../../lib/idempotencyKey';
@@ -14,7 +14,8 @@ export function useCompletionActions({
   groupData: Record<ItemGroup, GroupData>; onSignedOut: () => void; noticeRef: React.RefObject<HTMLDivElement | null>;
   notice: Notice | null; setNotice: (notice: Notice | null) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   // Focus effects consuming these refs are ordered by the screen (useCompletionNoticeFocus, useUndoFocus).
   const refs = useCompletionFocusRefs();
   const { focusedRowRef, retryHadFocusRef, focusOriginRef, undoFocusRef } = refs;

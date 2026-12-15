@@ -1,10 +1,10 @@
 import { EmptyState } from '../../components/ui/empty-state';
 import { LoadError } from '../../components/ui/load-error';
 import { Skeleton } from '../../components/ui/skeleton';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 
 export function HomeLoadState({ loading, error, onRetry }: { loading: boolean; error: boolean; onRetry: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <>
     {error ? <LoadError message={t('app.error.body')} retryLabel={t('app.error.retry')} onRetry={onRetry} /> : null}
     {loading ? <div role="status" aria-busy="true" className="space-y-3">
@@ -17,7 +17,7 @@ export function HomeLoadState({ loading, error, onRetry }: { loading: boolean; e
 }
 
 export function HomeEmptyState() {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <EmptyState title={t('home.empty.title')}>
     {t('home.empty.body')} {t('home.empty.addHint')}
   </EmptyState>;

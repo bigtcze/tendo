@@ -1,6 +1,6 @@
 import type { AcceptResult, acceptNewAccount } from './membersApi';
 import type { Session } from '../auth/sessionApi';
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 
 export type ErrorState =
   | 'invalid' | 'loginTaken' | 'login' | 'loginInvalid' | 'password'
@@ -43,7 +43,7 @@ export function isPasswordError(error: ErrorState | null): boolean {
   return error === 'password' || error === 'passwordInvalid';
 }
 
-const inviteErrorMessageKeys: Record<ErrorState, MessageKey> = {
+const inviteErrorMessageKeys: Record<ErrorState, PlainKey> = {
   invalid: 'invite.error.invalid',
   loginTaken: 'invite.error.loginTaken',
   login: 'invite.error.login',
@@ -55,7 +55,7 @@ const inviteErrorMessageKeys: Record<ErrorState, MessageKey> = {
   alreadyMember: 'invite.error.alreadyMember',
 };
 
-export function inviteErrorMessageKey(error: ErrorState): MessageKey {
+export function inviteErrorMessageKey(error: ErrorState): PlainKey {
   return inviteErrorMessageKeys[error];
 }
 

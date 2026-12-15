@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { addItem, escapeRegExp, expectNoOverlap, group, homeHeadings, ownedHouseholdTest, required, row, waitForSettledHome } from './appPage';
 import { addDays, addYearsClamped, pragueDate, serverCompletions, serverItem, yearlyAnchor } from './itemsApi';
 
@@ -47,7 +47,7 @@ test('n1. a one-off item with Repeat off completes, leaves the active list, keep
   expect(created).toMatchObject({ recurrence: null, attentionOn: null, attention: 'needs_attention', done: false });
 
   await row(page, title).getByRole('button', { name: en['items.done'] }).click();
-  await expect(page.getByRole('status').filter({ hasText: en['items.notice.done'].replace('{title}', title) })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: en['items.notice.done'].replace('{{title}}', title) })).toBeVisible();
   await expect(row(page, title)).toHaveCount(0);
   // B1: below lg the bottom bar is fixed, so the notice must sit above it instead of painting over tabs the user
   // cannot see (and clicking through to them).
@@ -196,15 +196,15 @@ test('n30. month-end and leap-day fixed cadence: Done/Undo show and persist the 
   // date the household actually sees.
   const medium = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
     .format(new Date(`${value}T00:00:00Z`)).replace(/\s/g, '\u00a0');
-  const doneNotice = (title: string, next: string) => en['items.notice.doneNext'].replace('{title}', title).replace('{date}', medium(next));
+  const doneNotice = (title: string, next: string) => en['items.notice.doneNext'].replace('{{title}}', title).replace('{{date}}', medium(next));
   // The attention fact states one bare date under a visible term; the assertion pins the date, not a sentence.
   const attentionFact = (value: string) => expect(page.locator('[data-item-fact="attention"]')).toContainText(medium(value));
   // A history row is three stacked paragraphs, so its raw text content is the three lines with no separator between
   // them (regex matching sees the raw U+00A0 of the no-break date unit, unlike string matching which normalizes it).
   const historyRow = (doneKey: 'itemDetail.historyDone' | 'itemDetail.historyUndone', done: string, planned: string, next: string) => new RegExp(
-    `^${escapeRegExp(en[doneKey].replace('{date}', medium(done)))}\\s*`
-    + `${escapeRegExp(en['itemDetail.historyPlanned'].replace('{date}', medium(planned)))}\\s*`
-    + `${escapeRegExp(en['itemDetail.historyNext'].replace('{date}', medium(next)))}$`,
+    `^${escapeRegExp(en[doneKey].replace('{{date}}', medium(done)))}\\s*`
+    + `${escapeRegExp(en['itemDetail.historyPlanned'].replace('{{date}}', medium(planned)))}\\s*`
+    + `${escapeRegExp(en['itemDetail.historyNext'].replace('{{date}}', medium(next)))}$`,
   );
   const main = page.getByRole('main');
   // The home notice region also holds Undo and Dismiss, so the sentence is asserted on the notice's own paragraph,
@@ -223,7 +223,7 @@ test('n30. month-end and leap-day fixed cadence: Done/Undo show and persist the 
   const monthly = await serverItem(page.request, householdId, monthlyTitle);
   expect(monthly).toMatchObject({ attentionOn: '2026-01-31', recurrence: { intervalValue: 1, intervalUnit: 'month', mode: 'fixed' } });
 
-  await row(page, monthlyTitle).getByRole('button', { name: en['items.done.label'].replace('{title}', monthlyTitle), exact: true }).click();
+  await row(page, monthlyTitle).getByRole('button', { name: en['items.done.label'].replace('{{title}}', monthlyTitle), exact: true }).click();
   await homeNotice(monthlyTitle, '2026-02-28');
   await expect.poll(async () => (await serverItem(page.request, householdId, monthlyTitle)).attentionOn).toBe('2026-02-28');
   expect(await serverItem(page.request, householdId, monthlyTitle)).toMatchObject({ attentionOn: '2026-02-28', attention: 'upcoming', done: false, lastCompletedOn: today });
@@ -234,11 +234,11 @@ test('n30. month-end and leap-day fixed cadence: Done/Undo show and persist the 
 
   // 2. The detail screen offers the same early Done and keeps the app-provided Undo control beside the history the
   // next step reads, so the anchor-restoring second completion happens there.
-  await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', monthlyTitle) }).click();
+  await page.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', monthlyTitle) }).click();
   await expect(page).toHaveURL(new RegExp(`/items/${monthly.id}$`));
   await expect(page.getByRole('heading', { level: 1, name: monthlyTitle })).toBeVisible();
   await attentionFact('2026-02-28');
-  const detailDone = main.getByRole('button', { name: en['items.done.label'].replace('{title}', monthlyTitle), exact: true });
+  const detailDone = main.getByRole('button', { name: en['items.done.label'].replace('{{title}}', monthlyTitle), exact: true });
   await detailDone.click();
   // The detail notice holds only its own sentence, so its whole text is the exact expected wording. That text pins
   // the restored 31st: an early completion that re-anchored to the clamped day would show 28 March here.
@@ -289,10 +289,10 @@ test('n30. month-end and leap-day fixed cadence: Done/Undo show and persist the 
   await addItem(page, { title: yearlyTitle, subject: cadenceLogin, attentionOn: '2028-02-29', repeat: { value: '1', unit: 'year', fluid: false } });
   const yearly = await serverItem(page.request, householdId, yearlyTitle);
   expect(yearly).toMatchObject({ attentionOn: '2028-02-29', recurrence: { intervalValue: 1, intervalUnit: 'year', mode: 'fixed' } });
-  await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', yearlyTitle) }).click();
+  await page.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', yearlyTitle) }).click();
   await expect(page.getByRole('heading', { level: 1, name: yearlyTitle })).toBeVisible();
   await attentionFact('2028-02-29');
-  const yearlyDone = main.getByRole('button', { name: en['items.done.label'].replace('{title}', yearlyTitle), exact: true });
+  const yearlyDone = main.getByRole('button', { name: en['items.done.label'].replace('{{title}}', yearlyTitle), exact: true });
   const yearlyNotice = main.getByRole('status').filter({ hasText: yearlyTitle });
   const yearlySteps = ['2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29'];
   for (const [index, expected] of yearlySteps.entries()) {
@@ -325,7 +325,7 @@ test('n30. month-end and leap-day fixed cadence: Done/Undo show and persist the 
   await addItem(page, { title: fluidTitle, subject: cadenceLogin, attentionOn: '2026-01-31', repeat: { value: '1', unit: 'month', fluid: true } });
   const fluid = await serverItem(page.request, householdId, fluidTitle);
   expect(fluid).toMatchObject({ attentionOn: '2026-01-31', recurrence: { intervalValue: 1, intervalUnit: 'month', mode: 'after_completion' } });
-  await row(page, fluidTitle).getByRole('button', { name: en['items.done.label'].replace('{title}', fluidTitle), exact: true }).click();
+  await row(page, fluidTitle).getByRole('button', { name: en['items.done.label'].replace('{{title}}', fluidTitle), exact: true }).click();
   await homeNotice(fluidTitle, '2026-02-15');
   await expect.poll(async () => (await serverItem(page.request, householdId, fluidTitle)).attentionOn).toBe('2026-02-15');
   expect(await serverItem(page.request, householdId, fluidTitle)).toMatchObject({ attentionOn: '2026-02-15', attention: 'upcoming', lastCompletedOn: today });
@@ -371,7 +371,7 @@ test('n6. historical completion initializes recurring cycles, history, undo, and
   await expect(fixedRow.getByRole('img', { name: en['itemDetail.fact.repeat'] })).toBeVisible();
   await expect(fixedRow).not.toContainText(en['itemDetail.repeat.fixed']);
 
-  await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', fixedTitle) }).click();
+  await page.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', fixedTitle) }).click();
   await expect(page.getByRole('heading', { level: 1, name: fixedTitle })).toBeVisible();
   const dateLabel = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
   // The detail states each fact once: a visible term and its bare value.
@@ -381,7 +381,7 @@ test('n6. historical completion initializes recurring cycles, history, undo, and
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: fixedTitle })).toBeVisible();
   await expect(page.locator('ol').getByRole('listitem')).toHaveCount(1);
-  await expect(page.locator('ol').getByRole('listitem')).toContainText(en['itemDetail.historyDone'].replace('{date}', dateLabel('2025-10-31')));
+  await expect(page.locator('ol').getByRole('listitem')).toContainText(en['itemDetail.historyDone'].replace('{{date}}', dateLabel('2025-10-31')));
 
   await page.getByRole('link', { name: en['nav.home'], exact: true }).click();
   await waitForSettledHome(page, cadenceHouseholdName);
@@ -402,7 +402,7 @@ test('n6. historical completion initializes recurring cycles, history, undo, and
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fluidTitle }).getByRole('img', { name: en['itemDetail.fact.repeat'] })).toBeVisible();
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: fluidTitle })).not.toContainText('1 month');
   // Fixed and fluid stay distinct where the item detail states the mode.
-  await page.getByRole('link', { name: en['itemDetail.open'].replace('{title}', fluidTitle) }).click();
+  await page.getByRole('link', { name: en['itemDetail.open'].replace('{{title}}', fluidTitle) }).click();
   await expect(page.locator('[data-item-fact="repeat"]')).toContainText(en['itemDetail.repeat.fluid']);
   await expect(page.locator('[data-item-fact="repeat"]')).not.toContainText(en['itemDetail.repeat.fixed']);
   await page.getByRole('link', { name: en['nav.home'], exact: true }).click();

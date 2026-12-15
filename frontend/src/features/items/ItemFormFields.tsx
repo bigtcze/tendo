@@ -6,7 +6,8 @@ import { Input } from '../../components/ui/input';
 import { Select } from '../../components/ui/select';
 import { Switch as Toggle } from '../../components/ui/switch';
 import { Textarea } from '../../components/ui/textarea';
-import { useI18n, type MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { unitWord } from './repeatSummary';
 import type { Member } from '../members/membersApi';
 import { units, type FormField, type IntervalUnit } from './itemFormModel';
@@ -56,7 +57,7 @@ export function ItemFormFields(props: FormFieldsProps) {
 type TitleFieldProps = FieldProps & Pick<FormFieldsProps, 'titleRef' | 'onTitleRef'>;
 
 function TitleField({ id, state, disabled, titleRef, onTitleRef }: TitleFieldProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <Field id={controlId(id, 'title')} label={t('items.title')}>
     {(field) => <Input
       ref={onTitleRef ?? titleRef}
@@ -68,7 +69,7 @@ function TitleField({ id, state, disabled, titleRef, onTitleRef }: TitleFieldPro
 }
 
 function SubjectField({ id, errorId, state, disabled, subjects, subjectRef }: FieldProps & Pick<FormFieldsProps, 'subjects' | 'subjectRef'>) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <Field id={controlId(id, 'subjectId')} label={t('items.subject')}>
     {(field) => <Select
       ref={subjectRef} disabled={disabled} value={state.draft.subjectId}
@@ -81,7 +82,8 @@ function SubjectField({ id, errorId, state, disabled, subjects, subjectRef }: Fi
 }
 
 function DateField({ id, errorId, state, disabled }: FieldProps) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   return <Field id={controlId(id, 'attentionOn')} label={t('items.attentionDate')} hint={t('items.attentionDate.hint')}>
     {(field) => <Input disabled={disabled} type="date" lang={locale} value={state.draft.attentionOn}
       onChange={(event) => state.update({ attentionOn: event.target.value })} {...field}
@@ -99,7 +101,7 @@ function Switch({ checked, disabled, onChange, label, describedBy }: SwitchProps
 }
 
 function RepeatSwitch({ state, disabled, mode }: FieldProps & { mode: 'add' | 'edit' }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <div>
     <Switch disabled={disabled} checked={state.draft.repeat} onChange={(repeat) => state.update({ repeat })} label={t('items.repeat')} />
     {mode === 'edit' ? <p className="mt-1 text-meta text-muted">{t('itemDetail.repeatEditHint')}</p> : null}
@@ -107,7 +109,7 @@ function RepeatSwitch({ state, disabled, mode }: FieldProps & { mode: 'add' | 'e
 }
 
 function IntervalFieldset({ id, errorId, state, disabled }: FieldProps) {
-  const { t, locale } = useI18n();
+  const { t } = useTranslation();
   const labelId = `${controlId(id, 'recurrence')}-label`;
   const intervalId = controlId(id, 'recurrence');
   return <fieldset className="space-y-2">
@@ -123,24 +125,19 @@ function IntervalFieldset({ id, errorId, state, disabled }: FieldProps) {
         value={state.draft.unit}
         onChange={(event) => state.update({ unit: event.target.value as IntervalUnit })}
       >
-        {units.map((value) => <option key={value} value={value}>{unitWord(t, locale, Number(state.draft.interval), value)}</option>)}
+        {units.map((value) => <option key={value} value={value}>{unitWord(t, Number(state.draft.interval), value)}</option>)}
       </Select>
     </div>
   </fieldset>;
 }
 
-function intervalLabel(
-  t: (key: MessageKey, params?: Record<string, string>) => string,
-  locale: string,
-  count: string,
-  unit: IntervalUnit,
-) {
-  return `${count} ${unitWord(t, locale, Number(count), unit)}`;
+function intervalLabel(t: Translate, count: string, unit: IntervalUnit) {
+  return `${count} ${unitWord(t, Number(count), unit)}`;
 }
 
 function RecurrencePanel(props: FieldProps & { withHistory: boolean; historyDisabled: boolean }) {
   const { id, state, disabled, withHistory } = props;
-  const { t, locale } = useI18n();
+  const { t } = useTranslation();
   const exampleId = `${id}-repeat-example`;
   return <div className="mt-4 space-y-4 rounded-xl bg-sand p-4">
     <IntervalFieldset {...props} />
@@ -149,7 +146,7 @@ function RecurrencePanel(props: FieldProps & { withHistory: boolean; historyDisa
         label={t('items.repeat.afterCompletion')} describedBy={exampleId} />
       <p id={exampleId} className="mt-1 text-meta text-muted">
         {t(state.draft.fluid ? 'items.repeatExample.after' : 'items.repeatExample.fixed', {
-          interval: intervalLabel(t, locale, state.draft.interval, state.draft.unit),
+          interval: intervalLabel(t, state.draft.interval, state.draft.unit),
         })}
       </p>
     </div>
@@ -158,7 +155,8 @@ function RecurrencePanel(props: FieldProps & { withHistory: boolean; historyDisa
 }
 
 function HistoricalCompletion({ id, errorId, state, historyDisabled }: FieldProps & { historyDisabled: boolean }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   return <div>
     <Button
       type="button" variant="secondary" disabled={historyDisabled}
@@ -180,7 +178,7 @@ function HistoricalCompletion({ id, errorId, state, historyDisabled }: FieldProp
 }
 
 function ResponsibleField({ id, errorId, state, disabled, members }: FieldProps & { members: Member[] }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const selected = state.draft.responsibleUserId;
   const unlisted = selected !== null && selected !== '' && !members.some((member) => member.userId === selected);
   return <Field id={controlId(id, 'responsibleUserId')} label={t('items.responsible.label')}
@@ -199,7 +197,7 @@ function ResponsibleField({ id, errorId, state, disabled, members }: FieldProps 
 }
 
 function NotesField({ id, errorId, state, disabled }: FieldProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <div>
     {/* A real secondary control with a disclosure icon: the notes are optional, not hidden behind a text link. */}
     <Button type="button" variant="secondary" disabled={disabled} aria-expanded={state.notesOpen} onClick={state.toggleNotes}>

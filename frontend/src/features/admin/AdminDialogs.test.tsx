@@ -1,8 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type MessageKey } from '../../i18n';
-import { en } from '../../i18n/en';
+import { I18nProvider, type PlainKey } from '../../i18n';
+import en from '../../i18n/locales/en.json' with { type: 'json' };
 import { RemoveAccountDialog } from './RemoveAccountDialog';
 import { RoleChangeDialog } from './RoleChangeDialog';
 import type { RemovalTarget } from './useAccountRemoval';
@@ -31,7 +31,7 @@ function removalDialog(pending: RemovalTarget, viewerId: string, householdName: 
   />;
 }
 
-function roleDialog(pending: PendingChange, viewerId: string, selfDemoteBody?: MessageKey) {
+function roleDialog(pending: PendingChange, viewerId: string, selfDemoteBody?: PlainKey) {
   return <RoleChangeDialog
     pending={pending}
     viewerId={viewerId}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { analyzeWcag, expectNoAxeViolations } from './a11y';
 import { focusIndicatorSignature, hasPaintedFocusIndicator } from './focusIndicator';
 import { formSignIn } from './appPage';
@@ -180,7 +180,7 @@ test('owner journeys stay accessible in Firefox and WebKit', async ({ page, brow
       `${browserName} Enter submit finds the newly created item`).toBeVisible();
     await page.goto(`/items/${itemId}`);
     await expect(page.getByRole('heading', { level: 1, name: itemTitle })).toBeVisible();
-    await page.getByRole('button', { name: en['items.done.label'].replace('{title}', itemTitle), exact: true }).click();
+    await page.getByRole('button', { name: en['items.done.label'].replace('{{title}}', itemTitle), exact: true }).click();
     await expect(page.getByRole('button', { name: en['items.undo'], exact: true })).toBeVisible();
     const undoRequest = page.waitForResponse((response) => response.url().includes(`/items/${itemId}/completions/`) && response.request().method() === 'PATCH');
     await page.getByRole('button', { name: en['items.undo'], exact: true }).click();

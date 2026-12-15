@@ -2,8 +2,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../i18n';
-import { en } from '../../i18n/en';
-import { cs } from '../../i18n/cs';
+import en from '../../i18n/locales/en.json' with { type: 'json' };
+import cs from '../../i18n/locales/cs.json' with { type: 'json' };
 import { installFakeServer, json } from '../../test/fakeServer';
 import type { McpGrant } from './mcpGrantsApi';
 import { ConnectedAppsSection } from './ConnectedAppsSection';
@@ -108,7 +108,7 @@ describe('ConnectedAppsSection disconnect', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect Claude Code' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Disconnect Claude Code?');
-    expect(dialog).toHaveTextContent(en['connectedApps.dialog.body'].replace('{client}', 'Claude Code'));
+    expect(dialog).toHaveTextContent(en['connectedApps.dialog.body'].replace('{{client}}', 'Claude Code'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
     expect(await screen.findByText('Claude Code was disconnected.')).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -296,7 +296,7 @@ describe('ConnectedAppsSection long names', () => {
     renders();
     await userEvent.click(await screen.findByRole('button', { name: `Disconnect ${LONG}` }));
     const dialog = await screen.findByRole('dialog');
-    const body = within(dialog).getByText(en['connectedApps.dialog.body'].replace('{client}', LONG));
+    const body = within(dialog).getByText(en['connectedApps.dialog.body'].replace('{{client}}', LONG));
     expect(body.classList.contains('[overflow-wrap:anywhere]'), 'dialog body wraps the client name').toBe(true);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
     const notice = await screen.findByText(`${LONG} was disconnected.`);
@@ -331,7 +331,7 @@ describe('ConnectedAppsSection pagination', () => {
     await waitFor(() => expect(more).toHaveAttribute('aria-disabled', 'true'));
     expect(more).toHaveFocus();
     release(page([C]));
-    const disconnect = await screen.findByRole('button', { name: en['connectedApps.disconnectLabel'].replace('{client}', 'Mail bot') });
+    const disconnect = await screen.findByRole('button', { name: en['connectedApps.disconnectLabel'].replace('{{client}}', 'Mail bot') });
     await waitFor(() => expect(disconnect).toHaveFocus());
   });
 
@@ -359,6 +359,6 @@ describe('ConnectedAppsSection Czech', () => {
     renders();
     expect(await screen.findByRole('heading', { level: 2, name: cs['connectedApps.title'] })).toBeVisible();
     expect(screen.getByText(cs['connectedApps.unverified'])).toBeVisible();
-    expect(screen.getByRole('button', { name: cs['connectedApps.disconnectLabel'].replace('{client}', 'Claude Code') })).toBeVisible();
+    expect(screen.getByRole('button', { name: cs['connectedApps.disconnectLabel'].replace('{{client}}', 'Claude Code') })).toBeVisible();
   });
 });

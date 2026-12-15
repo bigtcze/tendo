@@ -1,5 +1,5 @@
 import { useContext, useRef, type ReactNode, type RefObject } from 'react';
-import { useI18n } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { BrandMark } from './BrandMark';
 import { useHouseholdData } from './HouseholdData';
 import { HouseholdMenu } from './HouseholdMenu';
@@ -69,7 +69,7 @@ const CONTENT_MEASURE = 'mx-auto w-full max-w-6xl';
 const FOOTER = 'flex justify-center px-4 py-3 sm:px-6 lg:px-8 xl:px-10';
 
 function SkipLink({ target }: { target: RefObject<HTMLElement | null> }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <a href="#main" onClick={(event) => { event.preventDefault(); target.current?.focus(); target.current?.scrollIntoView(); }}
       className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-2 focus-visible:left-2 focus-visible:z-30 focus-visible:rounded-lg focus-visible:border focus-visible:border-line focus-visible:bg-raised focus-visible:p-3 focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">

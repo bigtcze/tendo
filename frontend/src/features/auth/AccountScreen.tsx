@@ -2,7 +2,8 @@ import { useRef } from 'react';
 import { AccountActions } from '../../app/AccountActions';
 import { Heading } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
-import { useI18n, type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { MemberInitial } from '../members/MemberInitial';
 import { ConnectedAppsSection } from '../mcp/ConnectedAppsSection';
 import { OwnAiAppsSection } from '../mcp/OwnAiAppsSection';
@@ -11,7 +12,7 @@ import { AccountPreferences } from './AccountPreferences';
 import type { Session } from './sessionApi';
 
 /** How this session signed in. A pre-upgrade session does not say, so its summary names only the login. */
-const SIGN_IN: Partial<Record<Session['signInMethod'], MessageKey>> = {
+const SIGN_IN: Partial<Record<Session['signInMethod'], PlainKey>> = {
   password: 'account.identity.password',
   oidc: 'account.identity.sso',
 };
@@ -26,7 +27,7 @@ export function AccountScreen({ session, onSessionChanged, onSignedOut }: {
   onSessionChanged: (session: Session) => void;
   onSignedOut: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   /** Last-resort focus target when a disconnect leaves the connected-apps section with nothing to focus. */
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
   const signIn = SIGN_IN[session.signInMethod];

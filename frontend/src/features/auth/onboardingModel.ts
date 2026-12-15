@@ -1,10 +1,13 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import type { SetupField } from './sessionApi';
+
+/** Fields that can be empty on submit. `timezone` always has a value (the detected or chosen zone), so it has no empty error. */
+export type EmptyField = Exclude<SetupField, 'timezone'>;
 
 export type FormError =
   | { kind: 'setupCode' }
   | { kind: 'field'; field: SetupField }
-  | { kind: 'empty'; field: 'setupCode' | SetupField }
+  | { kind: 'empty'; field: 'setupCode' | EmptyField }
   | { kind: 'setupDisabled' | 'rateLimited' | 'unavailable' };
 
 export type FocusTarget = 'setupCode' | SetupField;
@@ -17,14 +20,25 @@ export const fieldIds: Record<FocusTarget, string> = {
   timezone: 'onboarding-timezone',
 };
 
-export function errorKey(error: FormError): MessageKey {
+const fieldErrorKeys: Record<SetupField, PlainKey> = {
+  householdName: 'onboarding.error.householdName',
+  login: 'onboarding.error.login',
+  password: 'onboarding.error.password',
+  timezone: 'onboarding.error.timezone',
+};
+
+const emptyFieldKeys: Record<EmptyField, PlainKey> = {
+  householdName: 'onboarding.error.householdNameEmpty',
+  login: 'onboarding.error.loginEmpty',
+  password: 'onboarding.error.passwordEmpty',
+};
+
+export function errorKey(error: FormError): PlainKey {
   switch (error.kind) {
     case 'setupCode': return 'onboarding.error.setupCode';
-    case 'field': return `onboarding.error.${error.field}` as MessageKey;
+    case 'field': return fieldErrorKeys[error.field];
     case 'empty':
-      return error.field === 'setupCode'
-        ? 'onboarding.error.setupCodeEmpty'
-        : (`onboarding.error.${error.field}Empty` as MessageKey);
+      return error.field === 'setupCode' ? 'onboarding.error.setupCodeEmpty' : emptyFieldKeys[error.field];
     case 'setupDisabled': return 'onboarding.error.setupDisabled';
     case 'rateLimited': return 'onboarding.error.rateLimited';
     case 'unavailable': return 'onboarding.error.unavailable';
@@ -42,7 +56,7 @@ export function firstEmptyField(
   householdName: string,
   login: string,
   password: string,
-): FocusTarget | null {
+): 'setupCode' | EmptyField | null {
   if (!setupCode.trim()) return 'setupCode';
   if (!householdName.trim()) return 'householdName';
   if (!login) return 'login';

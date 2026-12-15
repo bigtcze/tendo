@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { applyReadDelay, chooseRowAction, ownerSessionState, required, row, trackInFlightApiFetches, type SessionState } from './appPage';
 import { pageLedger } from './pageLedger';
 
@@ -32,7 +32,7 @@ async function createVehicle(page: Page, name: string, key: string) {
   return { id, path: `${subjectsPath}/${id}` };
 }
 
-const editLabel = (name: string) => en['subjects.edit.label'].replace('{name}', name);
+const editLabel = (name: string) => en['subjects.edit.label'].replace('{{name}}', name);
 
 test('j. renaming a vehicle saves it and advances the server version', async ({ page }) => {
   await trackInFlightApiFetches(page);
@@ -86,7 +86,7 @@ test('k. a stale save gets a conflict notice and never overwrites the newer serv
 
   await expect(page.getByText(en['subjects.notice.conflict'])).toBeVisible();
   await expect(
-    page.getByText(en['subjects.notice.yourEntry'].replace('{name}', `Fabia RS (${en['subjects.type.vehicle']})`)),
+    page.getByText(en['subjects.notice.yourEntry'].replace('{{name}}', `Fabia RS (${en['subjects.type.vehicle']})`)),
   ).toBeVisible();
   const latestForm = page.getByRole('form', { name: editLabel('Fabia Wagon'), exact: true });
   await expect(latestForm.getByLabel(en['subjects.name'])).toHaveValue('Fabia Wagon');

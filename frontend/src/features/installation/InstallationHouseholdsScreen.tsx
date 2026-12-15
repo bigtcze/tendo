@@ -9,7 +9,8 @@ import { ListSkeleton } from '../../components/ui/list-skeleton';
 import { LoadError } from '../../components/ui/load-error';
 import { Notice } from '../../components/ui/notice';
 import type { NoticeSpec } from '../admin/useRoleChange';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate, translateKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { CreateHouseholdDialog } from './CreateHouseholdDialog';
 import type { AdminHousehold } from './instanceAdminApi';
@@ -44,7 +45,8 @@ export function InstallationHouseholdsScreen({ login, viewerId, notice, onNotice
   /** The household exists now: the shell says so and opens it, naming the viewer's own first membership honestly. */
   onCreated: (household: AdminHousehold, asSelf: boolean) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const list = useAdminHouseholdList({ onSignedOut, onForbidden });
   // The handed-over notice is taken on mount and then owned here, so the shell's copy is dropped and it is spoken once.
   const [shown] = useState<NoticeSpec | null>(notice);
@@ -62,7 +64,7 @@ export function InstallationHouseholdsScreen({ login, viewerId, notice, onNotice
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       <AdminSectionSwitcher current="households" />
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
-        {shown ? <Notice tone={shown.tone === 'success' ? 'success' : 'neutral'} role={null}>{t(shown.key, shown.params)}</Notice> : null}
+        {shown ? <Notice tone={shown.tone === 'success' ? 'success' : 'neutral'} role={null}>{translateKey(t, shown)}</Notice> : null}
       </div>
       {list.state === 'loading' ? <ListSkeleton label={t('install.loading')} /> : null}
       {/* A household list is never missing; an unexpected 404 still gets the message that can be retried. */}

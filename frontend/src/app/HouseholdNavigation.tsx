@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, useRef, useState } from 'react';
-import { useI18n, type MessageKey } from '../i18n';
+import type { PlainKey } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { NavIcon, type NavIconRoute } from './NavIcons';
 import { NavLink } from './NavLink';
 import type { ItemOrigin } from './useAppNavigation';
@@ -42,10 +43,10 @@ type LinkSpec = {
   run: keyof NavigationActions;
   href: string;
   icon: NavIconRoute;
-  label: MessageKey;
-  compactLabel?: MessageKey;
+  label: PlainKey;
+  compactLabel?: PlainKey;
   /** Accessible name; always the full destination, never the compact phone label alone (WCAG 2.5.3). */
-  name: MessageKey;
+  name: PlainKey;
 };
 
 const HOME: LinkSpec = { key: 'home', run: 'home', href: '/', icon: 'home', label: 'nav.home', name: 'nav.home' };
@@ -87,7 +88,7 @@ function navigate(spec: LinkSpec, { actions }: NavContext) {
 function NavItem({ spec, className, context, onSelect }: {
   spec: LinkSpec; className: string; context: NavContext; onSelect?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const active = activeKey(context) === spec.key;
   return <NavLink
     href={spec.href}
@@ -111,7 +112,7 @@ function NavItem({ spec, className, context, onSelect }: {
 function MoreButton({ open, current, panelId, onToggle, buttonRef }: {
   open: boolean; current: boolean; panelId: string; onToggle: () => void; buttonRef: React.RefObject<HTMLButtonElement | null>;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <button
     ref={buttonRef}
     type="button"
@@ -142,7 +143,7 @@ function MoreButton({ open, current, panelId, onToggle, buttonRef }: {
  */
 export function HouseholdNavigation({ rail }: { rail: boolean }) {
   const navigation = useContext(HouseholdNavigationContext);
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [moreOpen, setMoreOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLElement>(null);

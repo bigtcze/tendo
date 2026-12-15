@@ -5,7 +5,8 @@ import { Layout } from '../../app/Layout';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate, translateKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { readyHouseholdRecord } from '../admin/AdminStates';
 import { HouseholdAccounts } from '../admin/HouseholdAccounts';
 import type { NoticeSpec } from '../admin/useRoleChange';
@@ -76,7 +77,8 @@ export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfL
   /** This household was deleted by its administrator: the shell re-reads the session and opens Home. */
   onDeleted: (household: string) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const core = useMembersCore(onSignedOut, t);
   const inv = useInvitationList(householdId, core);
   const members = useMemberList(householdId, userId, onSignedOut, t, core, inv);
@@ -96,7 +98,7 @@ export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfL
   const formatDate = (date: string) => nonBreaking(new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(date)));
   // The admin actions speak in message keys; the page's one live host takes the translated text and tone.
   const notify = (spec: NoticeSpec | null) => {
-    if (spec) setNotice(t(spec.key, spec.params), spec.tone);
+    if (spec) setNotice(translateKey(t, spec), spec.tone);
     else setNotice(null);
   };
   // An authoritative refusal of administration: a demotion's notice carries onto this page, the household is read

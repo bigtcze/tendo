@@ -2,7 +2,7 @@ import type { ReactNode, RefObject } from 'react';
 import { useId, useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { Select } from '../../components/ui/select';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { AllItemsStatus, ItemSummary } from './itemsApi';
 import type { Draft, PageState } from './allItemsPageState';
 import { countFor, statusKeys, statuses, type Context } from './allItemsUrl';
@@ -15,7 +15,7 @@ const labelClass = 'block min-w-0 text-label font-semibold text-ink';
 export function AllItemsSearch({ draft, page, actions, searchRef }: {
   draft: Draft; page: PageState; actions: AllItemsActions; searchRef: RefObject<HTMLInputElement | null>;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return <form role="search" aria-label={t('allItems.search')} onSubmit={actions.submit} className="min-w-0">
     <label htmlFor="all-items-search" className={labelClass}>{t('allItems.search')}</label>
     <div className="mt-1.5 flex min-w-0 gap-2">
@@ -66,7 +66,7 @@ function FiltersDisclosure({ expanded, activeCount, panelId, t, onToggle }: {
 export function AllItemsFilters({ draft, summary, facets, userId, actions, showClear }: {
   draft: Draft; summary: ItemSummary | null; facets: AllItemsFacets; userId: string; actions: AllItemsActions; showClear: boolean;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const panelId = useId();
   const { subjects, members } = facets;

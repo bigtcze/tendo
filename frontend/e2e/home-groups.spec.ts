@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { accountMenu, accountMenuName, accountSignOutName, expectNoOverlap, group, householdSelector, ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 import { waitForSettledAnimations } from './motion';
@@ -52,7 +52,7 @@ test('n11. home groups use complete server counts and per-group pagination', asy
   const groupHeadings = page.getByRole('main').getByRole('heading', { level: 2 });
   await expect(groupHeadings).toHaveCount([counts.needsAttention, counts.inProgress, counts.waiting, counts.upcoming, counts.paused].filter(count => count > 0).length);
   // N6: each count is part of its heading's accessible name, not a badge a screen reader has to guess at.
-  const countLabel = (count: number) => (count === 1 ? en['items.group.count.one'] : en['items.group.count.other']).replace('{count}', String(count));
+  const countLabel = (count: number) => (count === 1 ? en['items.group.count_one'] : en['items.group.count_other']).replace('{{count}}', String(count));
   for (const [name, count] of [
     [en['items.group.needs'], counts.needsAttention],
     [en['items.group.inProgress'], counts.inProgress],

@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { en } from '../src/i18n/en';
-import { cs } from '../src/i18n/cs';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
 
 const dir = process.env.E2E_SR_AUDIT_DIR ? resolve(process.env.E2E_SR_AUDIT_DIR) : '';
 const debugPath = process.env.E2E_SR_DEBUG_FILE ? resolve(process.env.E2E_SR_DEBUG_FILE) : '';

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseLocale, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';
 
@@ -40,7 +40,7 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
       pages.push(body.items.map((item) => ({
         id: item.id ?? item.userId!,
         // Raw textContent: the rendered date is one non-breaking unit (V4-17).
-        label: item.name ?? item.login ?? en['members.invitation.created'].replace('{date}', createdDate.format(new Date(item.createdAt!)).replace(/\s/g, '\u00a0')),
+        label: item.name ?? item.login ?? en['members.invitation.created'].replace('{{date}}', createdDate.format(new Date(item.createdAt!)).replace(/\s/g, '\u00a0')),
       })));
       cursor = body.nextCursor ?? undefined;
     } while (cursor);
@@ -86,7 +86,7 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
           await expect.poll(created, { message: `n28 ${label} invitation created dates in API order` }).toEqual(page.map((row) => row.label));
           expect((await visible()).every((text) => text.startsWith(en['members.invitation.status.pending'])), `n28 ${label} invitations pending`).toBe(true);
         }
-        await expect(scope.getByText(en[`${prefix}.page.number`].replace('{n}', String(index + 1)), { exact: true })).toBeVisible();
+        await expect(scope.getByText(en[`${prefix}.page.number`].replace('{{n}}', String(index + 1)), { exact: true })).toBeVisible();
       };
       for (let index = 0; index < expected.length; index += 1) {
         await expectPage(index, `${name} page ${index + 1}`);
@@ -225,7 +225,7 @@ test('n22. People and things and Members page large collections one page at a ti
     const subjectRows = main.locator('[data-focus^="row:"]');
     const pageOneIds = await subjectRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-focus')!.slice('row:'.length)));
     expect(pageOneIds.length).toBeLessThanOrEqual(50);
-    await expect(main.getByText(en['subjects.page.number'].replace('{n}', '1'), { exact: true })).toBeVisible();
+    await expect(main.getByText(en['subjects.page.number'].replace('{{n}}', '1'), { exact: true })).toBeVisible();
     await expect(main.getByRole('button', { name: en['subjects.page.next'], exact: true })).toBeVisible();
     await expect(main.getByRole('button', { name: en['subjects.page.first'], exact: true })).toHaveCount(0);
     expect(subjectListGets.count).toBe(1);
@@ -257,7 +257,7 @@ test('n22. People and things and Members page large collections one page at a ti
       pageNumber += 1;
       const before = subjectListGets.count;
       await next.click();
-      await expect(main.getByText(en['subjects.page.number'].replace('{n}', String(pageNumber)), { exact: true })).toBeVisible();
+      await expect(main.getByText(en['subjects.page.number'].replace('{{n}}', String(pageNumber)), { exact: true })).toBeVisible();
       await expect.poll(() => subjectListGets.count).toBe(before + 1);
       expect(subjectListGets.count).toBe(pageNumber);
     }
@@ -273,7 +273,7 @@ test('n22. People and things and Members page large collections one page at a ti
         pageNumber -= 1;
         const expectedPreviousIds = apiPages[pageNumber - 1]?.ids ?? [];
         await expect.poll(async () => subjectRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-focus')!.slice('row:'.length)))).toEqual(expectedPreviousIds);
-        if (pageNumber > 1) await expect(main.getByText(en['subjects.page.number'].replace('{n}', String(pageNumber)), { exact: true })).toBeVisible();
+        if (pageNumber > 1) await expect(main.getByText(en['subjects.page.number'].replace('{{n}}', String(pageNumber)), { exact: true })).toBeVisible();
       }
       const restoredIds = await subjectRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-focus')!.slice('row:'.length)));
       expect(restoredIds).toEqual(apiPages[0]!.ids);
@@ -336,7 +336,7 @@ test('n22. People and things and Members page large collections one page at a ti
     await chooseLocale(page, 'cs');
     await page.goto('/people');
     await peopleMain.getByRole('button', { name: cs['subjects.page.next'], exact: true }).click();
-    await expect(peopleMain.getByText(cs['subjects.page.number'].replace('{n}', '2'), { exact: true })).toBeVisible();
+    await expect(peopleMain.getByText(cs['subjects.page.number'].replace('{{n}}', '2'), { exact: true })).toBeVisible();
     await expect(peopleMain.getByRole('button', { name: cs['subjects.page.first'], exact: true })).toBeVisible();
     await chooseLocale(page, 'en');
     await page.goto('/people');

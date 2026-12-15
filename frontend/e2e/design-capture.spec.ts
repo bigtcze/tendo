@@ -12,7 +12,7 @@ import {
   REFERENCE_TITLES,
   seedReferenceFixture,
 } from './referenceFixture';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { assertDateOrderFollowsLanguage, launchCzechBrowser } from './visual/dateOrder';
 import { api, HOUSEHOLD, idempotencyKey, ownerPassword, pinInvitationDates, pinPasswordResetDates } from './visual/fixtures';
 
@@ -106,7 +106,7 @@ async function signIn(browser: Browser, login: string, password: string) {
   await page.getByRole('button', { name: en['login.submit'], exact: true }).click();
   expect((await signedIn).status(), `${login} sign-in`).toBe(201);
   // The login screen has a level-1 heading of its own, so only the signed-in shell proves the session exists.
-  await expect(page.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{login}', login), exact: true })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{{login}}', login), exact: true })).toBeVisible();
   const session = await api(page, 'get', '/api/v1/session');
   expect(session.status(), `${login} session`).toBe(200);
   expect((await session.json() as { login: string }).login, `signed in as ${login}`).toBe(login);
@@ -153,7 +153,7 @@ async function issueResetLink(page: Page, catalog: Catalog, login: string): Prom
     .or(menu.getByRole('button', { name: catalog['admin.reset.renew'], exact: true }));
   await reset.click();
   await page.getByRole('dialog').getByRole('button', { name: catalog['admin.reset.dialog.confirm'], exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: catalog['admin.reset.link.title'].replace('{login}', login) });
+  const dialog = page.getByRole('dialog', { name: catalog['admin.reset.link.title'].replace('{{login}}', login) });
   const field = dialog.getByRole('textbox', { name: catalog['admin.reset.link.label'] });
   await expect(field).toBeVisible();
   const link = await field.inputValue();
@@ -225,7 +225,7 @@ test('capture every route and state across widths, languages and themes', async 
   await shots.state(signedOut, 'login-oidc', async (target, catalog) => {
     await open(target, '/login');
     await expect(target.getByRole('button', {
-      name: catalog['login.oidc.submit'].replace('{provider}', 'OIDC Smoke Provider'), exact: true,
+      name: catalog['login.oidc.submit'].replace('{{provider}}', 'OIDC Smoke Provider'), exact: true,
     })).toBeVisible();
   });
   await signedOut.unroute(oidcPattern);
@@ -357,7 +357,7 @@ test('capture every route and state across widths, languages and themes', async 
     await open(target, '/people');
     await expect(target.getByRole('heading', { level: 1, name: catalog['subjects.title'] })).toBeVisible();
     await expect(target.getByText(catalog['subjects.loading'], { exact: true })).toHaveCount(0);
-    const label = catalog['subjects.edit.label'].replace('{name}', editSubjectName);
+    const label = catalog['subjects.edit.label'].replace('{{name}}', editSubjectName);
     await chooseRowAction(target, editSubjectName, 'subjects.edit', catalog);
     const dialog = target.getByRole('dialog', { name: label });
     await expect(dialog).toBeVisible();
@@ -373,7 +373,7 @@ test('capture every route and state across widths, languages and themes', async 
     // The reference member's accepted invitation is the only one so far; its dates are the pinned capture dates.
     const dates = pinnedDates(catalog);
     await expect(target.getByRole('main').locator('[data-invitation-details]')).toHaveText([
-      `${catalog['members.invitation.created'].replace('{date}', dates.created)} · ${catalog['members.invitation.expires'].replace('{date}', dates.expires)}`,
+      `${catalog['members.invitation.created'].replace('{{date}}', dates.created)} · ${catalog['members.invitation.expires'].replace('{{date}}', dates.expires)}`,
     ]);
   });
 
@@ -409,9 +409,9 @@ test('capture every route and state across widths, languages and themes', async 
     await expect(target.getByRole('textbox', { name: catalog['admin.reset.link.label'] })).toBeVisible();
     // Both the dialog and the account row behind it state the pinned expiry, never the server's real one.
     const { resetUntil } = pinnedDates(catalog);
-    await expect(target.getByRole('dialog')).toContainText(catalog['admin.reset.link.expires'].replace('{date}', resetUntil));
+    await expect(target.getByRole('dialog')).toContainText(catalog['admin.reset.link.expires'].replace('{{date}}', resetUntil));
     await expect(target.locator('main [data-account-reset]'))
-      .toHaveText([catalog['admin.reset.active'].replace('{date}', resetUntil)]);
+      .toHaveText([catalog['admin.reset.active'].replace('{{date}}', resetUntil)]);
   });
 
   // The reset screen the member receives: a fresh signed-out document at the real link, never submitted.
@@ -539,8 +539,8 @@ test('capture every route and state across widths, languages and themes', async 
     await open(target, '/');
     const row = target.locator('main li[data-item-id]').filter({ hasText: undoTitle });
     await expect(row).toBeVisible();
-    await row.getByRole('button', { name: catalog['items.done.label'].replace('{title}', undoTitle), exact: true }).click();
-    const notice = target.getByRole('status').filter({ hasText: catalog['items.notice.done'].replace('{title}', undoTitle) });
+    await row.getByRole('button', { name: catalog['items.done.label'].replace('{{title}}', undoTitle), exact: true }).click();
+    const notice = target.getByRole('status').filter({ hasText: catalog['items.notice.done'].replace('{{title}}', undoTitle) });
     await expect(notice).toBeVisible();
     await expect(notice.getByRole('button', { name: catalog['items.undo'], exact: true })).toBeVisible();
   });
@@ -589,7 +589,7 @@ test('capture every route and state across widths, languages and themes', async 
     await status.selectOption('archived');
     await expect(status).toHaveValue('archived');
     // The results heading states the count the screen really has: exactly the one archived fixture.
-    const range = catalog['allItems.range'].replace('{from}', '1').replace('{to}', '1').replace('{total}', '1');
+    const range = catalog['allItems.range'].replace('{{from}}', '1').replace('{{to}}', '1').replace('{{total}}', '1');
     await expect(target.getByRole('main').getByRole('heading', { name: range })).toBeVisible();
     await expect(target.locator('main li[data-item-id]').filter({ hasText: archivedTitle })).toHaveCount(1);
   });

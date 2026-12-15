@@ -1,10 +1,10 @@
 import { AccountScreen } from '../features/auth/AccountScreen';
 import { useCallback, useState } from 'react';
-import { useI18n } from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { fetchSession } from '../features/auth/sessionApi';
 import type { useAppNavigation } from './useAppNavigation';
 import type { useAppSession } from './useAppSession';
-import type { NoticeMessage } from './notices';
+import type { HomeNotice } from './useHomeNotice';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { ItemDetailScreen } from '../features/items/ItemDetailScreen';
 import { AllItemsScreen } from '../features/items/AllItemsScreen';
@@ -31,7 +31,7 @@ export type Props = {
   inviteToken: string | null;
   allItemsVisit: number;
   transitioned: { current: boolean };
-  homeNotice: NoticeMessage | null;
+  homeNotice: HomeNotice | null;
   onDismissNotice: () => void;
   onContinuePending: () => void;
   navigation: ReturnType<typeof useAppNavigation>;
@@ -42,7 +42,7 @@ export function SignedInApp(incoming: Props) {
   // `/admin` resolves to the screen that manages the viewer's access before anything renders.
   const props = { ...incoming, route: resolveAdminRoute(incoming.route, incoming.session) };
   const { route, session, navigation, sessionActions } = props;
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const [announcement, setAnnouncement] = useState('');
   // The installation Admin center's notice about the viewer's own membership, or about a household just created. It
   // lives here, above the household keys, because a re-read session can move the default household and remount the

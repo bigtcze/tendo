@@ -3,10 +3,11 @@ import { Heading } from '../../app/Heading';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
-import { useI18n, type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { useDiscardAccount, type DiscardFailure } from '../auth/useDiscardAccount';
 
-const failureKeys: Record<Exclude<DiscardFailure, null>, MessageKey> = {
+const failureKeys: Record<Exclude<DiscardFailure, null>, PlainKey> = {
   notDiscardable: 'home.noHousehold.discard.notPossible',
   disabled: 'home.noHousehold.discard.disabled',
   rateLimited: 'home.noHousehold.discard.rateLimited',
@@ -18,7 +19,7 @@ const failureKeys: Record<Exclude<DiscardFailure, null>, MessageKey> = {
  * administrator. Nothing here links to household screens that would only answer 404.
  */
 export function NoHouseholdScreen({ onSignedOut, onDiscarded }: { onSignedOut: () => void; onDiscarded: () => void }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const discard = useDiscardAccount({ onSignedOut, onDiscarded });
   const triggerRef = useRef<HTMLButtonElement>(null);
 

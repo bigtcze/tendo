@@ -1,6 +1,6 @@
 import { Button } from '../../components/ui/button';
 import { NavLink } from '../../app/NavLink';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { HOME_GROUP_ROW_CAP, groups, type GroupData } from './homeGroups';
 
 export function HomeGroupSection({ group, summary, state, countLabel, children, headingRef, moreRef, onShowMore, onOpenAll }: {
@@ -14,7 +14,7 @@ export function HomeGroupSection({ group, summary, state, countLabel, children, 
   onShowMore: () => void;
   onOpenAll: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   if (!state.items.length) return null;
   const showAll = state.items.length >= HOME_GROUP_ROW_CAP && (state.cursor || state.overflow || summary > state.items.length);
   return (
@@ -36,7 +36,7 @@ export function HomeGroupSection({ group, summary, state, countLabel, children, 
             onNavigate={onOpenAll}
             className="inline-flex min-h-11 shrink-0 items-center text-meta font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            {summary > state.items.length ? t('items.group.seeAll', { count: String(summary) }) : t('items.group.seeAllNoCount')}
+            {summary > state.items.length ? t('items.group.seeAll', { total: String(summary) }) : t('items.group.seeAllNoCount')}
           </NavLink>
         ) : null}
       </div>
@@ -45,7 +45,7 @@ export function HomeGroupSection({ group, summary, state, countLabel, children, 
         <Button ref={moreRef} type="button" data-group-more={group.id} aria-disabled={state.loadingMore} variant="quiet" size="small" className="mt-1" onClick={onShowMore}>
           {state.loadingMore
             ? t('items.moreLoading')
-            : t('items.showMore', { count: String(Math.max(0, summary - state.items.length)) })}
+            : t('items.showMore', { remaining: String(Math.max(0, summary - state.items.length)) })}
         </Button>
       ) : null}
     </section>

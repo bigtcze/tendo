@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { Heading } from '../../app/Heading';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { AddItemButton } from './AddItemButton';
 
 type HomeHeaderProps = {
@@ -16,7 +16,7 @@ type HomeHeaderProps = {
  * "<screen> — Tendo").
  */
 export function HomeHeader({ ready, adding, addRef, onAdd }: HomeHeaderProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <Heading className="min-w-0 text-h1 font-semibold text-ink">

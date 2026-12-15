@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { ownedHouseholdTest, required, row, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');
@@ -32,7 +32,7 @@ test('i. adding a person and a vehicle shows them and stores subjects without an
   expect(createKey).toMatch(/^[0-9a-f]{32}$/);
 
   await expect(page.getByRole('status').filter({ hasText: 'Anička' })).toHaveText(
-    en['subjects.notice.added'].replace('{name}', 'Anička'),
+    en['subjects.notice.added'].replace('{{name}}', 'Anička'),
   );
   await expect(row(page, 'Anička')).toBeVisible();
   await expect(row(page, 'Anička')).toContainText(en['subjects.type.person']);

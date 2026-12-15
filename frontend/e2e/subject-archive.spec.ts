@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseRowAction, ownedHouseholdTest, required, row } from './appPage';
 
 // Journey l: exercise People archive and restore with a dedicated runner-seeded owner/household. The two subjects
@@ -38,7 +38,7 @@ test('l. archiving hides a subject, and Show archived lets you restore it', asyn
   await chooseRowAction(page, 'Octavia RS', 'subjects.archive');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
-    page.getByRole('status').filter({ hasText: en['subjects.notice.archived'].replace('{name}', 'Octavia RS') }),
+    page.getByRole('status').filter({ hasText: en['subjects.notice.archived'].replace('{{name}}', 'Octavia RS') }),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: en['subjects.undo'] })).toBeVisible();
   await expect(row(page, 'Octavia RS')).toHaveCount(0);
@@ -50,7 +50,7 @@ test('l. archiving hides a subject, and Show archived lets you restore it', asyn
   await page.getByRole('button', { name: en['subjects.showArchived'] }).click();
   await expect(page.getByRole('heading', { level: 2, name: en['subjects.archived.title'] })).toBeVisible();
   await expect(row(page, 'Octavia RS')).toBeVisible();
-  await page.getByRole('button', { name: en['subjects.restore.label'].replace('{name}', 'Octavia RS') }).click();
+  await page.getByRole('button', { name: en['subjects.restore.label'].replace('{{name}}', 'Octavia RS') }).click();
   await expect(row(page, 'Octavia RS')).toHaveCount(0);
 
   expect(await serverSubjects(true)).toEqual([]);

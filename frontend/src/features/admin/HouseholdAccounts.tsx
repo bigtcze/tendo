@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { useHouseholdOnOpen } from '../../app/HouseholdData';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { AdminAccountList } from './AdminAccountList';
 import { AdminHouseholdSettings } from './AdminHouseholdSettings';
 import { AdminListSkeleton, AdminLoadError, formatResetExpiry, readyHouseholdRecord } from './AdminStates';
@@ -41,7 +41,8 @@ function AccountsBody({ props, actions }: {
   props: HouseholdAccountsProps;
   actions: Actions;
 }) {
-  const { t, locale } = useI18n();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const { list, change, reset, removal, householdName, refused, busy } = actions;
   const { household, viewerId, onDeleted, onSignedOut } = props;
   const householdRecord = readyHouseholdRecord(household);

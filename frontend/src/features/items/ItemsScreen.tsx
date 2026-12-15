@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/ui/dialog';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { useSubjectLabels } from './useSubjectLabels';
 import type { ItemGroup } from './itemsApi';
 import { useAddItem, useAddReturnFocus } from './useAddItem';
@@ -53,7 +53,7 @@ function useRequestedAdd({ requested, ready, adding, open, handled }: {
 
 /** Wires home data, subject labels, add-item and completion flows for the household home. */
 function useItemsScreen({ userId, householdId, onSignedOut }: Pick<ItemsScreenProps, 'userId' | 'householdId' | 'onSignedOut'>) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const mounted = useMountedRef();
   const lock = useMutationLock();
   const { busy } = lock;

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { en } from '../../src/i18n/en';
+import en from '../../src/i18n/locales/en.json' with { type: 'json' };
 import { capture } from './capture';
 import { api, idempotencyKey, type Fixture } from './fixtures';
 

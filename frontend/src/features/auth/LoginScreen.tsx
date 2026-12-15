@@ -4,26 +4,26 @@ import { NoticeRegion } from '../../components/ui/notice';
 import { LoginProviderOptions } from './LoginProviderOptions';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { useI18n, type MessageKey } from '../../i18n';
+import { type PlainKey, translateKey } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Session } from './sessionApi';
 import { type StartResult } from './oidcApi';
 import { useLoginActions } from './useLoginActions';
 import { useOidcProviderStatus } from './useOidcProviderStatus';
 import { AUTH_TITLE_CLASS, Heading } from '../../app/Heading';
 
-const errorKeys: Record<'invalid' | 'rateLimited' | 'unavailable', MessageKey> = {
+const errorKeys: Record<'invalid' | 'rateLimited' | 'unavailable', PlainKey> = {
   invalid: 'login.error.invalid',
   rateLimited: 'login.error.rateLimited',
   unavailable: 'login.error.unavailable',
 };
 
 type StartFailure = Exclude<StartResult['kind'], 'redirect'>;
-const startErrorKeys: Record<StartFailure, MessageKey> = {
+const startErrorKeys: Record<Exclude<StartFailure, 'providerUnavailable'>, PlainKey> = {
   unauthenticated: 'oidc.start.unavailable',
   alreadySignedIn: 'oidc.error.session_changed',
   disabled: 'oidc.start.disabled',
   rateLimited: 'oidc.start.rateLimited',
-  providerUnavailable: 'oidc.start.providerUnavailable',
   invalidInvitation: 'oidc.start.unavailable',
   unavailable: 'oidc.start.unavailable',
 };
@@ -42,7 +42,7 @@ function LoginForm({
   submit: (event: React.FormEvent<HTMLFormElement>) => void;
   passwordRef: React.RefObject<HTMLInputElement | null>;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   return (
     <div className="p-5 sm:p-7">
       <NoticeRegion message={notice} className={notice ? 'mb-5' : undefined} />
@@ -97,7 +97,7 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
   initialLogin?: string;
   onSignInStart?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const oidcButtonRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const status = useOidcProviderStatus(
@@ -114,7 +114,9 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
     onSignInStart,
   });
   const { loginName, setLoginName, password, setPassword, pending, error, oidcPending, oidcError } = actions;
-  const message = error ? t(errorKeys[error]) : oidcError ? t(startErrorKeys[oidcError], { provider: provider ?? '' }) : null;
+  const message = error ? t(errorKeys[error])
+    : oidcError === 'providerUnavailable' ? translateKey(t, { key: 'oidc.start.providerUnavailable', params: { provider: provider ?? '' } })
+    : oidcError ? t(startErrorKeys[oidcError]) : null;
 
   return (
     <section className="settle mx-auto w-full max-w-md lg:mt-10">

@@ -1,4 +1,4 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import type { Item, ItemGroup } from './itemsApi';
 import { groupTone } from './homeGroupTone';
 import { ArchiveIcon, CheckIcon, GroupStatusIcon } from './HomeIcons';
@@ -19,7 +19,7 @@ export function itemState(item: Pick<Item, 'done' | 'archived' | 'workflowState'
  * One source of truth for a state's words, icon and V4 semantic pair: the five workflow states come from the
  * Home group tones, and only the two listing states All items and detail need are added here.
  */
-export const itemStateLabelKey: Record<ItemState, MessageKey> = {
+export const itemStateLabelKey: Record<ItemState, PlainKey> = {
   needs: 'items.group.needs',
   inProgress: 'items.group.inProgress',
   waiting: 'items.group.waiting',
@@ -42,7 +42,7 @@ export const itemStateTone: Record<ItemState, (typeof groupTone)[ItemGroup]> = {
 };
 
 /** The written state and its tone always describe the same value. */
-export function itemStateLabel(item: Pick<Item, 'done' | 'archived' | 'workflowState' | 'attention'>): MessageKey {
+export function itemStateLabel(item: Pick<Item, 'done' | 'archived' | 'workflowState' | 'attention'>): PlainKey {
   return itemStateLabelKey[itemState(item)];
 }
 

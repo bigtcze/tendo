@@ -3,7 +3,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
 import { cn } from '../../lib/cn';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { AdminAccountRole } from './instanceAdminApi';
 import { AccountPicker } from './AccountPicker';
 import type { Assignment } from './useAccountAssignment';
@@ -23,7 +23,7 @@ export function AddAccountDialog({ assignment, householdName }: {
   /** Null on a direct load of the page: the title then says “an account”, not a household name it never read. */
   householdName: string | null;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const uid = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const { open, busy, triggerRef, queryError, refusals, chosen, cancel } = assignment;
@@ -81,7 +81,7 @@ function RoleField({ role, onChange, disabled, error, uid }: {
   error: string | null;
   uid: string;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const errorId = `${uid}-role-error`;
   return <fieldset role="radiogroup" className="min-w-0 space-y-2"
     aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>

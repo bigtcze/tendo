@@ -6,13 +6,13 @@ import type { Member } from '../members/membersApi';
 import type { Subject } from './subjectsApi';
 import type { MemberPersonTransferApi } from './useMemberPersonTransfer';
 import type { SubjectValues, SubmitOutcome } from './SubjectForm';
-import type { MessageKey } from '../../i18n';
+import type { Translate } from '../../i18n';
 
 export function SubjectList({ list, showArchived, adding, empty, items, cursorStack, members, membersLoaded, editing, transfer,
   interactionLocked, t, yourEntry, onStartEditing, onArchive, onRestore, onSave, onCancelEditing, onPrevious, onNext }: {
   list: ListState; showArchived: boolean; adding: boolean; empty: boolean; items: Subject[]; cursorStack: string[];
   members: Member[]; membersLoaded: boolean; editing: Editing | null; transfer: MemberPersonTransferApi;
-  interactionLocked: boolean; t: (key: MessageKey, values?: Record<string, string>) => string; yourEntry?: string;
+  interactionLocked: boolean; t: Translate; yourEntry?: string;
   onStartEditing: (subject: Subject) => void;
   onArchive: (subject: Subject, archived: boolean, undo: boolean) => void; onRestore: (subject: Subject, archived: boolean, undo: boolean) => void;
   onSave: (values: SubjectValues) => Promise<SubmitOutcome>; onCancelEditing: (id: string) => void;

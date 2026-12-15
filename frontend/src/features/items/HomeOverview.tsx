@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { Button } from '../../components/ui/button';
-import { useI18n } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import type { Completion, ItemGroup } from './itemsApi';
 import type { CreateNotice } from './useAddItem';
 import { useNoticeClearance } from './useNoticeClearance';
@@ -23,7 +23,7 @@ function NoticeView({ notice, busy, onUndo, onRetry, onRetryFocus, onDismiss }: 
   onRetryFocus: () => void;
   onDismiss: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   if (!notice) return null;
   return (
     <>
@@ -70,7 +70,7 @@ type NoticeAreaProps = {
  * card's height as scroll clearance, so a focused row control is never hidden behind it (WCAG 2.4.11).
  */
 export function ItemsNoticeArea({ noticeRef, createNotice, notice, busy, onUndo, onRetry, onRetryFocus, onDismiss }: NoticeAreaProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const shown = createNotice === 'reused' || Boolean(notice);
   useNoticeClearance(shown, noticeRef);
   if (!shown) return null;
@@ -103,7 +103,7 @@ type LabelRetryProps = {
 
 /** Subject-label failure notice; its retry stays mounted while pending (outcome focus: useLabelRetryFocus). */
 export function SubjectLabelRetry({ hasFailures, pending, retryRef, onRetry }: LabelRetryProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   if (!hasFailures && !pending) return null;
   return <div className="flex items-center gap-2">
     <p className="text-sm text-muted">{t('items.subjectLabels.error')}</p>

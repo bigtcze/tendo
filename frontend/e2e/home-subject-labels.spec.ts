@@ -1,5 +1,5 @@
 import { expect, type Request } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 import { linkedPersonId } from './itemsApi';
 

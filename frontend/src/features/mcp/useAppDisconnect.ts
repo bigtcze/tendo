@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MessageKey } from '../../i18n';
+import type { KeyedMessage } from '../../i18n';
 import type { McpGrant } from './mcpGrantsApi';
 import type { ConnectedApps, DisconnectOutcome } from './useConnectedApps';
 
 /** A refusal that keeps the dialog open so the person can try again or cancel; `rejected` changed nothing. */
 export type DialogError = 'rateLimited' | 'unavailable' | 'rejected';
 
-/** `client` names the app for a one-app outcome; an outcome about every app names none. */
-export type AppNotice = { key: MessageKey; client?: string };
+/** The notices a disconnect leaves: a one-app outcome names its app with `client`; the all-apps outcome takes none. */
+export type AppNotice = Extract<KeyedMessage, { key: 'connectedApps.notice.disconnected' | 'connectedApps.notice.alreadyGone' | 'accountApps.notice.allDisconnected' }>;
 
 /**
  * How long the outcome sentence stays on screen. Long enough for a screen reader to finish announcing it and for a
@@ -68,7 +68,7 @@ export function useAppDisconnect(apps: Pick<ConnectedApps, 'grants' | 'disconnec
 
   function settle(outcome: DisconnectOutcome, grant: McpGrant, index: number) {
     if (outcome === 'removed' || outcome === 'alreadyGone') {
-      showNotice({ key: outcome === 'removed' ? 'connectedApps.notice.disconnected' : 'connectedApps.notice.alreadyGone', client: grant.clientName });
+      showNotice({ key: outcome === 'removed' ? 'connectedApps.notice.disconnected' : 'connectedApps.notice.alreadyGone', params: { client: grant.clientName } });
       focusPlanRef.current = { id: grant.id, index };
       setPending(null);
       return;

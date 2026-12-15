@@ -1,6 +1,6 @@
 import { test as base, expect, request, type Page } from '@playwright/test';
-import { cs } from '../src/i18n/cs';
-import { en } from '../src/i18n/en';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, formSignIn, homeHeadings, required, signInSession, signOutFromMenu, throttledSignIn, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger, type PageLedger } from './pageLedger';
@@ -197,7 +197,7 @@ test('n20. login recovers from a temporary sign-in options outage', async ({ pag
   await loginPage.goto('/');
   await expect(loginPage.getByRole('heading', { level: 1, name: en['login.title'] })).toBeVisible();
   await expect(loginPage.getByRole('status').filter({ hasText: en['login.oidc.loadError'] })).toHaveText(en['login.oidc.loadError']);
-  await expect(loginPage.getByRole('button', { name: en['login.oidc.submit'].replace('{provider}', 'OIDC Smoke Provider'), exact: true })).toHaveCount(0);
+  await expect(loginPage.getByRole('button', { name: en['login.oidc.submit'].replace('{{provider}}', 'OIDC Smoke Provider'), exact: true })).toHaveCount(0);
   await expectNoAxeViolations(loginPage, 'login-oidc-recovery');
   await loginPage.getByRole('button', { name: 'Čeština', exact: true }).click();
   await expect(loginPage.getByRole('heading', { level: 1, name: cs['login.title'] })).toBeVisible();
@@ -216,7 +216,7 @@ test('n20. login recovers from a temporary sign-in options outage', async ({ pag
   expect(overflow, '320px horizontal overflow on Czech login').toBeLessThanOrEqual(0);
 
   await loginPage.getByRole('button', { name: cs['app.error.retry'], exact: true }).click();
-  const providerButton = loginPage.getByRole('button', { name: cs['login.oidc.submit'].replace('{provider}', 'OIDC Smoke Provider'), exact: true });
+  const providerButton = loginPage.getByRole('button', { name: cs['login.oidc.submit'].replace('{{provider}}', 'OIDC Smoke Provider'), exact: true });
   await expect(providerButton).toBeVisible();
   await expect(providerButton).toBeFocused();
   expect(oidcRequests).toBe(2);

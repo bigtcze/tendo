@@ -4,7 +4,8 @@ import { Layout } from '../../app/Layout';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { useI18n, type Translate } from '../../i18n';
+import { type Translate } from '../../i18n';
+import { useTranslation } from 'react-i18next';
 import { inviteErrorMessageKey, isFieldError, isLoginError, isPasswordError, type ErrorState } from './inviteAcceptModel';
 import { useInviteAccept } from './useInviteAccept';
 import { InviteProviderSignIn } from './InviteProviderSignIn';
@@ -89,7 +90,7 @@ function IncompleteInvite({ t }: { t: Translate }) {
 }
 
 export function InviteScreen({ token, session, onSignedIn, onSignedOut, onAccountReady, onJoinedSignedOut, focusLogin = false }: ScreenProps) {
-  const { t } = useI18n();
+  const { t } = useTranslation();
   const flow = useInviteAccept({ token, session, focusLogin, onSignedIn, onSignedOut, onAccountReady, onJoinedSignedOut });
   const title = flow.currentSession ? t('invite.signedIn.title', { login: flow.currentSession.login }) : t('invite.title');
   const formProps: FormProps = {

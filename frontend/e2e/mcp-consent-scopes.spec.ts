@@ -1,6 +1,6 @@
 import { expect, request } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import { en } from '../src/i18n/en';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { ownedHouseholdTest, required } from './appPage';
 
@@ -64,7 +64,7 @@ test('n33d. the consent shows only what the account allows, and a blocked reques
     // Read only: what Allow grants, and apart from it what the app asked for but will not get.
     await saveOwn(true, ['tendo:read']);
     const narrowed = await begin();
-    await expect(page.getByRole('heading', { level: 1, name: en['connect.heading'].replace('{client}', clientName) })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: en['connect.heading'].replace('{{client}}', clientName) })).toBeVisible();
     await expect(main.getByRole('list', { name: en['connect.scopes.intro'], exact: true }).getByRole('listitem')).toHaveText([en['connect.scope.read']]);
     await expect(main.getByRole('list', { name: en['connect.scopes.withheld'], exact: true }).getByRole('listitem')).toHaveText([en['connect.scope.write']]);
     await expectNoAxeViolations(page, 'mcp-consent-narrowed');
@@ -87,7 +87,7 @@ test('n33d. the consent shows only what the account allows, and a blocked reques
     // Switched off: nothing asked for is allowed, so the one way out tells the app it was refused.
     await saveOwn(false, ['tendo:read', 'tendo:write']);
     const blocked = await begin();
-    await expect(page.getByRole('heading', { level: 1, name: en['connect.blocked.heading'].replace('{client}', clientName) })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: en['connect.blocked.heading'].replace('{{client}}', clientName) })).toBeVisible();
     await expect(main.getByText(en['connect.blocked.body'], { exact: true })).toBeVisible();
     await expect(main.getByRole('button', { name: en['connect.allow'], exact: true })).toHaveCount(0);
     await expect(main.getByRole('button', { name: en['connect.deny'], exact: true })).toHaveCount(0);
