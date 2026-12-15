@@ -14,16 +14,13 @@ function tokenOf(pathname: string, hash: string): string | null {
  * arrives on the page later (a pasted link) is taken the same way, on the entry it arrives at.
  */
 export function usePasswordResetVisit(): string | null {
-  const { key, pathname, hash } = useLocation();
+  const { pathname, hash } = useLocation();
   const navigate = useNavigate();
   const [token, setToken] = useState(() => tokenOf(pathname, hash));
-  // A new fragment on a new entry is taken during render, as the state the screen shows; the scrub follows in an effect.
-  const [seenKey, setSeenKey] = useState(key);
+  // A fragment on the page is taken during render, as the state the screen shows, whatever entry it arrived on; the
+  // scrub follows in an effect. A repeated paste of the same token changes nothing here, and the effect still scrubs it.
   const incoming = tokenOf(pathname, hash);
-  if (seenKey !== key) {
-    setSeenKey(key);
-    if (incoming) setToken(incoming);
-  }
+  if (incoming !== null && incoming !== token) setToken(incoming);
 
   useEffect(() => {
     if (incoming) navigate(RESET_PASSWORD_PATH, { replace: true });

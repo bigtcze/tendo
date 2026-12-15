@@ -91,13 +91,15 @@ function useFocusResultsAfterPaging(page: PageState, focusResultsRef: MutableRef
 
 /** All items state: the router's address is the context; this owns the loaded page, the form draft and the moves between them. */
 export function useAllItems(householdId: string, onSignedOut: () => void) {
-  const { search, key, state } = useLocation();
+  const location = useLocation();
+  const { search, state } = location;
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const context = useContextFor(search);
   const cursors = cursorStackOf(state);
   const [draft, setDraft] = useState(() => draftFrom(context));
-  const [seenKey, setSeenKey] = useState(key);
+  // Compared by location object, not router key: an entry without a key (a browser fragment entry) is still a move.
+  const [seenLocation, setSeenLocation] = useState(location);
   const [visit, setVisit] = useState(0);
   const [page, dispatch] = useReducer(pageReducer, initialPage);
   const generationRef = useRef(0);
@@ -111,8 +113,8 @@ export function useAllItems(householdId: string, onSignedOut: () => void) {
   }, [navigate]);
   // Back or Forward between entries of a screen that stays mounted: the entry's context loads, and the draft and notice
   // follow it, as a new visit to that entry would show them.
-  if (seenKey !== key) {
-    setSeenKey(key);
+  if (seenLocation !== location) {
+    setSeenLocation(location);
     if (navigationType === 'POP') {
       setVisit((value) => value + 1);
       setDraft(draftFrom(context));

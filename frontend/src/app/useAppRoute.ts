@@ -10,20 +10,23 @@ import { routeForPath } from './routes';
  * commit. `allItemsVisit` counts pushes to All items, so each fresh visit mounts a fresh list; Back and Forward do not.
  */
 export function useAppRoute() {
-  const { pathname, key } = useLocation();
+  const location = useLocation();
   const navigationType = useNavigationType();
-  const route = routeForPath(pathname);
+  const route = routeForPath(location.pathname);
   const transitioned = useRef(false);
   const [allItemsVisit, setAllItemsVisit] = useState(0);
-  const [seenKey, setSeenKey] = useState(key);
+  // The router rebuilds the location object whenever its address, state or key changes, so a move is a new object. The
+  // key alone would miss an entry without one (a browser fragment entry), whose address still differs.
+  const [seenLocation, setSeenLocation] = useState(location);
   const [movedByHistory, setMovedByHistory] = useState(false);
-  if (seenKey !== key) {
-    setSeenKey(key);
+  if (seenLocation !== location) {
+    setSeenLocation(location);
     if (navigationType === 'POP') setMovedByHistory(true);
   }
-  // The identity changes once, at the first Back or Forward move, so a heading mounted after that move reads it. This is
-  // harmless to a heading that stays mounted: Heading decides focus once, at its own mount, so the change does not
-  // refocus it (base never did; its object was stable). Later history moves do not change the identity again.
+  // The one focus-transition object every screen reads (through ScreenTransitionContext or a prop). `current` is true once
+  // the user has moved: the ref (set by actions, and by a screen's own link through the setter) or a history move that
+  // this render has seen. The identity changes once, at the first Back or Forward, so a heading mounted after that move
+  // reads it; Heading decides focus once at its own mount, so a mounted heading is not refocused by the change.
   const screenTransitions = useMemo(() => ({
     get current() { return transitioned.current || movedByHistory; },
     set current(value: boolean) { transitioned.current = value; },

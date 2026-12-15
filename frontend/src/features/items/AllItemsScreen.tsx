@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { AccountActions } from '../../app/AccountActions';
 import { Heading } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
@@ -13,7 +12,7 @@ import { buildQuery } from './allItemsUrl';
 import { useAllItems } from './useAllItems';
 import { useAllItemsFacets } from './useAllItemsFacets';
 
-export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut, onOpenItem, onArchivedViewChange }: {
+export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut, onOpenItem }: {
   householdId: string;
   login: string;
   userId: string;
@@ -21,13 +20,9 @@ export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut,
   onAdd: () => void;
   onSignedOut: () => void;
   onOpenItem: (itemId: string, returnTo: string) => void;
-  onArchivedViewChange?: (archived: boolean) => void;
 }) {
   const { t, locale } = useI18n();
   const { context, cursors, draft, page, actions, resultRef, searchRef, onNoHousehold } = useAllItems(householdId, onSignedOut);
-  // The Archive link's selected state follows what the filters really show, including edits made on this screen.
-  const archived = context.status === 'archived';
-  useEffect(() => { onArchivedViewChange?.(archived); }, [archived, onArchivedViewChange]);
   const facets = useAllItemsFacets(householdId, onSignedOut, onNoHousehold);
   const view = resultsView(context, page, buildQuery(context));
   const subjects = new Map(facets.subjects.values.map((subject) => [subject.id, subject]));

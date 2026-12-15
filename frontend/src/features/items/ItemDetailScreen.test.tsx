@@ -96,8 +96,6 @@ describe('item details', () => {
 
   it('lets the Czech Back to all items link wrap on a narrow screen', async () => {
     localStorage.setItem('tendo.locale', 'cs');
-    window.history.replaceState(null, '', `/items/${itemId}`);
-    // The router keeps location state under `usr`, so a visit that carries its Back target is written that way.
     window.history.replaceState({ usr: { returnTo: '/items' }, key: 'czech', idx: 0 }, '', `/items/${itemId}`);
     installFakeServer(common({ [`GET ${base}/members`]: members }));
     app();

@@ -120,7 +120,7 @@ function useNavigationActions({ transitionedRef, setAllItemsVisit, clearTransien
   }, [goHome, location.state, navigate, transitionedRef]);
   const openItemFromAllItems = useCallback((itemId: string, returnTo: string) => {
     transitionedRef.current = true;
-    navigate(`/items/${encodeURIComponent(itemId)}`, { state: { returnTo, fromAllItems: true } });
+    navigate(`/items/${encodeURIComponent(itemId)}`, { state: { returnTo } });
   }, [navigate, transitionedRef]);
   const openItemFromHome = useCallback((itemId: string) => {
     transitionedRef.current = true;
@@ -134,10 +134,7 @@ function useNavigationActions({ transitionedRef, setAllItemsVisit, clearTransien
 export function useAppNavigation({ route, transitionedRef, setAllItemsVisit, setOidcOutcome, clearHomeNotice, state }: Options) {
   const location = useLocation();
   const navigationType = useNavigationType();
-  // The archived view is the All items screen's own report (its filter lives in the URL it writes), so it is kept as
-  // screen state and recomputed from the address whenever the router moves to a new entry.
-  const [archivedView, setArchivedView] = useState(() => route.kind === 'allItems' && isArchivedSearch(location.search));
-  const [seenKey, setSeenKey] = useState(location.key);
+  const [seenLocation, setSeenLocation] = useState(location);
   const [adminTargetName, setAdminTargetName] = useState<AdminTargetName | null>(null);
   const userId = state.kind === 'signedIn' ? state.session.userId : null;
   // A one-shot request from another screen to open Add item on Home. It is screen state, never history state, so Back
@@ -151,12 +148,11 @@ export function useAppNavigation({ route, transitionedRef, setAllItemsVisit, set
     clearHomeNotice();
     setAddItemFor(null);
   }, [clearHomeNotice, setOidcOutcome]);
-  // A new entry is seen once, during render, as the state of this screen: Back and Forward (a POP the router reports)
-  // retire transient notices and the admin target name, as every move does. A history entry never carried the name,
-  // so a detail reached by Back or Forward keeps the generic heading. Pushes are retired by the navigation actions.
-  if (seenKey !== location.key) {
-    setSeenKey(location.key);
-    setArchivedView(route.kind === 'allItems' && isArchivedSearch(location.search));
+  // A new location object is seen once, during render, as the state of this screen: Back and Forward (a POP the router
+  // reports) retire transient notices and the admin target name, as every move does. A history entry never carried the
+  // name, so a detail reached by Back or Forward keeps the generic heading. Pushes are retired by the navigation actions.
+  if (seenLocation !== location) {
+    setSeenLocation(location);
     if (navigationType === 'POP') {
       clearTransient();
       setAdminTargetName(null);
@@ -177,7 +173,7 @@ export function useAppNavigation({ route, transitionedRef, setAllItemsVisit, set
   const addItemRequested = addItemFor !== null;
   // Item origin is read from the entry the item was opened with, so a reload or Back/Forward keeps it.
   const itemOrigin: ItemOrigin = route.kind === 'item' ? originOf(visitStateOf(location.state)) : null;
-  /** The All items screen owns the filter; it reports back so the Archive link matches what is on screen. */
-  const reportItemsView = useCallback((archived: boolean) => setArchivedView(archived), []);
-  return { ...actions, reportItemsView, itemOrigin, archivedView, adminTargetNameFor, openAddItem, addItemRequested, addItemHandled };
+  // The Archive selection is the All items address's own filter: derived here, so it always matches what the screen shows.
+  const archivedView = route.kind === 'allItems' && isArchivedSearch(location.search);
+  return { ...actions, itemOrigin, archivedView, adminTargetNameFor, openAddItem, addItemRequested, addItemHandled };
 }

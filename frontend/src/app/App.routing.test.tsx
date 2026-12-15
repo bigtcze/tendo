@@ -166,10 +166,9 @@ describe('App route characterization', () => {
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 
-    // A Back or Forward entry always carries the router's own key, which is what the router reports as a move.
     act(() => {
-      window.history.pushState({ key: 'notFoundProbe', idx: 1 }, '', '/unknown');
-      window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+      window.history.pushState(null, '', '/unknown');
+      window.dispatchEvent(new PopStateEvent('popstate'));
     });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'We couldn’t find that page.' })).toHaveFocus();
@@ -222,8 +221,8 @@ describe('App route characterization', () => {
     expect(entryOf().idx).toBe(itemEntry.idx - 1);
     expect(entryOf().length).toBe(itemEntry.length);
 
-    // A deep link has no list entry behind it: Back to all items is not used, and Home is a push. The deep link is a
-    // new entry the router itself wrote (a pushed address with a fresh router key), as a typed or pasted address is.
+    // A deep link has no list entry behind it: Back to all items is not used, and Home is a push. The entry carries the
+    // router's index, because the test reads `idx` back with entryOf(); a bare pushState has none, so it would read NaN.
     window.history.pushState({ key: 'deepLink', idx: entryOf().idx + 1 }, '', `/items/${validId}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
     await screen.findByRole('heading', { level: 1, name: 'Routing item' });

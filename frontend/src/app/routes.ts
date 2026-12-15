@@ -48,7 +48,7 @@ const APP_ROUTES: RouteObject[] = [
   { id: 'adminAccounts', path: ADMIN_ACCOUNTS_PATH, caseSensitive: true },
   { id: 'adminAccountAiApps', path: `${ADMIN_ACCOUNTS_PATH}/:userId/ai-apps`, caseSensitive: true },
   { id: 'adminAiApps', path: ADMIN_AI_APPS_PATH, caseSensitive: true },
-  { id: 'notFound', path: '*', caseSensitive: true },
+  { id: 'notFound', path: '*' },
 ];
 
 /** Pages whose id is also their screen kind; the parameterised entries are mapped separately below. */
@@ -60,12 +60,6 @@ type PlainKind = (typeof PLAIN_KINDS)[number];
 const isPlainKind = (id: string | undefined): id is PlainKind => (PLAIN_KINDS as readonly string[]).includes(id ?? '');
 
 /**
- * The screen an address shows, from the first matching pattern; React Router does the segment matching.
- *
- * Identifiers are gated on the raw address segment, not the decoded one the matcher returns: an encoded identifier
- * (`%30…`) is not the identifier the address names, so it is not a page, exactly as before the router.
- */
-/**
  * An encoded address is never a page: the matcher decodes every segment, static ones too, so `/%70eople` would match
  * a page the raw address never named. Its only meaning is an item id, and an encoded id is not the id the address
  * shows, so `/items/<one encoded segment>` is an invalid item and anything else encoded is not a page.
@@ -75,6 +69,13 @@ function encodedAddress(pathname: string): Route {
   return isOneItemSegment ? { kind: 'invalidItem' } : { kind: 'notFound' };
 }
 
+/**
+ * The screen an address shows, from the first matching pattern; React Router does the segment matching.
+ *
+ * Identifiers are gated on the raw address segment, not the decoded one the matcher returns: an encoded identifier
+ * (`%30…`) is not the identifier the address names, so it is not a page, exactly as before the router. The raw-path
+ * pre-checks above exist for that same exact parity with the previous parser.
+ */
 export function routeForPath(pathname: string): Route {
   // Only `/items/` (an empty item segment) is an invalid item; any other trailing slash is not an address of a page.
   if (pathname === '/items/') return { kind: 'invalidItem' };
