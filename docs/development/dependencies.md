@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; go-oidc row updated to v3.22.0 2026-12-16; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -24,7 +24,7 @@ Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 202
 
 | Module | Version | Type |
 | --- | --- | --- |
-| `github.com/coreos/go-oidc/v3` | v3.21.0 | direct |
+| `github.com/coreos/go-oidc/v3` | v3.22.0 | direct |
 | `github.com/go-chi/chi/v5` | v5.5.0 | direct |
 | `github.com/jackc/pgx/v5` | v5.12.0 | direct |
 | `github.com/modelcontextprotocol/go-sdk` | v1.8.0 | direct; official MCP SDK serving `POST /mcp` (stateless Streamable HTTP, ADR 0023). Apache-2.0, with older contributions MIT during the project's relicensing |

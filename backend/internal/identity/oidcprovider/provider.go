@@ -105,7 +105,8 @@ func (p *Provider) discovery(ctx context.Context) (*oidc.Provider, *observedKeyS
 }
 
 func supportedSigningAlgorithms(advertised []string) []string {
-	// Mirror go-oidc v3.21.0's supportedAlgorithms allowlist. Do not admit
+	// Mirror go-oidc's RS/ES/PS/EdDSA supportedAlgorithms allowlist; ML-DSA
+	// (go-oidc v3.22.0, Go 1.27) is deliberately not admitted. Do not admit
 	// algorithms such as HS256 or none from provider metadata.
 	allowed := map[string]bool{
 		oidc.RS256: true, oidc.RS384: true, oidc.RS512: true,
