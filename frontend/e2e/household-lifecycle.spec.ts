@@ -1,5 +1,5 @@
 import { expect, request as playwrightRequest, test, type APIRequestContext } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { acceptInvitationAsNewAccount, applyReadDelay, householdSelector, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';

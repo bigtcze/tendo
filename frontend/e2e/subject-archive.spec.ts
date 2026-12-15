@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseRowAction, ownedHouseholdTest, required, row } from './appPage';
 
 // Journey l: exercise People archive and restore with a dedicated runner-seeded owner/household. The two subjects

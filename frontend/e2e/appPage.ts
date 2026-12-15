@@ -1,7 +1,7 @@
 import { test as base, expect, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Locator, type Page, type Response as PlaywrightResponse } from '@playwright/test';
 import { pageLedger, type PageLedger } from './pageLedger';
-import cs from '../src/i18n/locales/cs.json';
-import en from '../src/i18n/locales/en.json';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 
 export function required(name: string): string {
   const value = process.env[name];

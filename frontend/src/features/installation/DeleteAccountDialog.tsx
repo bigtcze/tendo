@@ -17,7 +17,6 @@ const FAILURES: Record<Exclude<DeletionFailure['kind'], 'mismatch'>, MessageKey>
   error: 'install.accounts.delete.error.failed',
 };
 
-/** The consequences, in the order a reader needs them: what stops, what stays, and that it is final. */
 /** The refusal that speaks about the whole action; a mismatch is never one of them, because it belongs on the field. */
 function refusalKind(failure: DeletionFailure | null | undefined) {
   return failure && failure.kind !== 'mismatch' ? failure.kind : null;
@@ -63,6 +62,7 @@ export function DeleteAccountDialog({ deletion }: { deletion: AccountDeletion })
   >
     <div className="space-y-4">
       <p className="max-w-prose text-body text-ink">{t('install.accounts.delete.lead')}</p>
+      {/* The consequences, in the order a reader needs them: what stops, what stays, and that it is final. */}
       <ul className="max-w-prose list-disc space-y-1.5 pl-5 text-body text-muted">
         <li>{t('install.accounts.delete.signIn')}</li>
         <li>{t('install.accounts.delete.households')}</li>

@@ -1,5 +1,5 @@
 import { expect, test, type ConsoleMessage, type Frame, type Page, type Request, type Response } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { applyReadDelay, formSignIn, homeHeadings, required, signInSession, signOutFromMenu, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 const baseURL = required('E2E_BASE_URL');

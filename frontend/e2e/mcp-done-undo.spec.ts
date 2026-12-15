@@ -1,6 +1,6 @@
 import { expect, request } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { escapeRegExp, ownedHouseholdTest, required } from './appPage';
 import { pragueDate, serverCompletions, type ServerItem } from './itemsApi';

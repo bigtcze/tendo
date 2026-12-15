@@ -1,7 +1,7 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import en from '../../src/i18n/locales/en.json';
-import cs from '../../src/i18n/locales/cs.json';
+import en from '../../src/i18n/locales/en.json' with { type: 'json' };
+import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
 import type { MessageKey } from '../../src/i18n';
 import { applySavedDarkPreference } from './appearance';
 import { chooseRowAction } from '../appPage';

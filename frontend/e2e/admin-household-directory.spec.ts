@@ -1,6 +1,6 @@
 import { expect, test, type Request } from '@playwright/test';
-import cs from '../src/i18n/locales/cs.json';
-import en from '../src/i18n/locales/en.json';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { applyReadDelay, chooseLocale, escapeRegExp, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { pageLedger } from './pageLedger';

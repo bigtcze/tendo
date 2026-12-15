@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../../../api/generated/api';
 import { I18nProvider } from '../../i18n';
-import cs from '../../i18n/locales/cs.json';
+import cs from '../../i18n/locales/cs.json' with { type: 'json' };
 import { installFakeServer, json, type RecordedRequest } from '../../test/fakeServer';
 import { OwnAiAppsSection } from './OwnAiAppsSection';
 import { isOwnAiAppsRelevant } from './useOwnAiApps';

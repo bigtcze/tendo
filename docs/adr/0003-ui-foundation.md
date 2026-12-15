@@ -21,4 +21,4 @@ Tendo needs a consumer-friendly, mobile-first web UI (see the UX rules). The UX 
 - Building the image needs Node. Local frontend work needs Node.js 22.22.2+ (or 24+).
 - Copied primitives do not receive upstream updates automatically; upgrades are manual.
 - Changing the API contract requires regenerating `api/generated/api.d.ts`; frontend type checks then show what broke.
-- Adding a locale or a string means editing both JSON catalogs; `npm run i18n:check` reports any missing key, translation or plural form.
+- Adding a locale or a string means editing both JSON catalogs. `npm run i18n:check` reports a key used in code that is missing from a catalog, a translation missing in either locale, and placeholder mismatches; `npm test` (the CLDR test in `src/i18n/i18n.test.ts`) requires every plural form that each locale's categories need.

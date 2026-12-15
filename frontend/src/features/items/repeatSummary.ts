@@ -14,7 +14,15 @@ export function repeatLabel(recurrence: Recurrence, t: Translate) {
   };
 }
 
-/** The unit word that agrees with a count ("1 rok", "2 roky", "5 let"). i18next selects the plural form for the locale. */
+/**
+ * The unit word that agrees with a count ("1 rok", "2 roky", "5 let"). i18next selects the plural form for the locale.
+ * Each unit has its own literal call, so i18next-cli lint can check its `count` param against the catalog.
+ */
 export function unitWord(t: Translate, count: number, unit: Recurrence['intervalUnit']): string {
-  return t(`items.unitWord.${unit}`, { count });
+  switch (unit) {
+    case 'day': return t('items.unitWord.day', { count });
+    case 'week': return t('items.unitWord.week', { count });
+    case 'month': return t('items.unitWord.month', { count });
+    case 'year': return t('items.unitWord.year', { count });
+  }
 }

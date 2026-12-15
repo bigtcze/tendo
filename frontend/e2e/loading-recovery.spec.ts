@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
-import cs from '../src/i18n/locales/cs.json';
-import en from '../src/i18n/locales/en.json';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseDetailAction, chooseLocale, escapeRegExp, ownedHouseholdTest, required, waitForSettledHouseholdRequests } from './appPage';
 import { addDays, linkedPersonId, pragueDate, serverItem } from './itemsApi';
 

@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { designTokens } from '../src/designTokens';
-import cs from '../src/i18n/locales/cs.json';
-import en from '../src/i18n/locales/en.json';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { addItem, chooseDetailAction, chooseLocale, chooseRowAction, group, homeHeadings, ownedHouseholdTest, required, row, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { auditContrast, contrastShortfalls } from './contrastAudit';

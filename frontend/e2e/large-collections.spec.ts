@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import cs from '../src/i18n/locales/cs.json';
-import en from '../src/i18n/locales/en.json';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseLocale, required, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { pageLedger } from './pageLedger';
 

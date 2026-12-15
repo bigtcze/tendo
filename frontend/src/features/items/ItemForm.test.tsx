@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../i18n';
-import cs from '../../i18n/locales/cs.json';
-import en from '../../i18n/locales/en.json';
+import cs from '../../i18n/locales/cs.json' with { type: 'json' };
+import en from '../../i18n/locales/en.json' with { type: 'json' };
 import type { Member } from '../members/membersApi';
 import type { Subject } from './itemsApi';
 import { ItemForm, type ItemFormValues } from './ItemForm';

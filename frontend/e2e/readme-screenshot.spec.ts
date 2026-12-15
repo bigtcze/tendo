@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { REFERENCE_HOUSEHOLD, REFERENCE_OWNER_LOGIN, REFERENCE_TITLES, seedReferenceFixture } from './referenceFixture';
 
 function required(name: string): string {

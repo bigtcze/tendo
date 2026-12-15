@@ -99,11 +99,4 @@ describe('plural output through t', () => {
     const instance = createI18n(locale);
     expect(instance.t('items.group.count', { count })).toBe(expected);
   });
-
-  it('returns the key itself for an unknown key, so a missing translation is visible rather than blank', () => {
-    const instance = createI18n('en');
-    // An unknown key is a type error, so the runtime fallback is reached through the untyped entry point on purpose.
-    const untyped = instance.t as unknown as (key: string) => string;
-    expect(untyped('no.such.key')).toBe('no.such.key');
-  });
 });

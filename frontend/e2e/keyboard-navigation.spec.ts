@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { ownedHouseholdTest, required } from './appPage';
 
 // n16b is one cohesive keyboard-only journey: the item is filed under the subject created in its People step.

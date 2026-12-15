@@ -4,7 +4,6 @@ import { BUSY_LOOK } from '../../app/ActionMenu';
 import { type Notice, type TransferProblem } from './subjectsModel';
 import type { MessageKey, Translate } from '../../i18n';
 
-
 const transferProblemKeys: Record<TransferProblem, MessageKey> = {
   changed: 'subjects.transfer.error.changed',
   stale: 'subjects.transfer.error.stale',

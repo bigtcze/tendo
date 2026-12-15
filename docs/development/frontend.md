@@ -44,7 +44,14 @@ Vite proxies `/api` and `/health` to `http://localhost:8080` and rewrites the `O
 
 Every user-visible string lives in `src/i18n/locales`. Add each new key to both `en.json` and `cs.json`, and read it with `useTranslation()` and `t('key', { name })`; placeholders use the i18next form `{{name}}`. Plurals are keyed by their base name with i18next suffixes (`_one`, `_few`, `_many`, `_other`); Czech uses all four, English uses `_one` and `_other`. The language comes from the saved choice, otherwise from the browser language, and can be switched in the footer. Keys are flat (`keySeparator` and `nsSeparator` are off), so dots are part of the key name.
 
-`npm run i18n:check` (run by `npm run check`) runs `i18next-cli lint`, then `status` for `en` and `cs`. It fails when a key used in code is missing from a catalog, when a translation is missing in either locale, when a value's `{{placeholders}}` differ from English within a plural group, and when a `t()` call's params do not match its key's placeholders. Czech plural forms are checked against the CLDR categories by the unit tests in `src/i18n/i18n.test.ts`, and `status` reports any category that is missing. Configuration lives in `frontend/i18next.config.ts`; the check has no ignore list, so a gap is fixed in the catalog or the code.
+`npm run i18n:check` (run by `npm run check`) runs `i18next-cli lint`, then `status` for `en` and `cs`. Together they catch:
+
+- a key read in code with a literal name that is missing from a catalog, or a plural category that the catalog lacks for such a key (`status`);
+- a translation missing in either locale (`status`);
+- a value whose `{{placeholders}}` differ from English within a plural group (`lint`);
+- a literal `t()` call whose params do not match the placeholders of its key (`lint`, `checkInterpolationParams`).
+
+The param check applies only to keys resolved statically. A dynamic key (`t(variable)`, `` t(`prefix.${x}`) ``) and params passed through `translateKey` or `<Fill>` are not linted; `status` cannot see them either. Keep call sites literal. The CLDR test in `npm test` (`src/i18n/i18n.test.ts`) requires every plural form that each locale's categories need for every plural family, whether or not code reads it literally. Both checks run inside `npm run check`. Configuration lives in `frontend/i18next.config.ts`; there is no ignore list, so a gap is fixed in the catalog or the code.
 
 Typed keys come from the catalog type: `src/i18n/index.tsx` types `t` from `typeof en`, so `tsc` (the typecheck step) rejects a key that is not in the English catalog. The check does not generate separate type files.
 

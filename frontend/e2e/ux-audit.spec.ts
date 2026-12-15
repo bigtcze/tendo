@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import en from '../src/i18n/locales/en.json';
-import cs from '../src/i18n/locales/cs.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
 import { HOME_GROUP_ROW_CAP } from '../src/features/items/homeGroups';
 import { measureCapture, type CaptureMetrics } from './audit/metrics';
 import { JourneyRecorder, runFirstRunSetup, runHouseholdJourneys } from './audit/journeys';

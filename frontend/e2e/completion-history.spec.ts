@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Request } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { escapeRegExp, ownedHouseholdTest, required } from './appPage';
 import { addDays, linkedPersonId, pragueDate, type ServerCompletion } from './itemsApi';
 

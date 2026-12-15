@@ -15,7 +15,7 @@ import {
 import type { Subject } from './subjectsApi';
 import { SubjectsScreen } from './SubjectsScreen';
 import { clearPendingSubjectCreates } from './pendingSubjectCreate';
-import cs from '../../i18n/locales/cs.json';
+import cs from '../../i18n/locales/cs.json' with { type: 'json' };
 import { LocaleProbe, type LocaleSetterRef } from '../../test/localeProbe';
 import { findSignOut, openAccountMenu } from '../../test/accountMenu';
 

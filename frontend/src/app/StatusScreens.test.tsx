@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { I18nProvider } from '../i18n';
-import cs from '../i18n/locales/cs.json';
-import en from '../i18n/locales/en.json';
+import cs from '../i18n/locales/cs.json' with { type: 'json' };
+import en from '../i18n/locales/en.json' with { type: 'json' };
 import { ErrorScreen, LoadingScreen, NotFoundScreen } from './StatusScreens';
 
 function renderInApp(node: React.ReactNode) {

@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import type { components } from '../../../api/generated/api';
-import en from '../../src/i18n/locales/en.json';
+import en from '../../src/i18n/locales/en.json' with { type: 'json' };
 import { REFERENCE_HOUSEHOLD, REFERENCE_OWNER_LOGIN } from '../referenceFixture';
 
 export const BASE_URL = process.env.E2E_BASE_URL;

@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider, type MessageKey } from '../../i18n';
-import en from '../../i18n/locales/en.json';
+import en from '../../i18n/locales/en.json' with { type: 'json' };
 import { RemoveAccountDialog } from './RemoveAccountDialog';
 import { RoleChangeDialog } from './RoleChangeDialog';
 import type { RemovalTarget } from './useAccountRemoval';

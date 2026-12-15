@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { accountMenu, addItem, chooseDetailAction, group, homeHeadings, ownedHouseholdTest, required, row, signInSession, trackInFlightApiFetches, waitForSettledHome } from './appPage';
 import { addDays, addYearsClamped, linkedPersonId, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { analyzeWcag, expectNoAxeViolations } from './a11y';
 import { focusIndicatorSignature, hasPaintedFocusIndicator } from './focusIndicator';
 import { formSignIn } from './appPage';

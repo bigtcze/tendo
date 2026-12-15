@@ -1,6 +1,6 @@
 import { expect, request, test } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { required } from './appPage';
 import { pageLedger } from './pageLedger';

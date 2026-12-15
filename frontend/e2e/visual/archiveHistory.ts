@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
-import cs from '../../src/i18n/locales/cs.json';
-import en from '../../src/i18n/locales/en.json';
+import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../../src/i18n/locales/en.json' with { type: 'json' };
 import { api, idempotencyKey, type Fixture, type VisualItem } from './fixtures';
 
 type Locale = 'en' | 'cs';

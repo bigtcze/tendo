@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { pageLedger } from './pageLedger';
 import { required, row, signInSession, trackInFlightApiFetches } from './appPage';
 import { linkedPersonId, serverItem } from './itemsApi';

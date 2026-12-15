@@ -2,8 +2,8 @@ import { chromium, expect, test, type BrowserContext, type Locator, type Page } 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import cs from '../src/i18n/locales/cs.json';
-import en from '../src/i18n/locales/en.json';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseDetailAction, formSignIn, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { addDays, pragueDate, serverCompletions, serverItem, type ServerItem } from './itemsApi';
 import { pageLedger } from './pageLedger';

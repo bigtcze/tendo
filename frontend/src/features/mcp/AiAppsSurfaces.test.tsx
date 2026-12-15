@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '../../../../api/generated/api';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
-import en from '../../i18n/locales/en.json';
+import en from '../../i18n/locales/en.json' with { type: 'json' };
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import { ConnectedAppsSection } from './ConnectedAppsSection';

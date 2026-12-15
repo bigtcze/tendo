@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { assertFieldsAtLeast16px } from './visual/capture';
 import { chooseRowAction, ownedHouseholdTest, required, waitForSettledHouseholdRequests } from './appPage';
 

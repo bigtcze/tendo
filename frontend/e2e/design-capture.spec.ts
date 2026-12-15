@@ -12,7 +12,7 @@ import {
   REFERENCE_TITLES,
   seedReferenceFixture,
 } from './referenceFixture';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { assertDateOrderFollowsLanguage, launchCzechBrowser } from './visual/dateOrder';
 import { api, HOUSEHOLD, idempotencyKey, ownerPassword, pinInvitationDates, pinPasswordResetDates } from './visual/fixtures';
 

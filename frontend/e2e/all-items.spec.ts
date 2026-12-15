@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
-import cs from '../src/i18n/locales/cs.json';
-import en from '../src/i18n/locales/en.json';
+import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { chooseDetailAction, chooseLocale, ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 
 // n12: All items finds and manages items among 1,050 seeded ones with bounded pages. It opens from Home with one

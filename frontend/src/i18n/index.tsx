@@ -1,12 +1,14 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import i18next, { type i18n as I18n, type TFunction } from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
-import cs from './locales/cs.json';
-import en from './locales/en.json';
+import cs from './locales/cs.json' with { type: 'json' };
+import en from './locales/en.json' with { type: 'json' };
 
 export type Locale = 'en' | 'cs';
-/** Every translation key. Plural families are named by their base key, e.g. `items.group.count`. */
-export type MessageKey = keyof typeof en;
+/** i18next's plural suffixes; a raw suffixed key is a catalog entry, never a key a caller names. */
+type PluralSuffix = '_zero' | '_one' | '_two' | '_few' | '_many' | '_other';
+/** Every translation key a caller can name. Plural families are named by their base key, e.g. `items.group.count`. */
+export type MessageKey = Exclude<keyof typeof en, `${string}${PluralSuffix}`>;
 
 export const LOCALE_STORAGE_KEY = 'tendo.locale';
 

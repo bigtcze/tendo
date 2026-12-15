@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
 import { accountMenu, accountMenuName, accountSignOutName, expectNoOverlap, group, householdSelector, ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 import { waitForSettledAnimations } from './motion';

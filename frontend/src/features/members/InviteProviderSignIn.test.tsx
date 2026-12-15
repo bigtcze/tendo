@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { browserNavigation } from '../auth/oidcApi';
 import { I18nProvider } from '../../i18n';
-import en from '../../i18n/locales/en.json';
+import en from '../../i18n/locales/en.json' with { type: 'json' };
 import { installFakeServer, json } from '../../test/fakeServer';
 import { markConnectReturn, readConnectEntry, saveConnectHandle } from '../mcp/connectEntry';
 

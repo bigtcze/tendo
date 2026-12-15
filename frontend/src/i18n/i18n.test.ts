@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import cs from './locales/cs.json';
-import en from './locales/en.json';
+import cs from './locales/cs.json' with { type: 'json' };
+import en from './locales/en.json' with { type: 'json' };
 
 type Catalog = Record<string, string>;
 const english: Catalog = en;

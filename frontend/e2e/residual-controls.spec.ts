@@ -1,6 +1,6 @@
 import { expect, test, type ConsoleMessage, type Page, type Request, type Route } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { addItem, applyReadDelay, chooseRowAction, escapeRegExp, homeHeadings, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { pragueDate, serverItem } from './itemsApi';
 

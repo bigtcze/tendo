@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import en from '../i18n/locales/en.json';
+import en from '../i18n/locales/en.json' with { type: 'json' };
 import { App } from './App';
 import { getLoginNotice, type Props as SignedOutProps } from './SignedOutApp';
 import { I18nProvider, createI18n } from '../i18n';

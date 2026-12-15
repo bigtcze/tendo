@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
-import en from '../src/i18n/locales/en.json';
+import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { applyReadDelay, chooseRowAction, ownerSessionState, required, row, trackInFlightApiFetches, type SessionState } from './appPage';
 import { pageLedger } from './pageLedger';
 
