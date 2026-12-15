@@ -12,6 +12,13 @@ import { findSignOut, openAccountMenu } from '../test/accountMenu';
 
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
 function renderApp() { return render(<I18nProvider><App /></I18nProvider>); }
+/**
+ * Where the history stands: the address, how many entries the session holds and the router's position in them. A replace
+ * keeps both counts and changes the position's key; a push adds one entry; Back moves the position down by one.
+ */
+function entryOf() {
+  return { pathname: window.location.pathname, length: window.history.length, idx: window.history.state?.idx as number };
+}
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
   window.history.replaceState(null, '', '/');
@@ -131,12 +138,14 @@ describe('App route characterization', () => {
 
   it('signed-in visitor at /login replaces URL with home', async () => {
     window.history.replaceState(null, '', '/login');
-    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const lengthBefore = window.history.length;
     installFakeServer(signedInRoutes());
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/');
+    // A replace: the redirect adds no history entry, so Back does not return to the sign-in address.
+    expect(window.history.length).toBe(lengthBefore);
+    expect(entryOf().idx).toBe(0);
   });
 
   it('shows an explicit not-found screen for signed-in visitors and gives a working home link', async () => {
@@ -175,20 +184,26 @@ describe('App route characterization', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'We couldn’t find that page.' })).toBeVisible();
     const signIn = screen.getByRole('link', { name: 'Sign in' });
     expect(signIn).toHaveAttribute('href', '/login');
+    const lengthBefore = window.history.length;
     await userEvent.click(signIn);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible();
+    // The in-app sign-in move takes focus on the login heading, as every other move does.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome back' })).toHaveFocus();
     expect(await screen.findByLabelText('Username')).toBeVisible();
     expect(window.location.pathname).toBe('/login');
+    // The move replaces the not-found entry: no history entry is added, so Back does not return to the unknown address.
+    expect(window.history.length).toBe(lengthBefore);
   });
 
   it('signed-in visitor at /people without household replaces URL with home', async () => {
     window.history.replaceState(null, '', '/people');
-    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const lengthBefore = window.history.length;
     installFakeServer({ 'GET /api/v1/session': json(200, session(false)) });
     renderApp();
     expect(await screen.findByText('Join your household by invitation')).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/');
+    // A replace: the redirect adds no history entry, so Back does not return to the People address.
+    expect(window.history.length).toBe(lengthBefore);
+    expect(entryOf().idx).toBe(0);
   });
 
   it('item detail Back uses history.back for All items returnTo and Home push for deep links', async () => {
@@ -198,18 +213,25 @@ describe('App route characterization', () => {
     const listVisit = screen.getByRole('heading', { level: 1, name: 'All items' });
     await userEvent.click(await screen.findByRole('link', { name: 'Routing item' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Routing item' })).toBeVisible();
-    const back = vi.spyOn(window.history, 'back');
+    const itemEntry = entryOf();
     await userEvent.click(screen.getByRole('link', { name: 'Back to all items' }));
-    expect(back).toHaveBeenCalled();
     expect(await screen.findByRole('heading', { name: 'All items' })).not.toBe(listVisit);
+    expect(window.location.pathname).toBe('/items');
+    // Back, not a new entry: the list is the entry the item was opened from, one step back.
+    expect(entryOf().idx).toBe(itemEntry.idx - 1);
+    expect(entryOf().length).toBe(itemEntry.length);
 
-    window.history.replaceState(null, '', `/items/${validId}`);
+    // A deep link has no list entry behind it: Back to all items is not used, and Home is a push. The entry carries the
+    // router's index, because the test reads `idx` back with entryOf(); a bare pushState has none, so it would read NaN.
+    window.history.pushState({ key: 'deepLink', idx: entryOf().idx + 1 }, '', `/items/${validId}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
     await screen.findByRole('heading', { level: 1, name: 'Routing item' });
-    const pushState = vi.spyOn(window.history, 'pushState');
+    const deepLinkEntry = entryOf();
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(pushState).toHaveBeenCalledWith(null, '', '/');
     await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    expect(window.location.pathname).toBe('/');
+    expect(entryOf().idx).toBe(deepLinkEntry.idx + 1);
+    expect(entryOf().length).toBe(deepLinkEntry.length + 1);
   });
 
   it('highlights the Home, All items or Archive entry an item was opened from', async () => {

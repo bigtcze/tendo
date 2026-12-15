@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { CONNECT_PATH } from './routes';
 import {
   clearConnectEntry, parseConnectFragment, readConnectEntry, saveConnectHandle,
@@ -10,9 +11,9 @@ export type { ConnectOutcome };
 export type ConnectVisit = { visit: number; outcome: ConnectOutcome };
 
 /** The meaning of the fragment on the consent page; no side effects, so it is safe during render. */
-function fragmentOutcome(): ConnectOutcome | null {
-  if (window.location.pathname !== CONNECT_PATH || !window.location.hash) return null;
-  const fragment = parseConnectFragment(window.location.hash);
+function fragmentOutcome(pathname: string, hash: string): ConnectOutcome | null {
+  if (pathname !== CONNECT_PATH || !hash) return null;
+  const fragment = parseConnectFragment(hash);
   if (fragment?.kind === 'request') return { kind: 'request', handle: fragment.handle };
   if (fragment?.kind === 'error') return { kind: 'error', code: fragment.code };
   return { kind: 'invalid' };
@@ -29,32 +30,29 @@ function storedOutcome(): ConnectOutcome {
  * is kept in the short-lived store; anything else clears it so a stale handle cannot be retried.
  */
 function consumeFragment(outcome: ConnectOutcome): void {
-  window.history.replaceState(null, '', CONNECT_PATH);
   if (outcome.kind === 'request') saveConnectHandle(outcome.handle);
   else clearConnectEntry();
 }
 
 export function useConnectVisit(): ConnectVisit {
-  const [visit, setVisit] = useState<ConnectVisit>(() => ({ visit: 0, outcome: fragmentOutcome() ?? storedOutcome() }));
+  const { pathname, hash } = useLocation();
+  const navigate = useNavigate();
+  const [visit, setVisit] = useState<ConnectVisit>(() => ({ visit: 0, outcome: fragmentOutcome(pathname, hash) ?? storedOutcome() }));
+  // Keyed on the fragment text, not the parsed object, so a re-render never counts as a new visit.
+  const fragment = pathname === CONNECT_PATH ? hash : '';
+  const seenFragment = useRef(fragment);
 
+  // The fragment the screen opened with is consumed once without a new visit; a fragment that arrives later is a new
+  // visit, consumed and scrubbed here, and the consent screen remounts for it.
   useEffect(() => {
-    // The initial fragment is consumed once here; the state above already reflects it.
-    const initial = fragmentOutcome();
-    if (initial) consumeFragment(initial);
-
-    const capture = () => {
-      const outcome = fragmentOutcome();
-      if (!outcome) return;
-      consumeFragment(outcome);
-      setVisit((current) => ({ visit: current.visit + 1, outcome }));
-    };
-    window.addEventListener('hashchange', capture);
-    window.addEventListener('popstate', capture);
-    return () => {
-      window.removeEventListener('hashchange', capture);
-      window.removeEventListener('popstate', capture);
-    };
-  }, []);
+    const incoming = fragmentOutcome(CONNECT_PATH, fragment);
+    const arrived = fragment !== seenFragment.current;
+    seenFragment.current = fragment;
+    if (!incoming) return;
+    consumeFragment(incoming);
+    navigate(CONNECT_PATH, { replace: true });
+    if (arrived) setVisit((current) => ({ visit: current.visit + 1, outcome: incoming }));
+  }, [fragment, navigate]);
 
   return visit;
 }

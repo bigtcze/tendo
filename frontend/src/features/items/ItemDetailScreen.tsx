@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router';
 import { AccountActions } from '../../app/AccountActions';
 import { Layout } from '../../app/Layout';
 import { NavLink } from '../../app/NavLink';
@@ -12,20 +13,20 @@ import { useItemDetailFocus } from './useItemDetailFocus';
 type Props = { householdId: string; itemId: string; login: string; userId: string; onBack: () => void; onSignedOut: () => void };
 
 /** The filtered All items page this detail was opened from, when it came from there. */
-function allItemsReturnTo() {
-  const returnTo = window.history.state?.returnTo;
+function allItemsReturnTo(state: unknown) {
+  const returnTo = state && typeof state === 'object' ? (state as { returnTo?: unknown }).returnTo : undefined;
   return typeof returnTo === 'string' && returnTo.startsWith('/items') ? returnTo : null;
 }
 
 /** Detail opened from All items keeps an exact "Back to all items" link to the filtered page it came from. */
-function BackToAllItems({ onBack, t }: { onBack: () => void; t: Translate }) {
-  const returnTo = allItemsReturnTo();
+function BackToAllItems({ returnTo, onBack, t }: { returnTo: string | null; onBack: () => void; t: Translate }) {
   if (!returnTo) return null;
   return <NavLink href={returnTo} onNavigate={onBack} className={DETAIL_BACK_LINK_CLASS}>{t('itemDetail.backAllItems')}</NavLink>;
 }
 
 export function ItemDetailScreen({ householdId, itemId, login, userId, onBack, onSignedOut }: Props) {
   const { t, locale } = useI18n();
+  const returnTo = allItemsReturnTo(useLocation().state);
   const loads = useLoadGeneration();
   const screen = useItemDetailScreenState({ householdId, itemId, userId, onSignedOut, t, loads });
   const { history, detail, busy, edit, actions, completion, focus } = screen;
@@ -33,9 +34,9 @@ export function ItemDetailScreen({ householdId, itemId, login, userId, onBack, o
   const { state, item, subjectOverride, subjectName } = detail;
 
   return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}><section className="settle">
-    <BackToAllItems onBack={onBack} t={t} />
+    <BackToAllItems returnTo={returnTo} onBack={onBack} t={t} />
     {/* The gone screen keeps a way out: the All items link when it came from there, the overview otherwise. */}
-    <ItemDetailLoadStates state={state} t={t} onRetry={detail.retry} onOverview={allItemsReturnTo() ? null : onBack} />
+    <ItemDetailLoadStates state={state} t={t} onRetry={detail.retry} onOverview={returnTo ? null : onBack} />
     {state === 'ready' && item ? <ItemDetailReady
       item={item} userId={userId} subjectOverride={subjectOverride} subjectName={subjectName} detail={detail} busy={busy} edit={edit} history={history} locale={locale} t={t}
       onReload={screen.actions.reload}

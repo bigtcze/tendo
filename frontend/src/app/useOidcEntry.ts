@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import type { MessageKey } from '../i18n';
 import { isOidcContinueFragment, oidcNoticeFromFragment } from './oidcEntry';
 
@@ -18,17 +19,21 @@ export type OidcEntryActions = {
 };
 
 export function useOidcEntry(): OidcEntry & OidcEntryActions {
+  const { pathname, hash, state } = useLocation();
+  const navigate = useNavigate();
   const [initial] = useState(() => ({
-    continueRequested: isOidcContinueFragment(window.location.pathname, window.location.hash),
-    notice: oidcNoticeFromFragment(window.location.pathname, window.location.hash),
+    continueRequested: isOidcContinueFragment(pathname, hash),
+    notice: oidcNoticeFromFragment(pathname, hash),
   }));
   const [continueRequested, setContinueRequested] = useState(initial.continueRequested);
   const [notice, setNotice] = useState<MessageKey | null>(initial.notice);
 
-  // The notice fragment is read once at start; keep the address bar clean without leaving the Home path.
+  // The notice fragment is consumed by the scrub that removes it from the address, so it is gated on that fragment
+  // still being there: a later move (the navigate identity and `state` change with every move) is never bounced back.
+  const pendingNotice = initial.notice !== null && oidcNoticeFromFragment(pathname, hash) !== null;
   useEffect(() => {
-    if (initial.notice) window.history.replaceState(window.history.state, '', '/');
-  }, [initial]);
+    if (pendingNotice) navigate('/', { replace: true, state });
+  }, [navigate, pendingNotice, state]);
 
   const clearContinue = useCallback(() => setContinueRequested(false), []);
   const requestContinue = useCallback(() => {

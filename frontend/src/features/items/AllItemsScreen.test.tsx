@@ -534,7 +534,8 @@ describe('All items', () => {
     const form = await screen.findByRole('form', { name: 'Add an item' });
     expect(window.location.pathname + window.location.search).toBe('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
-    expect(window.history.state).toBeNull();
+    // No Add item request is carried in history: the router's own entry holds no application state (`usr` is null).
+    expect(window.history.state).toEqual({ usr: null, key: expect.any(String), idx: expect.any(Number) });
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Add an item' })).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add item' })).toHaveFocus());
@@ -773,7 +774,7 @@ describe('All items', () => {
       if (request.query.has('attentionDate')) { staleCount++; return json(400, { parameter: 'attentionDate' }); }
       return json(200, { items: [makeItem(1)], nextCursor: 'c:1' });
     } });
-    window.history.replaceState({ allItemsCursors: ['c:0'] }, '', '/items?cursor=c:25');
+    window.history.replaceState({ usr: { allItemsCursors: ['c:0'] }, key: 'stale', idx: 0 }, '', '/items?cursor=c:25');
     app();
     expect(await screen.findByText('The list changed, so we started from the top.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -1147,7 +1148,7 @@ describe('All items', () => {
   });
 
   it('restarts stale cursor with one restarted summary/list pair and a clean URL stack', async () => {
-    window.history.replaceState({ allItemsCursors: ['c:0'] }, '', '/items?cursor=c%3A25');
+    window.history.replaceState({ usr: { allItemsCursors: ['c:0'] }, key: 'stale', idx: 0 }, '', '/items?cursor=c%3A25');
     const fake = installFakeServer({ ...bootRoutes,
       ...itemRoutes(base, [makeItem(1)]),
       [`GET ${base}/items`]: (request) => request.query.has('cursor')
@@ -1156,7 +1157,7 @@ describe('All items', () => {
     app();
     expect(await screen.findByText('Item 1')).toBeInTheDocument();
     await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/items'));
-    expect(window.history.state.allItemsCursors).toEqual([]);
+    expect(window.history.state.usr.allItemsCursors).toEqual([]);
     expect(reqs(fake.requests, `${base}/items/summary`)).toHaveLength(2);
     expect(reqs(fake.requests, `${base}/items`)).toHaveLength(2);
   });

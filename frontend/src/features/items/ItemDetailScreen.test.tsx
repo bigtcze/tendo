@@ -96,8 +96,7 @@ describe('item details', () => {
 
   it('lets the Czech Back to all items link wrap on a narrow screen', async () => {
     localStorage.setItem('tendo.locale', 'cs');
-    window.history.replaceState(null, '', `/items/${itemId}`);
-    window.history.replaceState({ returnTo: '/items' }, '', `/items/${itemId}`);
+    window.history.replaceState({ usr: { returnTo: '/items' }, key: 'czech', idx: 0 }, '', `/items/${itemId}`);
     installFakeServer(common({ [`GET ${base}/members`]: members }));
     app();
     await screen.findByRole('heading', { level: 1, name: 'Renew passport' });

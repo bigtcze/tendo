@@ -41,6 +41,28 @@ it('after a screen transition the heading already has focus when it appears in t
   expect(active).toBe(heading);
 });
 
+// A Back or Forward move between entries of one screen changes the transitions object while the heading stays mounted.
+// The heading must keep the focus the user has since moved elsewhere, not take it again.
+it('does not refocus a mounted heading when the transitions object changes identity', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const { act } = await import('react');
+  actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+  const screen = (transitioned: { current: boolean }) => (
+    <ScreenTransitionContext value={transitioned}>
+      <Heading>All items</Heading>
+      <button type="button">Other control</button>
+    </ScreenTransitionContext>
+  );
+  await act(async () => root.render(screen({ current: true })));
+  const button = container.querySelector('button')!;
+  act(() => button.focus());
+  await act(async () => root.render(screen({ current: true })));
+  expect(button).toHaveFocus();
+  await act(async () => root.unmount());
+});
+
 it('on the first screen the heading appears without taking focus', async () => {
   const { active } = await activeElementWhenHeadingAppears(false);
   expect(active).toBe(document.body);

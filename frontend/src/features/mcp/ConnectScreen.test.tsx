@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { ScreenTransitionContext } from '../../app/Heading';
 import type { ConnectOutcome } from '../../app/useConnectVisit';
 import { I18nProvider } from '../../i18n';
@@ -45,11 +46,13 @@ type Props = { outcome?: ConnectOutcome; onSignOut?: () => void; onSessionEnded?
 /** Renders the screen with the app's providers; the transition context lets the heading take focus as on a real visit. */
 function renderConnect({ outcome = { kind: 'request', handle }, onSignOut = vi.fn(), onSessionEnded = vi.fn(), onHome = vi.fn() }: Props = {}) {
   return render(
-    <I18nProvider>
-      <ScreenTransitionContext value={{ current: true }}>
-        <ConnectScreen outcome={outcome} session={session()} onSignOut={onSignOut} onSessionEnded={onSessionEnded} onHome={onHome} />
-      </ScreenTransitionContext>
-    </I18nProvider>,
+    <MemoryRouter>
+      <I18nProvider>
+        <ScreenTransitionContext value={{ current: true }}>
+          <ConnectScreen outcome={outcome} session={session()} onSignOut={onSignOut} onSessionEnded={onSessionEnded} onHome={onHome} />
+        </ScreenTransitionContext>
+      </I18nProvider>
+    </MemoryRouter>,
   );
 }
 

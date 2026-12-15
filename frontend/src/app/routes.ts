@@ -1,3 +1,4 @@
+import { matchRoutes, type RouteObject } from 'react-router';
 import type { HouseholdRoute } from './HouseholdNavigation';
 
 export const PEOPLE_PATH = '/people';
@@ -21,54 +22,69 @@ export type Route =
   /** One account's AI apps, reached from its row in the account directory. */
   | { kind: 'adminAccountAiApps'; userId: string };
 
-const SIMPLE_ROUTES = new Map<string, Route>([
-  [PEOPLE_PATH, { kind: 'people' }],
-  [MEMBERS_PATH, { kind: 'members' }],
-  [INVITE_PATH, { kind: 'invite' }],
-  [RESET_PASSWORD_PATH, { kind: 'resetPassword' }],
-  [LOGIN_PATH, { kind: 'login' }],
-  [CONNECT_PATH, { kind: 'connect' }],
-  [ACCOUNT_PATH, { kind: 'account' }],
-  [ADMIN_PATH, { kind: 'admin' }],
-  [ADMIN_HOUSEHOLDS_PATH, { kind: 'adminHouseholds' }],
-  [ADMIN_ACCOUNTS_PATH, { kind: 'adminAccounts' }],
-  [ADMIN_AI_APPS_PATH, { kind: 'adminAiApps' }],
-  ['/', { kind: 'home' }],
-  ['/items', { kind: 'allItems' }],
-]);
-
 /** Identifiers are opaque to the client; the same shape gate as an item keeps a stray address out of a request. */
 const UUID = /^[0-9a-f-]{36}$/i;
+const isUuid = (value: string | undefined): value is string => value !== undefined && UUID.test(value);
 
-export function readRoute(path = window.location.pathname): Route {
-  const simple = SIMPLE_ROUTES.get(path);
-  if (simple) return simple;
-  const match = /^\/items\/([^/]+)$/.exec(path);
-  if (match) {
-    const itemId = match[1];
-    return itemId && UUID.test(itemId) ? { kind: 'item', itemId } : { kind: 'invalidItem' };
-  }
-  if (path.startsWith('/items/')) {
-    const segments = path.slice('/items/'.length).split('/');
-    return segments.length === 1 ? { kind: 'invalidItem' } : { kind: 'notFound' };
-  }
-  return readInstallationTarget(path);
+/** A route's id is its screen kind, so an id outside the kind union does not compile. `invalidItem` is not a route. */
+type RouteId = Exclude<Route['kind'], 'invalidItem'>;
+type AppRoute = RouteObject & { id: RouteId };
+
+/**
+ * The address table. Each entry is a React Router pattern; the screen it shows is named by its `id`. Patterns that
+ * need an identifier match any segment and let the screen decide: a malformed identifier is `invalidItem` for an item
+ * and simply not a page for an installation target, exactly as before. The catch-all keeps every other address out.
+ */
+const APP_ROUTES: AppRoute[] = [
+  { id: 'home', path: '/', caseSensitive: true },
+  { id: 'people', path: PEOPLE_PATH, caseSensitive: true },
+  { id: 'members', path: MEMBERS_PATH, caseSensitive: true },
+  { id: 'invite', path: INVITE_PATH, caseSensitive: true },
+  { id: 'resetPassword', path: RESET_PASSWORD_PATH, caseSensitive: true },
+  { id: 'login', path: LOGIN_PATH, caseSensitive: true },
+  { id: 'connect', path: CONNECT_PATH, caseSensitive: true },
+  { id: 'account', path: ACCOUNT_PATH, caseSensitive: true },
+  { id: 'admin', path: ADMIN_PATH, caseSensitive: true },
+  { id: 'allItems', path: '/items', caseSensitive: true },
+  { id: 'item', path: '/items/:itemId', caseSensitive: true },
+  { id: 'adminHouseholds', path: ADMIN_HOUSEHOLDS_PATH, caseSensitive: true },
+  { id: 'adminHousehold', path: `${ADMIN_HOUSEHOLDS_PATH}/:householdId`, caseSensitive: true },
+  { id: 'adminAccounts', path: ADMIN_ACCOUNTS_PATH, caseSensitive: true },
+  { id: 'adminAccountAiApps', path: `${ADMIN_ACCOUNTS_PATH}/:userId/ai-apps`, caseSensitive: true },
+  { id: 'adminAiApps', path: ADMIN_AI_APPS_PATH, caseSensitive: true },
+  { id: 'notFound', path: '*' },
+];
+
+/**
+ * An encoded address is never a page: the matcher decodes every segment, static ones too, so `/%70eople` would match
+ * a page the raw address never named. Its only meaning is an item id, and an encoded id is not the id the address
+ * shows, so `/items/<one encoded segment>` is an invalid item and anything else encoded is not a page.
+ */
+function encodedAddress(pathname: string): Route {
+  const isOneItemSegment = pathname.startsWith('/items/') && pathname.split('/').length === 3;
+  return isOneItemSegment ? { kind: 'invalidItem' } : { kind: 'notFound' };
 }
 
 /**
- * One household's accounts, or one account's AI apps. A malformed identifier and any other address are both simply
- * not a page; there is no partial screen for them.
+ * The screen an address shows, from the first matching pattern; React Router does the segment matching. The `%` check
+ * above leaves the matcher nothing to decode: each parameter is the segment as typed, so an encoded identifier
+ * (`%30…`) never reaches the gate as a page.
  */
-function readInstallationTarget(path: string): Route {
-  if (path.startsWith(`${ADMIN_HOUSEHOLDS_PATH}/`)) {
-    const [householdId, ...rest] = path.slice(ADMIN_HOUSEHOLDS_PATH.length + 1).split('/');
-    if (rest.length === 0 && householdId && UUID.test(householdId)) return { kind: 'adminHousehold', householdId };
+export function routeForPath(pathname: string): Route {
+  // Only `/items/` (an empty item segment) is an invalid item; any other trailing slash is not an address of a page.
+  if (pathname === '/items/') return { kind: 'invalidItem' };
+  if (pathname !== '/' && pathname.endsWith('/')) return { kind: 'notFound' };
+  if (pathname.includes('%')) return encodedAddress(pathname);
+  const match = matchRoutes(APP_ROUTES, pathname)?.at(-1);
+  if (!match) return { kind: 'notFound' };
+  const id = match.route.id;
+  const { itemId, householdId, userId } = match.params;
+  switch (id) {
+    case 'item': return isUuid(itemId) ? { kind: 'item', itemId } : { kind: 'invalidItem' };
+    case 'adminHousehold': return isUuid(householdId) ? { kind: 'adminHousehold', householdId } : { kind: 'notFound' };
+    case 'adminAccountAiApps': return isUuid(userId) ? { kind: 'adminAccountAiApps', userId } : { kind: 'notFound' };
+    default: return { kind: id };
   }
-  if (path.startsWith(`${ADMIN_ACCOUNTS_PATH}/`)) {
-    const [userId, page, ...rest] = path.slice(ADMIN_ACCOUNTS_PATH.length + 1).split('/');
-    if (rest.length === 0 && page === 'ai-apps' && userId && UUID.test(userId)) return { kind: 'adminAccountAiApps', userId };
-  }
-  return { kind: 'notFound' };
 }
 
 /** The address of one account's AI apps. */

@@ -64,6 +64,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 | `frontend`: `vite` / `vitest` | 8.4.2 / 5.1.2 | |
 | `frontend`: `@vitest/coverage-v8` | 5.1.2 | MIT; test-only, must match the `vitest` version exactly (peer dependency; Renovate's `config:recommended` monorepo grouping updates them in one PR); measures statement coverage on demand via `mise run coverage-frontend` |
 | `frontend`: `react` / `react-dom` | 19.3.1 | |
+| `frontend`: `react-router` | 8.5.4 | MIT; declarative mode only (`BrowserRouter`, `Link`, `matchRoutes`, `useLocation`, `useNavigate`, `useNavigationType`), no data or framework routers |
 | `frontend`: `@fontsource-variable/inter` | 5.3.1 | Self-hosted Inter Variable (SIL OFL 1.1); bundled `woff2` under `/assets/` and `/fonts/INTER-OFL-LICENSE.txt`, no CDN; see [V4 design system](../design/v4-design-system.md) |
 | `frontend`: `typescript` | 6.0.3 | Held; see below |
 | `frontend`: `typescript-eslint` | 8.75.0 | |

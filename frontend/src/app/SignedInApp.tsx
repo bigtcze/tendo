@@ -130,7 +130,7 @@ function renderNotFound(props: Props, householdId: string | null, navigationActi
       }}>
         <ScreenTransitionContext value={props.transitioned}>
           <Layout actions={<AccountActions login={session.login} onSignedOut={sessionActions.sessionEnded} />}>
-            <NotFoundScreen />
+            <NotFoundScreen onHome={navigationActions.home} />
           </Layout>
         </ScreenTransitionContext>
       </HouseholdNavigationContext>
@@ -177,7 +177,6 @@ function renderHouseholdRecords(
       onAdd={navigation.openAddItem}
       onSignedOut={sessionActions.sessionEnded}
       onOpenItem={navigation.openItemFromAllItems}
-      onArchivedViewChange={navigation.reportItemsView}
     />;
   }
   if (route.kind === 'item' || route.kind === 'invalidItem') {

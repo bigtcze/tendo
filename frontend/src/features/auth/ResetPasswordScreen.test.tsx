@@ -57,6 +57,19 @@ describe('reset-password screen', () => {
     expect(screen.queryByRole('button', { name: 'Save new password' })).toBeVisible();
   });
 
+  it('a reset fragment that arrives on a bare /reset-password is taken', async () => {
+    const fake = installFakeServer(signedOutBoot);
+    open(RESET_PATH);
+    expect(await screen.findByRole('heading', { level: 1, name: 'This reset link can’t be used' })).toBeVisible();
+    // A pasted link: the browser moves to the fragment on the page that is already open.
+    window.location.hash = TOKEN;
+    expect(await screen.findByRole('heading', { level: 1, name: 'Choose a new password' })).toBeVisible();
+    // The token is scrubbed from the address bar and never reaches a request.
+    expect(window.location.pathname).toBe(RESET_PATH);
+    expect(window.location.hash).toBe('');
+    expect(fake.requests.some((request) => request.path.includes(TOKEN))).toBe(false);
+  });
+
   it('shows the missing-link state after a reload no longer carries the fragment', async () => {
     const fake = installFakeServer(signedOutBoot);
     const first = open(`${RESET_PATH}#${TOKEN}`);

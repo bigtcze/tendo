@@ -1,20 +1,36 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Dispatch, FormEvent, MutableRefObject, RefObject } from 'react';
+import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { codePointLength } from '../../lib/textLength';
 import { fetchAllItemsPage } from './allItemsLoad';
 import { draftFrom, initialPage, pageReducer, type Draft, type PageAction, type PageState } from './allItemsPageState';
-import { buildQuery, clearedFilters, readContext, writeLocation, type Context } from './allItemsUrl';
+import { buildQuery, clearedFilters, cursorStackOf, readContext, type Context } from './allItemsUrl';
 
 type Generation = MutableRefObject<number>;
+type Move = (next: Context, cursors: string[]) => void;
+
+/** The context an address names, keyed on its canonical query so that correcting the address never changes the context. */
+function useContextFor(search: string): Context {
+  const canonical = buildQuery(readContext(search));
+  return useMemo(() => readContext(canonical), [canonical]);
+}
+
+/** A non-canonical address is corrected by replacing the entry with the canonical one; its cursor stack is reset. */
+function useCanonicalAddress(context: Context, search: string, moveTo: Move) {
+  useEffect(() => {
+    const query = buildQuery(context);
+    if (search !== (query ? `?${query}` : '')) moveTo(context, []);
+  }, [context, search, moveTo]);
+}
 
 /**
- * Loads the page for each context change (after a zero-delay timer, so rapid changes coalesce).
- * Every navigation bumps `generationRef` synchronously; a load applies results only while its token is current.
- * A stale cursor restarts once from the first page, replacing the context without triggering a second load.
+ * Loads the page for each visit (after a zero-delay timer, so rapid changes coalesce). A visit is a move that asks for a
+ * load: a filter, search or page change, a retry, or a Back or Forward move. Every visit bumps `generationRef`, and a
+ * load applies results only while its token is current. A stale cursor restarts once from the first page: the restart
+ * loads it directly, and the replace it makes changes the context, which the effect skips.
  */
-function useContextLoader(householdId: string, onSignedOut: () => void, context: Context, setContext: (next: Context) => void,
+function useContextLoader(householdId: string, onSignedOut: () => void, context: Context, visit: number, moveTo: Move,
   dispatch: Dispatch<PageAction>, generationRef: Generation) {
-  const [attempt, setAttempt] = useState(0);
   const mountedRef = useRef(false);
   const skipNextContextLoadRef = useRef(false);
   useEffect(() => {
@@ -37,9 +53,9 @@ function useContextLoader(householdId: string, onSignedOut: () => void, context:
         generationRef.current++;
         dispatch({ type: 'notice', shown: true });
         const firstPage = { ...pageContext, cursor: undefined };
-        writeLocation(firstPage, []);
-        skipNextContextLoadRef.current = true;
-        setContext(firstPage);
+        // Only a cursor changes the context; without one the replace leaves it, so there is nothing for the effect to skip.
+        skipNextContextLoadRef.current = pageContext.cursor !== undefined;
+        moveTo(firstPage, []);
         await run(firstPage, false, generationRef.current);
         return;
       }
@@ -47,17 +63,18 @@ function useContextLoader(householdId: string, onSignedOut: () => void, context:
       else dispatch({ type: outcome.kind === 'invalidQuery' ? 'invalidQuery' : 'failed', query });
     }
     await run(nextContext, true, token);
-  }, [householdId, onSignedOut, dispatch, generationRef, setContext]);
+  }, [householdId, onSignedOut, dispatch, generationRef, moveTo]);
 
   useEffect(() => {
     if (skipNextContextLoadRef.current) {
       skipNextContextLoadRef.current = false;
       return;
     }
+    // Whatever the previous visit still has in flight must not apply over this one.
+    generationRef.current++;
     const timer = window.setTimeout(() => { void loadPage(context); }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadPage, context, attempt]);
-  return useCallback(() => setAttempt((value) => value + 1), []);
+  }, [loadPage, context, visit, generationRef]);
 }
 
 /** Moves focus to the results after paging, unless the user already moved focus elsewhere while the page loaded. */
@@ -72,49 +89,58 @@ function useFocusResultsAfterPaging(page: PageState, focusResultsRef: MutableRef
   }, [loading, error, items, focusResultsRef, resultRef]);
 }
 
-function usePopstateSync(generationRef: Generation, setContext: (next: Context) => void, setDraft: (draft: Draft) => void,
-  dispatch: Dispatch<PageAction>) {
-  useEffect(() => {
-    const sync = () => {
-      if (window.location.pathname !== '/items') return;
-      generationRef.current++;
-      const next = readContext();
-      setContext(next);
-      setDraft(draftFrom(next));
-      dispatch({ type: 'notice', shown: false });
-    };
-    window.addEventListener('popstate', sync);
-    return () => window.removeEventListener('popstate', sync);
-  }, [generationRef, setContext, setDraft, dispatch]);
-}
-
-/** All items state: URL context, loaded page, unsubmitted form draft, and the actions that move between them. */
+/** All items state: the router's address is the context; this owns the loaded page, the form draft and the moves between them. */
 export function useAllItems(householdId: string, onSignedOut: () => void) {
-  const [context, setContext] = useState(readContext);
+  const location = useLocation();
+  const { search, state } = location;
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const context = useContextFor(search);
+  const cursors = cursorStackOf(state);
   const [draft, setDraft] = useState(() => draftFrom(context));
+  // Compared by location object, not router key: an entry without a key (a browser fragment entry) is still a move.
+  const [seenLocation, setSeenLocation] = useState(location);
+  const [visit, setVisit] = useState(0);
   const [page, dispatch] = useReducer(pageReducer, initialPage);
   const generationRef = useRef(0);
   const focusResultsRef = useRef(false);
   const resultRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const retry = useContextLoader(householdId, onSignedOut, context, setContext, dispatch, generationRef);
+  // Every move replaces the current entry: filters, search, clearing and paging never add a history entry.
+  const moveTo: Move = useCallback((next, nextCursors) => {
+    const query = buildQuery(next);
+    navigate(`/items${query ? `?${query}` : ''}`, { replace: true, state: { allItemsCursors: nextCursors } });
+  }, [navigate]);
+  // Back or Forward between entries of a screen that stays mounted: the entry's context loads, and the draft and notice
+  // follow it, as a new visit to that entry would show them.
+  if (seenLocation !== location) {
+    setSeenLocation(location);
+    if (navigationType === 'POP') {
+      setVisit((value) => value + 1);
+      setDraft(draftFrom(context));
+      dispatch({ type: 'notice', shown: false });
+    }
+  }
+  const retry = useCallback(() => setVisit((value) => value + 1), []);
+  useContextLoader(householdId, onSignedOut, context, visit, moveTo, dispatch, generationRef);
   useFocusResultsAfterPaging(page, focusResultsRef, resultRef);
-  usePopstateSync(generationRef, setContext, setDraft, dispatch);
+  useCanonicalAddress(context, search, moveTo);
   const onNoHousehold = useCallback(() => dispatch({ type: 'facetHouseholdMissing' }), []);
 
-  function navigate(next: Context, cursors: string[]) {
+  // The generation bump is synchronous, so a load already in flight cannot apply its result over the newer address.
+  function navigateTo(next: Context, nextCursors: string[]) {
     generationRef.current++;
-    writeLocation(next, cursors);
     dispatch({ type: 'notice', shown: false });
-    setContext(next);
+    setVisit((value) => value + 1);
+    moveTo(next, nextCursors);
   }
-  const update = (changes: Partial<Context>) => navigate({ ...context, ...changes, cursor: undefined }, []);
+  const update = (changes: Partial<Context>) => navigateTo({ ...context, ...changes, cursor: undefined }, []);
   const actions = {
     retry,
     update,
     setDraft: (changes: Partial<Draft>) => setDraft((current) => ({ ...current, ...changes })),
-    editSearch(search: string) {
-      setDraft((current) => ({ ...current, search }));
+    editSearch(text: string) {
+      setDraft((current) => ({ ...current, search: text }));
       dispatch({ type: 'searchError', shown: false });
     },
     submit(event: FormEvent) {
@@ -133,12 +159,12 @@ export function useAllItems(householdId: string, onSignedOut: () => void) {
       dispatch({ type: 'searchError', shown: false });
       update(clearedFilters);
     },
-    goToCursor(cursor: string | undefined, cursors: string[]) {
+    goToCursor(cursor: string | undefined, nextCursors: string[]) {
       focusResultsRef.current = true;
-      navigate({ ...context, cursor }, cursors);
+      navigateTo({ ...context, cursor }, nextCursors);
     },
   };
-  return { context, draft, page, actions, resultRef, searchRef, onNoHousehold };
+  return { context, cursors, draft, page, actions, resultRef, searchRef, onNoHousehold };
 }
 
 export type AllItemsActions = ReturnType<typeof useAllItems>['actions'];

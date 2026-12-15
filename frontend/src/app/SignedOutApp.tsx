@@ -1,10 +1,11 @@
+import { useLocation } from 'react-router';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import { OidcContinueScreen } from '../features/auth/OidcContinueScreen';
 import { OnboardingScreen } from '../features/auth/OnboardingScreen';
 import { useI18n, type MessageKey, type Translate } from '../i18n';
 import { ErrorScreen, LoadingScreen, NotFoundScreen } from './StatusScreens';
 import { Layout } from './Layout';
-import { readRoute, type Route } from './routes';
+import { routeForPath, type Route } from './routes';
 import type { BootState } from './useAppSession';
 import type { OidcErrorCode } from '../features/auth/oidcApi';
 import type { Session } from '../features/auth/sessionApi';
@@ -45,7 +46,8 @@ const goHome = () => window.location.assign('/');
 
 export function SignedOutApp(props: Props) {
   const { t } = useI18n();
-  const route = readRoute();
+  const { pathname } = useLocation();
+  const route = routeForPath(pathname);
   const notice = getLoginNotice(props, t, route);
   return <Layout>
     {props.state.kind === 'loading' ? <LoadingScreen message={t('app.loading')} signedOut /> : null}

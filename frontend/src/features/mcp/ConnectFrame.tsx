@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AUTH_TITLE_CLASS } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
+import { NavLink } from '../../app/NavLink';
 import { useI18n, type MessageKey } from '../../i18n';
 
 /** The auth-shell heading: centered like the sign-in and password-reset screens, and wrapping long client names. */
@@ -30,14 +31,14 @@ export function ConnectFrame({ heading, children }: { heading: ReactNode; childr
   </Layout>;
 }
 
-/** Plain link back to Home; `onHome` routes inside the app, the href keeps it a real link for assistive tech. */
+/** Link back to Home; a plain click runs the caller's `onHome` move, the href keeps it a real link for assistive tech. */
 export function ConnectHomeLink({ onHome }: { onHome: () => void }) {
   const { t } = useI18n();
-  return <a
+  return <NavLink
     href="/"
-    onClick={(event) => { event.preventDefault(); onHome(); }}
+    onNavigate={onHome}
     className="inline-flex min-h-11 items-center rounded-xl px-3 text-small font-semibold text-muted hover:bg-sand hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
   >
     {t('nav.home')}
-  </a>;
+  </NavLink>;
 }

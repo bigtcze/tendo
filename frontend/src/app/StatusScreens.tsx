@@ -1,7 +1,9 @@
+import { Link } from 'react-router';
 import { Button, buttonLook } from '../components/ui/button';
 import { LoadingLine } from '../components/ui/loading-line';
 import { useI18n } from '../i18n';
-import { Heading } from './Heading';
+import { Heading, useMarkScreenTransition } from './Heading';
+import { NavLink } from './NavLink';
 
 /**
  * Signed in in the household shell, a state opens at the top of the household page column, at its left edge, like every
@@ -31,16 +33,19 @@ function actionRow(signedOut: boolean) {
  * The secondary full-page states are plain content in that column: the shell names each screen with its own
  * heading alone, so no panel frame or eyebrow line is drawn around it.
  */
-export function NotFoundScreen({ signedOut = false }: { signedOut?: boolean }) {
+export function NotFoundScreen({ signedOut = false, onHome }: { signedOut?: boolean; onHome?: () => void }) {
   const { t } = useI18n();
+  const markTransition = useMarkScreenTransition();
   return (
     <section className={`settle ${stateColumn(signedOut)}`}>
       <Heading className="text-h1 leading-8 font-semibold text-ink">{t('app.notFound.title')}</Heading>
       <p className={bodyText(signedOut)}>{t(signedOut ? 'app.notFound.bodySignedOut' : 'app.notFound.body')}</p>
       <div className={actionRow(signedOut)}>
-        <a href={signedOut ? '/login' : '/'} onClick={signedOut ? (event) => { event.preventDefault(); window.history.replaceState(null, '', '/login'); window.dispatchEvent(new PopStateEvent('popstate')); } : undefined} {...buttonLook()}>
-          {t(signedOut ? 'app.notFound.signIn' : 'app.notFound.home')}
-        </a>
+        {signedOut
+          // Signed out, the sign-in move replaces this entry (as the base did), and the login heading takes focus.
+          ? <Link to="/login" replace onClick={markTransition} {...buttonLook()}>{t('app.notFound.signIn')}</Link>
+          // Signed in, Home is the app's own Home move, so it resets the same transient state as every other move.
+          : <NavLink href="/" onNavigate={onHome ?? (() => undefined)} {...buttonLook()}>{t('app.notFound.home')}</NavLink>}
       </div>
     </section>
   );

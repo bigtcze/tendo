@@ -1,16 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { adminLanding, householdNavRoute, readRoute, resolveAdminRoute } from './routes';
+import { adminLanding, householdNavRoute, resolveAdminRoute, routeForPath } from './routes';
 
 const householdId = '0198a2f0-0000-7000-8000-000000000002';
 
-describe('readRoute', () => {
+describe('routeForPath', () => {
   it.each([
     ['/', { kind: 'home' }],
     ['/items', { kind: 'allItems' }],
     ['/items/0198a2f0-0000-7000-8000-000000000002', { kind: 'item', itemId: '0198a2f0-0000-7000-8000-000000000002' }],
     ['/items/0198A2F0-0000-7000-8000-000000000002', { kind: 'item', itemId: '0198A2F0-0000-7000-8000-000000000002' }],
     ['/items/not-a-uuid', { kind: 'invalidItem' }],
+    // The matcher ignores a trailing slash; the parser this replaces did not. Only the empty item segment is an invalid
+    // item; every other trailing-slash address is not a page.
+    ['/items/', { kind: 'invalidItem' }],
+    ['/items/a/', { kind: 'notFound' }],
+    [`/items/${householdId}/`, { kind: 'notFound' }],
+    ['/people/', { kind: 'notFound' }],
     ['/items/a/b', { kind: 'notFound' }],
+    // Address matching is case-sensitive, as the parser was.
+    ['/PEOPLE', { kind: 'notFound' }],
+    ['/Items', { kind: 'notFound' }],
+    [`/ITEMS/${householdId}`, { kind: 'notFound' }],
+    // The matcher decodes static segments too; an encoded address names no page, as the raw-path parser had it.
+    ['/%70eople', { kind: 'notFound' }],
+    ['/%69tems', { kind: 'notFound' }],
+    ['/%61dmin/households', { kind: 'notFound' }],
+    ['/admin/%68ouseholds', { kind: 'notFound' }],
+    [`/admin/accounts/${householdId}/ai%2Dapps`, { kind: 'notFound' }],
+    // An encoded identifier is not the identifier the address shows: the gate reads the address as typed.
+    [`/items/%30${householdId.slice(1)}`, { kind: 'invalidItem' }],
+    // A UUID has no characters that encoding changes, so the plain form is the same address and stays an item.
+    [`/items/${encodeURIComponent(householdId)}`, { kind: 'item', itemId: householdId }],
     ['/people', { kind: 'people' }],
     ['/members', { kind: 'members' }],
     ['/invite', { kind: 'invite' }],
@@ -21,11 +41,11 @@ describe('readRoute', () => {
     ['/admin', { kind: 'admin' }],
     ['/unknown', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 
-describe('readRoute for the installation Admin center', () => {
+describe('routeForPath for the installation Admin center', () => {
   it.each([
     ['/admin/households', { kind: 'adminHouseholds' }],
     [`/admin/households/${householdId}`, { kind: 'adminHousehold', householdId }],
@@ -34,13 +54,17 @@ describe('readRoute for the installation Admin center', () => {
     ['/admin/households/not-a-uuid', { kind: 'notFound' }],
     ['/admin/households/', { kind: 'notFound' }],
     [`/admin/households/${householdId}/accounts`, { kind: 'notFound' }],
+    [`/admin/households/${householdId}/`, { kind: 'notFound' }],
+    // An encoded identifier is not an identifier the page can be opened with, as before.
+    [`/admin/households/%30${householdId.slice(1)}`, { kind: 'notFound' }],
+    ['/ADMIN/HOUSEHOLDS', { kind: 'notFound' }],
     ['/admin/household', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 
-describe('readRoute for the installation account list', () => {
+describe('routeForPath for the installation account list', () => {
   it.each([
     ['/admin/accounts', { kind: 'adminAccounts' }],
     // An account has no page of its own: only its AI apps, and a malformed identifier is not a page at all.
@@ -48,24 +72,26 @@ describe('readRoute for the installation account list', () => {
     [`/admin/accounts/${householdId}`, { kind: 'notFound' }],
     [`/admin/accounts/${householdId}/ai-apps`, { kind: 'adminAccountAiApps', userId: householdId }],
     [`/admin/accounts/${householdId}/ai-apps/`, { kind: 'notFound' }],
+    [`/admin/accounts/%30${householdId.slice(1)}/ai-apps`, { kind: 'notFound' }],
+    [`/Admin/accounts/${householdId}/ai-apps`, { kind: 'notFound' }],
     [`/admin/accounts/${householdId}/ai-apps/x`, { kind: 'notFound' }],
     [`/admin/accounts/${householdId}/other`, { kind: 'notFound' }],
     ['/admin/accounts/not-a-uuid/ai-apps', { kind: 'notFound' }],
     ['/admin/accounts/', { kind: 'notFound' }],
     ['/admin/account', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 
-describe('readRoute for the installation AI apps', () => {
+describe('routeForPath for the installation AI apps', () => {
   it.each([
     ['/admin/ai-apps', { kind: 'adminAiApps' }],
     ['/admin/ai-apps/', { kind: 'notFound' }],
     ['/admin/ai-apps/x', { kind: 'notFound' }],
     ['/admin/ai', { kind: 'notFound' }],
   ] as const)('parses %s', (path, route) => {
-    expect(readRoute(path)).toEqual(route);
+    expect(routeForPath(path)).toEqual(route);
   });
 });
 
