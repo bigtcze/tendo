@@ -7,7 +7,7 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parse, stringify } from 'yaml'
-import { httpMethods, resolve } from './openapi-doc.mjs'
+import { httpMethods, operationParameters, resolve } from './openapi-doc.mjs'
 
 // The /api/v1 contract may only grow (.agents/API_CONTRACT.md "Contract-first").
 // Each baseline is a published contract, vendored byte for byte in api/compat/
@@ -39,17 +39,64 @@ function oasdiffBreaks(baseFile, revisionFile) {
   return JSON.parse(stdout).filter(change => change.level >= oasdiffWarn).map(change => `${change.id}: ${change.text}`)
 }
 
-// oasdiff's coverage map lists response-header schema keywords (pattern, format,
-// const, enum) as waived, so this is the one custom check. A response may not
-// drop or change a header constraint a client relied on, nor remove an enum value.
-const headerKeywords = ['pattern', 'format', 'const']
-function responseHeaderBreaks(base, cur) {
+// oasdiff 1.43.0 covers response-header format, type and bounds, and parameter
+// top-level pattern, format and bounds. The custom checks below cover what its
+// coverage map waives or its probes showed it misses, and nothing else:
+// - response headers: `pattern` and `const` changes (waived), and enum values
+//   lost or the enum lifted (not reported);
+// - request parameters: `const` set or changed (waived);
+// - items of an array parameter: `pattern` and `const` set or changed, and
+//   bounds tightened or added (not reported).
+const upperBounds = ['maxLength', 'maximum', 'exclusiveMaximum', 'maxItems']
+const lowerBounds = ['minLength', 'minimum', 'exclusiveMinimum', 'minItems']
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+// constraintBreaks returns one line per lost constraint on one schema pair.
+// For parameters and items, loosening (removing a pattern or const, widening a
+// bound) is never a break. A response header's pattern or const may not change
+// in any way, so removing one is a break.
+function constraintBreaks({ where, kind, base, cur }) {
   const breaks = []
+  if (kind === 'header') {
+    for (const keyword of ['pattern', 'const']) {
+      if (base[keyword] !== undefined && !same(cur[keyword], base[keyword])) breaks.push(`${where}: ${keyword} changed`)
+    }
+    if (base.enum && !cur.enum) breaks.push(`${where}: enum lifted`)
+    for (const value of base.enum ?? []) {
+      if (cur.enum && !cur.enum.includes(value)) breaks.push(`${where}: enum value ${JSON.stringify(value)} removed`)
+    }
+    return breaks
+  }
+  const tightened = (b, c) => c !== undefined && !same(c, b)
+  if (kind === 'parameter') {
+    if (tightened(base.const, cur.const)) breaks.push(`${where}: const changed`)
+    return breaks
+  }
+  // kind === 'items': the items schema of an array parameter.
+  if (tightened(base.pattern, cur.pattern)) breaks.push(`${where}: pattern changed`)
+  if (tightened(base.const, cur.const)) breaks.push(`${where}: const changed`)
+  for (const keyword of upperBounds) {
+    if (cur[keyword] !== undefined && (base[keyword] === undefined || cur[keyword] < base[keyword])) breaks.push(`${where}: ${keyword} tightened`)
+  }
+  for (const keyword of lowerBounds) {
+    if (cur[keyword] !== undefined && (base[keyword] === undefined || cur[keyword] > base[keyword])) breaks.push(`${where}: ${keyword} tightened`)
+  }
+  return breaks
+}
+
+// constraintPairs is the one walker behind the custom checks. For each operation
+// present in both contracts it yields the base and current schemas of every
+// response header (kind 'header') and every parameter (kind 'parameter'), and for
+// array parameters, the items schemas (kind 'items'). Parameters come from
+// operationParameters, so path-level and operation-level parameters both count.
+function* constraintPairs(base, cur) {
   for (const [route, basePathItem] of Object.entries(base.paths ?? {})) {
     for (const method of httpMethods) {
       const baseOp = basePathItem[method]
-      const curOp = cur.paths?.[route]?.[method]
+      const curPathItem = cur.paths?.[route]
+      const curOp = curPathItem?.[method]
       if (!baseOp || !curOp) continue
+      const op = `${method.toUpperCase()} ${route}`
       for (const [status, rawResponse] of Object.entries(baseOp.responses ?? {})) {
         const baseResponse = resolve(base, rawResponse)
         const curResponse = resolve(cur, curOp.responses?.[status])
@@ -58,27 +105,28 @@ function responseHeaderBreaks(base, cur) {
         for (const [name, rawHeader] of Object.entries(baseResponse.headers ?? {})) {
           const curHeader = curHeaders.get(name.toLowerCase())
           if (!curHeader) continue
-          const baseSchema = resolve(base, resolve(base, rawHeader)?.schema) ?? {}
-          const curSchema = resolve(cur, resolve(cur, curHeader)?.schema) ?? {}
-          const where = `${method.toUpperCase()} ${route} response ${status} header ${name}`
-          for (const keyword of headerKeywords) {
-            if (baseSchema[keyword] !== undefined && curSchema[keyword] !== baseSchema[keyword]) breaks.push(`${where}: ${keyword} changed`)
-          }
-          if (baseSchema.enum && !curSchema.enum) breaks.push(`${where}: enum lifted`)
-          for (const value of baseSchema.enum ?? []) {
-            if (curSchema.enum && !curSchema.enum.includes(value)) breaks.push(`${where}: enum value ${JSON.stringify(value)} removed`)
-          }
+          yield { where: `${op} response ${status} header ${name}`, kind: 'header', base: resolve(base, resolve(base, rawHeader)?.schema) ?? {}, cur: resolve(cur, resolve(cur, curHeader)?.schema) ?? {} }
         }
+      }
+      const curParameters = operationParameters(cur, curPathItem, curOp)
+      for (const [key, rawParameter] of operationParameters(base, basePathItem, baseOp)) {
+        const curParameter = curParameters.get(key)
+        if (!curParameter?.schema || !rawParameter.schema) continue
+        const where = `${op} parameter ${key}`
+        const baseSchema = resolve(base, rawParameter.schema) ?? {}
+        const curSchema = resolve(cur, curParameter.schema) ?? {}
+        yield { where, kind: 'parameter', base: baseSchema, cur: curSchema }
+        if (curSchema.items) yield { where: `${where} items`, kind: 'items', base: resolve(base, baseSchema.items) ?? {}, cur: resolve(cur, curSchema.items) ?? {} }
       }
     }
   }
-  return breaks
 }
 
 // compatibilityBreaks lists every break from base to revision: oasdiff findings
-// under the Tendo severity levels, plus the narrow response-header check.
+// under the Tendo severity levels, plus the custom constraint checks above.
 function compatibilityBreaks(baseFile, base, revisionFile, revision) {
-  return [...oasdiffBreaks(baseFile, revisionFile), ...responseHeaderBreaks(base, revision)]
+  const custom = [...constraintPairs(base, revision)].flatMap(constraintBreaks)
+  return [...oasdiffBreaks(baseFile, revisionFile), ...custom]
 }
 
 const gitBlobID = bytes => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
@@ -141,6 +189,9 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'optional-response-header-removed': doc => { delete findOp(doc, 'getItem').responses['200'].headers.ETag },
     'response 200 header ETag: pattern changed': doc => { findOp(doc, 'getItem').responses['200'].headers.ETag = { schema: { type: 'string', pattern: '^W/".*"$' } } },
     'header ETag: enum value': doc => { doc.paths['/api/v1/auth/setup'].get.responses['200'].headers.ETag.schema.enum = ['"setup-v1-complete"'] },
+    'parameter query id items: pattern changed': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.pattern = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    'parameter query id items: maxLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.maxLength = 3 },
+    'parameter query cursor: const changed': doc => { doc.components.parameters.Cursor.schema.const = 'x' },
     'request-parameter-max-decreased': doc => { doc.components.parameters.Limit.schema.maximum = 10 },
     'request-property-max-length-set': doc => { schemas(doc).CreateSubjectRequest.properties.name.maxLength = 10 },
     'request-body-additional-properties-narrowed': doc => { schemas(doc).McpTokenRequest.additionalProperties = false },
