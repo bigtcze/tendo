@@ -774,7 +774,7 @@ describe('All items', () => {
       if (request.query.has('attentionDate')) { staleCount++; return json(400, { parameter: 'attentionDate' }); }
       return json(200, { items: [makeItem(1)], nextCursor: 'c:1' });
     } });
-    window.history.replaceState({ allItemsCursors: ['c:0'] }, '', '/items?cursor=c:25');
+    window.history.replaceState({ usr: { allItemsCursors: ['c:0'] }, key: 'stale', idx: 0 }, '', '/items?cursor=c:25');
     app();
     expect(await screen.findByText('The list changed, so we started from the top.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();

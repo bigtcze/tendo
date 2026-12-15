@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
+import { useLocation } from 'react-router';
 import { NavLink } from '../../app/NavLink';
 import { Button } from '../../components/ui/button';
 import { EmptyState } from '../../components/ui/empty-state';
@@ -10,7 +11,7 @@ import { ItemRowMeta } from './ItemRowMeta';
 import { ItemStateIcon, itemState, itemStateLabel, itemStateTone } from './itemStateTone';
 import type { Item } from './itemsApi';
 import type { PageState } from './allItemsPageState';
-import { countFor, countKey, cursorStack, hasFilters, type Context } from './allItemsUrl';
+import { countFor, countKey, hasFilters, type Context } from './allItemsUrl';
 import type { AllItemsActions } from './useAllItems';
 
 // The title link is its own 44 px pointer target, with no negative margin or vertical padding, so the row box always
@@ -32,8 +33,7 @@ export function resultsView(context: Context, page: PageState, query: string): R
 }
 
 /** "Items 26–50 of 80" when the page position is known; after a reload on a later page the earlier cursors are gone, so only the count. */
-export function rangeLabel(context: Context, page: PageState, t: Translate, locale: string): string {
-  const stack = cursorStack();
+export function rangeLabel(context: Context, stack: string[], page: PageState, t: Translate, locale: string): string {
   const count = page.summary ? countFor(context.status, page.summary) : 0;
   if (context.cursor && stack[0] !== '') return t(countKey(count, locale), { count: String(count) });
   const offset = context.cursor ? stack.length * 25 : 0;
@@ -41,11 +41,11 @@ export function rangeLabel(context: Context, page: PageState, t: Translate, loca
 }
 
 /** WCAG 4.1.3: one persistent polite region reports each settled outcome while focus stays on the control. */
-export function outcomeText(view: ResultsView, context: Context, page: PageState, t: Translate, locale: string): string {
+export function outcomeText(view: ResultsView, context: Context, stack: string[], page: PageState, t: Translate, locale: string): string {
   if (page.error) return t('app.error.body');
   if (view === 'none') return t('allItems.none');
   if (view === 'noMatch') return t('allItems.noMatch');
-  return view === 'rows' ? rangeLabel(context, page, t, locale) : '';
+  return view === 'rows' ? rangeLabel(context, stack, page, t, locale) : '';
 }
 
 /**
@@ -76,36 +76,36 @@ function ItemRow({ item, subject, evaluatedOn, members, membersLoaded, userId, o
   onOpenItem: (itemId: string, returnTo: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const { search } = useLocation();
   return <li data-item-id={item.id} className="px-4 py-2 lg:flex lg:items-center lg:gap-x-4 lg:py-1">
-    <NavLink href={`/items/${encodeURIComponent(item.id)}`} onNavigate={() => onOpenItem(item.id, `/items${window.location.search}`)}
+    <NavLink href={`/items/${encodeURIComponent(item.id)}`} onNavigate={() => onOpenItem(item.id, `/items${search}`)}
       className={titleLink}>{item.title}</NavLink>
     <ItemRowMeta item={item} subject={subject} subjectName={subject?.name ?? t('items.subject.unknown')} members={members}
       membersLoaded={membersLoaded} userId={userId} date={stateFact(item, evaluatedOn, locale, t)} />
   </li>;
 }
 
-type PagerProps = { context: Context; nextCursor: string | null; goToCursor: AllItemsActions['goToCursor'] };
+type PagerProps = { context: Context; cursors: string[]; nextCursor: string | null; goToCursor: AllItemsActions['goToCursor'] };
 
-function Pager({ context, nextCursor, goToCursor }: PagerProps) {
+function Pager({ context, cursors, nextCursor, goToCursor }: PagerProps) {
   const { t } = useI18n();
   const previous = () => {
-    const prior = cursorStack();
+    const prior = [...cursors];
     const cursor = prior.pop();
     goToCursor(cursor || undefined, prior);
   };
   // '' marks the first page (no cursor) so Previous and the range line stay truthful from page 2 on.
-  const next = () => goToCursor(nextCursor ?? undefined, [...cursorStack(), context.cursor ?? '']);
-  const stack = cursorStack();
+  const next = () => goToCursor(nextCursor ?? undefined, [...cursors, context.cursor ?? '']);
   return <nav aria-label={t('allItems.pages')} className="flex flex-wrap items-center justify-between gap-2">
     {context.cursor ? <Button data-all-items-page type="button" variant="quiet" onClick={previous}>
-      {stack.length ? t('allItems.previous') : t('allItems.first')}
+      {cursors.length ? t('allItems.previous') : t('allItems.first')}
     </Button> : null}
     {nextCursor ? <Button data-all-items-page type="button" variant="quiet" onClick={next}>{t('allItems.next')}</Button> : null}
   </nav>;
 }
 
-export function AllItemsResults({ view, context, page, subjects, members, membersLoaded, userId, actions, resultRef, onOpenItem }: {
-  view: ResultsView; context: Context; page: PageState; subjects: Map<string, Subject>;
+export function AllItemsResults({ view, context, cursors, page, subjects, members, membersLoaded, userId, actions, resultRef, onOpenItem }: {
+  view: ResultsView; context: Context; cursors: string[]; page: PageState; subjects: Map<string, Subject>;
   members: Member[]; membersLoaded: boolean; userId: string; actions: AllItemsActions;
   resultRef: RefObject<HTMLElement | null>; onOpenItem: (itemId: string, returnTo: string) => void;
 }) {
@@ -121,7 +121,7 @@ export function AllItemsResults({ view, context, page, subjects, members, member
   // Rows only exist with a settled summary (resultsView), and its evaluatedOn is the server's business day for them.
   if (view !== 'rows' || !page.summary) return null;
   const { evaluatedOn } = page.summary;
-  const range = rangeLabel(context, page, t, locale);
+  const range = rangeLabel(context, cursors, page, t, locale);
   return <section ref={resultRef} tabIndex={-1} aria-label={t('allItems.results')} className="min-w-0 space-y-3 outline-none">
     <h2 className="text-row-title font-semibold text-ink">{range}</h2>
     <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-raised">
@@ -129,6 +129,6 @@ export function AllItemsResults({ view, context, page, subjects, members, member
         <ItemRow key={item.id} item={item} subject={subjects.get(item.subjectId)}
           evaluatedOn={evaluatedOn} members={members} membersLoaded={membersLoaded} userId={userId} onOpenItem={onOpenItem} />)}
     </ul>
-    <Pager context={context} nextCursor={page.nextCursor} goToCursor={actions.goToCursor} />
+    <Pager context={context} cursors={cursors} nextCursor={page.nextCursor} goToCursor={actions.goToCursor} />
   </section>;
 }

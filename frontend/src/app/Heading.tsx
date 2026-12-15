@@ -39,9 +39,14 @@ export function Heading({ className, children, headingRef }: {
   const transitioned = useScreenTransitions();
   const ownRef = useRef<HTMLHeadingElement>(null);
   const ref = headingRef ?? ownRef;
+  const mountedRef = useRef(false);
   // Layout effect: focus moves in the same commit that inserts the heading, so it can never be
-  // observed in the DOM unfocused when React yields before passive effects.
+  // observed in the DOM unfocused when React yields before passive effects. Focus is decided once, at this heading's
+  // own mount: the transitions object may change identity while the screen stays mounted (a Back or Forward move
+  // between entries of the same screen), and a mounted heading must not be refocused by that.
   useLayoutEffect(() => {
+    if (mountedRef.current) return;
+    mountedRef.current = true;
     if (transitioned?.current) ref.current?.focus();
   }, [transitioned, ref]);
   // WCAG 2.4.2: the document title names the current screen; the h1 is its single source.

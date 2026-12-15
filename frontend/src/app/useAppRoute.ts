@@ -21,11 +21,9 @@ export function useAppRoute() {
     setSeenKey(key);
     if (navigationType === 'POP') setMovedByHistory(true);
   }
-  // Read by Heading's layout effect at commit, never during render: the ref keeps the actions' moves and the render
-  // state adds the history moves, so both are seen by the screen that the move shows. A screen's own link marks its
-  // move through the same object (`current = true`) before it navigates, so the screen it opens takes focus too.
-  // `movedByHistory` latches on the first Back or Forward, so a heading that stays mounted is refocused by that first
-  // history move only; later Back and Forward moves do not refocus it (the effect's deps no longer change).
+  // The identity changes once, at the first Back or Forward move, so a heading mounted after that move reads it. This is
+  // harmless to a heading that stays mounted: Heading decides focus once, at its own mount, so the change does not
+  // refocus it (base never did; its object was stable). Later history moves do not change the identity again.
   const screenTransitions = useMemo(() => ({
     get current() { return transitioned.current || movedByHistory; },
     set current(value: boolean) { transitioned.current = value; },

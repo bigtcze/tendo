@@ -43,7 +43,7 @@ export function pageReducer(state: PageState, action: PageAction): PageState {
   }
 }
 
-/** Unsubmitted form values; they follow the context on load, popstate and Clear. */
+/** Unsubmitted form values; they follow the context on a load from the address, a Back or Forward move, and Clear. */
 export type Draft = { search: string; status: AllItemsStatus; subjectId: string; responsible: string; recurring: string };
 
 export function draftFrom(context: Context): Draft {

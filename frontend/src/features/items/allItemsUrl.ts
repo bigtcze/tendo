@@ -29,22 +29,11 @@ function parseRecurring(raw: string | null): boolean | undefined {
   return raw === 'false' ? false : undefined;
 }
 
-/**
- * Replaces the current history entry with the context's canonical URL and the given previous-page cursor stack.
- * TEMPORARY BRIDGE (slice 2 removes it): the router owns `history.state` and keeps its own data under `usr`, so the
- * cursor stack is written inside `usr` and the router's `key`/`idx` are kept as they are.
- */
-export function writeLocation(context: Context, cursors: string[]): void {
-  const query = buildQuery(context);
-  const current = window.history.state ?? {};
-  window.history.replaceState({ ...current, usr: { ...(current.usr ?? {}), allItemsCursors: cursors } }, '', `/items${query ? `?${query}` : ''}`);
-}
-
-/** Reads the context from the URL and normalizes the URL in place when it was not canonical. */
-export function readContext(): Context {
-  const query = new URLSearchParams(window.location.search);
+/** The context a query names. Pure: a non-canonical address is normalized by its screen, not here. */
+export function readContext(search: string): Context {
+  const query = new URLSearchParams(search);
   const rawStatus = query.get('status');
-  const context: Context = {
+  return {
     q: query.get('q')?.trim() || undefined,
     status: statuses.includes(rawStatus as AllItemsStatus) ? rawStatus as AllItemsStatus : 'active',
     subjectId: query.get('subject') || undefined,
@@ -52,15 +41,12 @@ export function readContext(): Context {
     recurring: parseRecurring(query.get('recurring')),
     cursor: query.get('cursor') || undefined,
   };
-  const normalized = buildQuery(context);
-  if (`${window.location.pathname}${window.location.search}` !== `/items${normalized ? `?${normalized}` : ''}`) writeLocation(context, []);
-  return context;
 }
 
-/** The cursor stack the current entry carries; the router keeps location state under `usr`. */
-export function cursorStack(): string[] {
-  const state = window.history.state?.usr?.allItemsCursors;
-  return Array.isArray(state) ? state.filter((cursor: unknown): cursor is string => typeof cursor === 'string') : [];
+/** The previous-page cursors an entry carries in its router state (`allItemsCursors`). */
+export function cursorStackOf(state: unknown): string[] {
+  const cursors = (state as { allItemsCursors?: unknown } | null)?.allItemsCursors;
+  return Array.isArray(cursors) ? cursors.filter((cursor: unknown): cursor is string => typeof cursor === 'string') : [];
 }
 
 export function activeFilters(context: Context): AllItemsFilters {
