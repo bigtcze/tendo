@@ -40,7 +40,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
   const adminLogin = 'd1_admin_e2e';
   const d1HouseholdName = 'D1 admin household';
   const fill = (template: string, params: Record<string, string>) => Object.entries(params)
-    .reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), template);
+    .reduce((text, [key, value]) => text.replaceAll(`{{${key}}}`, value), template);
   const accountPath = (household: string, userId: string) => `/api/v1/households/${household}/accounts/${userId}`;
   const exactLogin = (target: Page, attribute: string, login: string) => target.locator(`[${attribute}]`, { hasText: new RegExp(`^${escapeRegExp(login)}$`) });
 

@@ -31,7 +31,7 @@ test('n32. 17. MCP OAuth consent: sign in from the consent page, Allow after its
   const provider = 'OIDC Smoke Provider';
   const issuer = required('E2E_OIDC_ISSUER');
   const fill = (template: string, params: Record<string, string>) => Object.entries(params)
-    .reduce((text, [key, value]) => text.replaceAll(`{${key}}`, value), template);
+    .reduce((text, [key, value]) => text.replaceAll(`{{${key}}}`, value), template);
   const requestPath = (handle: string) => `/api/v1/mcp/authorization-requests/${handle}`;
 
   // The MCP client is its own HTTP client: it never shares the browser's cookies.

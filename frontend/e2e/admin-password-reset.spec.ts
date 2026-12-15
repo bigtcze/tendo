@@ -79,7 +79,7 @@ test('n7c. an administrator resets a member’s password, and the one-time link 
     const link = await linkField.inputValue();
     expect(link.startsWith(`${baseURL}/reset-password#`)).toBe(true);
     expect(new URL(link).hash).toMatch(/^#[A-Za-z0-9_-]{43}$/);
-    await expect(memberRow).toContainText(en['admin.reset.active'].replace(' {date}', ''));
+    await expect(memberRow).toContainText(en['admin.reset.active'].replace(' {{date}}', ''));
     await expectNoAxeViolations(page, 'admin-reset-link-dialog');
 
     await linkDialog.getByRole('button', { name: en['admin.reset.link.copy'], exact: true }).click();
