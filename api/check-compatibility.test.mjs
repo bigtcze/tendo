@@ -52,20 +52,27 @@ function oasdiffBreaks(baseFile, revisionFile) {
 // - request parameters: `const` set or changed (waived by oasdiff);
 // - items of an array parameter: `pattern` and `const` set or changed, and
 //   bounds tightened or added (not reported by oasdiff);
-// - schemas using a shape outside these checks (parameterShapes and headerShapes
-//   below) are rejected as unsupported until the check supports them.
+// - any schema keyword outside the allowlists below (allowedKeywords) is rejected
+//   as unsupported until the check supports it.
 const upperBounds = ['maxLength', 'maximum', 'exclusiveMaximum', 'maxItems']
 const lowerBounds = ['minLength', 'minimum', 'exclusiveMinimum', 'minItems']
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-// Schema shapes the constraint checks do not model. Each one found on either side
-// of a parameter or response header is a break, so the gate fails until the
-// check supports it.
-const parameterShapes = ['oneOf', 'anyOf', 'allOf', 'properties', 'additionalProperties', 'multi-type']
-const headerShapes = ['properties', 'additionalProperties', 'maxProperties', 'minProperties']
-const unsupportedShapes = (where, schema, shapes) => shapes
-  .filter(shape => (shape === 'multi-type' ? Array.isArray(schema.type) && schema.type.filter(type => type !== 'null').length > 1 : schema[shape] !== undefined))
-  .map(shape => `${where}: unsupported schema shape (${shape}); extend check-compatibility before using it`)
+// Per-kind allowlists of the schema keywords the checks handle, applied to both
+// sides of a pair. Any other keyword, except an x- extension, is a break until
+// the check supports it. Annotations are not checked, so they are allowed. A
+// parameter's or items' type, format and enum changes are reported by oasdiff,
+// not by the custom checks, so they are listed here.
+const annotations = ['description', 'title', 'example', 'examples', 'default', 'deprecated']
+const bounds = [...upperBounds, ...lowerBounds]
+const itemsKeywords = [...annotations, 'type', 'format', 'enum', 'const', 'pattern', ...bounds]
+const headerKeywords = [...itemsKeywords, 'oneOf', 'anyOf', 'allOf', 'items']
+const allowedKeywords = { parameter: [...itemsKeywords, 'items'], items: itemsKeywords, header: headerKeywords, nested: headerKeywords }
+const unsupportedShapes = (where, kind, schema) => {
+  const found = Object.keys(schema).filter(key => !key.startsWith('x-') && !allowedKeywords[kind].includes(key))
+  if ((kind === 'parameter' || kind === 'items') && Array.isArray(schema.type) && schema.type.filter(type => type !== 'null').length > 1) found.push('multi-type')
+  return found.map(keyword => `${where}: unsupported schema shape (${keyword}); extend check-compatibility before using it`)
+}
 
 // constraintBreaks returns one line per break on one schema pair. Removing a
 // pattern or const, or widening a bound, is not a break for parameters or items.
@@ -73,8 +80,7 @@ const unsupportedShapes = (where, schema, shapes) => shapes
 // format is reported, including a removed one.
 function constraintBreaks({ where, kind, base, cur }) {
   if (kind === 'removed') return [`${where}: removed on the response`]
-  const shapes = kind === 'parameter' || kind === 'items' ? parameterShapes : headerShapes
-  const breaks = [base, cur].flatMap(schema => unsupportedShapes(where, schema, shapes))
+  const breaks = [base, cur].flatMap(schema => unsupportedShapes(where, kind, schema))
   if (kind === 'header' || kind === 'nested') {
     for (const keyword of ['pattern', 'const', 'format']) {
       if (base[keyword] !== undefined && !same(cur[keyword], base[keyword])) breaks.push(`${where}: ${keyword} changed`)
@@ -265,6 +271,7 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'parameter query id items: minLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.minLength = 40 },
     'parameter query cursor: const changed': doc => { doc.components.parameters.Cursor.schema.const = 'x' },
     'parameter query cursor: unsupported schema shape (oneOf)': doc => { doc.components.parameters.Cursor.schema.oneOf = [{ type: 'string' }] },
+    'parameter query id items: unsupported schema shape (items)': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.items = { type: 'string' } },
     'request-parameter-max-decreased': doc => { doc.components.parameters.Limit.schema.maximum = 10 },
     'request-property-max-length-set': doc => { schemas(doc).CreateSubjectRequest.properties.name.maxLength = 10 },
     'request-body-additional-properties-narrowed': doc => { schemas(doc).McpTokenRequest.additionalProperties = false },
