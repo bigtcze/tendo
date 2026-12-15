@@ -8,6 +8,19 @@ export function useScreenTransitions() {
 }
 
 /**
+ * A screen's own link is an in-app move: it marks the transition before it navigates, so the screen it opens takes
+ * focus like every other move. Outside the app shell there is no transition to mark.
+ */
+export function markScreenTransition(transitioned: RefObject<boolean> | null) {
+  if (transitioned) transitioned.current = true;
+}
+
+export function useMarkScreenTransition() {
+  const transitioned = useContext(ScreenTransitionContext);
+  return () => markScreenTransition(transitioned);
+}
+
+/**
  * The title of the centred sign-in family (login, reset link, OIDC continue, AI app consent). Balanced lines keep a
  * wrapped title from leaving one word alone on its last line (#459).
  */

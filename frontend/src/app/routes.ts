@@ -65,10 +65,21 @@ const isPlainKind = (id: string | undefined): id is PlainKind => (PLAIN_KINDS as
  * Identifiers are gated on the raw address segment, not the decoded one the matcher returns: an encoded identifier
  * (`%30…`) is not the identifier the address names, so it is not a page, exactly as before the router.
  */
+/**
+ * An encoded address is never a page: the matcher decodes every segment, static ones too, so `/%70eople` would match
+ * a page the raw address never named. Its only meaning is an item id, and an encoded id is not the id the address
+ * shows, so `/items/<one encoded segment>` is an invalid item and anything else encoded is not a page.
+ */
+function encodedAddress(pathname: string): Route {
+  const isOneItemSegment = pathname.startsWith('/items/') && pathname.split('/').length === 3;
+  return isOneItemSegment ? { kind: 'invalidItem' } : { kind: 'notFound' };
+}
+
 export function routeForPath(pathname: string): Route {
   // Only `/items/` (an empty item segment) is an invalid item; any other trailing slash is not an address of a page.
   if (pathname === '/items/') return { kind: 'invalidItem' };
   if (pathname !== '/' && pathname.endsWith('/')) return { kind: 'notFound' };
+  if (pathname.includes('%')) return encodedAddress(pathname);
   const match = matchRoutes(APP_ROUTES, pathname)?.at(-1);
   const id = match?.route.id;
   // The raw text of the identifier segment: the matcher decodes parameters, so the gate reads the address as typed.

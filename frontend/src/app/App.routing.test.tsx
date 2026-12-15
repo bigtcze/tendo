@@ -185,10 +185,14 @@ describe('App route characterization', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'We couldn’t find that page.' })).toBeVisible();
     const signIn = screen.getByRole('link', { name: 'Sign in' });
     expect(signIn).toHaveAttribute('href', '/login');
+    const lengthBefore = window.history.length;
     await userEvent.click(signIn);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible();
+    // The in-app sign-in move takes focus on the login heading, as every other move does.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome back' })).toHaveFocus();
     expect(await screen.findByLabelText('Username')).toBeVisible();
     expect(window.location.pathname).toBe('/login');
+    // The move replaces the not-found entry: no history entry is added, so Back does not return to the unknown address.
+    expect(window.history.length).toBe(lengthBefore);
   });
 
   it('signed-in visitor at /people without household replaces URL with home', async () => {

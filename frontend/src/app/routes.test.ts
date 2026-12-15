@@ -21,6 +21,12 @@ describe('routeForPath', () => {
     ['/PEOPLE', { kind: 'notFound' }],
     ['/Items', { kind: 'notFound' }],
     [`/ITEMS/${householdId}`, { kind: 'notFound' }],
+    // The matcher decodes static segments too; an encoded address names no page, as the raw-path parser had it.
+    ['/%70eople', { kind: 'notFound' }],
+    ['/%69tems', { kind: 'notFound' }],
+    ['/%61dmin/households', { kind: 'notFound' }],
+    ['/admin/%68ouseholds', { kind: 'notFound' }],
+    [`/admin/accounts/${householdId}/ai%2Dapps`, { kind: 'notFound' }],
     // An encoded identifier is not the identifier the address shows: the gate reads the address as typed.
     [`/items/%30${householdId.slice(1)}`, { kind: 'invalidItem' }],
     // A UUID has no characters that encoding changes, so the plain form is the same address and stays an item.
