@@ -31,7 +31,7 @@ export function ConnectFrame({ heading, children }: { heading: ReactNode; childr
   </Layout>;
 }
 
-/** Link back to Home; `onHome` performs the move in the app, the href keeps it a real link for assistive tech. */
+/** Link back to Home; a plain click runs the caller's `onHome` move, the href keeps it a real link for assistive tech. */
 export function ConnectHomeLink({ onHome }: { onHome: () => void }) {
   const { t } = useI18n();
   return <NavLink
