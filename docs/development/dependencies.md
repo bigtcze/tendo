@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -14,7 +14,7 @@ Snapshot date: 2026-10-09 (Go module rows re-synchronized 2026-12-10, Go toolcha
 | golangci-lint | 2.15.0 | 2.15.0 | Current; GPL-3.0 developer/CI tool, not linked into Tendo; release archive SHA-256 verified against the release's `checksums.txt` |
 | actionlint, ShellCheck | 1.7.12, 0.12.0 | 1.7.12, 0.12.0 | Current; workflow lint, MIT and GPL-3.0 developer/CI tools, not linked into Tendo; release archive SHA-256 verified against the GitHub release asset digests |
 | oasdiff | 1.43.0 | 1.45.0 (published 2026-12-14; 1.44.0 and 1.45.0 are inside Renovate's three-day release age) | Apache-2.0 developer/CI tool for API compatibility, not linked into Tendo; `github:` backend, archive SHA-256 verified against the release's `checksums.txt` and asset digests |
-| mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | CI binary 2026.12.6; local minimum `min_version` 2026.11.0 | 2026.12.7 (published upstream 2026-12-12, not yet adopted; Renovate is holding it for stability days) | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
+| mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | CI binary 2026.12.7; local minimum `min_version` 2026.11.0 | 2026.12.9 (published upstream 2026-12-15, not yet adopted; 2026.12.8 and 2026.12.9 are inside Renovate's three-day release age) | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
 | oapi-codegen | v2.9.0 | v2.9.0 | Current; see migration notes below |
 | Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
 | Proxy smoke images | Caddy 2.11.9, Nginx 1.30.9 (stable), Traefik v3.7.16 | Caddy 2.11.9, Nginx 1.30.9, Traefik v3.7.22 (v3.8.2 latest) | Within supported lines; newer patches arrive through Renovate |
