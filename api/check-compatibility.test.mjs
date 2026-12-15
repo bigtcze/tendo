@@ -47,7 +47,8 @@ function oasdiffBreaks(baseFile, revisionFile) {
 //   lost or the enum lifted (not reported);
 // - nested response-header schemas (oneOf, anyOf and allOf branches and items,
 //   matched by index): a removed branch, a type the base did not allow or a
-//   dropped type, a bound loosened, and the header rules above (not reported);
+//   dropped type, a bound loosened, and the header rules above (oasdiff also
+//   reports nested nullability, so that overlap is harmless);
 // - request parameters: `const` set or changed (waived);
 // - items of an array parameter: `pattern` and `const` set or changed, and
 //   bounds tightened or added (not reported).
@@ -243,6 +244,8 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'header X-Request-ID: pattern changed': doc => { delete doc.components.headers.RequestId.schema.pattern },
     'header Retry-After oneOf[1]: pattern changed': doc => { findOp(doc, 'startOidc').responses['429'].headers['Retry-After'].schema.oneOf[1].pattern = '^[0-9]{2}$' },
     'header Set-Cookie items: type may now be integer': doc => { findOp(doc, 'completeOidcCallback').responses['303'].headers['Set-Cookie'].schema.items = { type: 'integer' } },
+    'header Retry-After oneOf[0]: minimum loosened': doc => { findOp(doc, 'startOidc').responses['429'].headers['Retry-After'].schema.oneOf[0].minimum = -5 },
+    'header Retry-After oneOf[1]: removed on the response': doc => { findOp(doc, 'startOidc').responses['429'].headers['Retry-After'].schema.oneOf.splice(1, 1) },
     'response 200 header Cache-Control: const changed': doc => { findOp(doc, 'getItem').responses['200'].headers['Cache-Control'] = { schema: { type: 'string', const: 'private' } } },
     'parameter query id items: pattern changed': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.pattern = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     'parameter query id items: maxLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.maxLength = 3 },
@@ -281,6 +284,7 @@ test('the compatibility checks do not report harmless or additive edits', async 
   const listSubjects = Object.values(edited.paths).map(pathItem => pathItem.get).find(get => get?.operationId === 'listSubjects')
   delete listSubjects.parameters.find(parameter => parameter.name === 'id').schema.items.pattern
   edited.components.parameters.Limit.schema.maximum = 500
+  edited.paths['/api/v1/auth/oidc/start'].post.responses['429'].headers['Retry-After'].schema.oneOf[0].maximum = 1000
   const file = path.join(scratch, 'harmless.yaml')
   await writeFile(file, stringify(edited))
   assert.deepEqual(compatibilityBreaks(contractFile, current, file, edited), [])
