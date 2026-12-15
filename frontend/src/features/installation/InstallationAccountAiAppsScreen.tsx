@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/button';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
-import { type MessageKey, type Translate } from '../../i18n';
+import type { Translate, PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import type { AccountAiApps } from './aiAppsApi';
@@ -20,21 +20,21 @@ import {
 } from './useAccountAiApps';
 import type { VersionedFormState } from './useVersionedForm';
 
-const SWITCHES: { value: AccountSwitch; label: MessageKey; hint?: MessageKey }[] = [
+const SWITCHES: { value: AccountSwitch; label: PlainKey; hint?: PlainKey }[] = [
   { value: 'default', label: 'accountAiApps.use.default', hint: 'accountAiApps.use.defaultHint' },
   { value: 'on', label: 'accountAiApps.use.on' },
   { value: 'off', label: 'accountAiApps.use.off', hint: 'accountAiApps.use.offHint' },
 ];
-const MAXIMUMS: { value: AccountMaximum; label: MessageKey; hint?: MessageKey }[] = [
+const MAXIMUMS: { value: AccountMaximum; label: PlainKey; hint?: PlainKey }[] = [
   { value: 'default', label: 'accountAiApps.max.default', hint: 'accountAiApps.max.defaultHint' },
   { value: 'read', label: 'aiApps.access.read', hint: 'aiApps.access.readHint' },
   { value: 'write', label: 'aiApps.access.write', hint: 'aiApps.access.writeHint' },
   { value: 'both', label: 'accountAiApps.max.both' },
 ];
-const NOW: Record<ReturnType<typeof accessWord>, MessageKey> = {
+const NOW: Record<ReturnType<typeof accessWord>, PlainKey> = {
   none: 'accountAiApps.now.none', read: 'accountAiApps.now.read', write: 'accountAiApps.now.write', both: 'accountAiApps.now.both',
 };
-const OWN: Record<ReturnType<typeof accessWord>, MessageKey> = {
+const OWN: Record<ReturnType<typeof accessWord>, PlainKey> = {
   none: 'accountAiApps.own.off', read: 'accountAiApps.own.read', write: 'accountAiApps.own.write', both: 'accountAiApps.own.both',
 };
 
@@ -187,7 +187,7 @@ function RadioChoice<V extends string>({ name, legend, hint, options, chosen, di
   name: string;
   legend: string;
   hint?: string;
-  options: { value: V; label: MessageKey; hint?: MessageKey }[];
+  options: { value: V; label: PlainKey; hint?: PlainKey }[];
   chosen: V;
   disabled: boolean;
   onChoose: (value: V) => void;

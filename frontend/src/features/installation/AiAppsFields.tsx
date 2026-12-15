@@ -1,11 +1,11 @@
 import { useId, type RefObject } from 'react';
 import { Notice } from '../../components/ui/notice';
 import { Switch } from '../../components/ui/switch';
-import type { MessageKey, Translate } from '../../i18n';
+import type { Translate, PlainKey } from '../../i18n';
 import type { AiAppsAccess } from './aiAppsApi';
 import type { VersionedOutcome } from './useVersionedForm';
 
-const ACCESS: { scope: AiAppsAccess; label: MessageKey; hint: MessageKey }[] = [
+const ACCESS: { scope: AiAppsAccess; label: PlainKey; hint: PlainKey }[] = [
   { scope: 'tendo:read', label: 'aiApps.access.read', hint: 'aiApps.access.readHint' },
   { scope: 'tendo:write', label: 'aiApps.access.write', hint: 'aiApps.access.writeHint' },
 ];

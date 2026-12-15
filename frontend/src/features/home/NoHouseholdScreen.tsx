@@ -3,11 +3,11 @@ import { Heading } from '../../app/Heading';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Notice } from '../../components/ui/notice';
-import { type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { useDiscardAccount, type DiscardFailure } from '../auth/useDiscardAccount';
 
-const failureKeys: Record<Exclude<DiscardFailure, null>, MessageKey> = {
+const failureKeys: Record<Exclude<DiscardFailure, null>, PlainKey> = {
   notDiscardable: 'home.noHousehold.discard.notPossible',
   disabled: 'home.noHousehold.discard.disabled',
   rateLimited: 'home.noHousehold.discard.rateLimited',

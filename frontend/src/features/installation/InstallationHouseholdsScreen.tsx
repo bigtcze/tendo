@@ -64,7 +64,7 @@ export function InstallationHouseholdsScreen({ login, viewerId, notice, onNotice
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       <AdminSectionSwitcher current="households" />
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
-        {shown ? <Notice tone={shown.tone === 'success' ? 'success' : 'neutral'} role={null}>{translateKey(t, shown.key, shown.params)}</Notice> : null}
+        {shown ? <Notice tone={shown.tone === 'success' ? 'success' : 'neutral'} role={null}>{translateKey(t, shown)}</Notice> : null}
       </div>
       {list.state === 'loading' ? <ListSkeleton label={t('install.loading')} /> : null}
       {/* A household list is never missing; an unexpected 404 still gets the message that can be retried. */}

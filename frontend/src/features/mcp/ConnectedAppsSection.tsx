@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/button';
 import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { LoadError } from '../../components/ui/load-error';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
-import { type MessageKey } from '../../i18n';
+import { type PlainKey, translateKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/cn';
 import { ConnectedAppRow, OWN_VOICE, type ConnectedAppsVoice } from './ConnectedAppRow';
@@ -15,7 +15,7 @@ import { useConnectedApps, type ConnectedApps } from './useConnectedApps';
 const HEADING_ID = 'account-connected-apps-heading';
 
 /** What a refusal that kept the dialog open says; only an administrator's disconnect is ever `rejected`. */
-export const DIALOG_ERRORS: Record<DialogError, MessageKey> = {
+export const DIALOG_ERRORS: Record<DialogError, PlainKey> = {
   rateLimited: 'connectedApps.error.rateLimited',
   unavailable: 'connectedApps.error.action',
   rejected: 'connectedApps.error.rejected',
@@ -59,7 +59,7 @@ export function ConnectedAppsSection({ onSignedOut, pageHeadingRef }: {
       <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1} className="text-h2 text-ink outline-none">{t('connectedApps.title')}</h2>
       <p className="mt-1 max-w-prose text-small text-muted">{t('connectedApps.body')}</p>
     </> : null}
-    <NoticeRegion className="mt-4 empty:mt-0 [overflow-wrap:anywhere]" message={disconnect.notice ? t(disconnect.notice.key, { client: disconnect.notice.client ?? '' }) : ''} />
+    <NoticeRegion className="mt-4 empty:mt-0 [overflow-wrap:anywhere]" message={disconnect.notice ? translateKey(t, disconnect.notice) : ''} />
     {visible ? <ConnectedAppsList apps={apps} listRef={listRef} disconnect={disconnect} voice={OWN_VOICE} /> : null}
     <DisconnectDialog disconnect={disconnect} voice={OWN_VOICE} />
   </section>;
@@ -122,7 +122,7 @@ export function DisconnectDialog({ disconnect, voice }: { disconnect: AppDisconn
     triggerRef={triggerRef}
   >
     <div className="space-y-4">
-      <p className="max-w-prose text-body text-ink [overflow-wrap:anywhere]">{t(voice.dialogBody, { client })}</p>
+      <p className="max-w-prose text-body text-ink [overflow-wrap:anywhere]">{translateKey(t, { key: voice.dialogBody, params: { client } })}</p>
       {dialogError ? <Notice tone="error">
         {t(DIALOG_ERRORS[dialogError])}
       </Notice> : null}

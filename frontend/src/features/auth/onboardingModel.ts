@@ -1,4 +1,4 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import type { SetupField } from './sessionApi';
 
 /** Fields that can be empty on submit. `timezone` always has a value (the detected or chosen zone), so it has no empty error. */
@@ -20,20 +20,20 @@ export const fieldIds: Record<FocusTarget, string> = {
   timezone: 'onboarding-timezone',
 };
 
-const fieldErrorKeys: Record<SetupField, MessageKey> = {
+const fieldErrorKeys: Record<SetupField, PlainKey> = {
   householdName: 'onboarding.error.householdName',
   login: 'onboarding.error.login',
   password: 'onboarding.error.password',
   timezone: 'onboarding.error.timezone',
 };
 
-const emptyFieldKeys: Record<EmptyField, MessageKey> = {
+const emptyFieldKeys: Record<EmptyField, PlainKey> = {
   householdName: 'onboarding.error.householdNameEmpty',
   login: 'onboarding.error.loginEmpty',
   password: 'onboarding.error.passwordEmpty',
 };
 
-export function errorKey(error: FormError): MessageKey {
+export function errorKey(error: FormError): PlainKey {
   switch (error.kind) {
     case 'setupCode': return 'onboarding.error.setupCode';
     case 'field': return fieldErrorKeys[error.field];

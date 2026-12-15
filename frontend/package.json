@@ -14,7 +14,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
-    "i18n:check": "i18next-cli lint && i18next-cli status en && i18next-cli status cs",
+    "i18n:check": "i18next-cli lint && i18next-cli status en && i18next-cli status cs && i18next-cli types --ci",
     "check": "npm run lint && npm run typecheck && npm run i18n:check && npm run test && npm run build"
   },
   "dependencies": {

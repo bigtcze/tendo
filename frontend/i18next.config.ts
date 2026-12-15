@@ -15,6 +15,11 @@ export default defineConfig({
     sort: false,
     functions: ['t'],
   },
+  types: {
+    input: ['src/i18n/locales/en.json'],
+    output: 'src/i18n/i18next.d.ts',
+    resourcesFile: 'src/i18n/resources.d.ts',
+  },
   lint: {
     // Cross-locale placeholder check: every catalog value must use the same {{variables}} as English, per plural group.
     checkTranslationPlaceholders: 'error',

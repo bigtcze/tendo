@@ -1,10 +1,10 @@
 import { SegmentedGroup, SegmentedOption } from '../components/ui/segmented';
-import { type MessageKey } from '../i18n';
+import type { PlainKey } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { THEME_PREFERENCES, type ThemePreference } from './theme';
 import { useThemePreference } from './useThemePreference';
 
-const labelKeys: Record<ThemePreference, MessageKey> = {
+const labelKeys: Record<ThemePreference, PlainKey> = {
   system: 'account.appearance.system',
   light: 'account.appearance.light',
   dark: 'account.appearance.dark',

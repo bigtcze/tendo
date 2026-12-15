@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import {
   cancelOidcPending, confirmOidcPendingLink, createOidcPendingAccount,
   type OidcInvitationOutcome,
@@ -12,7 +12,7 @@ export type ContinueFailure = 'invalid' | 'rateLimited' | 'unavailable' | 'confl
 export type ContinueAction = 'create' | 'link' | 'cancel' | null;
 
 type Callbacks = {
-  signedIn: (session: Session, notice: MessageKey | null) => void;
+  signedIn: (session: Session, notice: PlainKey | null) => void;
   expired: () => void;
   cancelled: () => void;
 };
@@ -21,7 +21,7 @@ type Callbacks = {
  * One notice at most, matching the callback's `#oidcNotice`: invitation trouble first, then the
  * "email wasn't saved" note, then the confirmation that a carried invitation was used.
  */
-function signedInNotice(invitation: OidcInvitationOutcome, emailSaved: boolean): MessageKey | null {
+function signedInNotice(invitation: OidcInvitationOutcome, emailSaved: boolean): PlainKey | null {
   if (invitation === 'invalid') return 'home.notice.invitationInvalid';
   if (!emailSaved) return 'oidc.continue.emailNotSaved';
   return invitation === 'accepted' ? 'home.notice.invitationAccepted' : null;

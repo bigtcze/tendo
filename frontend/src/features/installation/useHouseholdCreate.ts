@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { idempotencyKey } from '../../lib/idempotencyKey';
 import { codePointLength } from '../../lib/textLength';
 import { detectTimezone, timezoneOptions } from '../auth/onboardingModel';
@@ -15,7 +15,7 @@ export const NAME_MAX = 100;
 
 /** Why the dialog is still open after the server answered: a field it refused, or a failure with nothing to point at. */
 export type CreateFailure =
-  | { kind: 'field'; field: AdminHouseholdField; message: MessageKey }
+  | { kind: 'field'; field: AdminHouseholdField; message: PlainKey }
   | { kind: 'error' };
 
 type Outcomes = {
@@ -28,7 +28,7 @@ type Outcomes = {
 };
 
 /** Every refusal the server can name a field for, said in the reader's language. */
-const refusalMessages: Record<AdminHouseholdCode, MessageKey> = {
+const refusalMessages: Record<AdminHouseholdCode, PlainKey> = {
   invalid_length: 'install.create.name.length',
   invalid_characters: 'install.create.name.characters',
   invalid_iana_timezone: 'install.create.timezone.invalid',
@@ -36,7 +36,7 @@ const refusalMessages: Record<AdminHouseholdCode, MessageKey> = {
 };
 
 /** The trimmed name the client will send, or the one thing the reader has to fix before it can be sent. */
-function localNameProblem(trimmed: string): MessageKey | null {
+function localNameProblem(trimmed: string): PlainKey | null {
   const length = codePointLength(trimmed);
   if (length === 0) return 'install.create.name.empty';
   if (length > NAME_MAX) return 'install.create.name.long';

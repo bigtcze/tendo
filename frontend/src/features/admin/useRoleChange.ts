@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MessageKey } from '../../i18n';
+import type { KeyedMessage } from '../../i18n';
 import type { AccountRole } from './adminApi';
 
 export type NoticeTone = 'neutral' | 'success';
-export type NoticeSpec = { key: MessageKey; params?: Record<string, string>; tone: NoticeTone };
+export type NoticeSpec = KeyedMessage & { tone: NoticeTone };
 
 /** What a role change and a removal need to know about one membership row, in both Admin centers. */
 export type MemberTarget = { userId: string; login: string; role: AccountRole };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import type { Notice } from './HomeOverview';
 import { getSubject } from '../subjects/subjectsApi';
 import type { Member } from '../members/membersApi';
@@ -27,7 +27,7 @@ export function useItemDetail({ householdId, itemId, onSignedOut, loads, history
   const [subjectName, setSubjectName] = useState('');
   const [subjectOverride, setSubjectOverride] = useState<string | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
-  const [notice, setNotice] = useState<MessageKey | null>(null);
+  const [notice, setNotice] = useState<PlainKey | null>(null);
   const [completionNotice, setCompletionNotice] = useState<Notice | null>(null);
   const [stale, setStale] = useState(false);
   const [undoArchive, setUndoArchive] = useState(false);
@@ -73,7 +73,7 @@ export function useItemDetail({ householdId, itemId, onSignedOut, loads, history
   /** Shows a subject name that wins over the one loaded with the item, until the next load. */
   function showSubject(name: string) { setSubjectName(name); setSubjectOverride(name); }
   /** A notice that takes focus once it renders. */
-  function announce(next: MessageKey) { setNotice(next); focusAfterMutationRef.current = true; }
+  function announce(next: PlainKey) { setNotice(next); focusAfterMutationRef.current = true; }
 
   return {
     state, item, subjectName, subjectOverride, members, notice, completionNotice, stale, undoArchive, editing, editLoading, focusAfterMutationRef,

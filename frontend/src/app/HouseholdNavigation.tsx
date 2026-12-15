@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useRef, useState } from 'react';
-import { type MessageKey } from '../i18n';
+import type { PlainKey } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { NavIcon, type NavIconRoute } from './NavIcons';
 import { NavLink } from './NavLink';
@@ -43,10 +43,10 @@ type LinkSpec = {
   run: keyof NavigationActions;
   href: string;
   icon: NavIconRoute;
-  label: MessageKey;
-  compactLabel?: MessageKey;
+  label: PlainKey;
+  compactLabel?: PlainKey;
   /** Accessible name; always the full destination, never the compact phone label alone (WCAG 2.5.3). */
-  name: MessageKey;
+  name: PlainKey;
 };
 
 const HOME: LinkSpec = { key: 'home', run: 'home', href: '/', icon: 'home', label: 'nav.home', name: 'nav.home' };

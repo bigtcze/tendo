@@ -2,9 +2,9 @@ import type { MutableRefObject } from 'react';
 import { Button } from '../../components/ui/button';
 import { BUSY_LOOK } from '../../app/ActionMenu';
 import { type Notice, type TransferProblem } from './subjectsModel';
-import type { MessageKey, Translate } from '../../i18n';
+import type { Translate, PlainKey } from '../../i18n';
 
-const transferProblemKeys: Record<TransferProblem, MessageKey> = {
+const transferProblemKeys: Record<TransferProblem, PlainKey> = {
   changed: 'subjects.transfer.error.changed',
   stale: 'subjects.transfer.error.stale',
   notEligible: 'subjects.transfer.error.notEligible',

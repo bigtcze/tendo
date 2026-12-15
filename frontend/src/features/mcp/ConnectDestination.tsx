@@ -1,7 +1,16 @@
-import { type MessageKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { Fill } from './ConnectFrame';
-import { describeRedirect } from './connectApi';
+import { describeRedirect, type RedirectDescription } from './connectApi';
+
+/** One sentence per destination kind, each with the values its own catalog text names. */
+function DestinationSentence({ destination }: { destination: RedirectDescription }) {
+  switch (destination.kind) {
+    case 'web': return <Fill id="connect.destination.web" values={{ host: destination.host }} />;
+    case 'loopback': return <Fill id="connect.destination.loopback" values={{ host: destination.host }} />;
+    case 'scheme': return <Fill id="connect.destination.scheme" values={{ scheme: destination.scheme }} />;
+    case 'unknown': return <Fill id="connect.destination.unknown" />;
+  }
+}
 
 /**
  * Where the browser will go after the decision. The host is shown exactly as the app registered it (punycode, never
@@ -11,17 +20,8 @@ import { describeRedirect } from './connectApi';
 export function ConnectDestination({ redirectUri, allowNote = true }: { redirectUri: string; allowNote?: boolean }) {
   const { t } = useTranslation();
   const destination = describeRedirect(redirectUri);
-  const text: Record<typeof destination.kind, MessageKey> = {
-    web: 'connect.destination.web',
-    loopback: 'connect.destination.loopback',
-    scheme: 'connect.destination.scheme',
-    unknown: 'connect.destination.unknown',
-  };
-  const values: Record<string, string> = destination.kind === 'web' || destination.kind === 'loopback'
-    ? { host: destination.host }
-    : destination.kind === 'scheme' ? { scheme: destination.scheme } : {};
   return <div className="space-y-2">
-    <p className="text-body text-ink [overflow-wrap:anywhere]"><Fill id={text[destination.kind]} values={values} /></p>
+    <p className="text-body text-ink [overflow-wrap:anywhere]"><DestinationSentence destination={destination} /></p>
     {destination.kind === 'scheme' && allowNote ? <p className="text-small text-muted">{t('connect.destination.schemeNote')}</p> : null}
   </div>;
 }

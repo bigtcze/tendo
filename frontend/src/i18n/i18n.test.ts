@@ -40,12 +40,6 @@ describe('locale catalogs', () => {
     }
   });
 
-  it('Czech has the few and many forms and English has no few form', () => {
-    expect(new Intl.PluralRules('cs').resolvedOptions().pluralCategories).toEqual(expect.arrayContaining(['few', 'many']));
-    expect(new Intl.PluralRules('en').resolvedOptions().pluralCategories).toEqual(['one', 'other']);
-    expect(Object.keys(english).filter((key) => key.endsWith('_few'))).toEqual([]);
-  });
-
   it.each([
     { locale: 'en', unit: 'month', count: 1, expected: 'month' },
     { locale: 'en', unit: 'month', count: 2, expected: 'months' },

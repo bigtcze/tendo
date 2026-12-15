@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/button';
-import { type MessageKey } from '../../i18n';
+import { type PlainKey, translateKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { browserNavigation, startOidc, type StartResult } from '../auth/oidcApi';
 import { useOidcProviderStatus } from '../auth/useOidcProviderStatus';
@@ -8,13 +8,12 @@ import { clearConnectEntry } from '../mcp/connectEntry';
 
 type StartFailure = Exclude<StartResult['kind'], 'redirect'>;
 
-const failureKeys: Record<StartFailure, MessageKey> = {
+const failureKeys: Record<Exclude<StartFailure, 'providerUnavailable'>, PlainKey> = {
   invalidInvitation: 'invite.error.invalid',
   unauthenticated: 'oidc.start.unavailable',
   alreadySignedIn: 'oidc.start.unavailable',
   disabled: 'oidc.start.disabled',
   rateLimited: 'oidc.start.rateLimited',
-  providerUnavailable: 'oidc.start.providerUnavailable',
   unavailable: 'oidc.start.unavailable',
 };
 
@@ -78,7 +77,7 @@ export function InviteProviderSignIn({ token, disabled }: { token: string; disab
       <div id="invite-oidc-error" role="alert" className="empty:contents">
         {failure ? (
           <div className="mt-3 rounded-xl border border-danger bg-danger-bg px-4 py-3 text-small text-danger">
-            {t(failureKeys[failure], { provider: status.provider })}
+            {failure === 'providerUnavailable' ? translateKey(t, { key: 'oidc.start.providerUnavailable', params: { provider: status.provider } }) : t(failureKeys[failure])}
           </div>
         ) : null}
       </div>

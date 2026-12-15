@@ -1,4 +1,4 @@
-import type { MessageKey } from '../i18n';
+import type { PlainKey } from '../i18n';
 import { LOGIN_PATH } from './routes';
 
 /** The callback lands on `/login#oidc=continue` when the provider sign-in needs one more step. */
@@ -11,13 +11,13 @@ export function isOidcContinueFragment(pathname: string, hash: string): boolean 
 const invitationNotices = {
   invitation_accepted: 'home.notice.invitationAccepted',
   invitation_invalid: 'home.notice.invitationInvalid',
-} as const satisfies Record<string, MessageKey>;
+} as const satisfies Record<string, PlainKey>;
 
 /**
  * The signed-in callback lands on `/#oidcNotice=...` after using a carried invitation.
  * The fragment is written by the server from a fixed set, so unknown values are ignored.
  */
-export function oidcNoticeFromFragment(pathname: string, hash: string): MessageKey | null {
+export function oidcNoticeFromFragment(pathname: string, hash: string): PlainKey | null {
   if (pathname !== '/') return null;
   const match = /^#oidcNotice=(invitation_accepted|invitation_invalid)$/.exec(hash);
   if (!match) return null;

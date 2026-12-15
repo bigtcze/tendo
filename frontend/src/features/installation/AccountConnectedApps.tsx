@@ -4,6 +4,7 @@ import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice, NoticeRegion } from '../../components/ui/notice';
 import { useTranslation } from 'react-i18next';
+import { translateKey } from '../../i18n';
 import type { ConnectedAppsVoice } from '../mcp/ConnectedAppRow';
 import { ConnectedAppsList, DIALOG_ERRORS, DisconnectDialog, useFocusAfterRemoval } from '../mcp/ConnectedAppsSection';
 import { accountGrants, revokeAllAccountMcpGrants } from '../mcp/mcpGrantsApi';
@@ -56,7 +57,7 @@ export function AccountConnectedApps({ userId, onSignedOut, onForbidden, onGone 
       </Button> : null}
     </div>
     <NoticeRegion className="mt-4 empty:mt-0 [overflow-wrap:anywhere]"
-      message={disconnect.notice ? t(disconnect.notice.key, { client: disconnect.notice.client ?? '' }) : ''} />
+      message={disconnect.notice ? translateKey(t, disconnect.notice) : ''} />
     {apps.state === 'loading' ? <LoadingLine className="mt-4">{t('accountApps.loading')}</LoadingLine> : null}
     {empty ? <p className="mt-4 max-w-prose text-body text-muted">{t('accountApps.empty')}</p> : null}
     {apps.state === 'loading' || empty

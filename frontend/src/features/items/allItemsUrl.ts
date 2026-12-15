@@ -1,11 +1,11 @@
 import type { AllItemsFilters, AllItemsStatus, ItemSummary } from './itemsApi';
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 
 /** The All items view state that lives in the URL: filters, status and the current page cursor. */
 export type Context = AllItemsFilters & { status: AllItemsStatus; cursor?: string };
 
 export const statuses: AllItemsStatus[] = ['active', 'needs', 'inProgress', 'waiting', 'upcoming', 'paused', 'done', 'archived'];
-export const statusKeys: Record<AllItemsStatus, MessageKey> = {
+export const statusKeys: Record<AllItemsStatus, PlainKey> = {
   active: 'allItems.status.active', needs: 'items.group.needs', inProgress: 'items.group.inProgress',
   waiting: 'items.group.waiting', upcoming: 'items.group.upcoming', paused: 'items.group.paused',
   done: 'itemDetail.state.done', archived: 'allItems.status.archived',

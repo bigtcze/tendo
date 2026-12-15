@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { fetchSession } from '../features/auth/sessionApi';
 import type { useAppNavigation } from './useAppNavigation';
 import type { useAppSession } from './useAppSession';
-import type { NoticeMessage } from './notices';
+import type { HomeNotice } from './useHomeNotice';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { ItemDetailScreen } from '../features/items/ItemDetailScreen';
 import { AllItemsScreen } from '../features/items/AllItemsScreen';
@@ -31,7 +31,7 @@ export type Props = {
   inviteToken: string | null;
   allItemsVisit: number;
   transitioned: { current: boolean };
-  homeNotice: NoticeMessage | null;
+  homeNotice: HomeNotice | null;
   onDismissNotice: () => void;
   onContinuePending: () => void;
   navigation: ReturnType<typeof useAppNavigation>;

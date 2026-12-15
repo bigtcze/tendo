@@ -4,13 +4,12 @@ import { Dialog, DialogActions } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Notice } from '../../components/ui/notice';
-import { type MessageKey } from '../../i18n';
+import { type PlainKey, translateKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import type { AccountDeletion, DeletionFailure } from './useAccountDeletion';
 
 /** The sentence a refusal that changed nothing says, under the consequences and in the dialog's quiet voice. */
-const FAILURES: Record<Exclude<DeletionFailure['kind'], 'mismatch'>, MessageKey> = {
-  lastAdmin: 'install.accounts.delete.error.lastAdmin',
+const FAILURES: Record<Exclude<DeletionFailure['kind'], 'mismatch' | 'lastAdmin'>, PlainKey> = {
   lastInstanceAdmin: 'install.accounts.delete.error.lastInstanceAdmin',
   self: 'install.accounts.delete.error.self',
   rejected: 'install.accounts.delete.error.rejected',
@@ -96,7 +95,7 @@ export function DeleteAccountDialog({ deletion }: { deletion: AccountDeletion })
       {sentence
         ? <Notice tone={sentence === 'error' ? 'error' : 'neutral'} role={null} className="mt-4 min-w-0 break-words">
           <span ref={refusalRef} tabIndex={-1} data-delete-refusal className="block min-w-0 break-words outline-none">
-            {t(FAILURES[sentence], { login })}
+            {sentence === 'lastAdmin' ? translateKey(t, { key: 'install.accounts.delete.error.lastAdmin', params: { login } }) : t(FAILURES[sentence])}
           </span>
         </Notice>
         : null}

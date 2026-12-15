@@ -2,7 +2,7 @@ import { useLocation } from 'react-router';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import { OidcContinueScreen } from '../features/auth/OidcContinueScreen';
 import { OnboardingScreen } from '../features/auth/OnboardingScreen';
-import { type MessageKey, type Translate } from '../i18n';
+import type { Translate, PlainKey } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { ErrorScreen, LoadingScreen, NotFoundScreen } from './StatusScreens';
 import { Layout } from './Layout';
@@ -18,7 +18,7 @@ import type { ConnectOutcome } from './useConnectVisit';
 export type Props = {
   state: BootState;
   retry: () => void;
-  signedIn: (session: Session, notice?: MessageKey | null) => void;
+  signedIn: (session: Session, notice?: PlainKey | null) => void;
   signedOut: () => void;
   accountReadyNotice: boolean;
   oidcOutcome: OidcErrorCode | null;
@@ -37,7 +37,7 @@ function connectUnusable(props: Props, route: Route): boolean {
   return route.kind === 'connect' && !props.oidcContinue && props.connectOutcome.kind !== 'request';
 }
 
-function connectProblemMessage(outcome: ConnectOutcome): MessageKey {
+function connectProblemMessage(outcome: ConnectOutcome): PlainKey {
   if (outcome.kind === 'error') return connectProblemKey(outcome.code);
   return 'connect.problem.request';
 }

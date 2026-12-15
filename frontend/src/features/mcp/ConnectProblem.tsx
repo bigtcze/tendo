@@ -1,11 +1,11 @@
 import { Heading } from '../../app/Heading';
 import { Button } from '../../components/ui/button';
-import { type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { ConnectFrame, ConnectHomeLink, HEADING_CLASS } from './ConnectFrame';
 import type { ConnectErrorCode } from './connectEntry';
 
-const PROBLEM_KEY: Record<ConnectErrorCode, MessageKey> = {
+const PROBLEM_KEY: Record<ConnectErrorCode, PlainKey> = {
   invalid_client: 'connect.problem.invalid_client',
   invalid_redirect_uri: 'connect.problem.invalid_client',
   temporarily_unavailable: 'connect.problem.temporarily_unavailable',
@@ -17,7 +17,7 @@ const PROBLEM_KEY: Record<ConnectErrorCode, MessageKey> = {
 };
 
 /** The message for an error the app's link carried. The code itself never reaches the screen. */
-export function connectProblemKey(code: ConnectErrorCode): MessageKey {
+export function connectProblemKey(code: ConnectErrorCode): PlainKey {
   return PROBLEM_KEY[code];
 }
 
@@ -26,7 +26,7 @@ export function connectProblemKey(code: ConnectErrorCode): MessageKey {
  * second try can help (a failed load), never for a request that is already gone.
  */
 export function ConnectProblem({ messageKey, onHome, onRetry }: {
-  messageKey: MessageKey;
+  messageKey: PlainKey;
   onHome: () => void;
   onRetry?: () => void;
 }) {

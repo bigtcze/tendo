@@ -102,7 +102,7 @@ export function InstallationHouseholdScreen({
       </Heading>
       {/* The one live host, right under the heading, exactly as the household Admin center keeps it. */}
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
-        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null}>{translateKey(t, notice.key, notice.params)}</Notice> : null}
+        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null}>{translateKey(t, notice)}</Notice> : null}
       </div>
       <AdminSectionSwitcher current="households" />
       <NavLink href="/admin/households" onNavigate={onBack} {...BACK_LINK_LOOK}>{t('install.household.back')}</NavLink>

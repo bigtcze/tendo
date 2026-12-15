@@ -90,7 +90,7 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       {/* The one live host, exactly where the other installation screens keep it. */}
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
-        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null} className="min-w-0 break-words">{translateKey(t, notice.key, notice.params)}</Notice> : null}
+        {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null} className="min-w-0 break-words">{translateKey(t, notice)}</Notice> : null}
       </div>
       <AdminSectionSwitcher current="accounts" />
       {list.state === 'forbidden'

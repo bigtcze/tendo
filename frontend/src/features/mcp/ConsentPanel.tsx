@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Button } from '../../components/ui/button';
 import { Notice } from '../../components/ui/notice';
-import { type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import type { Session } from '../auth/sessionApi';
 import { ConnectDestination } from './ConnectDestination';
@@ -13,13 +13,13 @@ const HINT_ID = 'connect-allow-hint';
 const GRANTED_ID = 'connect-scopes-granted';
 const WITHHELD_ID = 'connect-scopes-withheld';
 type Scope = McpAuthorizationRequest['scopes'][number];
-const SCOPE_TEXT: Record<Scope, MessageKey> = {
+const SCOPE_TEXT: Record<Scope, PlainKey> = {
   'tendo:read': 'connect.scope.read',
   'tendo:write': 'connect.scope.write',
 };
 
 /** A sentence and the scopes it introduces, named by that sentence for assistive tech. */
-export function ScopeList({ id, intro, scopes, muted = false }: { id: string; intro: MessageKey; scopes: Scope[]; muted?: boolean }) {
+export function ScopeList({ id, intro, scopes, muted = false }: { id: string; intro: PlainKey; scopes: Scope[]; muted?: boolean }) {
   const { t } = useTranslation();
   const tone = muted ? 'text-muted' : 'text-ink';
   return <div className="space-y-2">

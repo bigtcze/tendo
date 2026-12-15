@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import type { VersionedRead, VersionedSave } from './aiAppsApi';
 
 /** `error` is worth a retry; `refused` is an answer a retry would only repeat; `notFound` is a target that is gone. */
 export type VersionedFormState = 'loading' | 'ready' | 'forbidden' | 'notFound' | 'error' | 'refused';
 /** What the last save said; `error` outcomes go to the alert host, the others to the polite one. */
-export type VersionedOutcome = { key: MessageKey; tone: 'success' | 'neutral' | 'error' } | null;
+export type VersionedOutcome = { key: PlainKey; tone: 'success' | 'neutral' | 'error' } | null;
 /** `saved` and `stale` both mean the stored settings changed since they were read: by this save, or by someone else's. */
 export type SaveResult = 'saved' | 'stale' | 'invalid' | 'other';
 
@@ -16,14 +16,14 @@ export type VersionedFormOptions<T, D> = {
   /** A draft the server must refuse: it is answered on the field instead of by a request that must fail. */
   refusedLocally: (draft: D) => boolean;
   /** `rateLimited` is said when a save was refused for coming too often; without it, the refusal says `rejected`. */
-  messages: { saved: MessageKey; stale: MessageKey; rejected: MessageKey; failed: MessageKey; rateLimited?: MessageKey };
+  messages: { saved: PlainKey; stale: PlainKey; rejected: PlainKey; failed: PlainKey; rateLimited?: PlainKey };
   onSignedOut: () => void;
   /** `duringSave` says the refusal took a form the reader was using, so focus has somewhere to go. */
   onForbidden: (duringSave: boolean) => void;
 };
 
 /** What a save refused outright says: too often, refused as such, or not answered. */
-function refusalKey(kind: 'rejected' | 'rateLimited' | 'error', messages: VersionedFormOptions<unknown, unknown>['messages']): MessageKey {
+function refusalKey(kind: 'rejected' | 'rateLimited' | 'error', messages: VersionedFormOptions<unknown, unknown>['messages']): PlainKey {
   if (kind === 'rateLimited') return messages.rateLimited ?? messages.rejected;
   return kind === 'rejected' ? messages.rejected : messages.failed;
 }

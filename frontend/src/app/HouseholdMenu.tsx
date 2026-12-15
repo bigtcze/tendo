@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { type MessageKey } from '../i18n';
+import type { PlainKey } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { HouseholdNavigationContext } from './HouseholdNavigation';
 import { HouseholdSwitchContext } from './HouseholdSwitchContext';
@@ -22,7 +22,7 @@ const FAULT_ROW = `flex min-h-11 w-full items-center rounded-lg px-2.5 text-left
 const ADMIN_ROW = `mt-1 flex min-h-11 items-center rounded-lg border-t border-line px-2.5 text-small font-medium text-ink transition-colors hover:bg-sand ${FOCUS}`;
 const HELP = 'mt-1 border-t border-line px-2.5 pb-1.5 pt-2.5 text-meta text-muted';
 const QUIET = 'px-2.5 py-1.5 text-meta text-muted';
-const FAILURE: Record<SwitchFailure, MessageKey> = {
+const FAILURE: Record<SwitchFailure, PlainKey> = {
   gone: 'household.menu.gone',
   unavailable: 'household.menu.unavailable',
 };

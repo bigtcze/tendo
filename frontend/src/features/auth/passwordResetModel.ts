@@ -1,4 +1,4 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { codePointLength } from '../../lib/textLength';
 
 export const PASSWORD_MIN = 15;
@@ -20,14 +20,14 @@ export function passwordProblem(password: string, confirm: string): { field: Res
   return null;
 }
 
-const failureKeys: Record<Exclude<ResetFailure, 'invalidLink'>, MessageKey> = {
+const failureKeys: Record<Exclude<ResetFailure, 'invalidLink'>, PlainKey> = {
   length: 'reset.error.length',
   mismatch: 'reset.error.mismatch',
   rateLimited: 'reset.error.rateLimited',
   unavailable: 'reset.error.unavailable',
 };
 
-export function resetFailureKey(failure: ResetFailure): MessageKey {
+export function resetFailureKey(failure: ResetFailure): PlainKey {
   return failure === 'invalidLink' ? 'reset.invalid.body' : failureKeys[failure];
 }
 

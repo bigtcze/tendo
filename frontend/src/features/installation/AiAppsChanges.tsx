@@ -4,7 +4,7 @@ import { useShowMoreList, type ShowMoreList } from '../../app/useShowMoreList';
 import { Button } from '../../components/ui/button';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
-import { type MessageKey, type Translate } from '../../i18n';
+import type { Translate, PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { listAiAppsChanges, type AiAppsChange, type AiAppsChangesPage } from './aiAppsApi';
 import { accessWord, type AccessWord } from './useAccountAiApps';
@@ -34,14 +34,14 @@ export function useAiAppsChanges({ onSignedOut, onForbidden }: {
 }
 
 /** What apps may do, as words that finish “The most apps may do: …”; `null` hands it back to the default. */
-const MOST: Record<AccessWord | 'default', MessageKey> = {
+const MOST: Record<AccessWord | 'default', PlainKey> = {
   default: 'aiApps.changes.access.default',
   none: 'aiApps.changes.access.default',
   read: 'aiApps.changes.access.read',
   write: 'aiApps.changes.access.write',
   both: 'aiApps.changes.access.both',
 };
-const OWN: Record<AccessWord, MessageKey> = {
+const OWN: Record<AccessWord, PlainKey> = {
   none: 'accountAiApps.own.off',
   read: 'accountAiApps.own.read',
   write: 'accountAiApps.own.write',
@@ -71,7 +71,7 @@ function changeBody(change: AiAppsChange, t: Translate): string {
     ].join(' ');
   }
   if (change.policy === 'account') {
-    let use: MessageKey = 'aiApps.changes.account.default';
+    let use: PlainKey = 'aiApps.changes.account.default';
     if (change.enabled !== null) use = change.enabled ? 'aiApps.changes.account.on' : 'aiApps.changes.account.off';
     return `${t(use)} ${most(change, t)}`;
   }

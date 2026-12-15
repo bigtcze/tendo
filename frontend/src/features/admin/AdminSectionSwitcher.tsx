@@ -2,7 +2,7 @@ import { useContext } from 'react';
 import { HouseholdNavigationContext } from '../../app/HouseholdNavigation';
 import { NavLink } from '../../app/NavLink';
 import { ADMIN_ACCOUNTS_PATH, ADMIN_AI_APPS_PATH, ADMIN_HOUSEHOLDS_PATH } from '../../app/routes';
-import { type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 
 const LINK = 'flex min-h-11 min-w-11 items-center justify-center border-b-2 px-1 text-small transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
@@ -14,7 +14,7 @@ type SectionLink = {
   key: Section;
   href: string;
   run: 'adminHouseholds' | 'adminAccounts' | 'adminAiApps';
-  label: MessageKey;
+  label: PlainKey;
 };
 
 /** The installation-wide sections: three of them, all for the installation administrator alone. */

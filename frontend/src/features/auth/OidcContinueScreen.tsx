@@ -1,7 +1,7 @@
 import { AUTH_TITLE_CLASS, Heading } from '../../app/Heading';
 import { Button, buttonLook } from '../../components/ui/button';
 import { Notice } from '../../components/ui/notice';
-import { type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { OidcContinueLinkForm } from './OidcContinueLinkForm';
 import { useOidcContinue, type ContinueLoad } from './useOidcContinue';
@@ -129,7 +129,7 @@ function ContinueBody({ flow }: { flow: Flow }) {
  * create a new account, or bind the sign-in to the account the person already uses.
  */
 export function OidcContinueScreen({ onSignedIn, onCancelled, onExpired }: {
-  onSignedIn: (session: Session, notice: MessageKey | null) => void;
+  onSignedIn: (session: Session, notice: PlainKey | null) => void;
   onCancelled: () => void;
   onExpired: () => void;
 }) {

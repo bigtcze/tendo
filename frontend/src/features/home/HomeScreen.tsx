@@ -1,6 +1,6 @@
 import { AccountActions } from '../../app/AccountActions';
 import { useHouseholdData } from '../../app/HouseholdData';
-import type { NoticeMessage } from '../../app/notices';
+import type { HomeNotice } from '../../app/useHomeNotice';
 import { Layout } from '../../app/Layout';
 import { ErrorScreen, LoadingScreen } from '../../app/StatusScreens';
 import { useTranslation } from 'react-i18next';
@@ -12,11 +12,11 @@ import { NoHouseholdScreen } from './NoHouseholdScreen';
 import { translateKey } from '../../i18n';
 
 /** One-time calm note about the result of a provider sign-in or leaving a household; dismissible so it never blocks. */
-function HomeNotice({ notice, onDismiss }: { notice: NoticeMessage; onDismiss: () => void }) {
+function HomeNoticeLine({ notice, onDismiss }: { notice: HomeNotice; onDismiss: () => void }) {
   const { t } = useTranslation();
   return (
     <div className="mb-5 flex max-w-3xl flex-wrap items-start gap-2">
-      <Notice className="min-w-0 flex-1">{translateKey(t, notice.key, notice.params)}</Notice>
+      <Notice className="min-w-0 flex-1">{'message' in notice ? translateKey(t, notice.message) : translateKey(t, notice.entry)}</Notice>
       <Button variant="quiet" size="small" onClick={onDismiss}>{t('notice.dismiss')}</Button>
     </div>
   );
@@ -42,7 +42,7 @@ export function HomeScreen({
   /** Another screen's Add item: open the add form once Home is ready. */
   addRequested?: boolean;
   onAddRequestHandled?: () => void;
-  homeNotice?: NoticeMessage | null;
+  homeNotice?: HomeNotice | null;
   onDismissNotice?: () => void;
   onContinuePending?: () => void;
 }) {
@@ -52,7 +52,7 @@ export function HomeScreen({
 
   return (
     <Layout actions={<AccountActions login={session.login} onSignedOut={onSignedOut} />}>
-      {homeNotice && onDismissNotice ? <HomeNotice notice={homeNotice} onDismiss={onDismissNotice} /> : null}
+      {homeNotice && onDismissNotice ? <HomeNoticeLine notice={homeNotice} onDismiss={onDismissNotice} /> : null}
       {household.data.kind === 'loading' ? <LoadingScreen message={t('home.loading')} /> : null}
       {household.data.kind === 'error' ? <ErrorScreen onRetry={household.retry} /> : null}
       {household.data.kind === 'none' ? (

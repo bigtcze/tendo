@@ -3,7 +3,7 @@ import { Button } from '../../components/ui/button';
 import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
-import { type MessageKey, type Translate } from '../../i18n';
+import type { Translate, PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import type { AiAppsAccess, OwnAiApps } from '../installation/aiAppsApi';
 import { AccessChoice, OutcomeHosts, SettingSwitch } from '../installation/AiAppsFields';
@@ -11,7 +11,7 @@ import { accessWord } from '../installation/useAccountAiApps';
 import { isOwnAiAppsRelevant, useOwnAiApps, type OwnAiAppsState } from './useOwnAiApps';
 
 const HEADING_ID = 'account-ai-apps-heading';
-const NOW: Record<ReturnType<typeof accessWord>, MessageKey> = {
+const NOW: Record<ReturnType<typeof accessWord>, PlainKey> = {
   none: 'ownAiApps.now.none', read: 'accountAiApps.now.read', write: 'accountAiApps.now.write', both: 'accountAiApps.now.both',
 };
 

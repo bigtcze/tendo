@@ -1,10 +1,10 @@
 import type { Ref } from 'react';
 import { Button } from '../../components/ui/button';
-import type { MessageKey, Translate } from '../../i18n';
+import type { Translate, PlainKey } from '../../i18n';
 
 /** Outcome notice after an action; after archiving it also offers Undo. */
 export function ItemDetailNotice({ notice, undoArchive, busy, t, focusRef, onUndo }: {
-  notice: MessageKey | null; undoArchive: boolean; busy: boolean; t: Translate; focusRef: Ref<HTMLParagraphElement>; onUndo: () => void;
+  notice: PlainKey | null; undoArchive: boolean; busy: boolean; t: Translate; focusRef: Ref<HTMLParagraphElement>; onUndo: () => void;
 }) {
   if (!notice) return null;
   return <div className="mt-4 rounded-xl bg-sand px-4 py-3">

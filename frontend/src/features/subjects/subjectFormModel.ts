@@ -1,4 +1,4 @@
-import type { MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import type { Invalid, SubjectType } from './subjectsApi';
 
 export interface SubjectValues { name: string; type: SubjectType }
@@ -13,13 +13,13 @@ export type SubmitOutcome =
 export type FormError = { kind: 'empty' } | { kind: 'locked' } | { kind: 'exists' } | Invalid | { kind: 'failed' };
 export type ErrorTarget = 'name' | 'type' | null;
 
-const typeLabels: Record<SubjectType, MessageKey> = {
+const typeLabels: Record<SubjectType, PlainKey> = {
   person: 'subjects.type.person', home: 'subjects.type.home', vehicle: 'subjects.type.vehicle',
   pet: 'subjects.type.pet', custom: 'subjects.type.custom',
 };
-export function typeLabelKey(type: SubjectType): MessageKey { return typeLabels[type]; }
+export function typeLabelKey(type: SubjectType): PlainKey { return typeLabels[type]; }
 
-export function errorKey(error: FormError): MessageKey {
+export function errorKey(error: FormError): PlainKey {
   if (error.kind === 'empty') return 'subjects.error.nameEmpty';
   if (error.kind === 'failed') return 'subjects.error.save';
   if (error.kind === 'locked') return 'subjects.error.memberPersonLocked';

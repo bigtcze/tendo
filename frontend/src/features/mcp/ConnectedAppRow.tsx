@@ -1,6 +1,6 @@
 import { useMemo, type MouseEvent } from 'react';
 import { Button } from '../../components/ui/button';
-import { type MessageKey } from '../../i18n';
+import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import type { McpGrant } from './mcpGrantsApi';
 
@@ -13,14 +13,16 @@ export function useDayFormatter(locale: string) {
  * Whose apps a list speaks about: the reader's own on Account, or one account's to its installation administrator.
  * Only the sentences that say “your” or “you” differ.
  */
-export type ConnectedAppsVoice = { read: MessageKey; write: MessageKey; dialogBody: MessageKey };
+/** The dialog body names the app, so it is one of the two keys that take `{{client}}`. */
+export type DialogBodyKey = 'connectedApps.dialog.body' | 'accountApps.dialog.body';
+export type ConnectedAppsVoice = { read: PlainKey; write: PlainKey; dialogBody: DialogBodyKey };
 
 export const OWN_VOICE: ConnectedAppsVoice = {
   read: 'connectedApps.access.read', write: 'connectedApps.access.write', dialogBody: 'connectedApps.dialog.body',
 };
 
 /** Access in human words: a read-only app never reads as one that can also change items. */
-export function accessKey(scopes: McpGrant['scopes'], voice: ConnectedAppsVoice = OWN_VOICE): MessageKey {
+export function accessKey(scopes: McpGrant['scopes'], voice: ConnectedAppsVoice = OWN_VOICE): PlainKey {
   return scopes.includes('tendo:write') ? voice.write : voice.read;
 }
 

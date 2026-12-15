@@ -44,16 +44,21 @@ Vite proxies `/api` and `/health` to `http://localhost:8080` and rewrites the `O
 
 Every user-visible string lives in `src/i18n/locales`. Add each new key to both `en.json` and `cs.json`, and read it with `useTranslation()` and `t('key', { name })`; placeholders use the i18next form `{{name}}`. Plurals are keyed by their base name with i18next suffixes (`_one`, `_few`, `_many`, `_other`); Czech uses all four, English uses `_one` and `_other`. The language comes from the saved choice, otherwise from the browser language, and can be switched in the footer. Keys are flat (`keySeparator` and `nsSeparator` are off), so dots are part of the key name.
 
-`npm run i18n:check` (run by `npm run check`) runs `i18next-cli lint`, then `status` for `en` and `cs`. Together they catch:
+`npm run i18n:check` (run by `npm run check`) runs `i18next-cli lint`, then `status` for `en` and `cs`, then `i18next-cli types --ci`. Together they catch:
 
-- a key read in code with a literal name that is missing from a catalog, or a plural category that the catalog lacks for such a key (`status`);
-- a translation missing in either locale (`status`);
-- a value whose `{{placeholders}}` differ from English within a plural group (`lint`);
-- a literal `t()` call whose params do not match the placeholders of its key (`lint`, `checkInterpolationParams`).
+Each check covers a different part of the catalogs:
 
-The param check applies only to keys resolved statically. A dynamic key (`t(variable)`, `` t(`prefix.${x}`) ``) and params passed through `translateKey` or `<Fill>` are not linted; `status` cannot see them either. Keep call sites literal. The CLDR test in `npm test` (`src/i18n/i18n.test.ts`) requires every plural form that each locale's categories need for every plural family, whether or not code reads it literally. Both checks run inside `npm run check`. Configuration lives in `frontend/i18next.config.ts`; there is no ignore list, so a gap is fixed in the catalog or the code.
+- `status` (`en` and `cs`) reports a key read in code with a literal name that a catalog lacks, plus the plural categories that such a key lacks. It only sees keys read literally, so it does not report a catalog-wide gap, for example a key a locale lacks that no code reads.
+- `lint` reports a literal `t()` call whose params do not match the placeholders of its key (`checkInterpolationParams`), and, for literal keys, a value whose `{{placeholders}}` differ from English (`checkTranslationPlaceholders`).
+- `tsc` rejects a `t()` key that is not in the English catalog, and checks the params of literal keys and of keys chosen at runtime (`KeyedMessage` for notices, `Fill` for markers), per key. `tsc` checks each key's params against its generated type, so a wrong or missing value name is a compile error.
+- `i18next-cli types --ci` fails when `src/i18n/resources.d.ts` is out of date with the English catalog.
+- Vitest (`src/i18n/i18n.test.ts`) checks catalog-wide base-key parity between `en` and `cs`, that no value is empty, and that each locale's per-form `{{placeholders}}` match English. Its CLDR test requires every plural form each locale's categories need, for every plural family, whether or not code reads it literally.
 
-Typed keys come from the catalog type: `src/i18n/index.tsx` types `t` from `typeof en`, so `tsc` (the typecheck step) rejects a key that is not in the English catalog. The check does not generate separate type files.
+`status` and `lint` check only keys resolved statically. A dynamic key (`t(variable)`, `` t(`prefix.${x}`) ``) is not linted; keep call sites literal, or pass a runtime key through `translateKey` or `<Fill>` so `tsc` checks it. Catalog-wide gaps are caught by the Vitest tests above, not by `status`. All of these run inside `npm run check`. Configuration lives in `frontend/i18next.config.ts`; there is no ignore list, so a gap is fixed in the catalog or the code.
+
+Typed keys come from a generated type. `src/i18n/resources.d.ts` is a literal type of the English catalog, written by `i18next-cli types`; do not edit it by hand. After any change to `src/i18n/locales/en.json`, regenerate it with `npx i18next-cli types` (from `frontend/`) and commit the result; `types --ci` in `npm run i18n:check` fails until you do. `src/i18n/i18next.d.ts` is the one hand-written `CustomTypeOptions` source. It is not generated, so keep it minimal.
+
+Two types in `src/i18n/index.tsx` name keys. `PlainKey` is a key with no placeholder, for labels, statuses and failure maps. `KeyedMessage` is a key with its params, checked per key. A key with placeholders takes `KeyedMessage` or a narrower literal union, not `PlainKey`, so a placeholder key in a `PlainKey` position fails `tsc`.
 
 i18next-cli also reads keys from comments, so a comment must not contain a literal `t('…')` example; write the key name without the call form, or describe it in prose.
 

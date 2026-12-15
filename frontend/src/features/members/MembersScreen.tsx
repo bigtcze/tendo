@@ -98,7 +98,7 @@ export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfL
   const formatDate = (date: string) => nonBreaking(new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(date)));
   // The admin actions speak in message keys; the page's one live host takes the translated text and tone.
   const notify = (spec: NoticeSpec | null) => {
-    if (spec) setNotice(translateKey(t, spec.key, spec.params), spec.tone);
+    if (spec) setNotice(translateKey(t, spec), spec.tone);
     else setNotice(null);
   };
   // An authoritative refusal of administration: a demotion's notice carries onto this page, the household is read
