@@ -308,6 +308,7 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'response-property-became-nullable': doc => { schemas(doc).Session.properties.login = { type: ['string', 'null'] } },
     'response-header-type-compatible': doc => { findOp(doc, 'getItem').responses['200'].headers.ETag.schema.type = 'integer' },
     'response 200 body application/json properties.items: items removed': doc => { delete schemas(doc).ItemList.properties.items.items },
+    'POST /oauth/register request body application/json properties.redirect_uris: items removed': doc => { delete schemas(doc).McpClientRegistrationRequest.properties.redirect_uris.items },
     'request-body-became-required': doc => { findOp(doc, 'issueHouseholdAccountPasswordReset').requestBody.required = true },
     'optional-response-header-removed': doc => { delete findOp(doc, 'getItem').responses['200'].headers.ETag },
     'response 200 header ETag: pattern changed': doc => { findOp(doc, 'getItem').responses['200'].headers.ETag = { schema: { type: 'string', pattern: '^W/".*"$' } } },
