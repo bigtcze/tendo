@@ -60,9 +60,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 // Per-kind allowlists of the schema keywords the checks handle, applied to both
 // sides of a pair. Any other keyword, except an x- extension, is a break until
-// the check supports it. Annotations are not checked, so they are allowed. A
-// parameter's or items' type, format and enum changes are reported by oasdiff,
-// not by the custom checks, so they are listed here.
+// the check supports it. Annotations are not checked, so they are allowed. Each
+// other listed keyword is checked here or reported by oasdiff: a parameter's
+// type, format, enum, pattern and bounds, and an items' type, format and enum.
 const annotations = ['description', 'title', 'example', 'examples', 'default', 'deprecated']
 const bounds = [...upperBounds, ...lowerBounds]
 const itemsKeywords = [...annotations, 'type', 'format', 'enum', 'const', 'pattern', ...bounds]
@@ -72,6 +72,13 @@ const unsupportedShapes = (where, kind, schema) => {
   const found = Object.keys(schema).filter(key => !key.startsWith('x-') && !allowedKeywords[kind].includes(key))
   if ((kind === 'parameter' || kind === 'items') && Array.isArray(schema.type) && schema.type.filter(type => type !== 'null').length > 1) found.push('multi-type')
   return found.map(keyword => `${where}: unsupported schema shape (${keyword}); extend check-compatibility before using it`)
+}
+// schemaOf resolves a raw schema node. resolve() drops the keywords beside a
+// `$ref`, so each such keyword (other than annotations and x- extensions) is kept
+// as a marker that the allowlist rejects.
+const schemaOf = (doc, raw) => {
+  const siblings = raw?.$ref === undefined ? [] : Object.keys(raw).filter(key => key !== '$ref' && !key.startsWith('x-') && !annotations.includes(key))
+  return { ...resolve(doc, raw), ...Object.fromEntries(siblings.map(key => [`$ref sibling ${key}`, true])) }
 }
 
 // constraintBreaks returns one line per break on one schema pair. Removing a
@@ -127,21 +134,22 @@ function* nestedPairs(base, cur, where, baseSchema, curSchema) {
   for (const keyword of ['oneOf', 'anyOf', 'allOf']) {
     for (const [index, rawBranch] of (baseSchema[keyword] ?? []).entries()) {
       const label = `${where} ${keyword}[${index}]`
-      const baseBranch = resolve(base, rawBranch) ?? {}
-      const curBranch = resolve(cur, curSchema[keyword]?.[index])
-      if (!curBranch) {
+      const baseBranch = schemaOf(base, rawBranch)
+      const rawCurBranch = curSchema[keyword]?.[index]
+      if (!resolve(cur, rawCurBranch)) {
         yield { where: label, kind: 'removed', base: baseBranch }
         continue
       }
+      const curBranch = schemaOf(cur, rawCurBranch)
       yield { where: label, kind: 'nested', base: baseBranch, cur: curBranch }
       yield* nestedPairs(base, cur, label, baseBranch, curBranch)
     }
   }
   if (baseSchema.items || curSchema.items) {
-    const baseItems = resolve(base, baseSchema.items) ?? {}
-    const curItems = resolve(cur, curSchema.items)
-    if (!curItems) yield { where: `${where} items`, kind: 'removed', base: baseItems }
+    const baseItems = schemaOf(base, baseSchema.items)
+    if (!resolve(cur, curSchema.items)) yield { where: `${where} items`, kind: 'removed', base: baseItems }
     else {
+      const curItems = schemaOf(cur, curSchema.items)
       yield { where: `${where} items`, kind: 'nested', base: baseItems, cur: curItems }
       yield* nestedPairs(base, cur, `${where} items`, baseItems, curItems)
     }
@@ -170,8 +178,8 @@ function* constraintPairs(base, cur) {
           const curHeader = curHeaders.get(name.toLowerCase())
           if (!curHeader) continue
           const where = `${op} response ${status} header ${name}`
-          const baseSchema = resolve(base, resolve(base, rawHeader)?.schema) ?? {}
-          const curSchema = resolve(cur, resolve(cur, curHeader)?.schema) ?? {}
+          const baseSchema = schemaOf(base, resolve(base, rawHeader)?.schema)
+          const curSchema = schemaOf(cur, resolve(cur, curHeader)?.schema)
           yield { where, kind: 'header', base: baseSchema, cur: curSchema }
           yield* nestedPairs(base, cur, where, baseSchema, curSchema)
         }
@@ -179,12 +187,13 @@ function* constraintPairs(base, cur) {
       const curParameters = operationParameters(cur, curPathItem, curOp)
       for (const [key, rawParameter] of operationParameters(base, basePathItem, baseOp)) {
         const curParameter = curParameters.get(key)
-        if (!curParameter?.schema || !rawParameter.schema) continue
+        if (!curParameter) continue
         const where = `${op} parameter ${key}`
-        const baseSchema = resolve(base, rawParameter.schema) ?? {}
-        const curSchema = resolve(cur, curParameter.schema) ?? {}
+        // A parameter with `content` instead of `schema` gets a stand-in the allowlist rejects.
+        const baseSchema = rawParameter.schema ? schemaOf(base, rawParameter.schema) : { content: rawParameter.content }
+        const curSchema = curParameter.schema ? schemaOf(cur, curParameter.schema) : { content: curParameter.content }
         yield { where, kind: 'parameter', base: baseSchema, cur: curSchema }
-        if (baseSchema.items || curSchema.items) yield { where: `${where} items`, kind: 'items', base: resolve(base, baseSchema.items) ?? {}, cur: resolve(cur, curSchema.items) ?? {} }
+        if (baseSchema.items || curSchema.items) yield { where: `${where} items`, kind: 'items', base: schemaOf(base, baseSchema.items), cur: schemaOf(cur, curSchema.items) }
       }
     }
   }
@@ -271,6 +280,8 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'parameter query id items: minLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.minLength = 40 },
     'parameter query cursor: const changed': doc => { doc.components.parameters.Cursor.schema.const = 'x' },
     'parameter query cursor: unsupported schema shape (oneOf)': doc => { doc.components.parameters.Cursor.schema.oneOf = [{ type: 'string' }] },
+    'parameter query cursor: unsupported schema shape (content)': doc => { const cursor = doc.components.parameters.Cursor; delete cursor.schema; cursor.content = { 'application/json': { schema: { type: 'string', maxLength: 2 } } } },
+    'parameter query cursor: unsupported schema shape ($ref sibling maxLength)': doc => { doc.components.parameters.Cursor.schema = { $ref: '#/components/schemas/OIDCStatus', maxLength: 3 } },
     'parameter query id items: unsupported schema shape (items)': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.items = { type: 'string' } },
     'request-parameter-max-decreased': doc => { doc.components.parameters.Limit.schema.maximum = 10 },
     'request-property-max-length-set': doc => { schemas(doc).CreateSubjectRequest.properties.name.maxLength = 10 },
