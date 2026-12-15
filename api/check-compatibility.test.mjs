@@ -189,6 +189,7 @@ test('the compatibility checks report each kind of breaking change', async () =>
     'response 200 header ETag: pattern changed': doc => { findOp(doc, 'getItem').responses['200'].headers.ETag = { schema: { type: 'string', pattern: '^W/".*"$' } } },
     'header ETag: enum value': doc => { doc.paths['/api/v1/auth/setup'].get.responses['200'].headers.ETag.schema.enum = ['"setup-v1-complete"'] },
     'header ETag: enum lifted': doc => { delete doc.paths['/api/v1/auth/setup'].get.responses['200'].headers.ETag.schema.enum },
+    'header X-Request-ID: pattern changed': doc => { delete doc.components.headers.RequestId.schema.pattern },
     'response 200 header Cache-Control: const changed': doc => { findOp(doc, 'getItem').responses['200'].headers['Cache-Control'] = { schema: { type: 'string', const: 'private' } } },
     'parameter query id items: pattern changed': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.pattern = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     'parameter query id items: maxLength tightened': doc => { findOp(doc, 'listSubjects').parameters.find(parameter => parameter.name === 'id').schema.items.maxLength = 3 },
