@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { isCancelledError } from '@tanstack/react-query';
-import { useScopedReads, type ScopedRead } from '../../app/useScopedReads';
+import { answerUnlessCancelled, useScopedReads, type ScopedRead } from '../../app/useScopedReads';
 import { listMembers, type Member } from '../members/membersApi';
 import { listActiveSubjects, type Subject } from './itemsApi';
 
@@ -51,10 +50,11 @@ export function useAllItemsFacets(userId: string, householdId: string, onSignedO
   const [members, setMembers] = useState<Facet<Member>>({ state: 'loading', values: [] });
   const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'facets']);
   useEffect(() => {
+    // `cancelled` is kept beside the cleanup cancels: a walk that already resolved runs its `then` after cleanup, which a cancel cannot reach.
     let cancelled = false;
     function track<T>(load: Promise<T[]>, set: Dispatch<SetStateAction<Facet<T>>>) {
-      void load.then((values) => { if (!cancelled) set({ state: 'ready', values }); }).catch((failure: { kind?: string }) => {
-        if (cancelled || isCancelledError(failure)) return;
+      // A walk cancelled by cleanup resolves to `undefined` and sets nothing.
+      void answerUnlessCancelled(load).then((values) => { if (values !== undefined && !cancelled) set({ state: 'ready', values }); }).catch((failure: { kind?: string }) => {
         if (failure.kind === 'unauthenticated') onSignedOut();
         if (failure.kind === 'noHousehold') onNoHousehold();
         // Keep values from an earlier load so existing rows still resolve subject and member names.

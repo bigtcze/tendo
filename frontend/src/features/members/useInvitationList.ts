@@ -51,6 +51,7 @@ export function useInvitationList(householdId: string, core: MembersCore) {
    */
   const loadInvitations = useCallback(async (cursor: string, stack?: string[]): Promise<boolean | undefined> => {
     const page = await answerUnlessCancelled(read('invitations', (signal) => listInvitations(householdId, cursor || undefined, signal)));
+    // `mountedRef` is kept: a read that already resolved can run this continuation after unmount, which a cancel cannot reach.
     if (!page || !mountedRef.current) return undefined;
     return applyPage(page, cursor, stack);
     // Every input except householdId is a stable ref or state setter, so identity changes only with householdId.
@@ -78,7 +79,7 @@ export function useInvitationList(householdId: string, core: MembersCore) {
     setInvitationBusy(true);
     const loaded = await loadInvitations(cursor ?? '', stack);
     // A cancelled read settles nothing: the newer read that cancelled it owns the busy state.
-    if (loaded === undefined || !mountedRef.current) return;
+    if (loaded === undefined) return;
     setInvitationBusy(false);
     if (!loaded) invitationPageFocusRef.current = null;
   }

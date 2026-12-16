@@ -140,24 +140,26 @@ function useVersionedRead<T, D>({ scope, optionsRef, setState, adopt, drop }: {
   }, [adopt, drop, optionsRef, setState]);
 
   /** Reads again; `duringSave` keeps the current form on screen while the read is on its way. */
+  /** One read under the scope: a cancel (newer read, or leaving the screen) yields `undefined`, which owns nothing. */
+  const readSettings = useCallback(() => answerUnlessCancelled(read('read', (signal) => optionsRef.current.read(signal))), [read, optionsRef]);
+
   const load = useCallback(async (duringSave: boolean) => {
     const token = ++generationRef.current;
     void cancel('read');
     if (!duringSave) setState('loading');
-    // A cancel (newer read, or leaving the screen) yields `undefined`: that read owns the screen now.
-    const result = await answerUnlessCancelled(read('read', (signal) => optionsRef.current.read(signal)));
+    const result = await readSettings();
     return result !== undefined && settle(token, result, duringSave);
-  }, [read, cancel, settle, optionsRef, setState]);
+  }, [cancel, readSettings, settle, setState]);
 
   // The first read: the state already starts as loading, so nothing is set before the answer arrives. Leaving the
   // screen cancels it, so its answer never reaches a screen that is gone.
   useEffect(() => {
     const token = ++generationRef.current;
-    void answerUnlessCancelled(read('read', (signal) => optionsRef.current.read(signal))).then((result) => {
+    void readSettings().then((result) => {
       if (result !== undefined) settle(token, result, false);
     });
     return () => { generationRef.current += 1; void cancel('read'); };
-  }, [read, cancel, settle, optionsRef]);
+  }, [cancel, readSettings, settle]);
 
   const generation = useCallback(() => generationRef.current, []);
   return { load, generation };

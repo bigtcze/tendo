@@ -52,7 +52,7 @@ function useContextLoader(userId: string, householdId: string, onSignedOut: () =
       void cancel('page');
       const outcome = await answerUnlessCancelled(read(['page', query], (signal) => fetchAllItemsPage(householdId, pageContext, current, signal)));
       if (outcome === undefined) return;
-      // Navigation can land between the loader's last check and this continuation; recheck before applying anything.
+      // Kept: a page that already resolved can run this continuation after a newer visit, which a cancel cannot reach.
       if (outcome.kind === 'superseded' || !current()) return;
       if (outcome.kind === 'unauthenticated') { onSignedOut(); return; }
       if (outcome.kind === 'stale' && allowRestart) {

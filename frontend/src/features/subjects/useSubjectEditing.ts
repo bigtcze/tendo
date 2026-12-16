@@ -30,6 +30,8 @@ export function useSubjectEditing(ctx: {
         ctx.onSignedOut();
         return;
       }
+      // A write that started and settled after this read resolved bumps the generation; a cancel cannot reach that
+      // continuation, so this check is kept.
       if (started !== ctx.generation.current) return;
       if (result.kind === 'ok') {
         if (result.subject.archived !== ctx.showArchived) {

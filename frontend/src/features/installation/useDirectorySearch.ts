@@ -53,8 +53,8 @@ export function useDirectorySearch(handlers: DirectoryHandlers) {
   const [queryError, setQueryError] = useState(false);
   /** Counts refusals, so every one of them can put the reader back on the field even when it was refused before. */
   const [refusals, setRefusals] = useState(0);
-  /** Every new search invalidates the answers still in flight, so a slow page can never land over a newer one. */
   const { read: scopedRead, cancel } = useScopedReads(handlers.scope);
+  /** Every new search invalidates the answers still in flight, so a slow page can never land over a newer one. */
   const requestRef = useRef(0);
   const mountedRef = useRef(false);
   const handlersRef = useRef(handlers);
@@ -74,8 +74,10 @@ export function useDirectorySearch(handlers: DirectoryHandlers) {
     setSearch((current) => (mode === 'search'
       ? { ...NO_SEARCH, state: 'searching', needle: target.needle }
       : { ...current, state: 'searching', busy: true, failed: null }));
-    const answer = await answerUnlessCancelled(scopedRead('page', (signal) => listAdminDirectory(target.needle, target.cursor, signal)));
-    // Cancelled by a newer search, a reset or unmount: that answer belongs to nothing on screen any more.
+    const answer = await answerUnlessCancelled(scopedRead(['page', target.needle], (signal) => listAdminDirectory(target.needle, target.cursor, signal)));
+    // Cancelled by a newer search, a reset or unmount: that answer belongs to nothing on screen any more. The token
+    // stays: a read that resolved can be overtaken by a newer search before its continuation runs, which a cancel
+    // cannot reach.
     if (answer === undefined || !mountedRef.current || token !== requestRef.current) return;
     const page = answer;
     if (page.kind === 'ok') {

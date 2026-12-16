@@ -31,9 +31,8 @@ export async function listAccounts(householdId: string, cursor?: string, signal?
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch (error) {
+  } catch {
     // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
-    if (signal?.aborted) throw error;
   }
   return { kind: 'error' };
 }

@@ -52,7 +52,15 @@ Defaults, and why:
 - Query keys include the account (`userId`) and the household: `householdReadKey` in `HouseholdData.tsx` and `householdsQueryKey` in `useHouseholdList.ts`.
 - Reads take the request's `AbortSignal` where the client supports it (`api.GET(..., { signal })`).
 
-Migrated so far: the shell's household read (`HouseholdData.tsx`), the top-bar household list (`useHouseholdList.ts`), and the screen reads for items, subjects, members, and installation (`useScopedReads.ts`). A scoped read is keyed under its owner, for example `['account', userId, 'household', householdId, …]` or `['account', userId, 'installation', …]`, and it is cancelled by part (`cancel('page')`) when a newer read or the screen ends. A save is a write: it is never retried automatically, is never given a read's signal, and keeps the version it was read at (`If-Match`). Login, OIDC, onboarding, password reset, invite accept, connect consent, and session fetch stay outside the query layer. Their state is one-time or pre-session, so a cache would only replay it. Follow-up increments are tracked in [#765](https://github.com/bigtcze/tendo/issues/765).
+Screen reads go through `useScopedReads` (`src/app/useScopedReads.ts`). It is a thin wrapper over TanStack's `fetchQuery` and `cancelQueries`, not a separate cache: each read is one `fetchQuery` under `[...scope, part, sequence]`, and `cancel(part)` is one `cancelQueries` on `[...scope, part]`. Every read gets its own sequence number, so a cancelled read always rejects and a later read is always a new request. A cancel matches its key by prefix, so the part name is the unit of cancellation. Callers read the answer through `answerUnlessCancelled`, which resolves to `undefined` for a cancelled read.
+
+A scope is keyed under its owner, for example `['account', userId, 'household', householdId, …]` or `['account', userId, 'installation', …]`. Parts name what a cancel targets, and a part can carry the parameters it was read for:
+
+- A paged list cancels its own page reads with `cancel('page')`, so a newer page, a reload or leaving the screen drops the answer on its way.
+- The AI-apps and versioned forms (`useAiAppsSettings`, `useAccountAiApps`, and `useOwnAiApps` for the signed-in person's own AI apps) read their settings under `'read'`. A newer read or leaving the form cancels it, so the form never adopts an answer it no longer shows.
+- A read whose answer depends on its parameters carries them in the part, for example `['page', query]` for All items and `['page', needle]` for the account directory, so a result for one filter or search is never taken for another.
+
+A save is a write: it is never retried automatically, is never given a read's signal, and keeps the version it was read at (`If-Match`). An administrator's read that feeds an `If-Match` (for example the account read before a role change or removal) is a pre-write read: it stays uncancelled so the write it precedes always has its version. Login, OIDC, onboarding, password reset, invite accept, connect consent, and session fetch stay outside the query layer. Their state is one-time or pre-session, so a cache would only replay it. Follow-up increments are tracked in [#765](https://github.com/bigtcze/tendo/issues/765).
 
 ## Localization
 

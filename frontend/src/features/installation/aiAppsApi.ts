@@ -74,14 +74,13 @@ function saveAnswer<T>({ data, error, response }: Answer<T>, account: boolean): 
 }
 
 /**
- * A request that never got an answer is the common unavailable state. An abandoned read (`signal` aborted) is the
- * query layer's to discard, so it rethrows instead of reading as unavailable.
+ * A request that never got an answer is the common unavailable state. An abandoned read is discarded by the query layer
+ * before its answer is used, so it needs no case of its own here.
  */
-async function answered<R>(call: () => Promise<R>, signal?: AbortSignal): Promise<R | { kind: 'error' }> {
+async function answered<R>(call: () => Promise<R>): Promise<R | { kind: 'error' }> {
   try {
     return await call();
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  } catch {
     return { kind: 'error' };
   }
 }
@@ -91,7 +90,7 @@ const writeHeaders = (version: string) => ({ Origin: window.location.origin, 'If
 
 /** The installation's AI app settings and the version a save has to name. */
 export function readAiAppsSettings(signal?: AbortSignal): Promise<VersionedRead<AiAppsSettings>> {
-  return answered(async () => readAnswer(await api.GET(installationPath, { signal }), false), signal);
+  return answered(async () => readAnswer(await api.GET(installationPath, { signal }), false));
 }
 
 /** Replaces the installation's settings, naming the version they were read at. */
@@ -104,7 +103,7 @@ export function saveAiAppsSettings(draft: AiAppsDraft, version: string): Promise
 
 /** One account's AI apps: the administrator's choice, the owner's own and what apps may do now. */
 export function readAccountAiApps(userId: string, signal?: AbortSignal): Promise<VersionedRead<AccountAiApps>> {
-  return answered(async () => readAnswer(await api.GET(accountPath, { params: { path: { userId } }, signal }), true), signal);
+  return answered(async () => readAnswer(await api.GET(accountPath, { params: { path: { userId } }, signal }), true));
 }
 
 /** Replaces the administrator's choice for one account; the owner's own choice is never changed here. */
@@ -117,7 +116,7 @@ export function saveAccountAiApps(userId: string, update: AccountAiAppsUpdate, v
 
 /** The signed-in person's own AI apps: their switch and choice, what they are allowed and what apps may do now. */
 export function readOwnAiApps(signal?: AbortSignal): Promise<VersionedRead<OwnAiApps>> {
-  return answered(async () => readAnswer(await api.GET(ownPath, { signal }), false), signal);
+  return answered(async () => readAnswer(await api.GET(ownPath, { signal }), false));
 }
 
 /** Replaces the person's own switch and choice, naming the version they were read at. */
@@ -147,9 +146,8 @@ export async function listAiAppsChanges(cursor?: string, signal?: AbortSignal): 
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor ?? null };
     const refused = refusal(response.status, error, false);
     if (refused?.kind === 'unauthenticated' || refused?.kind === 'forbidden') return { kind: refused.kind };
-  } catch (error) {
-    // An abandoned read is discarded by the query layer; it must not show as the retryable unavailable state.
-    if (signal?.aborted) throw error;
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
   }
   return { kind: 'unavailable' };
 }

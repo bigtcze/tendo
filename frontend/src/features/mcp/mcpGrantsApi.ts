@@ -42,9 +42,8 @@ export async function listMcpGrants(cursor?: string, signal?: AbortSignal): Prom
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
-  } catch (error) {
+  } catch {
     // An abandoned read is discarded by the query layer; it must not show as the retryable unavailable state.
-    if (signal?.aborted) throw error;
   }
   return { kind: 'unavailable' };
 }
@@ -79,8 +78,8 @@ export async function listAccountMcpGrants(userId: string, cursor?: string, sign
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403 && isAdminRefusal(error)) return { kind: 'forbidden' };
     if (response.status === 404) return { kind: 'gone' };
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
   }
   return { kind: 'unavailable' };
 }

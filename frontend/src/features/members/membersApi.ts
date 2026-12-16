@@ -21,9 +21,8 @@ export async function listMembers(householdId: string, cursor?: string, signal?:
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch (error) {
-    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
-    if (signal?.aborted) throw error;
+  } catch {
+    // Network failures fall through to the retryable error state; an abandoned read is discarded by the query layer.
   }
   return { kind: 'error' };
 }
@@ -36,9 +35,8 @@ export async function listInvitations(householdId: string, cursor?: string, sign
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch (error) {
-    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
-    if (signal?.aborted) throw error;
+  } catch {
+    // Network failures fall through to the retryable error state; an abandoned read is discarded by the query layer.
   }
   return { kind: 'error' };
 }

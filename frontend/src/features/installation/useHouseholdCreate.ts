@@ -92,6 +92,9 @@ function settleCreate(
   }
 }
 
+/** The account directory a create dialog reads under: one scope per viewer, cancelled with the dialog's account. */
+const createDirectoryScope = (viewerId: string) => ['account', viewerId, 'installation', 'householdCreate'] as const;
+
 /**
  * The screen's one way of creating a household: a name, a timezone and an existing account that becomes its first
  * administrator. All three are required, so nothing is sent until they are all there.
@@ -102,9 +105,6 @@ function settleCreate(
  * of the three starts a genuinely new intent with a new key. The key survives closing the dialog, because reopening
  * it and pressing Create again can still be the same household the server may already hold.
  */
-/** The account directory a create dialog reads under: one scope per viewer, cancelled with the dialog's account. */
-const createDirectoryScope = (viewerId: string) => ['account', viewerId, 'installation', 'householdCreate'] as const;
-
 export function useHouseholdCreate(outcomes: Outcomes) {
   const [detected] = useState(detectTimezone);
   const zones = useMemo(() => timezoneOptions(detected), [detected]);

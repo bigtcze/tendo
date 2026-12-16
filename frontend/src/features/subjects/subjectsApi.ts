@@ -58,9 +58,8 @@ export async function listSubjects(
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 404) return { kind: 'noHousehold' };
-  } catch (error) {
-    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
-    if (signal?.aborted) throw error;
+  } catch {
+    // Network failures fall through to the retryable error state; an abandoned read is discarded by the query layer.
   }
   return { kind: 'error' };
 }

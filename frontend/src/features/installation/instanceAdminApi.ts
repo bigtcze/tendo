@@ -50,9 +50,8 @@ export async function listAdminHouseholds(cursor?: string, signal?: AbortSignal)
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch (error) {
+  } catch {
     // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
-    if (signal?.aborted) throw error;
   }
   return { kind: 'error' };
 }
@@ -78,8 +77,8 @@ export async function listAdminDirectory(q: string, cursor?: string, signal?: Ab
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 400 && problemCode(error) === 'invalid_query') return { kind: 'invalidQuery' };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
   }
   return { kind: 'error' };
 }
@@ -92,8 +91,8 @@ export async function listAdminHouseholdAccounts(householdId: string, cursor?: s
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
   }
   return { kind: 'error' };
 }
@@ -109,8 +108,8 @@ export async function readAdminHouseholdAccount(householdId: string, userId: str
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', account: data, etag };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
   }
   return { kind: 'error' };
 }
@@ -300,8 +299,8 @@ export async function readAdminHousehold(householdId: string, signal?: AbortSign
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', household: data, etag };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch (error) {
-    if (signal?.aborted) throw error;
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
   }
   return { kind: 'error' };
 }

@@ -74,24 +74,42 @@ describe('members and invitations', () => {
     expect(onSignedOut).not.toHaveBeenCalled();
   });
 
-  it('unmounting aborts the members and invitation reads still on their way', async () => {
+  // The provider stays mounted and only the screen is rerendered away: unmounting the provider would clear the client
+  // and abort the read whether or not the screen cancels it.
+  it('leaving the screen aborts the discovery read still on its way', async () => {
     let releaseMembers!: (response: Response) => void;
     const heldMembers = new Promise<Response>((resolve) => { releaseMembers = resolve; });
-    let releaseInvitations!: (response: Response) => void;
-    const heldInvitations = new Promise<Response>((resolve) => { releaseInvitations = resolve; });
     const fake = installFakeServer({
       ...defaults(),
       // Every members request is held, so the discovery read is still on its way when the screen leaves.
       [`GET ${base}/members`]: () => heldMembers,
-      [`GET ${base}/invitations`]: () => heldInvitations,
     });
-    const view = render(<I18nProvider><SignedInQueryProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></SignedInQueryProvider></I18nProvider>);
+    const host = (mounted: boolean) => <I18nProvider><SignedInQueryProvider>{mounted ? <MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /> : null}</SignedInQueryProvider></I18nProvider>;
+    const view = render(host(true));
     await waitFor(() => expect(fake.requests.some((r) => r.path === `${base}/members`)).toBe(true));
     const discovery = fake.requests.find((r) => r.path === `${base}/members`)!;
 
-    view.unmount();
+    view.rerender(host(false));
     expect(discovery.signal.aborted, 'the discovery read is aborted when the screen leaves').toBe(true);
     releaseMembers(page(members()));
+    await act(async () => { await Promise.resolve(); });
+  });
+
+  it('leaving the screen aborts the invitations read still on its way', async () => {
+    let releaseInvitations!: (response: Response) => void;
+    const heldInvitations = new Promise<Response>((resolve) => { releaseInvitations = resolve; });
+    const fake = installFakeServer({
+      ...defaults(),
+      // Members answer at once, so the screen moves on to the admin-only invitations read, which is the one held.
+      [`GET ${base}/invitations`]: () => heldInvitations,
+    });
+    const host = (mounted: boolean) => <I18nProvider><SignedInQueryProvider>{mounted ? <MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /> : null}</SignedInQueryProvider></I18nProvider>;
+    const view = render(host(true));
+    await waitFor(() => expect(fake.requests.some((r) => r.path === `${base}/invitations`)).toBe(true));
+    const invitationsRead = fake.requests.find((r) => r.path === `${base}/invitations`)!;
+
+    view.rerender(host(false));
+    expect(invitationsRead.signal.aborted, 'the invitations read is aborted when the screen leaves').toBe(true);
     releaseInvitations(page([]));
     await act(async () => { await Promise.resolve(); });
   });

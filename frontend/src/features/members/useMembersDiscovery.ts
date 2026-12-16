@@ -30,6 +30,7 @@ export function useMembersDiscovery(householdId: string, userId: string, core: M
     // invite or revoke that started under the previous discovery is still discarded when it settles.
     memberGenerationRef.current += 1;
     discardReads();
+    // `cancelled` is kept beside `discardReads`: a page that already resolved runs its continuation after cleanup, which a cancel cannot reach.
     let cancelled = false;
     const stale = () => cancelled;
     function fail(page: PageResult<Member>) {

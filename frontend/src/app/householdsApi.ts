@@ -19,10 +19,8 @@ export async function listHouseholds(cursor: string | undefined, signal: AbortSi
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
-  } catch (error) {
-    // A read the reader abandoned is not a failure: the query layer discards it, so it must not show an error.
-    if (signal.aborted) throw error;
-    // Network failures fall through to the retryable error state.
+  } catch {
+    // Network failures fall through to the retryable error state; an abandoned read is discarded by the query layer.
   }
   return { kind: 'error' };
 }

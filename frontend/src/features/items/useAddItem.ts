@@ -12,7 +12,6 @@ import { useAddSubjectCatalogue } from './useAddSubjectCatalogue';
 
 export type { SubjectState } from './useAddSubjectCatalogue';
 
-
 export type { CreateNotice } from './usePendingCreate';
 export type SubmitOutcome = { kind: 'done' | 'handled' | 'failed' } | Invalid;
 type Lock = { begin: () => boolean; end: () => void };
