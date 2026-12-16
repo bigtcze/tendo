@@ -101,7 +101,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 | mise | Native GitHub Actions manager (`jdx/mise-action` `version`/`sha256` inputs) | Renovate proposes the version and checksum together; developer checks release notes and `min_version` compatibility. |
 | oapi-codegen | `api/Makefile` regex against official GitHub releases | Regenerate Go output, migrate behavior and validate contracts. |
 | openapi-typescript / Playwright | Native npm manager | Package and lockfile agree; generator drift or Playwright E2E checks must pass. |
-| PostgreSQL | Native Compose and workflow service images | Synchronize server/client/configuration pins and integration fixtures. Majors require an explicit data-preserving migration and backup/restore validation. |
+| PostgreSQL | Native Compose and workflow service images (CI pulls `mirror.gcr.io/library/postgres`, grouped with `postgres`) | Synchronize server/client/configuration pins and integration fixtures. Majors require an explicit data-preserving migration and backup/restore validation. |
 | Docker images | Native Dockerfile/Compose/workflow managers; proxy-script regex | One image family per PR. Nginx is restricted to even-minor stable releases. Distroless `nonroot` tags are digest-pinned/updated; switching Debian image families is a developer migration, not version discovery. |
 | GitHub Actions | Native workflow manager, including the composite `.github/actions/toolchain` | Each action groups its own workflow references, not unrelated actions. GitHub runner `ubuntu-latest` is intentionally floating, not a version pin. |
 

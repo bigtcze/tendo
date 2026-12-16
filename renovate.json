@@ -181,7 +181,8 @@
     {
       "description": "PostgreSQL server and service images; all updates reviewed, majors need a data migration",
       "matchPackageNames": [
-        "postgres"
+        "postgres",
+        "mirror.gcr.io/library/postgres"
       ],
       "groupName": "PostgreSQL",
       "addLabels": [
