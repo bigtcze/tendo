@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-12-16 (i18next, react-i18next, i18next-cli and @tanstack/react-query rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; oauth2 row updated to v0.38.0 2026-12-16; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-12-16 (i18next, react-i18next, i18next-cli and @tanstack/react-query rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; oauth2 row updated to v0.38.0 2026-12-16; @testing-library/jest-dom 8 migration notes added 2026-12-16; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -154,6 +154,13 @@ Procedure for every dependency PR (human, Renovate or self-opened). Scheduling a
 ## Held upgrades
 
 - **TypeScript 7.0.2**: `typescript-eslint` 8.75.0 declares a `typescript <6.1.0` peer range. TypeScript's documented side-by-side setup (TS 6 for tooling, TS 7 native compiler for type checking) is possible but adds a second compiler; revisit when `typescript-eslint` supports TS 7.
+
+## @testing-library/jest-dom 8 migration notes (7.0.1 → 8.0.0)
+
+- **Breaking, vitest peer**: vitest < 5 support is dropped; the optional vitest peer range is now `>=5 <6` (was `>= 0.32`). Tendo pins `vitest` and `@vitest/coverage-v8` at 5.1.2, so the range is met. The frontend imports only `@testing-library/jest-dom/vitest`, in `frontend/src/test/setup.ts`.
+- **Types**: `types/vitest.d.ts` now declares `Assertion<R, T> extends TestingLibraryMatchers<T, R>`, so matchers return vitest's `void | Promise<void>` instead of `any`. Tendo's `tsc -b --noEmit`, eslint (zero warnings) and Vitest suite pass unchanged.
+- **No runtime change**: between the 7.0.1 and 8.0.0 npm tarballs only `package.json`, `README.md`, type tests and `types/vitest.d.ts` differ. The lockfile integrity matches the registry, and the release carries npm SLSA provenance from `github.com/testing-library/jest-dom`.
+- Source: [v8.0.0 release](https://github.com/testing-library/jest-dom/releases/tag/v8.0.0) (testing-library/jest-dom#742).
 
 ## Node.js 26 LTS migration notes (24.22.2 → 26.13.0)
 
