@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -17,7 +17,7 @@ Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 202
 | mise (CI via `jdx/mise-action` v5.6.0; local minimum via `min_version`) | CI binary 2026.12.7; local minimum `min_version` 2026.11.0 | 2026.12.9 (published upstream 2026-12-15, not yet adopted; 2026.12.8 and 2026.12.9 are inside Renovate's three-day release age) | CI binary SHA-256 pinned in `.github/actions/toolchain`, verified against the release's `SHASUMS256.txt`; MIT |
 | oapi-codegen | v2.9.0 | v2.9.0 | Current; see migration notes below |
 | Distroless runtime images | `static-debian13` (`nonroot`) for the app and the test OIDC provider | same | Current; binaries are static (`CGO_ENABLED=0`), so the images carry no C library or OpenSSL (the app moved from `base-debian13` on 2026-12-01) |
-| Proxy smoke images | Caddy 2.11.9, Nginx 1.30.9 (stable), Traefik v3.7.16 | Caddy 2.11.9, Nginx 1.30.9, Traefik v3.7.22 (v3.8.2 latest) | Within supported lines; newer patches arrive through Renovate |
+| Proxy smoke images | Caddy 2.11.9, Nginx 1.30.9 (stable), Traefik v3.8.2 | Caddy 2.11.9, Nginx 1.30.9, Traefik v3.8.2 | Within supported lines; newer patches arrive through Renovate |
 | GitHub Actions | checkout v7.0.1, cache v6.1.0, jdx/mise-action v5.6.0, upload-artifact v7.0.2, attest v4.2.2 (release signing; MIT) | same | Current; exact release tags; actions run on Node 24 (runner ≥ 2.327.1) |
 
 ## Go modules (`backend/go.mod`)
