@@ -27,6 +27,12 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, Va
   ref?: Ref<HTMLButtonElement>;
 }
 
+/**
+ * The look of a control locked by `aria-disabled` (focusable, inert), matching `disabled` styling. A busy control is
+ * `aria-disabled` rather than `disabled`, so a keyboard reader's focus stays on it while the request is out.
+ */
+export const BUSY_LOOK = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:active:translate-y-0';
+
 type ButtonLook = VariantProps<typeof buttonVariants> & { className?: string };
 
 /**

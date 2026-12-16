@@ -75,6 +75,35 @@ describe('members screen focus ordering', () => {
     expect(memberHeading).toHaveFocus();
   });
 
+  it('when accounts is the latest activation and invitations settles first, the Invitations heading does not take focus from the accounts pager', async () => {
+    const accountsPage = deferred();
+    const invitationPage = deferred();
+    installFakeServer({
+      ...defaults(),
+      [`GET ${base}/accounts`]: (req: RecordedRequest) => req.query.get('cursor') === 'm2'
+        ? accountsPage.pending : json(200, { items: accounts(), nextCursor: 'm2' }),
+      [`GET ${base}/invitations`]: (req: RecordedRequest) => req.query.get('cursor') === 'i2'
+        ? invitationPage.pending : json(200, { items: [invitation('one')], nextCursor: 'i2' }),
+    });
+    await openMembers();
+    const accountsNext = within(screen.getByRole('region', { name: 'Members' })).getByRole('button', { name: 'Next page' });
+    await userEvent.click(within(screen.getByRole('region', { name: 'Invite someone' })).getByRole('button', { name: 'Next page' }));
+    await userEvent.click(accountsNext);
+    await act(async () => {
+      invitationPage.release(json(200, { items: [invitation('two', 'accepted')], nextCursor: null }));
+      await invitationPage.pending;
+    });
+    expect(await screen.findByText('Accepted')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Invitations' })).not.toHaveFocus();
+    expect(accountsNext).toHaveFocus();
+    await act(async () => {
+      accountsPage.release(json(200, { items: accountRows([{ userId: 'member2', login: 'member_two', role: 'member' }]), nextCursor: null }));
+      await accountsPage.pending;
+    });
+    expect(await screen.findByText('member_two')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Members' })).toHaveFocus();
+  });
+
   it('two member-page activations batched before the busy commit apply only the newest response', async () => {
     const pages = [deferred(), deferred()];
     let pageCalls = 0;
