@@ -341,7 +341,20 @@ def run_screen_reader(root, env, log, audit_dir):
             orca_session.cleanup_private_runtime(runtime)
 
 
-def run_opt_in(root, app_path, inherited, log, artifact_dir, screenshot_path=None, audit_dir=None, sr_audit_dir=None, visual=False, design_capture_dir=None):
+def visual_env(root, env, inherited):
+    """Pinned rendering inputs shared by the visual and README image checks: MCP on only for the visual suite (see
+    run_opt_in), the same bundled fonts and an update mode that CI can never enable."""
+    update = os.environ.get("TENDO_VISUAL_UPDATE", "0")
+    if update not in ("0", "1"):
+        raise RuntimeError("TENDO_VISUAL_UPDATE must be 0 or 1")
+    if update == "1" and inherited.get("CI"):
+        raise RuntimeError("visual snapshots are never updated in CI")
+    env["TENDO_VISUAL_UPDATE"] = update
+    env["FONTCONFIG_FILE"] = str(root / "frontend/e2e/visual/fonts/fonts.conf")
+    env["FC_CONFIG_DIR"] = str(root / "frontend/e2e/visual/fonts")
+
+
+def run_opt_in(root, app_path, inherited, log, artifact_dir, readme=False, audit_dir=None, sr_audit_dir=None, visual=False, design_capture_dir=None):
     env = process_env(inherited, "2026-05-14T08:00:00Z")
     env.update({"DATABASE_URL": inherited["TEST_DATABASE_URL"], "TENDO_TEST_CLOCK_NOW": "2026-05-14T08:00:00Z"})
     run_migration(root, app_path, inherited, env, log)
@@ -375,15 +388,15 @@ def run_opt_in(root, app_path, inherited, log, artifact_dir, screenshot_path=Non
         env["TENDO_VISUAL_MODE"] = "1"
         # The consent and Connected apps baselines need the MCP routes; the other opt-in modes keep MCP off.
         env["TENDO_MCP_ENABLED"] = "true"
-        env["TENDO_VISUAL_UPDATE"] = os.environ.get("TENDO_VISUAL_UPDATE", "0")
-        env["FONTCONFIG_FILE"] = str(root / "frontend/e2e/visual/fonts/fonts.conf")
-        env["FC_CONFIG_DIR"] = str(root / "frontend/e2e/visual/fonts")
+        visual_env(root, env, inherited)
         playwright(root, env, log, "visual", 3600)
-    else:
-        if screenshot_path is None:
-            raise RuntimeError("screenshot path is required for README capture")
-        env["E2E_SCREENSHOT_PATH"] = str(screenshot_path.resolve())
+    elif readme:
+        # The README images are captured with the visual suite's fonts and update mode, and MCP stays off as before.
+        env["TENDO_VISUAL_MODE"] = "1"
+        visual_env(root, env, inherited)
         playwright(root, env, log, "readme-screenshot")
+    else:
+        raise RuntimeError("unknown opt-in mode")
 
 
 def run_suite(root, app_path, provider_path, inherited, log, artifact_dir, group):
@@ -442,7 +455,7 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--app", type=Path)
     parser.add_argument("--provider", type=Path)
-    parser.add_argument("--screenshot", type=Path)
+    parser.add_argument("--readme", action="store_true", help="compare the README images in docs/images with a fresh capture")
     parser.add_argument("--audit-dir", type=Path)
     parser.add_argument("--sr-audit-dir", type=Path)
     parser.add_argument("--design-capture-dir", type=Path)
@@ -458,9 +471,9 @@ def main():
         check_groups(args.root.resolve())
         print(f"E2E groups verified: {', '.join(GROUPS)}")
         return
-    if sum(value is not None for value in (args.screenshot, args.audit_dir, args.sr_audit_dir, args.design_capture_dir)) + int(args.visual) > 1:
+    if sum(value is not None for value in (args.audit_dir, args.sr_audit_dir, args.design_capture_dir)) + int(args.visual) + int(args.readme) > 1:
         parser.error("opt-in modes are mutually exclusive")
-    if args.visual or args.screenshot or args.audit_dir or args.sr_audit_dir or args.design_capture_dir:
+    if args.visual or args.readme or args.audit_dir or args.sr_audit_dir or args.design_capture_dir:
         if args.group is not None:
             parser.error("--group selects a required suite group and cannot be combined with an opt-in mode")
     elif args.group is None:
@@ -503,8 +516,8 @@ def main():
     try:
         with (artifact_dir / "process.log").open("a", encoding="utf-8") as log:
             try:
-                if args.screenshot or args.audit_dir or args.sr_audit_dir or args.design_capture_dir or args.visual:
-                    run_opt_in(root, args.app.resolve(), os.environ.copy(), log, artifact_dir, args.screenshot, args.audit_dir, args.sr_audit_dir, args.visual, args.design_capture_dir)
+                if args.readme or args.audit_dir or args.sr_audit_dir or args.design_capture_dir or args.visual:
+                    run_opt_in(root, args.app.resolve(), os.environ.copy(), log, artifact_dir, args.readme, args.audit_dir, args.sr_audit_dir, args.visual, args.design_capture_dir)
                     if args.sr_audit_dir:
                         print(f"Screen-reader audit artifacts saved at {args.sr_audit_dir.resolve()}")
                     elif args.audit_dir:
@@ -514,7 +527,7 @@ def main():
                     elif args.visual:
                         print("Visual regression suite passed.")
                     else:
-                        print(f"README screenshot saved at {args.screenshot.resolve()}")
+                        print("README image check passed: docs/images/v5-overview.png and v5-overview-phone.png match the capture.")
                 else:
                     check_groups(root)
                     run_suite(root, args.app.resolve(), args.provider.resolve(), os.environ.copy(), log, artifact_dir, args.group)

@@ -306,7 +306,8 @@ jobs:
         uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium
-      - name: Visual regression against native production build and PostgreSQL
+      # Runs the visual suite, then the README image check (docs/images), each on a fresh PostgreSQL database.
+      - name: Visual regression and README images against native production build and PostgreSQL
         id: visual
         timeout-minutes: 15
         env:

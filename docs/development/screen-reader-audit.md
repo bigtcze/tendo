@@ -7,8 +7,8 @@ Run an additional, opt-in production-build screen-reader check with
 TENDO_SR_AUDIT_DIR=/tmp/tendo-orca-audit mise exec -- bash scripts/e2e-smoke.sh
 ```
 
-The mode is mutually exclusive with `TENDO_README_SCREENSHOT` and
-`TENDO_UX_AUDIT_DIR`. It is not selected in required PR CI or default E2E runs;
+The mode is mutually exclusive with `TENDO_VISUAL_MODE`, `TENDO_UX_AUDIT_DIR`
+and `TENDO_DESIGN_CAPTURE_DIR`. It is not selected in required PR CI or default E2E runs;
 it is a required release-qualification gate (see `release-qualification.md`).
 Run only one Orca session per host user at a time: `orca --replace` kills every
 same-user Orca process regardless of display.
