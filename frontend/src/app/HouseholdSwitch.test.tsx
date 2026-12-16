@@ -445,6 +445,34 @@ describe('household switcher', () => {
     expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
   });
 
+  it('keeps the rows when a later page fails, offers Try again, and the retry appends that page', async () => {
+    let pageTwoReads = 0;
+    installFakeServer(appRoutes({
+      'GET /api/v1/households': json(200, { items: [household, other], nextCursor: 'page-2' }),
+      'GET /api/v1/households?cursor=page-2': () => {
+        pageTwoReads += 1;
+        return pageTwoReads === 1 ? problem(503) : json(200, { items: [third], nextCursor: null });
+      },
+    }));
+    renderApp();
+    const { panel } = await openPanel();
+    await householdsReady(panel);
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Show more households' }));
+
+    // The first page stays, the failure is said in place, and the list is not replaced by the error state.
+    expect(await within(panel).findByText('Your households couldn’t be loaded. Try again in a moment.')).toBeVisible();
+    expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
+    expect(within(panel).queryByText('Loading your households…')).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Show more households' })).toBeVisible();
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+
+    expect(await within(panel).findByRole('button', { name: third.name })).toBeVisible();
+    expect(within(panel).getByRole('button', { name: 'Chalupa' }), 'the first page stays after the retry').toBeVisible();
+    expect(pageTwoReads).toBe(2);
+  });
+
   it('signs out when a later page is refused as signed out', async () => {
     installFakeServer(appRoutes({
       'GET /api/v1/households': json(200, { items: [household, other], nextCursor: 'page-2' }),

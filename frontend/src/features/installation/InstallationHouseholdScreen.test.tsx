@@ -195,6 +195,24 @@ describe('installation household detail', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Household accounts' })).toBeVisible();
   });
 
+  it('re-reads the session once when the household record is refused by the installation grant', async () => {
+    let reads = 0;
+    const fake = renderAt({
+      'GET /api/v1/session': () => {
+        reads += 1;
+        return json(200, reads === 1 ? instanceAdminSession() : session());
+      },
+      [`GET ${base}`]: json(200, memberHousehold),
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: problem(403, 'instance_admin_required'),
+    });
+    await waitFor(() => expect(reads).toBe(2));
+    // The refusal is one answer, so the session is read again once and the record is not retried.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(reads).toBe(2);
+    expect(fake.requests.filter((request) => request.method === 'GET' && request.path === householdLink)).toHaveLength(1);
+  });
+
   it('shows the generic heading again when history comes back to the detail', async () => {
     renderAt({
       [listPath]: json(200, { items: [veseli], nextCursor: null }),

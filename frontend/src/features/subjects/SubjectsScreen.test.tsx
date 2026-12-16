@@ -1353,6 +1353,30 @@ describe('member person reassociation', () => {
     await act(async () => { release(json(200, { person: anna, previous: anna })); await pending; });
   });
 
+  it('offers no transfer target until the editor’s own member walk answers', async () => {
+    let holdWalks = false;
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    // Walks made before the editor opens answer at once. Once it opens, every walk waits on the gate and gets its own
+    // response, since a Response body can be read only once.
+    installFakeServer({
+      ...routes(problem(500)),
+      [membersKey]: () => (holdWalks ? gate.then(membersResponse) : membersResponse()),
+    });
+    renderApp();
+    await openPeople();
+    // The member label is shown only once the mount walk has loaded, so the editor opens on a loaded list.
+    await screen.findByText(/member_one/, { selector: '[data-subject-member]' });
+    holdWalks = true;
+    await openRowEdit(screen, 'Anna');
+    const dialog = within((await screen.findByRole('form', { name: 'Edit Anna' })).closest('dialog')!);
+    // The editor's walk is on its way: the previous list still labels rows, but no transfer target is offered yet.
+    await waitFor(() => expect(screen.getByText(/member_one/, { selector: '[data-subject-member]' })).toBeVisible());
+    expect(dialog.queryByRole('button', { name: 'This is a household member…' })).not.toBeInTheDocument();
+    await act(async () => { open(); await gate; });
+    expect(await dialog.findByRole('button', { name: 'This is a household member…' })).toBeVisible();
+  });
+
   it('gives the transfer section its own dismiss name, so Cancel keeps one meaning in the dialog', async () => {
     installFakeServer(routes(json(200, { person: { ...anna, linkedUserId: memberId }, previous: currentPerson })));
     renderApp();

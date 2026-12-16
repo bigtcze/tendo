@@ -35,8 +35,7 @@ export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
   const busy = useRef(false);
   const noticeRef = useRef<HTMLDivElement>(null);
 
-  const memberData = useSubjectMembers(userId, householdId, editing, onSignedOut);
-  const { members, membersLoaded } = memberData;
+  const { members, membersLoaded } = useSubjectMembers(userId, householdId, editing, onSignedOut);
   useUnmountGeneration(generationRef);
   useSubjectsFocus(notice, noticeRef, loadingMore, pagingFocusRef, listState, focusKeyRef);
 
@@ -55,7 +54,7 @@ export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
   const actions = useSubjectActions({
     householdId, showArchived, loadingMore, mutationPending, adding, editing, busy, setBusyId, setMutationPending, setActionFailed,
     generation: generationRef, archivePage, pageLoad, setNotice, setEditing, setAdding,
-    resetMembers: memberData.resetMembers, updateRow, reload, reloadPage, currentCursor, cursorStack, focusKey: focusKeyRef,
+    updateRow, reload, reloadPage, currentCursor, cursorStack, focusKey: focusKeyRef,
     setList, noticeRef, onSignedOut, read, cancel,
   });
   const save = useSubjectSave({

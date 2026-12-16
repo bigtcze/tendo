@@ -31,7 +31,10 @@ export async function answerUnlessCancelled<R>(pending: Promise<R>, failed?: (fa
 }
 
 /**
- * Reads that belong to one list scope, each one cancellable on its own.
+ * Reads that belong to one scope, each one cancellable on its own. This is the retained mechanism for imperative
+ * multi-step flows: a read driven one step at a time from an event handler or a walk (a cursor stack, a discovery
+ * walk, a directory search, a read inside a write flow), where each step's answer must be dropped on its own when a
+ * newer step or a leave supersedes it. A read that is simply "the data for this screen" is a `useQuery` instead.
  *
  * `read` runs a request under the scope and returns its answer. Every read takes its own sequence number in the key,
  * because reads that shared a key would share one in-flight fetch: a second read would join the first one's request

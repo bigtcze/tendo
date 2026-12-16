@@ -1145,7 +1145,8 @@ describe('All items', () => {
     await screen.findByText('Item 1');
     await act(async () => releaseSubjects());
     await waitFor(() => expect(screen.queryByLabelText('For')).not.toBeInTheDocument());
-    expect(screen.getAllByText('This couldn’t be loaded. Try again in a moment.').length).toBeGreaterThan(0);
+    // The missing household is reported from the facet query's error, one commit after the facet hides.
+    expect((await screen.findAllByText('This couldn’t be loaded. Try again in a moment.')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
  * The server-state cache for one signed-in account and default household. It is created by SignedInApp and
@@ -39,10 +39,28 @@ function createSignedInQueryClient(): QueryClient {
 }
 
 /**
+ * Spread into an infinite query that is refetched as a whole. A refetch otherwise reads every page the query holds
+ * again; a list that only re-reads its first page caps the pages with this. The React options type does not declare
+ * `pages`, but the query core reads it, so it is spread in rather than written as a property.
+ */
+export const FIRST_PAGE_ONLY = { pages: 1 } as const;
+
+/**
  * Thrown by a query function when the server refuses the session (401). The query keeps its last good data, and the
  * owning hook reacts once by ending the session, so the data is never blanked before the sign-out.
  */
 export class SignedOutError extends Error {}
+
+/**
+ * Ends the session once for each refusal a query reports. The owning hook passes its query's `error`; each new
+ * `SignedOutError` object runs `onSignedOut` once, and the latest callback is the one that runs, so a caller's
+ * handler can change without re-firing for an error already seen.
+ */
+export function useSignedOutOnError(error: unknown, onSignedOut: () => void): void {
+  const onSignedOutRef = useRef(onSignedOut);
+  useEffect(() => { onSignedOutRef.current = onSignedOut; }, [onSignedOut]);
+  useEffect(() => { if (error instanceof SignedOutError) onSignedOutRef.current(); }, [error]);
+}
 
 /**
  * Provides a client owned by one signed-in scope. The caller keys this component by the scope, so a different
