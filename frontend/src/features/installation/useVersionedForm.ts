@@ -139,10 +139,10 @@ function useVersionedRead<T, D>({ scope, optionsRef, setState, adopt, drop }: {
     return false;
   }, [adopt, drop, optionsRef, setState]);
 
-  /** Reads again; `duringSave` keeps the current form on screen while the read is on its way. */
   /** One read under the scope: a cancel (newer read, or leaving the screen) yields `undefined`, which owns nothing. */
   const readSettings = useCallback(() => answerUnlessCancelled(read('read', (signal) => optionsRef.current.read(signal))), [read, optionsRef]);
 
+  /** Reads again; `duringSave` keeps the current form on screen while the read is on its way. */
   const load = useCallback(async (duringSave: boolean) => {
     const token = ++generationRef.current;
     void cancel('read');
