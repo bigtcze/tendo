@@ -31,7 +31,7 @@ Snapshot date: 2026-12-16 (i18next, react-i18next, i18next-cli and @tanstack/rea
 | `github.com/oapi-codegen/runtime` | v1.10.0 | direct; JSON helpers that the generated `apimodel` package calls (oapi-codegen v2.9.0 requires v1.9.1 or newer); Apache-2.0 |
 | `golang.org/x/crypto` | v0.58.0 | direct |
 | `golang.org/x/oauth2` | v0.38.0 | direct |
-| `golang.org/x/term` | v0.47.0 | direct; reads the new password without echo in `tendo users set-password` |
+| `golang.org/x/term` | v0.49.0 | direct; reads the new password without echo in `tendo users set-password` |
 | `github.com/go-jose/go-jose/v4` | v4.1.9 | direct; parses JWKS keys to refuse undersized RSA OIDC signing keys (already required by `go-oidc`); Apache-2.0 |
 | `github.com/apapsch/go-jsonmerge/v2` | v2.0.0 | indirect; required by `oapi-codegen/runtime`; MIT |
 | `github.com/google/jsonschema-go` | v0.4.4 | direct; MCP SDK tool schemas, imported by the MCP tool packages; MIT |
@@ -42,9 +42,9 @@ Snapshot date: 2026-12-16 (i18next, react-i18next, i18next-cli and @tanstack/rea
 | `github.com/segmentio/asm` | v1.1.3 | indirect; MCP SDK JSON decoding; MIT |
 | `github.com/segmentio/encoding` | v0.5.4 | indirect; MCP SDK JSON decoding; MIT |
 | `github.com/yosida95/uritemplate/v3` | v3.0.2 | indirect; MCP SDK resource templates (unused by Tendo); BSD-3-Clause |
-| `golang.org/x/sync` | v0.24.0 | indirect |
-| `golang.org/x/sys` | v0.49.0 | indirect |
-| `golang.org/x/text` | v0.43.0 | direct |
+| `golang.org/x/sync` | v0.25.0 | indirect |
+| `golang.org/x/sys` | v0.51.0 | indirect |
+| `golang.org/x/text` | v0.45.0 | direct |
 | `golang.org/x/time` | v0.15.0 | indirect; MCP SDK; BSD-3-Clause |
 
 The table mirrors `backend/go.mod` (rows re-synchronized on 2026-12-12 when the two `pgx` indirect modules were added; on 2026-12-10 the oapi-codegen runtime and its modules were added; on 2026-11-20 the MCP SDK and its modules were added). Newer releases of these modules arrive through Renovate dependency PRs, not through feature work; the go-sdk pin brings in `segmentio/asm` v1.1.3 by minimum version selection. The SDK reads no `MCPGODEBUG` setting that Tendo supports; `MCPGODEBUG=allowsessionsinstateless=1` is unsupported (ADR 0023, A4a).
