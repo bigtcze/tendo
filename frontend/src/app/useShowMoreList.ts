@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { isCancelledError } from '@tanstack/react-query';
-import { useScopedReads } from './useScopedReads';
+import { useMemo, useRef } from 'react';
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 
 /** `loading` only before the first attempt settles; a failed first load stays `error` so the list can offer Retry. */
 export type ShowMoreListState = 'loading' | 'ready' | 'error';
@@ -10,6 +9,15 @@ type Page<T> = { kind: 'ok'; items: T[]; nextCursor: string | null };
 export type ShowMorePage<T, F> = Page<T> | F;
 
 const isPage = <T, F>(answer: ShowMorePage<T, F>): answer is Page<T> => (answer as { kind: string }).kind === 'ok';
+
+/** A read the caller's `handOff` took: the screen moved on, so the list records no failure of its own. */
+class HandedOff extends Error {}
+
+/**
+ * A refetch re-reads every appended page unless `pages` caps it; this list re-reads only its first page. The React
+ * options type does not declare `pages`, so it is spread in, where the query core reads it.
+ */
+export const FIRST_PAGE_ONLY = { pages: 1 } as const;
 
 export type ShowMoreListOptions<T, F> = {
   /** The scope the reads belong to, e.g. `['account', userId, 'household', householdId, 'mcp-grants']`. */
@@ -25,104 +33,73 @@ export type ShowMoreListOptions<T, F> = {
 };
 
 /**
- * A newest-first list read by cursor: the first page loads on mount and after every `reload`, and Show more appends
- * the next page below the rows already shown. A failed refresh or Show more keeps those rows and offers Try again.
- * Each read is cancellable under the list's scope (see `useScopedReads`), so an answer overtaken by a newer read or by
- * unmount never writes stale rows back. The options are read when used, so callers need not keep them stable.
+ * A newest-first list held as one infinite query: the first page loads on mount, and Show more appends the next
+ * page to the same query. A reload refetches only the first page (`pages: 1`), so the appended rows are replaced by
+ * the fresh first page, and they stay on screen until it lands. A refetch cancels a Show more still on its way, and
+ * leaving the screen aborts the query's fetch, so a late page never lands. A failed refresh or Show more keeps the
+ * rows and offers Try again.
  */
 export function useShowMoreList<T, F extends { kind: string }>(options: ShowMoreListOptions<T, F>) {
-  const { read, cancel } = useScopedReads(options.queryKey);
-  const [state, setState] = useState<ShowMoreListState>('loading');
-  const [items, setItems] = useState<T[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  /** A refresh failed: shown rows stay, and the list offers Try again. */
-  const [refreshFailed, setRefreshFailed] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreFailed, setMoreFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const optionsRef = useRef(options);
-  const scopeRef = useRef(options.queryKey);
-
-  useEffect(() => {
-    optionsRef.current = options;
-    scopeRef.current = options.queryKey;
+  const { queryKey, read, handOff } = options;
+  const queryClient = useQueryClient();
+  /** Only the very first read of this list is on arrival; every later read follows something the reader did. */
+  const started = useRef(false);
+  const query = useInfiniteQuery({
+    queryKey,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last: Page<T>) => last.nextCursor ?? undefined,
+    queryFn: async ({ pageParam, signal }): Promise<Page<T>> => {
+      const duringAction = started.current;
+      started.current = true;
+      const answer = await read(pageParam, signal);
+      if (isPage(answer)) return answer;
+      if (handOff(answer, duringAction)) throw new HandedOff();
+      throw new Error('show more list read refused');
+    },
+    ...FIRST_PAGE_ONLY,
   });
+  const { data, error, isFetching, isFetchingNextPage, isFetchNextPageError } = query;
+  const pages = data?.pages;
+  const items = useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]);
+  const nextCursor = pages?.at(-1)?.nextCursor ?? null;
+  const failed = error !== null && !(error instanceof HandedOff);
+  const state: ShowMoreListState = pages ? 'ready' : failed ? 'error' : 'loading';
 
-  /**
-   * Reads one page under the scope. Resolves to `'cancelled'` when a newer read, a reload or unmount cancelled it, so
-   * the caller drops it; any other throw counts as a failed read, the same as a page the server refused.
-   */
-  const readPage = useCallback(async (part: 'first' | 'more', cursor?: string): Promise<ShowMorePage<T, F> | 'cancelled' | 'failed'> => {
-    try {
-      return await read(part, (signal) => optionsRef.current.read(cursor, signal));
-    } catch (error) {
-      return isCancelledError(error) ? 'cancelled' : 'failed';
-    }
-  }, [read]);
+  /** Show more is not sent while the list is read again or a page is already on its way. */
+  const loadMore = async () => {
+    if (!nextCursor || isFetching) return;
+    await query.fetchNextPage();
+  };
 
-  // The first page is read in the effect, not synchronously in a callback: `reload` only bumps `attempt`.
-  // The effect's cleanup cancels the list's reads, so a read still on its way when the list reloads or unmounts never lands.
-  useEffect(() => {
-    (async () => {
-      const page = await readPage('first');
-      if (page === 'cancelled') return;
-      if (page === 'failed') {
-        setState((previous) => (previous === 'loading' ? 'error' : previous));
-        setRefreshFailed(true);
-        return;
-      }
-      if (!isPage(page)) {
-        // Only the first read (attempt 0) is on arrival; a retry or a re-read after an action follows one.
-        if (optionsRef.current.handOff(page, attempt > 0)) return;
-        setState((previous) => (previous === 'loading' ? 'error' : previous));
-        setRefreshFailed(true);
-        return;
-      }
-      setItems(page.items);
-      setNextCursor(page.nextCursor);
-      setMoreFailed(false);
-      setRefreshFailed(false);
-      setState('ready');
-      // A Show more sent before this page arrived names a cursor from the rows it replaced; its page would leave a gap.
-      void cancel('more');
-    })();
-    return () => { void cancel('first'); void cancel('more'); };
-  }, [attempt, readPage, cancel]);
-
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
-
-  async function loadMore() {
-    if (!nextCursor || loadingMore) return;
-    const cursor = nextCursor;
-    setLoadingMore(true);
-    const page = await readPage('more', cursor);
-    // Cleared even when a newer read overtook this page, so Show more can never stay stuck while loading.
-    setLoadingMore(false);
-    if (page === 'cancelled') return;
-    if (page === 'failed') { setMoreFailed(true); return; }
-    if (!isPage(page)) {
-      if (!optionsRef.current.handOff(page, true)) setMoreFailed(true);
-      return;
-    }
-    setItems((existing) => [...existing, ...page.items]);
-    setNextCursor(page.nextCursor);
-    setMoreFailed(false);
-  }
+  /** Reads the first page again; rows stay on screen until the fresh page lands, and a Show more on its way is cancelled. */
+  const reload = () => { void query.refetch(); };
 
   /** Drops rows the server no longer has without reading again. */
-  const remove = useCallback((keep: (item: T) => boolean) => setItems((existing) => existing.filter(keep)), []);
+  const remove = (keep: (item: T) => boolean) => {
+    queryClient.setQueryData<InfiniteData<Page<T>, string | undefined>>(queryKey, (existing) => existing && {
+      ...existing,
+      pages: existing.pages.map((page) => ({ ...page, items: page.items.filter(keep) })),
+    });
+  };
 
   /** Every row is gone on the server: they leave at once and the list is read again to match it. */
-  const cleared = useCallback(() => {
-    setItems([]);
-    setNextCursor(null);
-    setMoreFailed(false);
+  const cleared = () => {
+    queryClient.setQueryData<InfiniteData<Page<T>, string | undefined>>(queryKey, (existing) => existing && { pages: [], pageParams: [] });
     reload();
-  }, [reload]);
+  };
 
-  return { state, items, nextCursor, refreshFailed, loadingMore, moreFailed, reload, loadMore, remove, cleared };
+  return {
+    state,
+    items,
+    nextCursor,
+    refreshFailed: failed && !isFetchNextPageError,
+    loadingMore: isFetchingNextPage,
+    moreFailed: failed && isFetchNextPageError,
+    reload,
+    loadMore,
+    remove,
+    cleared,
+  };
 }
 
 export type ShowMoreList<T> = ReturnType<typeof useShowMoreList<T, { kind: string }>>;
-
-

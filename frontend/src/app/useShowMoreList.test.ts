@@ -27,17 +27,14 @@ describe('useShowMoreList', () => {
     await act(async () => { reader.calls[0].answer(ok(['b1', 'b2'], 'after-b2')); });
     await waitFor(() => expect(result.current.items).toEqual(['b1', 'b2']));
 
-    // A reload starts, and Show more is pressed before its first page arrives: it still names the old cursor.
+    // A reload starts, and Show more is pressed before its first page arrives: it names the old cursor, so it is not sent.
     act(() => result.current.reload());
     await waitFor(() => expect(reader.calls).toHaveLength(2));
-    let more!: Promise<void>;
-    act(() => { more = result.current.loadMore(); });
-    await waitFor(() => expect(reader.calls).toHaveLength(3));
-    expect(reader.calls[2].cursor).toBe('after-b2');
+    act(() => { result.current.loadMore(); });
+    expect(reader.calls).toHaveLength(2);
 
     // The new first page has one new row and only the first old one, so the old page 2 would leave a gap.
     await act(async () => { reader.calls[1].answer(ok(['a1', 'b1'], 'after-b1')); });
-    await act(async () => { reader.calls[2].answer(ok(['b3'])); await more; });
     await waitFor(() => expect(result.current.items).toEqual(['a1', 'b1']));
     expect(result.current.nextCursor).toBe('after-b1');
   });
@@ -90,8 +87,7 @@ describe('useShowMoreList cancellation', () => {
     }), withClient);
     await act(async () => { reader.calls[0].answer(ok(['b1'], 'after-b1')); });
     await waitFor(() => expect(result.current.items).toEqual(['b1']));
-    let more!: Promise<void>;
-    act(() => { more = result.current.loadMore(); });
+    act(() => { void result.current.loadMore(); });
     await waitFor(() => expect(reader.calls).toHaveLength(2));
 
     act(() => result.current.reload());
@@ -99,9 +95,11 @@ describe('useShowMoreList cancellation', () => {
 
     expect(reader.calls[1].signal.aborted).toBe(true);
     expect(reader.calls[2].signal.aborted).toBe(false);
-    await act(async () => { reader.calls[1].answer(ok(['b2'])); await more; });
+    // The superseded page answers late: it never lands, and the reload's first page is what the list shows.
+    await act(async () => { reader.calls[1].answer(ok(['b2'])); });
     await act(async () => { reader.calls[2].answer(ok(['a1'])); });
     await waitFor(() => expect(result.current.items).toEqual(['a1']));
+    expect(result.current.nextCursor).toBeNull();
   });
 });
 
@@ -122,7 +120,7 @@ describe('useShowMoreList failed reads', () => {
 
     expect(calls).toBe(2);
     expect(result.current.items).toEqual(['b1']);
+    await waitFor(() => expect(result.current.moreFailed).toBe(true));
     expect(result.current.loadingMore).toBe(false);
-    expect(result.current.moreFailed).toBe(true);
   });
 });
