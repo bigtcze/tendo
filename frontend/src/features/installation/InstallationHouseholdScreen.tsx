@@ -75,7 +75,7 @@ export function InstallationHouseholdScreen({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { notice, announce } = useLiveNotice(handoffNotice, headingRef, onHandoffDone);
   const list = useAdminHouseholdAccounts(viewerId, householdId, { onSignedOut, onForbidden });
-  const record = useHouseholdRecord(householdId, { onSignedOut, onForbidden });
+  const record = useHouseholdRecord(viewerId, householdId, { onSignedOut, onForbidden });
   const { change, removal, busy } = useMembershipActions({
     householdId, defaultHouseholdId, viewerId, list, record, announce, onSelfChange, onSignedOut, onForbidden,
   });

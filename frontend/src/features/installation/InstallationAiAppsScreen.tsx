@@ -42,7 +42,7 @@ export function InstallationAiAppsScreen({ login, viewerId, onSignedOut, onForbi
     reportedRef.current = true;
     onForbidden();
   };
-  const settings = useAiAppsSettings({ onSignedOut, onForbidden: refuse });
+  const settings = useAiAppsSettings({ viewerId, onSignedOut, onForbidden: refuse });
   const changes = useAiAppsChanges({
     viewerId,
     onSignedOut,

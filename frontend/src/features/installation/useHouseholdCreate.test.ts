@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFakeServer, json } from '../../test/fakeServer';
+import { withClient } from '../../test/queryWrapper';
 import type { components } from '../../../../api/generated/api';
 import { useHouseholdCreate } from './useHouseholdCreate';
 
@@ -28,7 +29,7 @@ describe('useHouseholdCreate', () => {
       onSignedOut: vi.fn(),
       onForbidden: vi.fn(),
       onCreated,
-    }));
+    }), withClient);
     const trigger = document.createElement('button');
 
     for (let round = 1; round <= 2; round += 1) {

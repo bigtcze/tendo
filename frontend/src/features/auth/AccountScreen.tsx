@@ -59,7 +59,7 @@ export function AccountScreen({ session, onSessionChanged, onSignedOut }: {
             </div>
           </section>
         </div>
-        <OwnAiAppsSection onSignedOut={onSignedOut} />
+        <OwnAiAppsSection viewerId={session.userId} onSignedOut={onSignedOut} />
         <ConnectedAppsSection viewerId={session.userId} onSignedOut={onSignedOut} pageHeadingRef={pageHeadingRef} />
       </section>
     </Layout>

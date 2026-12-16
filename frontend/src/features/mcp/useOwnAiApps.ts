@@ -29,8 +29,9 @@ export function isOwnAiAppsRelevant(settings: OwnAiApps): boolean {
  * at, beside what they are allowed and what apps may do now, which only the server's answer ever changes. The own
  * choice can only narrow: choosing something the administrator does not allow is stored and grants nothing.
  */
-export function useOwnAiApps({ onSignedOut }: { onSignedOut: () => void }) {
+export function useOwnAiApps({ viewerId, onSignedOut }: { viewerId: string; onSignedOut: () => void }) {
   const form = useVersionedForm<OwnAiApps, OwnAiAppsDraft>({
+    scope: ['account', viewerId, 'ownAiApps'],
     read: readOwnAiApps,
     write: (draft, version) => saveOwnAiApps(draft, version),
     draftOf,

@@ -31,12 +31,14 @@ function draftOf(settings: AiAppsSettings): AiAppsDraft {
  * The installation's AI app settings: one read, an editable copy, and a save that names the version it was read at.
  * Nothing changes on screen before the server agrees; a save someone else overtook reads the settings again.
  */
-export function useAiAppsSettings({ onSignedOut, onForbidden }: {
+export function useAiAppsSettings({ viewerId, onSignedOut, onForbidden }: {
+  viewerId: string;
   onSignedOut: () => void;
   /** `duringSave` says the refusal took a form the reader was using, so focus has somewhere to go. */
   onForbidden: (duringSave: boolean) => void;
 }) {
   const form = useVersionedForm<AiAppsSettings, AiAppsDraft>({
+    scope: ['account', viewerId, 'installation', 'aiApps'],
     read: readAiAppsSettings,
     write: saveAiAppsSettings,
     draftOf,

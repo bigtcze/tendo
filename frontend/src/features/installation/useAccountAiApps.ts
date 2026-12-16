@@ -46,13 +46,15 @@ function updateOf(draft: AccountAiAppsDraft): AccountAiAppsUpdate {
  * One account's AI apps: the administrator's choice for it, which the form edits and saves with the version it was
  * read at, beside the owner's own choice and what apps may do now, which only the server's answer ever changes.
  */
-export function useAccountAiApps({ userId, onSignedOut, onForbidden }: {
+export function useAccountAiApps({ viewerId, userId, onSignedOut, onForbidden }: {
+  viewerId: string;
   userId: string;
   onSignedOut: () => void;
   onForbidden: (duringSave: boolean) => void;
 }) {
   const form = useVersionedForm<AccountAiApps, AccountAiAppsDraft>({
-    read: () => readAccountAiApps(userId),
+    scope: ['account', viewerId, 'installation', 'accountAiApps', userId],
+    read: (signal) => readAccountAiApps(userId, signal),
     write: (draft, version) => saveAccountAiApps(userId, updateOf(draft), version),
     draftOf,
     // Every choice on this form is one the server accepts; a refusal of the maximum is still said on its field.

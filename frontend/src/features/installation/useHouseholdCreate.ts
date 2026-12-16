@@ -102,6 +102,9 @@ function settleCreate(
  * of the three starts a genuinely new intent with a new key. The key survives closing the dialog, because reopening
  * it and pressing Create again can still be the same household the server may already hold.
  */
+/** The account directory a create dialog reads under: one scope per viewer, cancelled with the dialog's account. */
+const createDirectoryScope = (viewerId: string) => ['account', viewerId, 'installation', 'householdCreate'] as const;
+
 export function useHouseholdCreate(outcomes: Outcomes) {
   const [detected] = useState(detectTimezone);
   const zones = useMemo(() => timezoneOptions(detected), [detected]);
@@ -117,7 +120,7 @@ export function useHouseholdCreate(outcomes: Outcomes) {
   const mountedRef = useRef(false);
   const outcomesRef = useRef(outcomes);
   const intentRef = useRef<{ signature: string; key: string } | null>(null);
-  const directory = useDirectorySearch({
+  const directory = useDirectorySearch({ scope: createDirectoryScope(outcomes.viewerId),
     onSignedOut: () => outcomesRef.current.onSignedOut(),
     // The grant is gone with the dialog: there is nothing left to create a household with here.
     onForbidden: () => { setOpen(false); outcomesRef.current.onForbidden(); },

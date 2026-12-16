@@ -63,7 +63,7 @@ afterEach(() => {
 describe('AI apps calm surfaces', () => {
   it('keeps the own AI apps form on the section measure, so its rules end where the section rule ends', async () => {
     installFakeServer({ 'GET /api/v1/mcp/settings': json(200, settings, { ETag: '"1"' }) });
-    render(<I18nProvider><OwnAiAppsSection onSignedOut={() => undefined} /></I18nProvider>);
+    render(<I18nProvider><SignedInQueryProvider><OwnAiAppsSection viewerId={USER_ID} onSignedOut={() => undefined} /></SignedInQueryProvider></I18nProvider>);
     const heading = await screen.findByRole('heading', { level: 2, name: en['ownAiApps.title'] });
     const section = heading.closest('section') as HTMLElement;
     expect(section).toHaveClass('max-w-3xl');
@@ -131,7 +131,7 @@ describe('AI apps calm surfaces', () => {
       'GET /api/v1/mcp/settings': json(200, settings, { ETag: '"1"' }),
       'PUT /api/v1/mcp/settings': problem(422, 'invalid_value'),
     });
-    render(<I18nProvider><OwnAiAppsSection onSignedOut={() => undefined} /></I18nProvider>);
+    render(<I18nProvider><SignedInQueryProvider><OwnAiAppsSection viewerId={USER_ID} onSignedOut={() => undefined} /></SignedInQueryProvider></I18nProvider>);
     await screen.findByRole('heading', { level: 2, name: en['ownAiApps.title'] });
     await userEvent.click(screen.getByRole('button', { name: en['aiApps.save'] }));
     const error = await screen.findByText(en['aiApps.access.missing']);

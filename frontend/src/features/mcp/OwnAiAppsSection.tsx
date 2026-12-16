@@ -21,9 +21,9 @@ const NOW: Record<ReturnType<typeof accessWord>, PlainKey> = {
  * not allowed for and that never narrowed its own choice sees nothing, so instances that never use MCP see no change;
  * once shown, the section stays for the visit, so a save never takes it away from under the reader.
  */
-export function OwnAiAppsSection({ onSignedOut }: { onSignedOut: () => void }) {
+export function OwnAiAppsSection({ viewerId, onSignedOut }: { viewerId: string; onSignedOut: () => void }) {
   const { t } = useTranslation();
-  const own = useOwnAiApps({ onSignedOut });
+  const own = useOwnAiApps({ viewerId, onSignedOut });
   const [shown, setShown] = useState(false);
   const relevant = own.state === 'error' || own.state === 'refused'
     || (own.state === 'ready' && own.settings !== null && isOwnAiAppsRelevant(own.settings));

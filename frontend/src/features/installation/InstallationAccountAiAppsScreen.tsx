@@ -66,7 +66,7 @@ export function InstallationAccountAiAppsScreen({ viewerId, userId, accountLogin
   };
   // Focus after a refusal of the settings comes from useRefusalFocus, which also covers the account being gone, so
   // the hook's during-save flag is not needed here.
-  const account = useAccountAiApps({ userId, onSignedOut, onForbidden: forbidden });
+  const account = useAccountAiApps({ viewerId, userId, onSignedOut, onForbidden: forbidden });
   // The connected apps read on their own and can be the first to find the grant or the account gone. They say
   // whether that followed an action; it can, even while the settings above failed to load.
   const [lost, setLost] = useState<{ state: 'forbidden' | 'notFound'; duringAction: boolean } | null>(null);

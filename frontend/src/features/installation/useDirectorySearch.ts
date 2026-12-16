@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import { nextPage, previousPage } from '../members/membersModel';
 import { listAdminDirectory, type DirectoryAccount } from './instanceAdminApi';
 
@@ -31,6 +32,8 @@ const NO_SEARCH: DirectorySearch = {
 };
 
 type DirectoryHandlers = {
+  /** The account directory's scope, e.g. `['account', viewerId, 'installation', 'directory-picker', dialog]`. */
+  scope: readonly unknown[];
   onSignedOut: () => void;
   onForbidden: () => void;
   /** A read is starting: its page is a new set of choices, so a choice made against the previous ones is gone. */
@@ -51,6 +54,7 @@ export function useDirectorySearch(handlers: DirectoryHandlers) {
   /** Counts refusals, so every one of them can put the reader back on the field even when it was refused before. */
   const [refusals, setRefusals] = useState(0);
   /** Every new search invalidates the answers still in flight, so a slow page can never land over a newer one. */
+  const { read: scopedRead, cancel } = useScopedReads(handlers.scope);
   const requestRef = useRef(0);
   const mountedRef = useRef(false);
   const handlersRef = useRef(handlers);
@@ -64,13 +68,16 @@ export function useDirectorySearch(handlers: DirectoryHandlers) {
   /** One page of the directory; `search` starts again at the first page, `page` keeps the rows that are on screen. */
   async function read(target: PageTarget, mode: 'search' | 'page') {
     const token = ++requestRef.current;
+    void cancel('page');
     handlersRef.current.onReadStart();
     setQueryError(false);
     setSearch((current) => (mode === 'search'
       ? { ...NO_SEARCH, state: 'searching', needle: target.needle }
       : { ...current, state: 'searching', busy: true, failed: null }));
-    const page = await listAdminDirectory(target.needle, target.cursor);
-    if (!mountedRef.current || token !== requestRef.current) return;
+    const answer = await answerUnlessCancelled(scopedRead('page', (signal) => listAdminDirectory(target.needle, target.cursor, signal)));
+    // Cancelled by a newer search, a reset or unmount: that answer belongs to nothing on screen any more.
+    if (answer === undefined || !mountedRef.current || token !== requestRef.current) return;
+    const page = answer;
     if (page.kind === 'ok') {
       setSearch({
         state: 'ready', needle: target.needle, items: page.items, nextCursor: page.nextCursor,
@@ -113,6 +120,7 @@ export function useDirectorySearch(handlers: DirectoryHandlers) {
 
   function reset() {
     requestRef.current += 1;
+    void cancel('page');
     setSearch(NO_SEARCH);
     setQueryError(false);
     setRefusals(0);
@@ -121,6 +129,7 @@ export function useDirectorySearch(handlers: DirectoryHandlers) {
   /** The search was refused before it could answer: the field says what to fix and no rows are left behind. */
   function refuse(needle: string) {
     requestRef.current += 1;
+    void cancel('page');
     setSearch({ ...NO_SEARCH, needle });
     setQueryError(true);
     setRefusals((count) => count + 1);

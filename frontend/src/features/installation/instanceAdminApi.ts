@@ -103,13 +103,15 @@ export type AdminAccountRead =
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
 /** Reads one membership for a fresh version tag; an assignee's role change must quote that exact strong tag. */
-export async function readAdminHouseholdAccount(householdId: string, userId: string): Promise<AdminAccountRead> {
+export async function readAdminHouseholdAccount(householdId: string, userId: string, signal?: AbortSignal): Promise<AdminAccountRead> {
   try {
-    const { data, error, response } = await api.GET(accountPath, { params: { path: { householdId, userId } } });
+    const { data, error, response } = await api.GET(accountPath, { params: { path: { householdId, userId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', account: data, etag };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* fall through */ }
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 
@@ -291,13 +293,16 @@ export type AdminHouseholdRead =
   | { kind: 'ok'; household: AdminHousehold; etag: string }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
-export async function readAdminHousehold(householdId: string): Promise<AdminHouseholdRead> {
+/** Reads the household for its version; a read passes its signal so an abandoned read is discarded by the query layer. */
+export async function readAdminHousehold(householdId: string, signal?: AbortSignal): Promise<AdminHouseholdRead> {
   try {
-    const { data, error, response } = await api.GET(householdPath, { params: { path: { householdId } } });
+    const { data, error, response } = await api.GET(householdPath, { params: { path: { householdId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', household: data, etag };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 
