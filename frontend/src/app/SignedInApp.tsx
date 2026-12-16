@@ -104,7 +104,6 @@ export function SignedInApp(incoming: Props) {
   return <>
     <SignedInQueryProvider key={`${session.userId}:${householdId ?? 'none'}`}>
       <HouseholdSwitchProvider
-        key={`${session.userId}:${householdId ?? 'none'}`}
         userId={session.userId}
         householdId={householdId ?? null}
         onAdopt={adopt}

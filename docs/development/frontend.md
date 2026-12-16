@@ -52,7 +52,7 @@ Defaults, and why:
 - Query keys include the account (`userId`) and the household: `householdReadKey` in `HouseholdData.tsx` and `householdsQueryKey` in `useHouseholdList.ts`.
 - Reads take the request's `AbortSignal` where the client supports it (`api.GET(..., { signal })`).
 
-Migrated so far: the shell's household read (`HouseholdData.tsx`) and the top-bar household list (`useHouseholdList.ts`). Every other area (items, subjects, members, admin, installation, MCP, and the cursor and show-more lists) still uses its own hook and migrates in later increments.
+Migrated so far: the shell's household read (`HouseholdData.tsx`) and the top-bar household list (`useHouseholdList.ts`). Every other area (items, subjects, members, admin, installation, MCP, and the cursor and show-more lists) still uses its own hook and migrates in later increments tracked in [#765](https://github.com/bigtcze/tendo/issues/765).
 
 ## Localization
 

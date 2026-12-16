@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SignedOutError } from '../lib/queryClient';
-import { listHouseholds, type HouseholdSummary } from './householdsApi';
+import { listHouseholds, type HouseholdPage, type HouseholdSummary } from './householdsApi';
 
 export type HouseholdListState = 'idle' | 'loading' | 'ready' | 'error';
+
+type OkPage = Extract<HouseholdPage, { kind: 'ok' }>;
 
 /** The page just appended: its households are the rows the reader was handed when the "more" row disappeared. Its
  * `ids` are empty when that last page added nothing, so the menu hands focus back to the trigger instead. */
@@ -29,7 +31,6 @@ function useFirstPage(key: readonly unknown[], enabled: boolean) {
     },
     enabled,
     gcTime: 0,
-    retry: false,
     refetchOnMount: false,
     // Every read yields a new page object, even an identical one, so a page appended to an older read is recognised.
     structuralSharing: false,
@@ -69,9 +70,9 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
   const queryClient = useQueryClient();
   const key = useMemo(() => householdsQueryKey(userId, householdId), [userId, householdId]);
   const [enabled, setEnabled] = useState(false);
-  const [appended, setAppended] = useState<{ of: unknown; page: HouseholdSummary[]; nextCursor: string | null }>(
-    { of: null, page: [], nextCursor: null },
-  );
+  const [appended, setAppended] = useState<{
+    of: OkPage | null; page: HouseholdSummary[]; nextCursor: string | null;
+  }>({ of: null, page: [], nextCursor: null });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
   const [added, setAdded] = useState<AddedHouseholds>(null);
@@ -149,11 +150,10 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
     if (!next.nextCursor) setAdded({ ids: next.items.map((item) => item.id), key: ++addedKey.current });
   }, [nextCursor, page]);
 
-  // A household the server refuses as gone is read again quietly, like a reopen: rows stay until the fresh page lands.
-  const reload = refreshFirstPage;
   const retryMore = useCallback(() => { void more(); }, [more]);
 
-  return { state, items, nextCursor, loadingMore, moreFailed, added, open, more, reload, retryMore };
+  // A household the server refuses as gone is read again quietly, like a reopen: rows stay until the fresh page lands.
+  return { state, items, nextCursor, loadingMore, moreFailed, added, open, more, reload: refreshFirstPage, retryMore };
 }
 
 export type HouseholdList = ReturnType<typeof useHouseholdList>;

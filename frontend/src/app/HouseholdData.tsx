@@ -88,7 +88,6 @@ export function HouseholdDataProvider({ userId, householdId, onSignedOut, childr
     queryKey: householdReadKey(userId, householdId),
     queryFn: householdId === null ? skipToken : ({ signal }) => readHousehold(householdId, signal),
     gcTime: 0,
-    retry: false,
   });
 
   const signedOut = query.error instanceof SignedOutError;

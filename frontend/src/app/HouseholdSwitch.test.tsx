@@ -36,6 +36,9 @@ function appRoutes(overrides: Routes = {}): Routes {
 
 const problem = (status: number) => json(status, { type: 'about:blank', title: 'x', status });
 
+/** Lets pending query notifications run, so a synchronous assertion after a request settles sees the settled list. */
+const flushNotifications = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
 function renderApp() {
   return render(
     <I18nProvider>
@@ -324,6 +327,7 @@ describe('household switcher', () => {
     // The list is read again, so a membership that went away stops being offered. While that re-read is held, the rows
     // stay on screen and no loading line replaces them.
     await waitFor(() => expect(reads).toBe(2));
+    await flushNotifications();
     expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
     expect(within(panel).queryByText('Loading your households…')).not.toBeInTheDocument();
     releaseReread();
@@ -459,12 +463,11 @@ describe('household switcher', () => {
   it('reopening after Show more reads the first page again and drops the appended rows', async () => {
     let firstReads = 0;
     const fake = installFakeServer(appRoutes({
+      // The re-read returns the same first page, byte for byte. The appended page must still be dropped: an identical
+      // read is a new read, and structural sharing must not keep the old appended rows alive.
       'GET /api/v1/households': () => {
         firstReads += 1;
-        // The second open sees the first page without the household that was appended earlier.
-        return firstReads === 1
-          ? json(200, { items: [household, other], nextCursor: 'page-2' })
-          : json(200, { items: [household, other], nextCursor: null });
+        return json(200, { items: [household, other], nextCursor: 'page-2' });
       },
       'GET /api/v1/households?cursor=page-2': json(200, { items: [third], nextCursor: null }),
     }));
@@ -480,8 +483,8 @@ describe('household switcher', () => {
     await waitFor(() => expect(firstReads).toBe(2));
     await waitFor(() => expect(within(panel).queryByRole('button', { name: third.name })).not.toBeInTheDocument());
     expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
-    expect(within(panel).queryByRole('button', { name: 'Show more households' })).not.toBeInTheDocument();
-    // Only the first page was read again: the appended page is not requested by the reopen.
+    // The fresh first page's cursor is offered again, and the appended page is not requested by the reopen itself.
+    expect(within(panel).getByRole('button', { name: 'Show more households' })).toBeVisible();
     expect(fake.requests.filter((request) => request.query.get('cursor') === 'page-2')).toHaveLength(1);
   });
 
@@ -544,6 +547,7 @@ describe('household switcher', () => {
 
     await waitFor(() => expect(firstReads).toBe(2));
     // The re-read is still out: the appended row and its Show more stay, and no loading line replaces them.
+    await flushNotifications();
     expect(within(first.panel).getByRole('button', { name: third.name })).toBeVisible();
     expect(within(first.panel).queryByText('Loading your households…')).not.toBeInTheDocument();
     expect(within(first.panel).getByRole('button', { name: 'Show more households' })).toBeVisible();
