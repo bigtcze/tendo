@@ -50,6 +50,8 @@ jobs:
       - name: Install API Node dependencies for response contract checks
         working-directory: api
         run: npm ci
+      # Compose pulls Docker Hub images through the daemon; this sends them to mirror.gcr.io first.
+      - uses: ./.github/actions/docker-hub-mirror
       - name: Upgrade the published release in place to this commit
         timeout-minutes: 20
         env:
@@ -60,13 +62,15 @@ jobs:
     name: screen-reader (Orca)
     timeout-minutes: 45
     runs-on: ubuntu-latest
+    # Job container and service images are pulled before any step runs, so they name mirror.gcr.io directly: anonymous
+    # Docker Hub pulls from shared runners hit 429 on auth.docker.io. Same digest as debian:trixie.
     container:
-      image: debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+      image: mirror.gcr.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
     env:
       TENDO_TEST_POSTGRES_ADMIN_URL: postgresql://postgres:ci-postgres-password@postgres:5432/postgres?sslmode=disable
     services:
       postgres:
-        image: postgres:19.0-bookworm
+        image: mirror.gcr.io/library/postgres:19.0-bookworm
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
