@@ -195,7 +195,7 @@ describe('household switcher', () => {
     expect(window.location.pathname).toBe('/');
   });
 
-  it('a quiet re-read of the old household held on Members is aborted by a switch and never shows its name', async () => {
+  it('a quiet re-read of the old household held on Members is aborted when the household switches and never shows its name', async () => {
     let householdReads = 0;
     let heldSignal: AbortSignal | undefined;
     let release!: () => void;
@@ -298,11 +298,15 @@ describe('household switcher', () => {
 
   it('keeps the panel open, explains and reads the list again when the household is gone', async () => {
     let reads = 0;
+    let releaseReread!: () => void;
+    const reread = new Promise<void>((resolve) => { releaseReread = resolve; });
+    onTestFinished(() => releaseReread());
     const fake = installFakeServer(appRoutes({
       'PATCH /api/v1/session': json(422, { type: 'about:blank', title: 'Unprocessable', status: 422, code: 'invalid_reference', field: 'defaultHouseholdId' }),
-      // The second read no longer offers the membership the server just refused.
-      'GET /api/v1/households': () => {
+      // The second read no longer offers the membership the server just refused; it is held until the test releases it.
+      'GET /api/v1/households': async () => {
         reads += 1;
+        if (reads === 2) await reread;
         return json(200, { items: reads === 1 ? [household, other] : [household], nextCursor: null });
       },
     }));
@@ -317,8 +321,12 @@ describe('household switcher', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(trigger).toHaveAccessibleName('Household: Veselí');
     expect(window.location.pathname).toBe('/');
-    // The list is read again, so a membership that went away stops being offered.
+    // The list is read again, so a membership that went away stops being offered. While that re-read is held, the rows
+    // stay on screen and no loading line replaces them.
     await waitFor(() => expect(reads).toBe(2));
+    expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
+    expect(within(panel).queryByText('Loading your households…')).not.toBeInTheDocument();
+    releaseReread();
     await waitFor(() => expect(within(panel).queryByRole('button', { name: 'Chalupa' })).not.toBeInTheDocument());
     expect(within(panel).getByText('Veselí')).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'PATCH')).toHaveLength(1);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SignedOutError } from '../lib/queryClient';
 import { listHouseholds, type HouseholdSummary } from './householdsApi';
@@ -31,6 +31,8 @@ function useFirstPage(key: readonly unknown[], enabled: boolean) {
     gcTime: 0,
     retry: false,
     refetchOnMount: false,
+    // Every read yields a new page object, even an identical one, so a page appended to an older read is recognised.
+    structuralSharing: false,
   });
 }
 
@@ -52,9 +54,9 @@ function listStateOf({ hasPage, enabled, failed, fetching }: {
  * Later opens read the first page again quietly: the rows already on screen stay until the fresh page lands, and a
  * Show more still on its way is abandoned at once. A `401` ends the session the way every screen does.
  *
- * Pages the reader asked for belong to the first-page read they were appended to. They are kept with that read's
- * `dataUpdatedAt`, and they are shown and paged from only while it is the current first page, so a re-read replaces
- * them together with the first page and they never mix two reads.
+ * Pages the reader asked for belong to the first-page read they were appended to. They are kept with that read's page
+ * object, and they are shown and paged from only while it is the current first page, so a re-read replaces them
+ * together with the first page and they never mix two reads.
  *
  * It lives above the screens, in HouseholdSwitchProvider, which is keyed by the session: the query and any Show more
  * belong to one account and household, and unmounting them aborts what is still on its way.
@@ -65,10 +67,10 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
   householdId: string | null;
 }) {
   const queryClient = useQueryClient();
-  const key = householdsQueryKey(userId, householdId);
+  const key = useMemo(() => householdsQueryKey(userId, householdId), [userId, householdId]);
   const [enabled, setEnabled] = useState(false);
-  const [appended, setAppended] = useState<{ readAt: number; page: HouseholdSummary[]; nextCursor: string | null }>(
-    { readAt: 0, page: [], nextCursor: null },
+  const [appended, setAppended] = useState<{ of: unknown; page: HouseholdSummary[]; nextCursor: string | null }>(
+    { of: null, page: [], nextCursor: null },
   );
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
@@ -88,7 +90,7 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
 
   const page = first.data ?? null;
   // Pages appended to an older first-page read are not part of the current list.
-  const current = page && appended.readAt === first.dataUpdatedAt ? appended : null;
+  const current = page && appended.of === page ? appended : null;
   const items = page ? [...page.items, ...(current?.page ?? [])] : [];
   const nextCursor = current ? current.nextCursor : (page?.nextCursor ?? null);
   const state = listStateOf({
@@ -98,23 +100,32 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
     fetching: first.isFetching,
   });
 
-  /** The panel opened. The first open starts the query; a later one reads the first page again, quietly. */
-  const open = useCallback(() => {
-    if (!enabled) { setEnabled(true); return; }
-    // Show more on its way is abandoned at once, so a page of the old read cannot land after the re-read starts.
+  /** Abandons a Show more on its way, so a page of the old read cannot land after the list starts being read again. */
+  const abortMore = useCallback(() => {
     moreAbort.current?.abort();
     moreAbort.current = null;
     loadingRef.current = false;
     setLoadingMore(false);
     setMoreFailed(false);
+  }, []);
+
+  /** Reads the first page again quietly: rows stay until the fresh page lands, and then it replaces them. */
+  const refreshFirstPage = useCallback(() => {
+    abortMore();
     void queryClient.refetchQueries({ queryKey: key, exact: true });
-  }, [enabled, queryClient, key]);
+  }, [abortMore, queryClient, key]);
+
+  /** The panel opened. The first open starts the query; a later one reads the first page again, quietly. */
+  const open = useCallback(() => {
+    if (enabled) refreshFirstPage();
+    else setEnabled(true);
+  }, [enabled, refreshFirstPage]);
 
   const more = useCallback(async () => {
     // A second press while the page is on its way asks for nothing more.
     if (!nextCursor || loadingRef.current) return;
     // The cursor and the tag come from the same read: whatever first page this press was taken from.
-    const readAt = first.dataUpdatedAt;
+    const readOf = page;
     const controller = new AbortController();
     moreAbort.current = controller;
     loadingRef.current = true;
@@ -129,24 +140,17 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
     if (next.kind === 'unauthenticated') { onSignedOutRef.current(); return; }
     if (next.kind !== 'ok') { setMoreFailed(true); return; }
     setAppended((list) => ({
-      readAt,
-      page: [...(list.readAt === readAt ? list.page : []), ...next.items],
+      of: readOf,
+      page: [...(list.of === readOf ? list.page : []), ...next.items],
       nextCursor: next.nextCursor,
     }));
     // The last page takes the "more" row with it, so the reader's focus is handed to the first household it added —
     // or, when that last page added nothing, back to the trigger, so focus never falls to the top of the document.
     if (!next.nextCursor) setAdded({ ids: next.items.map((item) => item.id), key: ++addedKey.current });
-  }, [nextCursor, first.dataUpdatedAt]);
+  }, [nextCursor, page]);
 
-  const reload = useCallback(() => {
-    moreAbort.current?.abort();
-    moreAbort.current = null;
-    loadingRef.current = false;
-    setLoadingMore(false);
-    setMoreFailed(false);
-    setAppended({ readAt: 0, page: [], nextCursor: null });
-    void queryClient.resetQueries({ queryKey: key, exact: true });
-  }, [queryClient, key]);
+  // A household the server refuses as gone is read again quietly, like a reopen: rows stay until the fresh page lands.
+  const reload = refreshFirstPage;
   const retryMore = useCallback(() => { void more(); }, [more]);
 
   return { state, items, nextCursor, loadingMore, moreFailed, added, open, more, reload, retryMore };
