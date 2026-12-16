@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { SignedOutError } from '../../lib/queryClient';
+import { SignedOutError, useSignedOutOnError } from '../../lib/queryClient';
 import type { Member } from '../members/membersApi';
 import { readMemberList } from './collectMembers';
 import { listActiveSubjects, type Subject, type SubjectsResult } from './itemsApi';
@@ -51,9 +51,8 @@ const refusalKind = (error: unknown): string | undefined => (error as { kind?: s
  * `onSignedOut`; leaving the screen or changing household aborts both walks.
  */
 export function useAllItemsFacets(userId: string, householdId: string, onSignedOut: () => void, onNoHousehold: () => void): AllItemsFacets {
-  const onSignedOutRef = useRef(onSignedOut);
   const onNoHouseholdRef = useRef(onNoHousehold);
-  useEffect(() => { onSignedOutRef.current = onSignedOut; onNoHouseholdRef.current = onNoHousehold; }, [onSignedOut, onNoHousehold]);
+  useEffect(() => { onNoHouseholdRef.current = onNoHousehold; }, [onNoHousehold]);
 
   const subjects = useQuery({
     queryKey: ['account', userId, 'household', householdId, 'items', 'facets', 'subjects'],
@@ -64,10 +63,9 @@ export function useAllItemsFacets(userId: string, householdId: string, onSignedO
     queryFn: ({ signal }) => readMemberList(householdId, signal),
   });
 
-  const errors = [subjects.error, members.error];
-  const signedOut = errors.some((error) => error instanceof SignedOutError);
-  useEffect(() => { if (signedOut) onSignedOutRef.current(); }, [signedOut]);
-  const noHousehold = errors.some((error) => refusalKind(error) === 'noHousehold');
+  // Either facet can carry the session refusal; the first one found is the error the hook reacts to.
+  useSignedOutOnError([subjects.error, members.error].find((error) => error instanceof SignedOutError), onSignedOut);
+  const noHousehold = [subjects.error, members.error].some((error) => refusalKind(error) === 'noHousehold');
   useEffect(() => { if (noHousehold) onNoHouseholdRef.current(); }, [noHousehold]);
 
   return { subjects: facetOf(subjects), members: facetOf(members) };

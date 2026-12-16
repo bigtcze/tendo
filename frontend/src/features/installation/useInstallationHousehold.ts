@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useHouseholdData } from '../../app/HouseholdData';
-import { SignedOutError } from '../../lib/queryClient';
+import { SignedOutError, useSignedOutOnError } from '../../lib/queryClient';
 import { useHouseholdLifecycle } from '../admin/useHouseholdLifecycle';
 import type { NoticeSpec } from '../admin/useRoleChange';
 import { deleteAdminHousehold, readAdminHousehold, renameAdminHousehold, type AdminHousehold } from './instanceAdminApi';
@@ -19,8 +19,8 @@ class RecordForbidden extends Error {}
 export function useHouseholdRecord(viewerId: string, householdId: string, { onSignedOut, onForbidden }: { onSignedOut: () => void; onForbidden: () => void }) {
   const queryClient = useQueryClient();
   const key = useMemo(() => ['account', viewerId, 'installation', 'household', householdId, 'record'] as const, [viewerId, householdId]);
-  const outRef = useRef({ onSignedOut, onForbidden });
-  useEffect(() => { outRef.current = { onSignedOut, onForbidden }; });
+  const forbiddenRef = useRef(onForbidden);
+  useEffect(() => { forbiddenRef.current = onForbidden; }, [onForbidden]);
   const query = useQuery({
     queryKey: key,
     queryFn: async ({ signal }) => {
@@ -31,12 +31,10 @@ export function useHouseholdRecord(viewerId: string, householdId: string, { onSi
       throw new Error(`household record ${result.kind}`);
     },
   });
-  // Keyed on the error, not a flag: each refusal is a new error, so each one ends the session or re-reads it, once.
   const { error, refetch } = query;
-  useEffect(() => {
-    if (error instanceof SignedOutError) outRef.current.onSignedOut();
-    else if (error instanceof RecordForbidden) outRef.current.onForbidden();
-  }, [error]);
+  useSignedOutOnError(error, onSignedOut);
+  // Keyed on the error, not a flag: each refusal is a new error object, so each one calls onForbidden once.
+  useEffect(() => { if (error instanceof RecordForbidden) forbiddenRef.current(); }, [error]);
   const reload = useCallback(() => { void refetch(); }, [refetch]);
   // The server's answer to a rename is the record now; no read is needed for it.
   const set = useCallback((household: AdminHousehold) => { queryClient.setQueryData(key, household); }, [queryClient, key]);

@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '../../../api/generated/api';
 import { api } from '../lib/api';
-import { SignedOutError } from '../lib/queryClient';
+import { SignedOutError, useSignedOutOnError } from '../lib/queryClient';
 
 export type Household = components['schemas']['Household'];
 
@@ -78,19 +78,13 @@ export function HouseholdDataProvider({ userId, householdId, onSignedOut, childr
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const onSignedOutRef = useRef(onSignedOut);
-
-  useEffect(() => {
-    onSignedOutRef.current = onSignedOut;
-  }, [onSignedOut]);
-
   const query = useQuery({
     queryKey: householdReadKey(userId, householdId),
     queryFn: householdId === null ? skipToken : ({ signal }) => readHousehold(householdId, signal),
   });
 
+  useSignedOutOnError(query.error, onSignedOut);
   const signedOut = query.error instanceof SignedOutError;
-  useEffect(() => { if (signedOut) onSignedOutRef.current(); }, [signedOut]);
 
   const retry = useCallback(() => {
     // Reset drops the held household (showing loading) and cancels any read on its way, then reads again.

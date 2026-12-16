@@ -33,4 +33,30 @@ describe('useAllItemsFacets', () => {
     expect(result.current.facets.subjects.values).toEqual([subject]);
     expect(result.current.facets.members.values).toEqual([member]);
   });
+
+  it('ends the session once when the subject facet is refused by the session', async () => {
+    installFakeServer({
+      [`GET ${base}/subjects`]: json(401, {}),
+      [`GET ${base}/members`]: json(200, { items: [member], nextCursor: null }),
+    });
+    const onSignedOut = vi.fn();
+    const onNoHousehold = vi.fn();
+    const { result } = renderHook(() => useAllItemsFacets(session().userId, HOUSEHOLD_ID, onSignedOut, onNoHousehold), withClient);
+    await waitFor(() => expect(result.current.subjects.state).toBe('failed'));
+    expect(onSignedOut).toHaveBeenCalledTimes(1);
+    expect(onNoHousehold).not.toHaveBeenCalled();
+  });
+
+  it('reports the household as missing once when the subject facet says so', async () => {
+    installFakeServer({
+      [`GET ${base}/subjects`]: json(404, {}),
+      [`GET ${base}/members`]: json(200, { items: [member], nextCursor: null }),
+    });
+    const onSignedOut = vi.fn();
+    const onNoHousehold = vi.fn();
+    const { result } = renderHook(() => useAllItemsFacets(session().userId, HOUSEHOLD_ID, onSignedOut, onNoHousehold), withClient);
+    await waitFor(() => expect(result.current.subjects.state).toBe('failed'));
+    expect(onNoHousehold).toHaveBeenCalledTimes(1);
+    expect(onSignedOut).not.toHaveBeenCalled();
+  });
 });

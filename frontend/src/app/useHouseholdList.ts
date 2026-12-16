@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { FIRST_PAGE_ONLY, SignedOutError } from '../lib/queryClient';
+import { FIRST_PAGE_ONLY, SignedOutError, useSignedOutOnError } from '../lib/queryClient';
 import { listHouseholds, type HouseholdPage } from './householdsApi';
 
 export type HouseholdListState = 'idle' | 'loading' | 'ready' | 'error';
@@ -50,8 +50,6 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
   const [enabled, setEnabled] = useState(false);
   const [added, setAdded] = useState<AddedHouseholds>(null);
   const addedKey = useRef(0);
-  const onSignedOutRef = useRef(onSignedOut);
-  useEffect(() => { onSignedOutRef.current = onSignedOut; }, [onSignedOut]);
 
   // A refused session throws, so the query keeps its last data while the owner ends the session once.
   const query = useInfiniteQuery({
@@ -72,8 +70,8 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
   });
   const { data, error, isError, isFetching, isFetchingNextPage, refetch } = query;
   const pages = data?.pages;
+  useSignedOutOnError(error, onSignedOut);
   const signedOut = error instanceof SignedOutError;
-  useEffect(() => { if (signedOut) onSignedOutRef.current(); }, [signedOut]);
 
   const items = useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]);
   const nextCursor = pages?.at(-1)?.nextCursor ?? null;

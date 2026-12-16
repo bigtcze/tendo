@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { readMemberList } from '../items/collectMembers';
-import { SignedOutError } from '../../lib/queryClient';
+import { useSignedOutOnError } from '../../lib/queryClient';
 import type { Member } from '../members/membersApi';
 
 const NO_MEMBERS: Member[] = [];
@@ -19,17 +18,13 @@ export function useSubjectMembers(
   editing: { subject: { id: string }; etag: string } | null,
   onSignedOut: () => void,
 ) {
-  const onSignedOutRef = useRef(onSignedOut);
-  useEffect(() => { onSignedOutRef.current = onSignedOut; }, [onSignedOut]);
   const query = useQuery({
     queryKey: ['account', userId, 'household', householdId, 'subjects', 'members', editing?.subject.id ?? null, editing?.etag ?? null],
     queryFn: ({ signal }) => readMemberList(householdId, signal),
     placeholderData: keepPreviousData,
   });
-  // Keyed on the error: each refusal is a new error, so each one ends the session once.
-  const { error } = query;
-  useEffect(() => { if (error instanceof SignedOutError) onSignedOutRef.current(); }, [error]);
-  // A list kept on screen while its read is on its way is not loaded: an editor waits for its own answer before offering
-  // a transfer target, as the walk did when it was reset on open.
+  useSignedOutOnError(query.error, onSignedOut);
+  // A list kept on screen while its read is on its way is not loaded: the transfer picker stays hidden until the read
+  // for the current editor answers, so no target is offered from the previous editor's answer.
   return { members: query.data ?? NO_MEMBERS, membersLoaded: query.data !== undefined && !query.isPlaceholderData };
 }
