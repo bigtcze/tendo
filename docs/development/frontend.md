@@ -49,7 +49,7 @@ Defaults, and why:
 - `retry: false` for queries and mutations. Every screen shows its own explicit error and "Try again"; a mutation is never retried automatically because the server may already have applied it (ETags, `If-Match` and idempotency keys remain the guard).
 - `staleTime: 0`, and no refetch on window focus or reconnect. A read happens when a screen or panel asks for it, as it always has.
 - A signed-out response (`401`) throws `SignedOutError`. The query keeps its last data and the owning hook ends the session once through `useSignedOutOnError` (in `queryClient.tsx`), so the shell never blanks before sign-out.
-- Query keys include the account (`userId`) and the household (or `'installation'` for installation-wide reads), for example `householdReadKey` in `HouseholdData.tsx`, `householdsQueryKey` in `useHouseholdList.ts` and `['account', userId, 'household', householdId, 'items', 'members']` for Home's members.
+- Query keys include the account (`userId`) and the household (or `'installation'` for installation-wide reads), for example `householdReadKey` in `HouseholdData.tsx`, `householdsQueryKey` in `useHouseholdList.ts` and `['account', userId, 'household', householdId, 'items', 'members']` for Home's members. Account-only reads, such as the own-grants list `['account', viewerId, 'own-grants', 'connected-apps']`, carry no household: they are safe because the client itself is scoped per account and household.
 - Reads take the request's `AbortSignal` where the client supports it (`api.GET(..., { signal })`). A query aborts its fetch when its last observer goes away or its key changes, so leaving a screen or switching household drops the answer on its way without a manual cancel.
 
 Prefer the native primitives:

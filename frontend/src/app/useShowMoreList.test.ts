@@ -101,6 +101,27 @@ describe('useShowMoreList cancellation', () => {
     await waitFor(() => expect(result.current.items).toEqual(['a1']));
     expect(result.current.nextCursor).toBeNull();
   });
+
+  it('never hands off a read that a reload cancelled, even when its late answer is a hand-off', async () => {
+    const reader = signalReader();
+    const handOff = vi.fn(() => true);
+    const { result } = renderHook(() => useShowMoreList<string, Failed>({
+      queryKey: ['test', 'list'], read: reader.read, handOff,
+    }), withClient);
+    await act(async () => { reader.calls[0].answer(ok(['b1'], 'c1')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1']));
+
+    act(() => result.current.reload());
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    act(() => result.current.reload());
+    await waitFor(() => expect(reader.calls).toHaveLength(3));
+    expect(reader.calls[1].signal.aborted).toBe(true);
+
+    // The cancelled read answers with a hand-off kind; the list must not offer it to the screen.
+    await act(async () => { reader.calls[1].answer({ kind: 'unavailable' }); });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(handOff).not.toHaveBeenCalled();
+  });
 });
 
 describe('useShowMoreList changes during Show more', () => {
@@ -245,8 +266,12 @@ describe('useShowMoreList failed reads', () => {
     await waitFor(() => expect(reader.calls).toHaveLength(3));
     expect(reader.calls).toHaveLength(3);
     expect(reader.calls[2].cursor).toBeUndefined();
-    await act(async () => { reader.calls[2].answer(ok(['a1'], null)); });
+    // The fresh first page has a next cursor, so an unbounded reload would read page 2 with it: a fourth request.
+    await act(async () => { reader.calls[2].answer(ok(['a1'], 'after-a1')); });
     await waitFor(() => expect(result.current.items).toEqual(['a1']));
-    expect(result.current.nextCursor).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reader.calls).toHaveLength(3);
+    expect(result.current.items).toEqual(['a1']);
+    expect(result.current.nextCursor).toBe('after-a1');
   });
 });

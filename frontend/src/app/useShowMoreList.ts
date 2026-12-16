@@ -72,6 +72,8 @@ export function useShowMoreList<T, F extends { kind: string }>(options: ShowMore
   const moreFailedNow = error instanceof MoreFailed;
   // A first-page failure that is being retried still counts as the failure: its retry resets `error` until it answers,
   // and the rows are not there to show instead. A Show more has rows, so it never reaches this branch.
+  // `errorUpdateCount` also counts a HandedOff read, so a re-read after a first-read hand-off shows `error`, not
+  // `loading`. Today no caller re-reads after a hand-off, because each one ends the session or unmounts the list.
   const retryingFirstLoad = !pages && isFetching && errorUpdateCount > 0;
   const failed = (error !== null && !(error instanceof HandedOff) && !moreFailedNow) || retryingFirstLoad;
   const state: ShowMoreListState = pages ? 'ready' : failed ? 'error' : 'loading';
