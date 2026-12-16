@@ -21,19 +21,25 @@ export async function listMembers(householdId: string, cursor?: string, signal?:
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch { /* show the common unavailable state */ }
+  } catch (error) {
+    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 
 /** Lists invitations an administrator can still act on or needs as history; expired pending links are hidden server-side before paging. */
-export async function listInvitations(householdId: string, cursor?: string): Promise<PageResult<Invitation>> {
+export async function listInvitations(householdId: string, cursor?: string, signal?: AbortSignal): Promise<PageResult<Invitation>> {
   try {
-    const { data, error, response } = await api.GET(invitationsPath, { params: { path: { householdId }, query: { limit: PAGE_SIZE, includeExpired: false, ...(cursor ? { cursor } : {}) } } });
+    const { data, error, response } = await api.GET(invitationsPath, { params: { path: { householdId }, query: { limit: PAGE_SIZE, includeExpired: false, ...(cursor ? { cursor } : {}) } }, signal });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch { /* show the common unavailable state */ }
+  } catch (error) {
+    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 

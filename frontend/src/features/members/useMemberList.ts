@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { answerUnlessCancelled } from '../../app/useScopedReads';
 import type { Translate } from '../../i18n';
 import { listMembers, type Member, type PageResult } from './membersApi';
 import { nextPage, previousPage } from './membersModel';
@@ -13,7 +14,7 @@ function memberPageNotice(result: PageResult<Member>, t: Translate) {
 }
 
 export function useMemberList(householdId: string, userId: string, onSignedOut: () => void, t: Translate, core: MembersCore, inv: InvitationList) {
-  const { mountedRef, memberGenerationRef, memberPageGenerationRef, setNotice } = core;
+  const { read, setNotice } = core;
   const [members, setMembers] = useState<Member[]>([]);
   const [memberCursor, setMemberCursor] = useState<string | null>(null);
   const [memberStack, setMemberStack] = useState<string[]>([]);
@@ -26,12 +27,11 @@ export function useMemberList(householdId: string, userId: string, onSignedOut: 
 
   async function pageMembers(cursor: string | undefined, stack: string[], activated: HTMLElement) {
     if (memberBusy) return;
-    const memberToken = memberGenerationRef.current;
-    const pageToken = ++memberPageGenerationRef.current;
     memberPageFocusRef.current = activated;
     setMemberBusy(true);
-    const result = await listMembers(householdId, cursor);
-    if (!mountedRef.current || memberGenerationRef.current !== memberToken || memberPageGenerationRef.current !== pageToken) return;
+    // A discovery, a refresh or leaving the screen cancels this read, so its answer is dropped and never applied.
+    const result = await answerUnlessCancelled(read('members', (signal) => listMembers(householdId, cursor, signal)));
+    if (!result) return;
     setMemberBusy(false);
     if (result.kind === 'unauthenticated') { memberPageFocusRef.current = null; onSignedOut(); }
     else if (result.kind === 'ok') { setMembers(result.items); setMemberCursor(result.nextCursor); setCurrentMemberCursor(cursor); setMemberStack(stack); }

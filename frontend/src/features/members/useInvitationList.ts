@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
+import { answerUnlessCancelled } from '../../app/useScopedReads';
 import { listInvitations, type Invitation, type PageResult } from './membersApi';
 import { nextPage, previousPage } from './membersModel';
 import type { MembersCore } from './useMembersCore';
 
 export function useInvitationList(householdId: string, core: MembersCore) {
-  const { mountedRef, invitationGenerationRef, onSignedOutRef, tRef, setAdmin, setNotice } = core;
+  const { mountedRef, onSignedOutRef, tRef, setAdmin, setNotice, read, cancel } = core;
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [invitationCursor, setInvitationCursor] = useState<string | null>(null);
   const [invitationStack, setInvitationStack] = useState<string[]>([]);
@@ -44,15 +45,19 @@ export function useInvitationList(householdId: string, core: MembersCore) {
     return false;
   }, [onSignedOutRef, tRef, setAdmin, setNotice]);
 
-  const loadInvitations = useCallback(async (cursor: string, generation: number, stack?: string[]): Promise<boolean> => {
-    const page = await listInvitations(householdId, cursor || undefined);
-    if (!mountedRef.current || invitationGenerationRef.current !== generation) return false;
+  /**
+   * Resolves to `undefined` when a newer invitation read, a refresh or leaving the screen cancelled this one: its
+   * answer is dropped and it settles nothing. Otherwise resolves to whether the page was applied.
+   */
+  const loadInvitations = useCallback(async (cursor: string, stack?: string[]): Promise<boolean | undefined> => {
+    const page = await answerUnlessCancelled(read('invitations', (signal) => listInvitations(householdId, cursor || undefined, signal)));
+    if (!page || !mountedRef.current) return undefined;
     return applyPage(page, cursor, stack);
     // Every input except householdId is a stable ref or state setter, so identity changes only with householdId.
-  }, [householdId, mountedRef, invitationGenerationRef, applyPage]);
+  }, [householdId, mountedRef, read, applyPage]);
 
   function refreshInvitations() {
-    const generation = ++invitationGenerationRef.current;
+    void cancel('invitations');
     setInvitationBusy(false);
     invitationPageFocusRef.current = null;
     setInvitationStack([]);
@@ -62,19 +67,20 @@ export function useInvitationList(householdId: string, core: MembersCore) {
     setInvitationsError(false);
     setInvitations([]);
     setInvitationCursor(null);
-    void loadInvitations('', generation);
+    void loadInvitations('');
   }
 
   async function pageInvitations(cursor: string | undefined, stack: string[], activated: HTMLElement) {
     if (invitationBusy) return;
-    const generation = ++invitationGenerationRef.current;
+    // A newer page supersedes an older one still on its way: its late answer is cancelled, never applied.
+    void cancel('invitations');
     invitationPageFocusRef.current = activated;
     setInvitationBusy(true);
-    const loaded = await loadInvitations(cursor ?? '', generation, stack);
-    if (mountedRef.current && invitationGenerationRef.current === generation) {
-      setInvitationBusy(false);
-      if (!loaded) invitationPageFocusRef.current = null;
-    }
+    const loaded = await loadInvitations(cursor ?? '', stack);
+    // A cancelled read settles nothing: the newer read that cancelled it owns the busy state.
+    if (loaded === undefined || !mountedRef.current) return;
+    setInvitationBusy(false);
+    if (!loaded) invitationPageFocusRef.current = null;
   }
   function nextInvitations(event: React.MouseEvent<HTMLButtonElement>) {
     if (!invitationCursor) return;

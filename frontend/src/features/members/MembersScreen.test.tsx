@@ -6,6 +6,7 @@ import { MembersScreen } from './MembersScreen';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, emptyHome, household, installFakeServer, json, session, type RecordedRequest } from '../../test/fakeServer';
 import { chooseRowAction } from '../../test/accountRows';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
 const page = (items: unknown[]) => json(200, { items, nextCursor: null });
@@ -67,10 +68,32 @@ describe('members and invitations', () => {
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     const onSignedOut = vi.fn();
     installFakeServer({ ...defaults(), [`GET ${base}/members`]: () => pending });
-    const view = render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
+    const view = render(<I18nProvider><SignedInQueryProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} onSelfLeft={() => {}} onDeleted={() => {}} /></SignedInQueryProvider></I18nProvider>);
     view.unmount();
     await act(async () => { release(problem(401)); await pending; });
     expect(onSignedOut).not.toHaveBeenCalled();
+  });
+
+  it('unmounting aborts the members and invitation reads still on their way', async () => {
+    let releaseMembers!: (response: Response) => void;
+    const heldMembers = new Promise<Response>((resolve) => { releaseMembers = resolve; });
+    let releaseInvitations!: (response: Response) => void;
+    const heldInvitations = new Promise<Response>((resolve) => { releaseInvitations = resolve; });
+    const fake = installFakeServer({
+      ...defaults(),
+      // Every members request is held, so the discovery read is still on its way when the screen leaves.
+      [`GET ${base}/members`]: () => heldMembers,
+      [`GET ${base}/invitations`]: () => heldInvitations,
+    });
+    const view = render(<I18nProvider><SignedInQueryProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></SignedInQueryProvider></I18nProvider>);
+    await waitFor(() => expect(fake.requests.some((r) => r.path === `${base}/members`)).toBe(true));
+    const discovery = fake.requests.find((r) => r.path === `${base}/members`)!;
+
+    view.unmount();
+    expect(discovery.signal.aborted, 'the discovery read is aborted when the screen leaves').toBe(true);
+    releaseMembers(page(members()));
+    releaseInvitations(page([]));
+    await act(async () => { await Promise.resolve(); });
   });
 
   it('home links to household members and displays member roles and who is you', async () => {
@@ -291,7 +314,7 @@ describe('members and invitations', () => {
 
   it('retryable list failure announces the error and keeps Retry adjacent', async () => {
     installFakeServer({ ...defaults(), [`GET ${base}/members`]: problem(503) });
-    render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
+    render(<I18nProvider><SignedInQueryProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></SignedInQueryProvider></I18nProvider>);
     await screen.findByRole('button', { name: 'Try again' });
     const visibleError = await screen.findByRole('alert');
     expect(visibleError).toHaveTextContent('Members could not be loaded. Try again in a moment.');
@@ -965,7 +988,7 @@ describe('members and invitations', () => {
         [`POST ${base}/invitations`]: method === 'create' ? () => pending : json(201, { token: 'x'.repeat(43) }),
         [`DELETE ${base}/invitations/one`]: method === 'revoke' ? () => pending : json(204),
       });
-      const view = render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
+      const view = render(<I18nProvider><SignedInQueryProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} onSelfLeft={() => {}} onDeleted={() => {}} /></SignedInQueryProvider></I18nProvider>);
       if (method === 'create') await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
       else {
         await screen.findByText('Pending');
@@ -994,7 +1017,7 @@ describe('members and invitations', () => {
         : (++firstPageCalls === 1 ? json(200, { items: [invitation('first')], nextCursor: 'p2' }) : refreshPending),
       [`DELETE ${base}/invitations/first`]: json(204),
     });
-    render(<I18nProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></I18nProvider>);
+    render(<I18nProvider><SignedInQueryProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={() => {}} onSelfLeft={() => {}} onDeleted={() => {}} /></SignedInQueryProvider></I18nProvider>);
     await screen.findByText('Pending');
     const invitations = screen.getByRole('list', { name: 'Invitations' });
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Invitations' })).getByRole('button', { name: 'Next page' }));
