@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { isCancelledError } from '@tanstack/react-query';
+import { useScopedReads } from '../../app/useScopedReads';
 import type { Dispatch, FormEvent, MutableRefObject, RefObject } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { codePointLength } from '../../lib/textLength';
-import { fetchAllItemsPage } from './allItemsLoad';
+import { fetchAllItemsPage, type LoadOutcome } from './allItemsLoad';
 import { draftFrom, initialPage, pageReducer, type Draft, type PageAction, type PageState } from './allItemsPageState';
 import { buildQuery, clearedFilters, cursorStackOf, readContext, type Context } from './allItemsUrl';
 
@@ -29,15 +31,16 @@ function useCanonicalAddress(context: Context, search: string, moveTo: Move) {
  * load applies results only while its token is current. A stale cursor restarts once from the first page: the restart
  * loads it directly, and the replace it makes changes the context, which the effect skips.
  */
-function useContextLoader(householdId: string, onSignedOut: () => void, context: Context, visit: number, moveTo: Move,
+function useContextLoader(userId: string, householdId: string, onSignedOut: () => void, context: Context, visit: number, moveTo: Move,
   dispatch: Dispatch<PageAction>, generationRef: Generation) {
   const mountedRef = useRef(false);
   const skipNextContextLoadRef = useRef(false);
+  const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'all']);
   useEffect(() => {
     mountedRef.current = true;
     const generation = generationRef;
-    return () => { mountedRef.current = false; generation.current++; };
-  }, [generationRef]);
+    return () => { mountedRef.current = false; generation.current++; void cancel('page'); };
+  }, [generationRef, cancel]);
 
   const loadPage = useCallback(async (nextContext: Context) => {
     const token = ++generationRef.current;
@@ -45,7 +48,15 @@ function useContextLoader(householdId: string, onSignedOut: () => void, context:
     async function run(pageContext: Context, allowRestart: boolean, requestToken: number): Promise<void> {
       const query = buildQuery(pageContext);
       const current = () => mountedRef.current && requestToken === generationRef.current;
-      const outcome = await fetchAllItemsPage(householdId, pageContext, current);
+      // Each visit is its own read; the one it supersedes is cancelled, so its answer is dropped rather than applied.
+      void cancel('page');
+      let outcome: LoadOutcome;
+      try {
+        outcome = await read('page', (signal) => fetchAllItemsPage(householdId, pageContext, current, signal));
+      } catch (failure) {
+        if (isCancelledError(failure)) return;
+        throw failure;
+      }
       // Navigation can land between the loader's last check and this continuation; recheck before applying anything.
       if (outcome.kind === 'superseded' || !current()) return;
       if (outcome.kind === 'unauthenticated') { onSignedOut(); return; }
@@ -63,7 +74,7 @@ function useContextLoader(householdId: string, onSignedOut: () => void, context:
       else dispatch({ type: outcome.kind === 'invalidQuery' ? 'invalidQuery' : 'failed', query });
     }
     await run(nextContext, true, token);
-  }, [householdId, onSignedOut, dispatch, generationRef, moveTo]);
+  }, [householdId, onSignedOut, dispatch, generationRef, moveTo, read, cancel]);
 
   useEffect(() => {
     if (skipNextContextLoadRef.current) {
@@ -90,7 +101,7 @@ function useFocusResultsAfterPaging(page: PageState, focusResultsRef: MutableRef
 }
 
 /** All items state: the router's address is the context; this owns the loaded page, the form draft and the moves between them. */
-export function useAllItems(householdId: string, onSignedOut: () => void) {
+export function useAllItems(userId: string, householdId: string, onSignedOut: () => void) {
   const location = useLocation();
   const { search, state } = location;
   const navigate = useNavigate();
@@ -122,7 +133,7 @@ export function useAllItems(householdId: string, onSignedOut: () => void) {
     }
   }
   const retry = useCallback(() => setVisit((value) => value + 1), []);
-  useContextLoader(householdId, onSignedOut, context, visit, moveTo, dispatch, generationRef);
+  useContextLoader(userId, householdId, onSignedOut, context, visit, moveTo, dispatch, generationRef);
   useFocusResultsAfterPaging(page, focusResultsRef, resultRef);
   useCanonicalAddress(context, search, moveTo);
   const onNoHousehold = useCallback(() => dispatch({ type: 'facetHouseholdMissing' }), []);

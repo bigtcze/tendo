@@ -15,6 +15,9 @@ import { useQueryClient } from '@tanstack/react-query';
  *
  * The scope is read when used, so callers need not keep the key stable.
  */
+/** The `read` a scope hands out: one cancellable request under `[...scope, part]`. */
+export type ScopedRead = <R>(part: string, fn: (signal: AbortSignal) => Promise<R>) => Promise<R>;
+
 export function useScopedReads(scope: readonly unknown[]) {
   const client = useQueryClient();
   const scopeRef = useRef(scope);

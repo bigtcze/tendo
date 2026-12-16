@@ -22,8 +22,8 @@ export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut,
   onOpenItem: (itemId: string, returnTo: string) => void;
 }) {
   const { t } = useTranslation();
-  const { context, cursors, draft, page, actions, resultRef, searchRef, onNoHousehold } = useAllItems(householdId, onSignedOut);
-  const facets = useAllItemsFacets(householdId, onSignedOut, onNoHousehold);
+  const { context, cursors, draft, page, actions, resultRef, searchRef, onNoHousehold } = useAllItems(userId, householdId, onSignedOut);
+  const facets = useAllItemsFacets(userId, householdId, onSignedOut, onNoHousehold);
   const view = resultsView(context, page, buildQuery(context));
   const subjects = new Map(facets.subjects.values.map((subject) => [subject.id, subject]));
   return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>

@@ -1,5 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isCancelledError } from '@tanstack/react-query';
+import { useScopedReads, type ScopedRead } from '../../app/useScopedReads';
 import { listSubjectsByIDs, type Subject } from './itemsApi';
+
+type SubjectsAnswer = Awaited<ReturnType<typeof listSubjectsByIDs>>;
+
+/**
+ * Both streams of one batch, or `null` when a scope change or unmount cancelled the batch: a cancelled batch has no
+ * answer and must not reach the shared bookkeeping. Any other throw propagates as before.
+ */
+async function readBatch(
+  read: ScopedRead,
+  householdId: string,
+  batch: string[],
+): Promise<[SubjectsAnswer, SubjectsAnswer] | null> {
+  try {
+    return await Promise.all([
+      read('batch', (signal) => listSubjectsByIDs(householdId, batch, false, signal)),
+      read('batch', (signal) => listSubjectsByIDs(householdId, batch, true, signal)),
+    ]);
+  } catch (failure) {
+    if (isCancelledError(failure)) return null;
+    throw failure;
+  }
+}
 
 type LabelState = { kind: 'queued' | 'loading' | 'missing' | 'failed' } | { kind: 'found'; subject: Subject };
 type Controller = {
@@ -38,11 +62,13 @@ export function useSubjectLabels(userId: string, householdId: string, visibleIDs
   const current = useRef<Controller | null>(null);
   const [, setRevision] = useState(0);
   const visibleKey = useMemo(() => [...new Set(visibleIDs)].sort().join('\u0000'), [visibleIDs]);
+  const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'labels']);
 
+  // Leaving the screen or changing scope cancels the label batches still on their way.
   useEffect(() => {
     current.current = controller;
-    return () => { if (current.current === controller) current.current = null; };
-  }, [controller]);
+    return () => { if (current.current === controller) current.current = null; void cancel('batch'); };
+  }, [controller, cancel]);
 
   const publish = useCallback((target: Controller) => {
     if (current.current === target) setRevision((revision) => revision + 1);
@@ -56,12 +82,10 @@ export function useSubjectLabels(userId: string, householdId: string, visibleIDs
       const batch = target.queue.splice(0, Math.min(100, target.queue.length));
       for (const id of batch) target.states.set(id, { kind: 'loading' });
       publish(target);
-      const [active, archived] = await Promise.all([
-        listSubjectsByIDs(householdId, batch, false),
-        listSubjectsByIDs(householdId, batch, true),
-      ]);
-      // Ownership is checked before touching shared bookkeeping after an await.
-      if (current.current !== target) return;
+      const answers = await readBatch(read, householdId, batch);
+      // A batch cancelled by a scope change or unmount has no answer; it must not reach the shared bookkeeping.
+      if (!answers || current.current !== target) return;
+      const [active, archived] = answers;
       if (active.kind === 'unauthenticated' || archived.kind === 'unauthenticated') {
         target.running = false;
         onSignedOut();
@@ -72,7 +96,7 @@ export function useSubjectLabels(userId: string, householdId: string, visibleIDs
       publish(target);
     }
     if (current.current === target) target.running = false;
-  }, [householdId, onSignedOut, publish]);
+  }, [householdId, onSignedOut, publish, read]);
 
   useEffect(() => {
     if (current.current !== controller) return;

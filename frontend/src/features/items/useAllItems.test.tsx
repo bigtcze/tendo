@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { LoadOutcome } from './allItemsLoad';
 import type { Context } from './allItemsUrl';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 
 const pending: Array<{ context: Context; resolve: (outcome: LoadOutcome) => void }> = [];
 vi.mock('./allItemsLoad', () => ({
@@ -22,7 +23,7 @@ function Probe() {
 }
 function wrapperAt(entry: string) {
   return function Wrapper({ children }: { children: ReactNode }) {
-    return <MemoryRouter initialEntries={[entry]}><Probe />{children}</MemoryRouter>;
+    return <SignedInQueryProvider><MemoryRouter initialEntries={[entry]}><Probe />{children}</MemoryRouter></SignedInQueryProvider>;
   };
 }
 
@@ -34,7 +35,7 @@ describe('useAllItems loader', () => {
   // hook's continuation runs; otherwise a stale restart rewrites the newer URL and issues an obsolete request.
   it('drops an outcome when navigation happens after the loader settles but before it is applied', async () => {
     const onSignedOut = () => {};
-    const { result } = renderHook(() => useAllItems('household', onSignedOut), { wrapper: wrapperAt('/items?status=archived&cursor=old') });
+    const { result } = renderHook(() => useAllItems('user', 'household', onSignedOut), { wrapper: wrapperAt('/items?status=archived&cursor=old') });
     await waitFor(() => expect(pending).toHaveLength(1));
     expect(pending[0]!.context).toMatchObject({ status: 'archived', cursor: 'old' });
 

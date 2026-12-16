@@ -57,9 +57,9 @@ function useItemsScreen({ userId, householdId, onSignedOut }: Pick<ItemsScreenPr
   const mounted = useMountedRef();
   const lock = useMutationLock();
   const { busy } = lock;
-  const home = useHomeItems({ householdId, mounted, onSignedOut });
+  const home = useHomeItems({ userId, householdId, onSignedOut });
   const { groupData, summary, loading, error, refresh, sectionHeadingRefs } = home;
-  const homeMembers = useHomeMembers(householdId, onSignedOut);
+  const homeMembers = useHomeMembers(householdId, onSignedOut, userId);
   const noticeRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const addInitialFocusRef = useRef<HTMLElement | null>(null);

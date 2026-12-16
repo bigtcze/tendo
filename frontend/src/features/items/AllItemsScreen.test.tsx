@@ -833,6 +833,30 @@ describe('All items', () => {
     expect(reqs(fake.requests, `${base}/items`).at(-1)?.query.get('q')).toBe('new');
   });
 
+  it('aborts the summary a quick filter change superseded, so its request never settles the list', async () => {
+    let release: ((response: Response) => void) | undefined;
+    let first = true;
+    const fake = installFakeServer({ ...bootRoutes, ...itemRoutes(base, () => [makeItem(1, { title: 'Current new result' })]), [`GET ${base}/items/summary`]: (request) => {
+      if (request.query.get('q') === 'old' && first) { first = false; return new Promise<Response>((resolve) => { release = resolve; }); }
+      return json(200, { evaluatedOn: '2026-01-15', total: 1, needsAttention: 1, inProgress: 0, waiting: 0, upcoming: 0, paused: 0, done: 0, archived: 0 });
+    } });
+    app();
+    await userEvent.click(await screen.findByRole('link', { name: 'All items' }));
+    await screen.findByRole('heading', { name: 'All items' });
+    const search = screen.getByRole('searchbox');
+    await userEvent.type(search, 'old');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(release).toBeDefined());
+    const superseded = reqs(fake.requests, `${base}/items/summary`).find((request) => request.query.get('q') === 'old')!;
+    await userEvent.clear(search);
+    await userEvent.type(search, 'new');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(superseded.signal.aborted, 'the superseded summary read is aborted').toBe(true);
+    await act(async () => release!(json(200, { evaluatedOn: '2026-01-15', total: 0, needsAttention: 0, inProgress: 0, waiting: 0, upcoming: 0, paused: 0, done: 0, archived: 0 })));
+    await screen.findByText('Current new result');
+    expect(reqs(fake.requests, `${base}/items`).at(-1)?.query.get('q')).toBe('new');
+  });
+
   it('signs out when the list endpoint returns 401', async () => {
     installFakeServer({ ...bootRoutes, [`GET ${base}/items/summary`]: json(200, { evaluatedOn: '2026-01-15', total: 1, needsAttention: 1, inProgress: 0, waiting: 0, upcoming: 0, paused: 0, done: 0, archived: 0 }), [`GET ${base}/items`]: json(401, {}) });
     app();
