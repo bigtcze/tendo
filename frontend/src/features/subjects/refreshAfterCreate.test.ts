@@ -1,12 +1,19 @@
 import type { SetStateAction } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOUSEHOLD_ID, installFakeServer, json } from '../../test/fakeServer';
+import { renderHookInProvider } from '../../test/queryWrapper';
+import { useScopedReads } from '../../app/useScopedReads';
 import type { SubmitOutcome } from './SubjectForm';
 import type { Subject } from './subjectsApi';
 import type { ListState } from './subjectsModel';
 import { refreshAfterCreate } from './refreshAfterCreate';
 
 const listKey = `GET /api/v1/households/${HOUSEHOLD_ID}/subjects`;
+
+/** The list's scoped read and cancel, as the screen provides them. */
+function scopedListReads() {
+  return renderHookInProvider(() => useScopedReads(['account', 'user', 'household', HOUSEHOLD_ID, 'subjects', 'active'])).result.current;
+}
 
 const created: Subject = {
   id: 's-3',
@@ -21,10 +28,13 @@ const created: Subject = {
 function context(onSetList: (list: ListState) => void = () => {}) {
   const events: string[] = [];
   const done: SubmitOutcome = { kind: 'done' };
+  const { read, cancel } = scopedListReads();
   const ctx = {
     householdId: HOUSEHOLD_ID,
     subject: created,
     generation: { current: 0 },
+    read,
+    cancel,
     form: 1,
     finishAdd: vi.fn<(form: number, subject: Subject) => SubmitOutcome>(() => {
       events.push('finishAdd');
@@ -71,8 +81,9 @@ describe('refreshAfterCreate', () => {
   it('finishes the add without touching the list when a view switch superseded the refresh', async () => {
     const { ctx, events, done } = context();
     installFakeServer({
+      // A view switch cancels the list's page reads (the same `cancel('page')` it issues) while the refresh is in flight.
       [listKey]: () => {
-        ctx.generation.current += 1;
+        void ctx.cancel('page');
         return json(200, { items: [], nextCursor: null });
       },
     });

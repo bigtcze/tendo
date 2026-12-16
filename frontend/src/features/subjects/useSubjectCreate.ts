@@ -7,9 +7,11 @@ import type { ListState, Notice } from './subjectsModel';
 import { settleTerminalCreate } from './settleTerminalCreate';
 import { refreshAfterCreate } from './refreshAfterCreate';
 import { useAddSubjectForm } from './useAddSubjectForm';
+import type { ScopedRead } from '../../app/useScopedReads';
 
 export type CreateContext = {
   userId: string; householdId: string; generation: MutableRefObject<number>; addForm: MutableRefObject<number>;
+  read: ScopedRead; cancel: (part: string) => unknown;
   pendingCreate: PendingSubjectCreate | undefined; setPendingCreate: Dispatch<SetStateAction<PendingSubjectCreate | undefined>>;
   setCreateUncertain: Dispatch<SetStateAction<boolean>>; setNotice: Dispatch<SetStateAction<Notice | null | undefined>>;
   setAdding: Dispatch<SetStateAction<boolean>>;
@@ -24,7 +26,7 @@ export type CreateContext = {
 export function useSubjectCreate(ctx: CreateContext) {
   const { userId, householdId, generation, addForm, pendingCreate, setPendingCreate, setCreateUncertain, setNotice,
     setAdding, setLoadingMore, pagingFocus, pageLoad, setCursorStack,
-    setCurrentCursor, setList, onSignedOut } = ctx;
+    setCurrentCursor, setList, onSignedOut, read, cancel } = ctx;
 
   function finishAdd(form: number, subject: Subject): SubmitOutcome {
     if (form !== addForm.current) return { kind: 'handled' };
@@ -55,7 +57,7 @@ export function useSubjectCreate(ctx: CreateContext) {
       setCreateUncertain(false);
       if (started === generation.current) {
         return refreshAfterCreate({
-          householdId, subject: result.subject, generation, form, finishAdd, setLoadingMore, pagingFocus,
+          householdId, subject: result.subject, generation, read, cancel, form, finishAdd, setLoadingMore, pagingFocus,
           pageLoad, setCursorStack, setCurrentCursor, setList, onSignedOut,
         });
       }

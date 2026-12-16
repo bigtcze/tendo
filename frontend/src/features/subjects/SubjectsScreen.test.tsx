@@ -18,6 +18,7 @@ import { clearPendingSubjectCreates } from './pendingSubjectCreate';
 import cs from '../../i18n/locales/cs.json' with { type: 'json' };
 import { LocaleProbe, type LocaleSetterRef } from '../../test/localeProbe';
 import { findSignOut, openAccountMenu } from '../../test/accountMenu';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 
 function renderApp() {
   return render(
@@ -299,7 +300,7 @@ describe('list', () => {
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     const onSignedOut = vi.fn();
     installFakeServer({ ...signedIn, [listKey]: () => pending });
-    const view = render(<I18nProvider><div><button type="button">Placeholder route</button><SubjectsScreen userId={session().userId} householdId={HOUSEHOLD_ID} login={session().login} onSignedOut={onSignedOut} /></div></I18nProvider>);
+    const view = render(<I18nProvider><SignedInQueryProvider><div><button type="button">Placeholder route</button><SubjectsScreen userId={session().userId} householdId={HOUSEHOLD_ID} login={session().login} onSignedOut={onSignedOut} /></div></SignedInQueryProvider></I18nProvider>);
     view.unmount();
     await act(async () => { release(problem(401)); await pending; });
     expect(onSignedOut).not.toHaveBeenCalled();

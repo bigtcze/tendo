@@ -1,5 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { Member } from '../members/membersApi';
+import { answerUnlessCancelled, type ScopedRead } from '../../app/useScopedReads';
 import { getMemberPerson, subjectVersion, transferMemberPerson, type Subject } from './subjectsApi';
 import type { Notice, TransferProblem } from './subjectsModel';
 
@@ -19,6 +20,7 @@ export type MemberPersonTransferApi = {
 export function useMemberPersonTransfer(ctx: {
   householdId: string;
   generation: MutableRefObject<number>;
+  read: ScopedRead;
   closeEditing: (id: string) => void;
   updateRow: (subject: Subject) => void;
   setNotice: Dispatch<SetStateAction<Notice | null | undefined>>;
@@ -26,7 +28,9 @@ export function useMemberPersonTransfer(ctx: {
   onSignedOut: () => void;
 }): MemberPersonTransferApi {
   async function preview(userId: string): Promise<MemberPersonPreview> {
-    const current = await getMemberPerson(ctx.householdId, userId);
+    const current = await answerUnlessCancelled(ctx.read('preview', (signal) => getMemberPerson(ctx.householdId, userId, signal)));
+    // Cancelled only once the screen has left, so no preview is shown for it: the component never renders this result.
+    if (!current) return { kind: 'failed' };
     if (current.kind === 'ok') return { kind: 'ok', name: current.person.name };
     if (current.kind === 'unauthenticated') ctx.onSignedOut();
     return { kind: current.kind === 'notFound' ? 'missing' : 'failed' };

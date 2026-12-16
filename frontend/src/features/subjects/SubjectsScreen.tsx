@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSubjectMembers } from './useSubjectMembers';
 import { useSubjectList } from './useSubjectList';
 import { useSubjectsFocus, useUnmountGeneration } from './useSubjectsFocus';
@@ -17,11 +17,11 @@ export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
   userId: string; householdId: string; login: string; onSignedOut: () => void;
 }) {
   const { t } = useTranslation();
-  const listData = useSubjectList(householdId, onSignedOut);
+  const listData = useSubjectList(userId, householdId, onSignedOut);
   const {
     showArchived, list: listState, loadingMore, mutationPending, cursorStack, currentCursor, pageLoad,
     pagingFocusRef, generationRef, focusKeyRef, reload, retryLoad, updateRow, reloadPage,
-    actionFailed, nextPage, previousPage,
+    actionFailed, nextPage, previousPage, read, cancel,
     setShowArchived, setList, setLoadingMore, setMutationPending, setCursorStack, setCurrentCursor, setActionFailed,
   } = listData;
   const [pendingCreate, setPendingCreate] = useState<PendingSubjectCreate | undefined>(() => getPendingSubjectCreate(userId, householdId));
@@ -35,17 +35,17 @@ export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
   const busy = useRef(false);
   const noticeRef = useRef<HTMLDivElement>(null);
 
-  const memberData = useSubjectMembers(householdId, editing, onSignedOut);
+  const memberData = useSubjectMembers(userId, householdId, editing, onSignedOut);
   const { members, membersLoaded } = memberData;
   useUnmountGeneration(generationRef);
   useSubjectsFocus(notice, noticeRef, loadingMore, pagingFocusRef, listState, focusKeyRef);
 
   const switchView = (archived: boolean) => switchSubjectView(archived, {
     generationRef, setLoadingMore, setMutationPending, pagingFocusRef, setCursorStack, setCurrentCursor, focusKeyRef,
-    setShowArchived, setList, setActionFailed,
+    setShowArchived, setList, setActionFailed, cancel,
   }, setAdding, setEditing, setNotice);
   const create = useSubjectCreate({
-    userId, householdId, generation: generationRef, addForm, pendingCreate, setPendingCreate, loadingMore,
+    userId, householdId, generation: generationRef, read, cancel, addForm, pendingCreate, setPendingCreate, loadingMore,
     mutationPending, busy, setCreateUncertain,
     setNotice, setAdding, setEditing, setActionFailed,
     setLoadingMore, pagingFocus: pagingFocusRef, pageLoad,
@@ -56,15 +56,17 @@ export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
     householdId, showArchived, loadingMore, mutationPending, adding, editing, busy, setBusyId, setMutationPending, setActionFailed,
     generation: generationRef, archivePage, pageLoad, setNotice, setEditing, setAdding,
     resetMembers: memberData.resetMembers, updateRow, reload, reloadPage, currentCursor, cursorStack, focusKey: focusKeyRef,
-    setList, noticeRef, onSignedOut,
+    setList, noticeRef, onSignedOut, read, cancel,
   });
   const save = useSubjectSave({
-    editing, generation: generationRef, householdId, showArchived, closeEditing: actions.closeEditing,
+    editing, generation: generationRef, householdId, showArchived, read, closeEditing: actions.closeEditing,
     updateRow, setEditing, changedMeanwhile: actions.changedMeanwhile, gone: actions.gone, onSignedOut,
   }).save;
   const transfer = useMemberPersonTransfer({
-    householdId, generation: generationRef, closeEditing: actions.closeEditing, updateRow, setNotice, reload, onSignedOut,
+    householdId, generation: generationRef, read, closeEditing: actions.closeEditing, updateRow, setNotice, reload, onSignedOut,
   });
+  // Leaving the screen cancels the editor's and the transfer preview's reads still on their way; a remount is a cold read.
+  useEffect(() => () => { void cancel('editor'); void cancel('preview'); }, [cancel]);
   const interactionLocked = loadingMore || mutationPending || adding || editing !== null || busyId !== null;
   const items = listState.kind === 'ready' ? listState.items : [];
   const empty = listState.kind === 'ready' && items.length === 0;
@@ -94,11 +96,14 @@ function switchSubjectView(
     setCursorStack: (value: string[]) => void; setCurrentCursor: (value: string | undefined) => void;
     focusKeyRef: React.MutableRefObject<string | null>; setShowArchived: (value: boolean) => void;
     setList: (value: import('./subjectsModel').ListState) => void; setActionFailed: (value: boolean) => void;
+    cancel: (part: string) => unknown;
   },
   setAdding: (value: boolean) => void,
   setEditing: (value: Editing | null) => void,
   setNotice: (value: Notice | null) => void,
 ) {
+  // The switch's page reads are cancelled, so a page of the previous filter never lands; the bump gates writes only.
+  void list.cancel('page');
   list.generationRef.current += 1;
   list.setLoadingMore(false);
   list.setMutationPending(false);
