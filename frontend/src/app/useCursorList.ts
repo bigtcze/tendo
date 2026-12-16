@@ -61,7 +61,8 @@ function focusAfterFailure(current: HTMLElement | null, endsScreen: boolean, dro
 /**
  * Reads one page through the list's scope. A read cancelled by a newer one, a scope change or unmount is the only
  * rejection that is dropped; any other throw from `load` is a failed page, so `busy` can never stick on a read that
- * threw.
+ * threw. Kept imperative on `useScopedReads`: the step-back loop and keep-the-shown-page-on-a-failed-page rule need
+ * page reads that the reader drives one at a time, which a per-page query would only re-express as UI state.
  */
 function useCursorReads<T>(queryKey: readonly unknown[], load: CursorListOptions<T>['load']) {
   const { read, cancel } = useScopedReads(queryKey);

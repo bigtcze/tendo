@@ -103,6 +103,73 @@ describe('useShowMoreList cancellation', () => {
   });
 });
 
+describe('useShowMoreList changes during Show more', () => {
+  it('keeps a row removed while Show more is on its way removed when the next page lands', async () => {
+    const reader = heldReader();
+    const { result } = renderList(reader);
+    await act(async () => { reader.calls[0].answer(ok(['b1', 'b2'], 'after-b2')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1', 'b2']));
+
+    act(() => { void result.current.loadMore(); });
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    // The reader revokes b1 meanwhile; the server answered, so the row leaves at once.
+    act(() => result.current.remove((item) => item !== 'b1'));
+    await waitFor(() => expect(result.current.items).toEqual(['b2']));
+
+    // The Show more on its way was cancelled by the removal: its late page (which still carries b1) never lands,
+    // and the cursor stays, so the next Show more asks for the page after the rows the reader kept.
+    await act(async () => { reader.calls[1].answer(ok(['b1', 'b3'], null)); });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(result.current.items).toEqual(['b2']);
+    expect(result.current.nextCursor).toBe('after-b2');
+  });
+
+  it('keeps the list cleared while Show more is on its way, and reads it again to match the server', async () => {
+    const reader = heldReader();
+    const { result } = renderList(reader);
+    await act(async () => { reader.calls[0].answer(ok(['b1'], 'after-b1')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1']));
+
+    act(() => { void result.current.loadMore(); });
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    act(() => result.current.cleared());
+    await waitFor(() => expect(reader.calls).toHaveLength(3));
+
+    await act(async () => { reader.calls[1].answer(ok(['b2'])); });
+    expect(result.current.items).toEqual([]);
+    await act(async () => { reader.calls[2].answer(ok([])); });
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    expect(result.current.items).toEqual([]);
+  });
+
+  it('joins a Show more already on its way instead of sending the page again', async () => {
+    const reader = heldReader();
+    const { result } = renderList(reader);
+    await act(async () => { reader.calls[0].answer(ok(['b1'], 'after-b1')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1']));
+
+    // Two presses before the screen re-renders: the second must not cancel and re-request the page.
+    act(() => { void result.current.loadMore(); void result.current.loadMore(); });
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    expect(reader.calls).toHaveLength(2);
+    await act(async () => { reader.calls[1].answer(ok(['b2'])); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1', 'b2']));
+  });
+
+  it('does not send a Show more while the first page is read again', async () => {
+    const reader = heldReader();
+    const { result } = renderList(reader);
+    await act(async () => { reader.calls[0].answer(ok(['b1'], 'after-b1')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1']));
+
+    act(() => result.current.reload());
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    act(() => { void result.current.loadMore(); });
+    expect(reader.calls).toHaveLength(2);
+  });
+
+});
+
 describe('useShowMoreList failed reads', () => {
   it('keeps the rows and offers Show more again when the next page throws, rather than leaving Show more stuck loading', async () => {
     let calls = 0;

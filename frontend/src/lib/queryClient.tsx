@@ -39,6 +39,13 @@ function createSignedInQueryClient(): QueryClient {
 }
 
 /**
+ * Spread into an infinite query that is refetched as a whole. A refetch otherwise reads every page the query holds
+ * again; a list that only re-reads its first page caps the pages with this. The React options type does not declare
+ * `pages`, but the query core reads it, so it is spread in rather than written as a property.
+ */
+export const FIRST_PAGE_ONLY = { pages: 1 } as const;
+
+/**
  * Thrown by a query function when the server refuses the session (401). The query keeps its last good data, and the
  * owning hook reacts once by ending the session, so the data is never blanked before the sign-out.
  */

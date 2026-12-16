@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { SignedOutError } from '../lib/queryClient';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { FIRST_PAGE_ONLY, SignedOutError } from '../lib/queryClient';
 import { listHouseholds, type HouseholdPage } from './householdsApi';
-import { FIRST_PAGE_ONLY } from './useShowMoreList';
 
 export type HouseholdListState = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -47,6 +46,7 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
   householdId: string | null;
 }) {
   const key = useMemo(() => householdsQueryKey(userId, householdId), [userId, householdId]);
+  const queryClient = useQueryClient();
   const [enabled, setEnabled] = useState(false);
   const [added, setAdded] = useState<AddedHouseholds>(null);
   const addedKey = useRef(0);
@@ -94,10 +94,11 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
   const reload = useCallback(() => { void refetch(); }, [refetch]);
 
   const more = async () => {
-    // A second press while a page is on its way asks for nothing more.
-    if (!nextCursor || isFetching) return;
+    // A second press while a page is on its way asks for nothing more. The guard reads the live query, so a press
+    // before the screen re-renders sees the first one; `cancelRefetch: false` makes that press join the page on its way.
+    if (!nextCursor || queryClient.getQueryState(key)?.fetchStatus !== 'idle') return;
     const before = pages?.length ?? 0;
-    const result = await query.fetchNextPage();
+    const result = await query.fetchNextPage({ cancelRefetch: false });
     // The last page takes the "more" row with it, so the reader's focus is handed to the first household it added —
     // or, when that last page added nothing, back to the trigger, so focus never falls to the top of the document.
     const last = result.data?.pages.at(-1);
@@ -108,7 +109,6 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
 
   const retryMore = () => { void more(); };
 
-  // A household the server refuses as gone is read again quietly, like a reopen: rows stay until the fresh page lands.
   return { state, items, nextCursor, loadingMore: isFetchingNextPage, moreFailed, added, open, more, reload, retryMore };
 }
 
