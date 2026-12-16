@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { isCancelledError } from '@tanstack/react-query';
 import { answerUnlessCancelled, useScopedReads, type ScopedRead } from '../../app/useScopedReads';
 import { getSubject } from '../subjects/subjectsApi';
 import { listActiveSubjects, type Subject } from './itemsApi';
@@ -117,15 +116,9 @@ async function collectSubjects(
   const collected: Subject[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_SUBJECT_PAGES; page++) {
-    let result: Awaited<ReturnType<typeof listActiveSubjects>>;
-    try {
-      result = await read('page', (signal) => listActiveSubjects(householdId, false, cursor, signal));
-    } catch (failure) {
-      // A walk the scope cancelled (unmount or scope change) has no answer for this form.
-      if (isCancelledError(failure)) return 'stale';
-      throw failure;
-    }
-    if (!isCurrent()) return 'stale';
+    // A walk the scope cancelled (unmount or scope change) has no answer for this form.
+    const result = await answerUnlessCancelled(read('page', (signal) => listActiveSubjects(householdId, false, cursor, signal)));
+    if (result === undefined || !isCurrent()) return 'stale';
     if (result.kind === 'unauthenticated') return 'unauthenticated';
     if (result.kind !== 'ok') return 'error';
     collected.push(...result.subjects);

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { listMembers, type Member } from '../members/membersApi';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
+import type { Member } from '../members/membersApi';
 import { idempotencyKey } from '../../lib/idempotencyKey';
+import { collectMembers } from './collectMembers';
 import { getPendingItemCreate, setPendingItemCreate, type PendingItemCreate } from './pendingItemCreate';
 import { usePendingCreate } from './usePendingCreate';
 import { createItem, type CreateResult, type Invalid, type Subject } from './itemsApi';
@@ -10,7 +12,6 @@ import { useAddSubjectCatalogue } from './useAddSubjectCatalogue';
 
 export type { SubjectState } from './useAddSubjectCatalogue';
 
-const MAX_MEMBER_PAGES = 20;
 
 export type { CreateNotice } from './usePendingCreate';
 export type SubmitOutcome = { kind: 'done' | 'handled' | 'failed' } | Invalid;
@@ -29,15 +30,17 @@ type AddItemOptions = {
   setNotice: (notice: { text: string }) => void;
   onSignedOut: () => void;
   addRef: RefObject<HTMLButtonElement | null>;
-  memberLoadGenerationRef: RefObject<number>;
 };
 
 /** Add-item form state: catalogue and member loading, pending-create recovery and idempotent submission. */
 export function useAddItem(options: AddItemOptions) {
   const { userId, householdId, mounted, lock, refresh, invalidateHome, dataHousehold, labelNames } = options;
-  const { setNotice, onSignedOut, addRef, memberLoadGenerationRef } = options;
+  const { setNotice, onSignedOut, addRef } = options;
   const { t } = useTranslation();
   const [members, setMembers] = useState<Member[]>([]);
+  // The member walk belongs to one open form: cancelling it (closing, completing, leaving the screen) drops its answer.
+  const { read: readMembers, cancel: cancelMembers } = useScopedReads(['account', userId, 'household', householdId, 'items', 'addMembers']);
+  useEffect(() => () => { void cancelMembers('members'); }, [cancelMembers, userId, householdId]);
   const recovery = usePendingCreate(userId, householdId);
   const { pendingCreate, createUncertain, recoveryEditable } = recovery;
   const [adding, setAdding] = useState(() => Boolean(getPendingItemCreate(userId, householdId)));
@@ -51,21 +54,21 @@ export function useAddItem(options: AddItemOptions) {
 
   async function openAddForm() {
     if (dataHousehold.current !== householdId) return;
-    const token = ++memberLoadGenerationRef.current;
+    void cancelMembers('members');
     addingRef.current = true;
     setAdding(true);
     catalogue.open(recovery.reopen());
     setMembers([]);
-    const isCurrent = () => mounted.current && token === memberLoadGenerationRef.current && addingRef.current;
-    const loaded = await collectMembers(householdId, isCurrent);
-    // Returning from the collector is another async boundary: re-check before acting on its outcome.
-    if (loaded === 'stale' || !isCurrent()) return;
-    if (loaded === 'unauthenticated') onSignedOut();
-    else setMembers(loaded);
+    const loaded = await answerUnlessCancelled(readMembers('members', (signal) => collectMembers(householdId, signal)));
+    // A cancel (closing the form, completing it, leaving the screen) has already settled the form; drop the answer.
+    // The screen can also unmount while the walk's last page is still settling, so check it is still here.
+    if (loaded === undefined || loaded.kind === 'stale' || !mounted.current) return;
+    if (loaded.kind === 'unauthenticated') onSignedOut();
+    else setMembers(loaded.kind === 'ok' ? loaded.members : []);
   }
 
   function cancelAddForm() {
-    memberLoadGenerationRef.current++;
+    void cancelMembers('members');
     catalogue.cancel();
     addingRef.current = false;
     setAdding(false);
@@ -75,7 +78,7 @@ export function useAddItem(options: AddItemOptions) {
   async function finishCreated(title: string, hadFocus: boolean, key: string): Promise<SubmitOutcome> {
     recovery.created(key);
     invalidateHome();
-    memberLoadGenerationRef.current++;
+    void cancelMembers('members');
     addingRef.current = false;
     returnFocusRef.current = true;
     setAdding(false);
@@ -133,21 +136,6 @@ function applyOutcome(
   if (result.kind === 'error') { recovery.uncertain(); return { kind: 'handled' }; }
   recovery.rejected(key, result.kind === 'reused');
   return { kind: result.kind === 'reused' ? 'handled' : 'failed' };
-}
-
-async function collectMembers(householdId: string, isCurrent: () => boolean): Promise<Member[] | 'stale' | 'unauthenticated'> {
-  const collected: Member[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_MEMBER_PAGES; page++) {
-    const result = await listMembers(householdId, cursor);
-    if (!isCurrent()) return 'stale';
-    if (result.kind === 'unauthenticated') return 'unauthenticated';
-    if (result.kind !== 'ok') return [];
-    collected.push(...result.items);
-    if (!result.nextCursor) return collected;
-    cursor = result.nextCursor;
-  }
-  return isCurrent() ? [] : 'stale';
 }
 
 function formValues(pending: PendingItemCreate): ItemFormValues {

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isCancelledError } from '@tanstack/react-query';
-import { useScopedReads } from '../../app/useScopedReads';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import { listItemGroup, type ItemGroup, type ItemGroupPage, type ItemSummary } from './itemsApi';
 import type { GroupData } from './homeGroups';
 import { emptyGroups, mergeGroupPage, readHomeOverview, isShowMoreBlocked, type HomeOverview } from './homeItemsHelpers';
@@ -24,8 +23,6 @@ export function useHomeItems({ userId, householdId, onSignedOut }: HomeItemsOpti
   const showMoreButtons = useRef(new Map<ItemGroup, HTMLButtonElement>());
   const showMoreInFlight = useRef(new Set<ItemGroup>());
   const focusedMoreGroupRef = useRef<ItemGroup | null>(null);
-  // Add item's member walk is keyed by this generation; a mount starts a new one so a walk from a previous mount is dropped.
-  const memberLoadGenerationRef = useRef(0);
   const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'home']);
 
   /** Cancels the overview and every Show more still on its way; their answers are dropped, never applied. */
@@ -41,14 +38,12 @@ export function useHomeItems({ userId, householdId, onSignedOut }: HomeItemsOpti
     setGroupData((old) => Object.fromEntries(
       Object.entries(old).map(([key, value]) => [key, { ...value, loadingMore: false }]),
     ) as HomeItemGroups);
-    let outcome: HomeOverview;
-    try {
-      outcome = await read('overview', (signal) => readHomeOverview(householdId, signal, allowStaleRestart));
-    } catch (failure) {
-      // A read superseded by a newer load, an invalidation or unmount: its answer is not this screen's any more.
-      if (isCancelledError(failure)) return;
-      outcome = { kind: 'error' };
-    }
+    // A read superseded by a newer load, an invalidation or unmount: its answer is not this screen's any more.
+    const outcome = await answerUnlessCancelled(
+      read('overview', (signal) => readHomeOverview(householdId, signal, allowStaleRestart)),
+      (): HomeOverview => ({ kind: 'error' }),
+    );
+    if (outcome === undefined) return;
     if (outcome.kind === 'unauthenticated') onSignedOut();
     else if (outcome.kind === 'error') setError(true);
     else if (outcome.kind === 'ok') {
@@ -65,7 +60,6 @@ export function useHomeItems({ userId, householdId, onSignedOut }: HomeItemsOpti
   // Leaving Home, or a change of account or household, cancels its reads. The cleanup runs before the scope ref moves
   // on, so it cancels the scope the reads were made under; a remount is a cold read.
   useEffect(() => () => discardReads(), [discardReads, userId, householdId]);
-  useEffect(() => { memberLoadGenerationRef.current++; }, []);
   useEffect(() => {
     void loadHome({ allowStaleRestart: true });
   }, [loadHome]);
@@ -80,13 +74,11 @@ export function useHomeItems({ userId, householdId, onSignedOut }: HomeItemsOpti
     showMoreInFlight.current.add(id);
     focusedMoreGroupRef.current = focused ? id : null;
     setGroupData((current) => ({ ...current, [id]: { ...current[id], loadingMore: true } }));
-    let result: ItemGroupPage;
-    try {
-      result = await read('more', (signal) => listItemGroup(householdId, id, currentSummary.evaluatedOn, cursor, signal));
-    } catch (failure) {
-      if (isCancelledError(failure)) return;
-      result = { kind: 'error' };
-    }
+    const result = await answerUnlessCancelled(
+      read('more', (signal) => listItemGroup(householdId, id, currentSummary.evaluatedOn, cursor, signal)),
+      (): ItemGroupPage => ({ kind: 'error' }),
+    );
+    if (result === undefined) return;
     showMoreInFlight.current.delete(id);
     if (result.kind === 'unauthenticated') { onSignedOut(); setGroupData((current) => ({ ...current, [id]: { ...current[id], loadingMore: false } })); }
     else if (result.kind === 'stale') { focusedMoreGroupRef.current = null; await loadHome({ allowStaleRestart: false }); }
@@ -98,5 +90,5 @@ export function useHomeItems({ userId, householdId, onSignedOut }: HomeItemsOpti
 
   return { groupData, summary, loading, error, itemsRequestComplete, dataHousehold,
     refresh, showMore, invalidate: discardReads,
-    sectionHeadingRefs, showMoreButtons, focusedMoreGroupRef, memberLoadGeneration: memberLoadGenerationRef };
+    sectionHeadingRefs, showMoreButtons, focusedMoreGroupRef };
 }

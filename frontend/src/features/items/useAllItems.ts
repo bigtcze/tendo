@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { isCancelledError } from '@tanstack/react-query';
-import { useScopedReads } from '../../app/useScopedReads';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import type { Dispatch, FormEvent, MutableRefObject, RefObject } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { codePointLength } from '../../lib/textLength';
-import { fetchAllItemsPage, type LoadOutcome } from './allItemsLoad';
+import { fetchAllItemsPage } from './allItemsLoad';
 import { draftFrom, initialPage, pageReducer, type Draft, type PageAction, type PageState } from './allItemsPageState';
 import { buildQuery, clearedFilters, cursorStackOf, readContext, type Context } from './allItemsUrl';
 
@@ -49,14 +48,10 @@ function useContextLoader(userId: string, householdId: string, onSignedOut: () =
       const query = buildQuery(pageContext);
       const current = () => mountedRef.current && requestToken === generationRef.current;
       // Each visit is its own read; the one it supersedes is cancelled, so its answer is dropped rather than applied.
+      // The canonical query names the read's parameters, so a page read for one filter is never taken for another's.
       void cancel('page');
-      let outcome: LoadOutcome;
-      try {
-        outcome = await read('page', (signal) => fetchAllItemsPage(householdId, pageContext, current, signal));
-      } catch (failure) {
-        if (isCancelledError(failure)) return;
-        throw failure;
-      }
+      const outcome = await answerUnlessCancelled(read(['page', query], (signal) => fetchAllItemsPage(householdId, pageContext, current, signal)));
+      if (outcome === undefined) return;
       // Navigation can land between the loader's last check and this continuation; recheck before applying anything.
       if (outcome.kind === 'superseded' || !current()) return;
       if (outcome.kind === 'unauthenticated') { onSignedOut(); return; }

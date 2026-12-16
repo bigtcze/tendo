@@ -71,7 +71,7 @@ function useItemsScreen({ userId, householdId, onSignedOut }: Pick<ItemsScreenPr
   const labels = useSubjectLabels(userId, householdId, visibleSubjectIDs, onSignedOut);
   const add = useAddItem({
     userId, householdId, mounted, lock, refresh, invalidateHome: home.invalidate, dataHousehold: home.dataHousehold,
-    labelNames: labels.names, setNotice, onSignedOut, addRef, memberLoadGenerationRef: home.memberLoadGeneration,
+    labelNames: labels.names, setNotice, onSignedOut, addRef,
   });
   const { adding, createNotice, names, pendingCreate, createUncertain } = add;
   const recovering = createUncertain && !!pendingCreate;

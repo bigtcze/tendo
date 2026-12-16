@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isCancelledError } from '@tanstack/react-query';
-import { useScopedReads } from '../../app/useScopedReads';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import { listMembers, type Member } from '../members/membersApi';
 
 const MAX_MEMBER_PAGES = 20;
@@ -41,7 +40,7 @@ export function useHomeMembers(householdId: string, onSignedOut: () => void, use
       }
       if (active) setState(null);
     };
-    load().catch((failure: unknown) => { if (!isCancelledError(failure)) setState(null); });
+    void answerUnlessCancelled(load(), () => { setState(null); });
     return () => {
       active = false;
       void cancel('page');

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isCancelledError } from '@tanstack/react-query';
-import { useScopedReads, type ScopedRead } from '../../app/useScopedReads';
+import { answerUnlessCancelled, useScopedReads, type ScopedRead } from '../../app/useScopedReads';
 import { listSubjectsByIDs, type Subject } from './itemsApi';
 
 type SubjectsAnswer = Awaited<ReturnType<typeof listSubjectsByIDs>>;
@@ -14,15 +13,11 @@ async function readBatch(
   householdId: string,
   batch: string[],
 ): Promise<[SubjectsAnswer, SubjectsAnswer] | null> {
-  try {
-    return await Promise.all([
-      read('batch', (signal) => listSubjectsByIDs(householdId, batch, false, signal)),
-      read('batch', (signal) => listSubjectsByIDs(householdId, batch, true, signal)),
-    ]);
-  } catch (failure) {
-    if (isCancelledError(failure)) return null;
-    throw failure;
-  }
+  const answers = await answerUnlessCancelled(Promise.all([
+    read('batch', (signal) => listSubjectsByIDs(householdId, batch, false, signal)),
+    read('batch', (signal) => listSubjectsByIDs(householdId, batch, true, signal)),
+  ]));
+  return answers ?? null;
 }
 
 type LabelState = { kind: 'queued' | 'loading' | 'missing' | 'failed' } | { kind: 'found'; subject: Subject };

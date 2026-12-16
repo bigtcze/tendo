@@ -52,7 +52,7 @@ Defaults, and why:
 - Query keys include the account (`userId`) and the household: `householdReadKey` in `HouseholdData.tsx` and `householdsQueryKey` in `useHouseholdList.ts`.
 - Reads take the request's `AbortSignal` where the client supports it (`api.GET(..., { signal })`).
 
-Migrated so far: the shell's household read (`HouseholdData.tsx`) and the top-bar household list (`useHouseholdList.ts`). Every other area (items, subjects, members, admin, installation, MCP, and the cursor and show-more lists) still uses its own hook and migrates in later increments tracked in [#765](https://github.com/bigtcze/tendo/issues/765).
+Migrated so far: the shell's household read (`HouseholdData.tsx`), the top-bar household list (`useHouseholdList.ts`), and the screen reads for items, subjects, members, and installation (`useScopedReads.ts`). A scoped read is keyed under its owner, for example `['account', userId, 'household', householdId, …]` or `['account', userId, 'installation', …]`, and it is cancelled by part (`cancel('page')`) when a newer read or the screen ends. A save is a write: it is never retried automatically, is never given a read's signal, and keeps the version it was read at (`If-Match`). Login, OIDC, onboarding, password reset, invite accept, connect consent, and session fetch stay outside the query layer. Their state is one-time or pre-session, so a cache would only replay it. Follow-up increments are tracked in [#765](https://github.com/bigtcze/tendo/issues/765).
 
 ## Localization
 
