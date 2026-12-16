@@ -1,69 +1,74 @@
-import { useEffect, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
-import { answerUnlessCancelled, useScopedReads, type ScopedRead } from '../../app/useScopedReads';
-import { listMembers, type Member } from '../members/membersApi';
-import { listActiveSubjects, type Subject } from './itemsApi';
+import { useEffect, useRef } from 'react';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { SignedOutError } from '../../lib/queryClient';
+import type { Member } from '../members/membersApi';
+import { readMemberList } from './collectMembers';
+import { listActiveSubjects, type Subject, type SubjectsResult } from './itemsApi';
 
 export type Facet<T> = { state: 'loading' | 'ready' | 'failed'; values: T[] };
 export type AllItemsFacets = { subjects: Facet<Subject>; members: Facet<Member> };
-type Page<T> = { kind: 'ok'; values: T[]; nextCursor: string | null } | { kind: string };
 
-async function loadAllPages<T>(fetchPage: (cursor?: string) => Promise<Page<T>>, limitMessage: string): Promise<T[]> {
-  const values: T[] = [];
+const MAX_FACET_PAGES = 20;
+const NO_VALUES: never[] = [];
+
+/**
+ * Every page of one subject list. A refused session throws `SignedOutError`; any other non-ok answer is thrown as it
+ * came, so its `kind` (such as `noHousehold`) reaches the screen.
+ */
+async function walkSubjects(householdId: string, archived: boolean, signal: AbortSignal): Promise<Subject[]> {
+  const subjects: Subject[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < 20; page++) {
-    const result = await fetchPage(cursor);
-    if (!('values' in result)) throw result;
-    values.push(...result.values);
-    if (!result.nextCursor) return values;
+  for (let page = 0; page < MAX_FACET_PAGES; page++) {
+    const result: SubjectsResult = await listActiveSubjects(householdId, archived, cursor, signal);
+    if (result.kind === 'unauthenticated') throw new SignedOutError();
+    if (result.kind !== 'ok') throw result;
+    subjects.push(...result.subjects);
+    if (!result.nextCursor) return subjects;
     cursor = result.nextCursor;
   }
-  throw new Error(limitMessage);
+  throw new Error('Subject page limit reached');
 }
 
-function loadSubjects(read: ScopedRead, householdId: string, archived: boolean): Promise<Subject[]> {
-  return loadAllPages(async (cursor) => {
-    const result = await read(`subjects-${archived}`, (signal) => listActiveSubjects(householdId, archived, cursor, signal));
-    return result.kind === 'ok' ? { kind: 'ok', values: result.subjects, nextCursor: result.nextCursor } : result;
-  }, 'Subject page limit reached');
-}
-
-async function loadActiveAndArchivedSubjects(read: ScopedRead, householdId: string): Promise<Subject[]> {
-  const active = await loadSubjects(read, householdId, false);
-  const archived = await loadSubjects(read, householdId, true);
+/** Active subjects, then the archived ones not already listed: a filter offers every subject the list can show. */
+async function readSubjectFacet(householdId: string, signal: AbortSignal): Promise<Subject[]> {
+  const active = await walkSubjects(householdId, false, signal);
+  const archived = await walkSubjects(householdId, true, signal);
   return [...active, ...archived.filter((subject) => !active.some((entry) => entry.id === subject.id))];
 }
 
-function loadMembers(read: ScopedRead, householdId: string): Promise<Member[]> {
-  return loadAllPages(async (cursor) => {
-    const result = await read('members', (signal) => listMembers(householdId, cursor, signal));
-    return result.kind === 'ok' ? { kind: 'ok', values: result.items, nextCursor: result.nextCursor } : result;
-  }, 'Member page limit reached');
+/** A facet is `ready` with its values, `loading` before its first answer, and `failed` while keeping the values it had. */
+function facetOf<T>(query: UseQueryResult<T[]>): Facet<T> {
+  const state = query.isError ? 'failed' : query.data ? 'ready' : 'loading';
+  return { state, values: query.data ?? NO_VALUES };
 }
 
+/** The `kind` a failed read was refused with, when it has one (a list the household cannot show). */
+const refusalKind = (error: unknown): string | undefined => (error as { kind?: string } | null)?.kind;
+
 /**
- * Loads the subject and member filter choices once per household; a failed facet hides only its own filter. Leaving the
- * screen or changing household cancels both walks, so their late pages are never applied.
+ * The subject and member filter choices, one query each per account and household. A failed facet hides only its own
+ * filter, and keeps the values it already had so rows still resolve names. A refused session ends once through
+ * `onSignedOut`; leaving the screen or changing household aborts both walks.
  */
 export function useAllItemsFacets(userId: string, householdId: string, onSignedOut: () => void, onNoHousehold: () => void): AllItemsFacets {
-  const [subjects, setSubjects] = useState<Facet<Subject>>({ state: 'loading', values: [] });
-  const [members, setMembers] = useState<Facet<Member>>({ state: 'loading', values: [] });
-  const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'facets']);
-  useEffect(() => {
-    // `cancelled` is kept beside the cleanup cancels: a walk that already resolved runs its `then` after cleanup, which a cancel cannot reach.
-    let cancelled = false;
-    function track<T>(load: Promise<T[]>, set: Dispatch<SetStateAction<Facet<T>>>) {
-      // A walk cancelled by cleanup resolves to `undefined` and sets nothing.
-      void answerUnlessCancelled(load).then((values) => { if (values !== undefined && !cancelled) set({ state: 'ready', values }); }).catch((failure: { kind?: string }) => {
-        if (failure.kind === 'unauthenticated') onSignedOut();
-        if (failure.kind === 'noHousehold') onNoHousehold();
-        // Keep values from an earlier load so existing rows still resolve subject and member names.
-        set((facet) => ({ state: 'failed', values: facet.values }));
-      });
-    }
-    track(loadActiveAndArchivedSubjects(read, householdId), setSubjects);
-    track(loadMembers(read, householdId), setMembers);
-    return () => { cancelled = true; void cancel('subjects-false'); void cancel('subjects-true'); void cancel('members'); };
-  }, [householdId, userId, onSignedOut, onNoHousehold, read, cancel]);
-  return { subjects, members };
+  const onSignedOutRef = useRef(onSignedOut);
+  const onNoHouseholdRef = useRef(onNoHousehold);
+  useEffect(() => { onSignedOutRef.current = onSignedOut; onNoHouseholdRef.current = onNoHousehold; }, [onSignedOut, onNoHousehold]);
+
+  const subjects = useQuery({
+    queryKey: ['account', userId, 'household', householdId, 'items', 'facets', 'subjects'],
+    queryFn: ({ signal }) => readSubjectFacet(householdId, signal),
+  });
+  const members = useQuery({
+    queryKey: ['account', userId, 'household', householdId, 'items', 'facets', 'members'],
+    queryFn: ({ signal }) => readMemberList(householdId, signal),
+  });
+
+  const errors = [subjects.error, members.error];
+  const signedOut = errors.some((error) => error instanceof SignedOutError);
+  useEffect(() => { if (signedOut) onSignedOutRef.current(); }, [signedOut]);
+  const noHousehold = errors.some((error) => refusalKind(error) === 'noHousehold');
+  useEffect(() => { if (noHousehold) onNoHouseholdRef.current(); }, [noHousehold]);
+
+  return { subjects: facetOf(subjects), members: facetOf(members) };
 }

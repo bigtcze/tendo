@@ -1,3 +1,4 @@
+import { SignedOutError } from '../../lib/queryClient';
 import { listMembers, type Member } from '../members/membersApi';
 
 const MAX_MEMBER_PAGES = 20;
@@ -21,4 +22,15 @@ export async function collectMembers(householdId: string, signal?: AbortSignal):
     cursor = listed.nextCursor;
   }
   return { kind: 'unavailable' };
+}
+
+/**
+ * The member walk as a query function: a refused session throws `SignedOutError` for the owning screen to end the
+ * session on; any other outcome, including an aborted walk, throws and leaves the query with no data.
+ */
+export async function readMemberList(householdId: string, signal: AbortSignal): Promise<Member[]> {
+  const collected = await collectMembers(householdId, signal);
+  if (collected.kind === 'ok') return collected.members;
+  if (collected.kind === 'unauthenticated') throw new SignedOutError();
+  throw new Error(`members read ${collected.kind}`);
 }
