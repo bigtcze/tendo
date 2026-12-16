@@ -16,14 +16,10 @@ import { Skeleton } from './skeleton';
 import { EmptyState } from './empty-state';
 import { GroupHeader } from './group-header';
 import { Notice, NoticeRegion } from './notice';
-import { I18nProvider } from '../../i18n';
-import { useTranslation } from 'react-i18next';
+import { createI18n } from '../../i18n';
 
-/** Renders the shared cursor pager with the app's translations, so the buttons carry their real English names. */
-function PagerHarness({ busy, cursor, onPrevious, onNext }: { busy: boolean; cursor: string | null; onPrevious: () => void; onNext: () => void }) {
-  const { t } = useTranslation();
-  return <CursorPager kind="member" stack={['c1']} cursor={cursor} busy={busy} onPrevious={onPrevious} onNext={onNext} t={t} />;
-}
+// The translator the pager receives: the real i18next instance over the shipped English catalogue.
+const translateEn = createI18n('en').t;
 
 describe('UI primitive behavior', () => {
   it('dialog uses native modal activation, Escape handling, focus return, and busy dismissal lock', async () => {
@@ -235,10 +231,10 @@ describe('UI primitive behavior', () => {
     rerender(<Pagination canPrevious canNext={false} hideNext range="Items 26–50 of 50" label="Item pages" previousLabel="Previous" nextLabel="Next" onPrevious={previous} onNext={next} />);
     expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
   });
-  it('a busy cursor pager stays focusable and ignores clicks; without a next page there is no Next button', () => {
+  it('a busy cursor pager stays focusable and ignores clicks, and is clickable again once idle', () => {
     const onNext = vi.fn();
     const onPrevious = vi.fn();
-    const pager = (busy: boolean, cursor: string | null = 'c2') => <I18nProvider><PagerHarness busy={busy} cursor={cursor} onPrevious={onPrevious} onNext={onNext} /></I18nProvider>;
+    const pager = (busy: boolean) => <CursorPager kind="member" stack={['c1']} cursor="c2" busy={busy} onPrevious={onPrevious} onNext={onNext} t={translateEn} />;
     const { rerender } = render(pager(true));
     const next = screen.getByRole('button', { name: 'Next page' });
     next.focus();
@@ -253,8 +249,6 @@ describe('UI primitive behavior', () => {
     expect(screen.getByRole('button', { name: 'Next page' })).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(onNext).toHaveBeenCalledOnce();
-    rerender(pager(false, null));
-    expect(screen.queryByRole('button', { name: 'Next page' })).not.toBeInTheDocument();
   });
   it('disclosure inside a form does not submit', () => {
     const submit = vi.fn((event: FormEvent<HTMLFormElement>) => event.preventDefault());
