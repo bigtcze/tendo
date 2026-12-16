@@ -1,0 +1,32 @@
+name: Docker Hub mirror
+description: Make the Docker daemon try Google's public Docker Hub mirror first, merging into any existing /etc/docker/daemon.json.
+runs:
+  using: composite
+  steps:
+    # Anonymous Docker Hub pulls from shared GitHub runners fail with 429 at auth.docker.io (run 49897775905). A daemon
+    # registry mirror serves compose and docker build pulls, and the daemon falls back to Docker Hub if the mirror fails.
+    # Service and job containers start before steps, so those use mirror.gcr.io references directly in the workflow.
+    - name: Configure Docker daemon to use mirror.gcr.io
+      shell: bash
+      run: |
+        set -euo pipefail
+        config=/etc/docker/daemon.json
+        existing='{}'
+        if sudo test -f "$config"; then existing=$(sudo cat "$config"); fi
+        printf '%s' "$existing" | jq -e 'type == "object"' >/dev/null
+        # The mirror goes first; other configured mirrors keep their order and are only tried after it.
+        printf '%s' "$existing" | jq --indent 2 '
+          .["registry-mirrors"] = ["https://mirror.gcr.io"] + ((.["registry-mirrors"] // []) - ["https://mirror.gcr.io"])
+        ' > "$RUNNER_TEMP/daemon.json"
+        sudo install -m 0644 "$RUNNER_TEMP/daemon.json" "$config"
+        sudo systemctl restart docker
+        ready=0
+        for _ in $(seq 1 30); do
+          if docker info >/dev/null 2>&1; then ready=1; break; fi
+          sleep 1
+        done
+        if (( ready == 0 )); then echo 'Docker daemon did not restart after the mirror configuration' >&2; exit 1; fi
+        mirrors=$(docker info --format '{{json .RegistryConfig.Mirrors}}')
+        printf 'Docker registry mirrors: %s\n' "$mirrors"
+        # The daemon may print the mirror with or without a trailing slash.
+        jq -e 'any(.[]; . == "https://mirror.gcr.io" or . == "https://mirror.gcr.io/")' <<<"$mirrors" >/dev/null
