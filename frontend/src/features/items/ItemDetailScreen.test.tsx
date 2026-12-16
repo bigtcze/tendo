@@ -921,6 +921,18 @@ describe('item details', () => {
     expect(screen.queryByRole('heading', { name: 'Renew passport' })).not.toBeInTheDocument();
   });
 
+  it('aborts the item read still on its way when the reader goes Back to Home, and its late answer never lands', async () => {
+    let itemSignal: AbortSignal | undefined;
+    let resolveItem!: (response: Response) => void;
+    installFakeServer(common({ [`GET ${path}`]: (request) => { itemSignal = request.signal; return new Promise<Response>((resolve) => { resolveItem = resolve; }); } }));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    await waitFor(() => expect(itemSignal).toBeDefined());
+    await act(async () => { window.history.pushState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(itemSignal!.aborted, 'leaving the item aborts its read').toBe(true));
+    await act(async () => { resolveItem(json(200, { ...item(), title: 'Late title' }, { ETag: '"late"' })); });
+    expect(screen.queryByText('Late title')).not.toBeInTheDocument();
+  });
+
   it.each([401, 200])('drops an obsolete edit-open subject list %s after navigating to another detail', async (status) => {
     let resolveSubjects!: (response: Response) => void;
     const itemB = { ...item(), id: itemIdB, title: 'Different item' };

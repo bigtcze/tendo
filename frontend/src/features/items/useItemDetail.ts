@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlainKey } from '../../i18n';
 import type { Notice } from './HomeOverview';
+import { answerUnlessCancelled, type ScopedRead } from '../../app/useScopedReads';
 import { getSubject } from '../subjects/subjectsApi';
 import type { Member } from '../members/membersApi';
 import { getItem, type Item } from './itemsApi';
@@ -12,16 +13,24 @@ import type { LoadGeneration } from './useLoadGeneration';
 export type DetailLoadState = 'loading' | 'error' | 'gone' | 'ready';
 const ITEM_ID = /^[0-9a-f-]{36}$/i;
 
+/**
+ * The detail screen's scoped reads, under `['account', userId, 'household', householdId, 'items', 'detail', itemId]`.
+ * `discard` cancels every detail read still on its way; a reload, a change of item or household, or leaving the
+ * screen calls it, so a late answer never lands.
+ */
+export type DetailReads = { read: ScopedRead; cancel: (part: string) => unknown; discard: () => void };
+
 type Options = {
   householdId: string; itemId: string; onSignedOut: () => void;
-  loads: LoadGeneration; history: Pick<ItemDetailHistoryState, 'load' | 'reset'>;
+  loads: LoadGeneration; history: Pick<ItemDetailHistoryState, 'load' | 'reset'>; reads: DetailReads;
 };
 
 /**
  * Item detail state: the item, its subject label, members for the assignee line, notices and the
- * edit session. `load(token)` reloads everything for one generation; the mount effect starts it.
+ * edit session. `load()` reloads everything under the detail's scoped reads; the mount effect starts it.
+ * `loads` remains only as the write-continuation gate (a write that outlived the item it was for).
  */
-export function useItemDetail({ householdId, itemId, onSignedOut, loads, history }: Options) {
+export function useItemDetail({ householdId, itemId, onSignedOut, loads, history, reads }: Options) {
   const [state, setState] = useState<DetailLoadState>('loading');
   const [item, setItem] = useState<Item | null>(null);
   const [subjectName, setSubjectName] = useState('');
@@ -35,40 +44,51 @@ export function useItemDetail({ householdId, itemId, onSignedOut, loads, history
   const [editLoading, setEditLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const focusAfterMutationRef = useRef(false);
-  const { current, generationRef } = loads;
+  const { generationRef } = loads;
   const { load: loadHistory, reset: resetHistory } = history;
+  const { read, discard } = reads;
 
-  const loadMembers = useCallback(async (token: number) => {
-    const collected = await collectMembers(householdId, () => current(token));
-    if (collected.kind === 'stale' || !current(token)) return;
+  const loadMembers = useCallback(async () => {
+    const collected = await answerUnlessCancelled(read('members', (signal) => collectMembers(householdId, signal)));
+    if (!collected || collected.kind === 'stale') return;
     if (collected.kind === 'unauthenticated') { onSignedOut(); return; }
     setMembers(collected.kind === 'ok' ? collected.members : []);
-  }, [householdId, onSignedOut, current]);
+  }, [householdId, onSignedOut, read]);
 
-  const load = useCallback(async (token: number, preserveArchiveNotice = false) => {
-    if (!ITEM_ID.test(itemId)) { if (current(token)) setState('gone'); return; }
+  /**
+   * Reloads the item, its subject, members and history. Resolves `false` when a newer reload or leaving the screen
+   * cancelled this one before its answer, so the caller can drop what it was about to show.
+   */
+  const load = useCallback(async (preserveArchiveNotice = false): Promise<boolean> => {
+    // A write continuation (edit, Done/Undo, workflow) compares against this generation, so a reload supersedes it.
+    generationRef.current++;
+    discard();
+    if (!ITEM_ID.test(itemId)) { setState('gone'); return true; }
     resetHistory();
     setState('loading'); setEditing(null); setEditLoading(false); setStale(false);
     if (!preserveArchiveNotice) { setNotice(null); setUndoArchive(false); setCompletionNotice(null); }
-    const result = await getItem(householdId, itemId);
-    if (!current(token)) return;
-    if (result.kind === 'unauthenticated') { onSignedOut(); return; }
-    if (result.kind === 'notFound') { setState('gone'); return; }
-    if (result.kind !== 'ok') { setState('error'); return; }
+    const result = await answerUnlessCancelled(read('item', (signal) => getItem(householdId, itemId, signal)));
+    if (!result) return false;
+    if (result.kind === 'unauthenticated') { onSignedOut(); return true; }
+    if (result.kind === 'notFound') { setState('gone'); return true; }
+    if (result.kind !== 'ok') { setState('error'); return true; }
     setItem(result.item); setState('ready'); setSubjectOverride(null); setSubjectName(''); setMembers([]);
-    const subject = await getSubject(householdId, result.item.subjectId);
-    if (!current(token)) return;
-    if (subject.kind === 'unauthenticated') { onSignedOut(); return; }
+    const subject = await answerUnlessCancelled(read('subject', (signal) => getSubject(householdId, result.item.subjectId, signal)));
+    if (!subject) return false;
+    if (subject.kind === 'unauthenticated') { onSignedOut(); return true; }
     setSubjectName(subject.kind === 'ok' ? subject.subject.name : '');
-    void loadMembers(token);
-    void loadHistory(token);
-  }, [householdId, itemId, loadHistory, loadMembers, onSignedOut, current, resetHistory]);
+    void loadMembers();
+    void loadHistory();
+    return true;
+  }, [householdId, itemId, loadHistory, loadMembers, onSignedOut, read, resetHistory, discard, generationRef]);
 
   useEffect(() => {
-    const token = ++generationRef.current;
-    void Promise.resolve().then(() => load(token));
-    return () => { if (generationRef.current === token) generationRef.current = token + 1; };
-  }, [load, attempt, generationRef]);
+    // Deferred, and dropped if this effect is torn down first, so a StrictMode double mount never starts a read.
+    let live = true;
+    const generation = generationRef;
+    void Promise.resolve().then(() => { if (live) void load(); });
+    return () => { live = false; generation.current++; discard(); };
+  }, [load, attempt, generationRef, discard]);
 
   /** Shows a subject name that wins over the one loaded with the item, until the next load. */
   function showSubject(name: string) { setSubjectName(name); setSubjectOverride(name); }

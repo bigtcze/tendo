@@ -1,33 +1,33 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { listCompletions, type Completion } from './itemsApi';
+import { answerUnlessCancelled } from '../../app/useScopedReads';
+import type { DetailReads } from './useItemDetail';
 
 const HISTORY_PAGE_SIZE = 20;
 
 type Options = {
   headingRef: RefObject<HTMLHeadingElement | null>; sectionRef: RefObject<HTMLElement | null>;
   householdId: string; itemId: string; onSignedOut: () => void;
-  /** Whether a detail load generation is still the live one. */
-  current: (token: number) => boolean;
-  /** The live detail load generation, read when the user pages. */
-  liveToken: () => number;
+  /** The detail screen's scoped reads; a newer page or a reload cancels the page still on its way. */
+  reads: DetailReads;
 };
 
 /** Item history as replacement pages of 20, newest first, with a cursor stack for Previous / Next / First page. */
-export function useItemDetailHistory({ headingRef, sectionRef, householdId, itemId, onSignedOut, current, liveToken }: Options) {
+export function useItemDetailHistory({ headingRef, sectionRef, householdId, itemId, onSignedOut, reads }: Options) {
   const [history, setHistory] = useState<Completion[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   /** A user page change is loading: the paging navigation stays mounted for it even when the stack is back at page 1. */
   const [paging, setPaging] = useState(false);
-  const generation = useRef(0);
   const focusAfterPage = useRef(false);
 
-  const load = useCallback(async (token: number, cursor: string | null = null) => {
-    const historyToken = ++generation.current;
+  const load = useCallback(async (cursor: string | null = null) => {
+    // Only one page is current: the one it supersedes is cancelled, so its answer never lands.
+    void reads.cancel('history');
     setState('loading');
-    const result = await listCompletions(householdId, itemId, cursor ?? undefined, { order: 'newest', limit: HISTORY_PAGE_SIZE });
-    if (!current(token) || generation.current !== historyToken) return;
+    const result = await answerUnlessCancelled(reads.read('history', (signal) => listCompletions(householdId, itemId, cursor ?? undefined, { order: 'newest', limit: HISTORY_PAGE_SIZE }, signal)));
+    if (!result) return;
     setPaging(false);
     if (result.kind === 'unauthenticated') { onSignedOut(); return; }
     const moveFocus = focusAfterPage.current; focusAfterPage.current = false;
@@ -37,18 +37,18 @@ export function useItemDetailHistory({ headingRef, sectionRef, householdId, item
     // reclaim it on the heading only then, never from elsewhere in the app.
     const active = document.activeElement;
     if (moveFocus && (!active || active === document.body || sectionRef.current?.contains(active))) headingRef.current?.focus();
-  }, [householdId, itemId, current, onSignedOut, headingRef, sectionRef]);
+  }, [householdId, itemId, reads, onSignedOut, headingRef, sectionRef]);
 
-  /** Invalidates any in-flight page and returns to an empty first page; called when the item reloads. */
+  /** Cancels any page in flight and returns to an empty first page; called when the item reloads. */
   const reset = useCallback(() => {
-    generation.current += 1;
+    void reads.cancel('history');
     focusAfterPage.current = false;
     setHistory([]); setState('loading'); setCursors([null]); setNextCursor(null); setPaging(false);
-  }, []);
+  }, [reads]);
 
   function showPage(cursor: string | null) {
     focusAfterPage.current = true;
-    void load(liveToken(), cursor);
+    void load(cursor);
   }
   function changePage(cursor: string | null) {
     setPaging(true);

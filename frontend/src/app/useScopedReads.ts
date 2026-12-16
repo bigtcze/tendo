@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { isCancelledError, useQueryClient } from '@tanstack/react-query';
 
 /**
  * Reads that belong to one list scope, each one cancellable on its own.
@@ -17,6 +17,20 @@ import { useQueryClient } from '@tanstack/react-query';
  */
 /** The `read` a scope hands out: one cancellable request under `[...scope, part]`. */
 export type ScopedRead = <R>(part: string, fn: (signal: AbortSignal) => Promise<R>) => Promise<R>;
+
+/**
+ * Resolves to the read's answer, or to `undefined` when a cancel (a newer read, a scope change, unmount) discarded it.
+ * Any other failure still throws. A chain of reads that stops on `undefined` needs no further generation check: the
+ * only point where a chain yields is a pending read, so a cancel always lands on that read.
+ */
+export async function answerUnlessCancelled<R>(pending: Promise<R>): Promise<R | undefined> {
+  try {
+    return await pending;
+  } catch (failure) {
+    if (isCancelledError(failure)) return undefined;
+    throw failure;
+  }
+}
 
 export function useScopedReads(scope: readonly unknown[]) {
   const client = useQueryClient();

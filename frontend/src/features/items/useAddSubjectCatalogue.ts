@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { isCancelledError } from '@tanstack/react-query';
-import { useScopedReads, type ScopedRead } from '../../app/useScopedReads';
+import { answerUnlessCancelled, useScopedReads, type ScopedRead } from '../../app/useScopedReads';
 import { getSubject } from '../subjects/subjectsApi';
 import { listActiveSubjects, type Subject } from './itemsApi';
 import type { PendingItemCreate } from './pendingItemCreate';
@@ -100,7 +100,7 @@ export function useAddSubjectCatalogue(options: CatalogueOptions) {
   }
 
   useRecoverySubjectLookup({
-    householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects,
+    householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects, read, cancel: cancelReads,
   });
 
   return {
@@ -145,27 +145,32 @@ type RecoveryLookupOptions = {
   subjectGeneration: RefObject<number>;
   onSignedOut: () => void;
   setSubjects: Dispatch<SetStateAction<Subject[]>>;
+  read: ScopedRead;
+  cancel: (part: string) => unknown;
 };
 
-/** Fetches the pending create's subject when it is not in the catalogue, so recovery can show its name. */
+/**
+ * Fetches the pending create's subject when it is not in the catalogue, so recovery can show its name. The lookup is a
+ * scoped read: tearing the effect down (unmount, or the pending create or its names changing) cancels it. Reopening
+ * the catalogue does not cancel it, so the generation check still drops an answer from a superseded open.
+ */
 function useRecoverySubjectLookup(options: RecoveryLookupOptions) {
-  const { householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects } = options;
+  const { householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects, read, cancel } = options;
   const recoveryLookup = useRef(new Set<string>());
   useEffect(() => {
     if (!pendingCreate || !adding) return;
     const id = pendingCreate.body.subjectId;
     if (names.has(id) || recoveryLookup.current.has(id)) return;
     const token = subjectGeneration.current;
-    const lookup = { active: true };
     const lookupSet = recoveryLookup.current;
     lookupSet.add(id);
-    void getSubject(householdId, id).then((result) => {
-      if (!lookup.active || !mounted.current || token !== subjectGeneration.current || !addingRef.current) return;
+    void answerUnlessCancelled(read('recovery', (signal) => getSubject(householdId, id, signal))).then((result) => {
+      if (!result || !mounted.current || token !== subjectGeneration.current || !addingRef.current) return;
       if (result.kind === 'unauthenticated') { onSignedOut(); return; }
       if (result.kind === 'ok') setSubjects((current) => [...current.filter((entry) => entry.id !== id), result.subject]);
     });
-    return () => { lookup.active = false; lookupSet.delete(id); };
-  }, [adding, pendingCreate, names, householdId, onSignedOut, mounted, addingRef, subjectGeneration, setSubjects]);
+    return () => { lookupSet.delete(id); void cancel('recovery'); };
+  }, [adding, pendingCreate, names, householdId, onSignedOut, mounted, addingRef, subjectGeneration, setSubjects, read, cancel]);
 }
 
 /** After a catalogue retry the user started, focus follows the outcome unless the user moved it. */

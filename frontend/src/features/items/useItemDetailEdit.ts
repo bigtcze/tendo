@@ -7,19 +7,22 @@ import { changedEditFields } from './itemEditModel';
 import { editSaveFlow, HANDLED, type SaveOutcome } from './itemEditSave';
 import { loadEditChoices } from './loadEditChoices';
 import type { ItemDetailBusy } from './useItemDetailBusy';
-import type { ItemDetailState } from './useItemDetail';
+import type { DetailReads, ItemDetailState } from './useItemDetail';
 import type { LoadGeneration } from './useLoadGeneration';
+import { answerUnlessCancelled } from '../../app/useScopedReads';
 
 type Options = {
   householdId: string; itemId: string; onSignedOut: () => void; t: Translate;
-  detail: ItemDetailState; busy: ItemDetailBusy; loads: LoadGeneration; returnEditFocusRef: MutableRefObject<boolean>;
+  detail: ItemDetailState; busy: ItemDetailBusy; loads: LoadGeneration; reads: DetailReads; returnEditFocusRef: MutableRefObject<boolean>;
 };
 
 /**
  * Conflict-aware item editing. Opening reads a fresh ETag plus the subject/member choices; saving
  * PATCHes only changed fields with that ETag, and a 412 rebases the draft onto the latest item.
+ * Open-time reads are scoped reads (a reload or leaving the item cancels them); the save flow keeps its
+ * generation gate, since it continues a write.
  */
-export function useItemDetailEdit({ householdId, itemId, onSignedOut, t, detail, busy, loads, returnEditFocusRef }: Options) {
+export function useItemDetailEdit({ householdId, itemId, onSignedOut, t, detail, busy, loads, reads, returnEditFocusRef }: Options) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const { current } = loads;
@@ -32,12 +35,12 @@ export function useItemDetailEdit({ householdId, itemId, onSignedOut, t, detail,
   const submitEdit = editSaveFlow({ householdId, itemId, onSignedOut, detail, current, showKnownSubject, setSubjects });
 
   async function openEdit(token: number) {
-    const result = await getItem(householdId, itemId);
-    if (!current(token)) return;
+    const result = await answerUnlessCancelled(reads.read('item', (signal) => getItem(householdId, itemId, signal)));
+    if (!result) return;
     if (result.kind === 'unauthenticated') { onSignedOut(); return; }
     if (result.kind === 'notFound') { detail.setState('gone'); return; }
     if (result.kind !== 'ok') { detail.setNotice('itemDetail.actionFailed'); return; }
-    const choices = await loadEditChoices(householdId, result.item, () => current(token));
+    const choices = await loadEditChoices(reads.read, householdId, result.item);
     if (choices.kind === 'stale' || !current(token)) return;
     if (choices.kind === 'unauthenticated') { onSignedOut(); return; }
     if (choices.kind === 'gone') { detail.setState('gone'); return; }

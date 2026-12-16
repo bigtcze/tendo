@@ -43,6 +43,7 @@ export async function listCompletions(
   itemId: string,
   cursor?: string,
   options: { order?: 'oldest' | 'newest'; limit?: number } = {},
+  signal?: AbortSignal,
 ): Promise<CompletionPage> {
   try {
     const { data, response } = await api.GET(completionPath, {
@@ -54,6 +55,7 @@ export async function listCompletions(
           ...(cursor ? { cursor } : {}),
         },
       },
+      signal,
     });
     if (data && response.status === 200) {
       return { kind: 'ok', completions: data.items, nextCursor: data.nextCursor };
@@ -271,9 +273,9 @@ async function sendCreateItem(householdId: string, body: components['schemas']['
 }
 
 export type ItemRead = { kind: 'ok'; item: Item; etag: string } | { kind: 'notFound' | 'conflict' | 'changed' } | Failure;
-export async function getItem(householdId: string, itemId: string): Promise<ItemRead> {
+export async function getItem(householdId: string, itemId: string, signal?: AbortSignal): Promise<ItemRead> {
   try {
-    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, itemId } } });
+    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, itemId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', item: data, etag };
     if (response.status === 401) return { kind: 'unauthenticated' };

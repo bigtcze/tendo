@@ -90,9 +90,9 @@ export async function createSubject(
 export type GetResult = { kind: 'ok'; subject: Subject; etag: string } | { kind: 'notFound' } | Failure;
 
 /** List items carry no version, so a subject is read first to learn its ETag. */
-export async function getSubject(householdId: string, subjectId: string): Promise<GetResult> {
+export async function getSubject(householdId: string, subjectId: string, signal?: AbortSignal): Promise<GetResult> {
   try {
-    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, subjectId } } });
+    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, subjectId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', subject: data, etag };
     if (response.status === 401) return { kind: 'unauthenticated' };
