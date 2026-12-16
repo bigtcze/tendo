@@ -52,7 +52,7 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
   const [submitted, setSubmitted] = useState({ needle: '' });
   const [queryError, setQueryError] = useState(false);
   const [notice, setNotice] = useState<NoticeSpec | null>(null);
-  const list = useAdminAccountDirectory(submitted, { onSignedOut, onForbidden });
+  const list = useAdminAccountDirectory(viewerId, submitted, { onSignedOut, onForbidden });
   const deletion = useAccountDeletion({
     onSignedOut,
     // An authoritative refusal says the grant hint is stale: drop the rows and let the shell re-read the session.

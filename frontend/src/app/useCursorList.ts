@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { hashKey, isCancelledError } from '@tanstack/react-query';
 import { nextPage, previousPage } from '../features/members/membersModel';
 import { usePagedHeadingFocus } from './usePagedHeadingFocus';
+import { useScopedReads } from './useScopedReads';
 
 /** One page of any cursor list; only `ok` carries rows. */
 export type PageResult<T> =
@@ -25,8 +27,16 @@ type PageFailure = PageTarget & { stepBack: boolean };
 export type NotFoundPolicy = 'retryable' | 'authoritative';
 
 export type CursorListOptions<T> = {
-  /** Reads one page for the cursor; must be stable (a `useCallback`), because a new function restarts the list. */
-  load: (cursor?: string) => Promise<PageResult<T>>;
+  /**
+   * The scope every page read belongs to, e.g. `['account', userId, 'household', householdId, 'accounts']`. Page reads
+   * are keyed below it, so cancelling the scope cancels every page on its way.
+   */
+  queryKey: readonly unknown[];
+  /**
+   * Reads one page for the cursor and passes the signal to the request; must be stable (a `useCallback`), because a
+   * new function restarts the list.
+   */
+  load: (cursor: string | undefined, signal: AbortSignal) => Promise<PageResult<T>>;
   onSignedOut: () => void;
   onForbidden?: () => void;
   notFound?: NotFoundPolicy;
@@ -48,20 +58,39 @@ function focusAfterFailure(current: HTMLElement | null, endsScreen: boolean, dro
   return endsScreen || dropFocusOnPageFailure ? null : current;
 }
 
-/** Both request guards advance when the screen goes away, so nothing late lands in a list nobody is looking at. */
-function useRequestGuards(mountedRef: RefObject<boolean>, generationRef: RefObject<number>, pageGenerationRef: RefObject<number>) {
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; generationRef.current += 1; pageGenerationRef.current += 1; };
-  }, [generationRef, mountedRef, pageGenerationRef]);
+/**
+ * Reads one page through the list's scope. A read cancelled by a newer one, a scope change or unmount is the only
+ * rejection that is dropped; any other throw from `load` is a failed page, so `busy` can never stick on a read that
+ * threw.
+ */
+function useCursorReads<T>(queryKey: readonly unknown[], load: CursorListOptions<T>['load']) {
+  const { read, cancel } = useScopedReads(queryKey);
+  const loadRef = useRef(load);
+  useEffect(() => { loadRef.current = load; });
+
+  const readPage = useCallback(async (target: string | undefined): Promise<PageResult<T> | 'cancelled'> => {
+    // Each read is its own request: a page still on its way is superseded here and its promise rejects as cancelled.
+    void cancel('page');
+    try {
+      return await read('page', (signal) => loadRef.current(target, signal));
+    } catch (error) {
+      if (isCancelledError(error)) return 'cancelled';
+      return { kind: 'error' };
+    }
+  }, [cancel, read]);
+
+  return { readPage, cancelPages: useCallback(() => cancel('page'), [cancel]) };
 }
 
 /**
- * The loaded pages themselves: a request guard for the first page, quiet paging, a page retry that keeps the rows
- * already on screen, and the quiet reload of the current page (or of the nearest earlier page that still has rows). An authoritative refusal empties the list;
+ * The loaded pages themselves: the first page, quiet paging, a page retry that keeps the rows already on screen, and
+ * the quiet reload of the current page (or of the nearest earlier page that still has rows). Leaving the screen or
+ * changing the scope cancels whatever is on its way (see useCursorReads). An authoritative refusal empties the list;
  * `forbidden` then runs the caller's session re-read so a stale navigation hint corrects itself.
  */
-function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryable', dropFocusOnPageFailure = false, keyOf }: CursorListOptions<T>) {
+function useCursorPages<T>({ load, queryKey, onSignedOut, onForbidden, notFound = 'retryable', dropFocusOnPageFailure = false, keyOf }: CursorListOptions<T>) {
+  const { readPage, cancelPages } = useCursorReads(queryKey, load);
+  const scopeHash = useMemo(() => hashKey(queryKey), [queryKey]);
   const [items, setItems] = useState<T[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [stack, setStack] = useState<string[]>([]);
@@ -70,37 +99,30 @@ function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryab
   const [pageFailure, setPageFailure] = useState<PageFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const mountedRef = useRef(false);
-  const generationRef = useRef(0);
-  const pageGenerationRef = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const pageFocusRef = useRef<HTMLElement | null>(null);
-  const onSignedOutRef = useRef(onSignedOut);
-  const onForbiddenRef = useRef(onForbidden);
-  useEffect(() => {
-    onSignedOutRef.current = onSignedOut;
-    onForbiddenRef.current = onForbidden;
-  }, [onSignedOut, onForbidden]);
-  useRequestGuards(mountedRef, generationRef, pageGenerationRef);
+  const handlersRef = useRef({ onSignedOut, onForbidden });
+  useEffect(() => { handlersRef.current = { onSignedOut, onForbidden }; });
 
   const fail = useCallback((page: Failed) => {
-    if (page.kind === 'unauthenticated') { onSignedOutRef.current(); return; }
+    if (page.kind === 'unauthenticated') { handlersRef.current.onSignedOut(); return; }
     const endsScreen = page.kind === 'forbidden' || (page.kind === 'notFound' && notFound === 'authoritative');
     if (!endsScreen) { setState('error'); return; }
+    cancelPages();
+    setBusy(false);
     setItems([]); setNextCursor(null); setPageFailure(null);
     setState(page.kind === 'forbidden' ? 'forbidden' : 'notFound');
-    if (page.kind === 'forbidden') onForbiddenRef.current?.();
-  }, [notFound]);
-  // Reset inside the async start, so the effect never sets state during render commit.
+    if (page.kind === 'forbidden') handlersRef.current.onForbidden?.();
+  }, [notFound, cancelPages]);
+
+  // The first page. Its cleanup cancels the scope's page reads: a retry, a changed scope or unmount. The scope hash
+  // restarts the list when the scope changes, even when the caller passes an equal-looking key with a new identity.
   useEffect(() => {
-    const token = ++generationRef.current;
-    pageGenerationRef.current += 1;
-    let cancelled = false;
     (async () => {
       setState('loading'); setPageFailure(null);
       setItems([]); setNextCursor(null); setStack([]); setCursor(undefined); setBusy(false);
-      const page = await load();
-      if (cancelled || generationRef.current !== token) return;
+      const page = await readPage(undefined);
+      if (page === 'cancelled') return; // A newer read, a scope change or unmount owns the screen now.
       if (page.kind === 'ok') {
         setItems(page.items);
         setNextCursor(page.nextCursor);
@@ -109,8 +131,8 @@ function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryab
       }
       fail(page);
     })();
-    return () => { cancelled = true; };
-  }, [load, attempt, fail]);
+    return () => { void cancelPages(); };
+  }, [load, scopeHash, attempt, fail, readPage, cancelPages]);
 
   usePagedHeadingFocus(pageFocusRef, headingRef, items, busy);
 
@@ -120,13 +142,12 @@ function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryab
    * that still has rows, or to the first page. A pager click never steps back — it shows the page the reader asked for.
    */
   async function loadPage(target: PageTarget, activated?: HTMLElement, stepBack = false): Promise<void> {
-    const token = generationRef.current;
-    const pageToken = ++pageGenerationRef.current;
     if (activated) pageFocusRef.current = activated;
     setPageFailure(null);
     setBusy(true);
-    const page = await load(target.cursor);
-    if (!mountedRef.current || generationRef.current !== token || pageGenerationRef.current !== pageToken) return;
+    // A read still on its way is superseded by this one (cancelled inside readPage).
+    const page = await readPage(target.cursor);
+    if (page === 'cancelled') return;
     setBusy(false);
     if (page.kind !== 'ok') {
       // An authoritative refusal still ends the screen; anything else keeps the current page and offers a retry.
@@ -146,7 +167,7 @@ function useCursorPages<T>({ load, onSignedOut, onForbidden, notFound = 'retryab
   }
 
   const replaceItem = (item: T) => setItems((list) => list.map((row) => (keyOf(row) === keyOf(item) ? item : row)));
-  const markForbidden = () => { setItems([]); setNextCursor(null); setPageFailure(null); setState('forbidden'); };
+  const markForbidden = () => { cancelPages(); setBusy(false); setItems([]); setNextCursor(null); setPageFailure(null); setState('forbidden'); };
 
   return {
     items, nextCursor, stack, cursor, state, busy, pageFailure, headingRef, pageFocusRef,

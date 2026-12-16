@@ -5,6 +5,7 @@ import { I18nProvider } from '../../i18n';
 import en from '../../i18n/locales/en.json' with { type: 'json' };
 import cs from '../../i18n/locales/cs.json' with { type: 'json' };
 import { installFakeServer, json } from '../../test/fakeServer';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 import type { McpGrant } from './mcpGrantsApi';
 import { ConnectedAppsSection } from './ConnectedAppsSection';
 
@@ -18,6 +19,7 @@ const A = grant('0198a2f0-0000-7000-8000-00000000000a', 'Claude Code', ['tendo:r
 const B = grant('0198a2f0-0000-7000-8000-00000000000b', 'Notes helper');
 const C = grant('0198a2f0-0000-7000-8000-00000000000c', 'Mail bot');
 const page = (items: McpGrant[], nextCursor: string | null = null) => json(200, { items, nextCursor });
+const USER_ID = '0198a2f0-0000-7000-8000-000000000001';
 
 let pageHeading: HTMLHeadingElement | null = null;
 const onSignedOut = vi.fn();
@@ -37,8 +39,10 @@ afterEach(() => {
 function renders() {
   const pageRef = { current: null as HTMLHeadingElement | null };
   const view = render(<I18nProvider>
-    <h1 ref={(node) => { pageRef.current = node; pageHeading = node; }} tabIndex={-1}>Your account</h1>
-    <ConnectedAppsSection onSignedOut={onSignedOut} pageHeadingRef={pageRef} />
+    <SignedInQueryProvider>
+      <h1 ref={(node) => { pageRef.current = node; pageHeading = node; }} tabIndex={-1}>Your account</h1>
+      <ConnectedAppsSection viewerId={USER_ID} onSignedOut={onSignedOut} pageHeadingRef={pageRef} />
+    </SignedInQueryProvider>
   </I18nProvider>);
   return view;
 }

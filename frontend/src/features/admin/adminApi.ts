@@ -21,16 +21,20 @@ function isAdminRequired(code: string | undefined): boolean {
 
 export type AccountPage = { kind: 'ok'; items: Account[]; nextCursor: string | null } | { kind: 'unauthenticated' | 'forbidden' | 'rejected' | 'notFound' | 'error' };
 
-export async function listAccounts(householdId: string, cursor?: string): Promise<AccountPage> {
+export async function listAccounts(householdId: string, cursor?: string, signal?: AbortSignal): Promise<AccountPage> {
   try {
     const { data, error, response } = await api.GET(accountsPath, {
       params: { path: { householdId }, query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch { /* show the common unavailable state */ }
+  } catch (error) {
+    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 

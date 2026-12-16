@@ -42,14 +42,18 @@ function refusal(status: number, code: string | undefined): Refusal | null {
   return null;
 }
 
-export async function listAdminHouseholds(cursor?: string): Promise<InstancePage<AdminHousehold>> {
+export async function listAdminHouseholds(cursor?: string, signal?: AbortSignal): Promise<InstancePage<AdminHousehold>> {
   try {
     const { data, error, response } = await api.GET(householdsPath, {
       params: { query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch (error) {
+    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 
@@ -64,27 +68,33 @@ export type DirectoryPage =
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
 /** The account directory an assignment picks from: identifier and login only, filtered by a login substring. */
-export async function listAdminDirectory(q: string, cursor?: string): Promise<DirectoryPage> {
+export async function listAdminDirectory(q: string, cursor?: string, signal?: AbortSignal): Promise<DirectoryPage> {
   const needle = q.trim();
   try {
     const { data, error, response } = await api.GET(directoryPath, {
       params: { query: { limit: DIRECTORY_PAGE_SIZE, ...(needle ? { q: needle } : {}), ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 400 && problemCode(error) === 'invalid_query') return { kind: 'invalidQuery' };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 
-export async function listAdminHouseholdAccounts(householdId: string, cursor?: string): Promise<InstancePage<AdminHouseholdAccount>> {
+export async function listAdminHouseholdAccounts(householdId: string, cursor?: string, signal?: AbortSignal): Promise<InstancePage<AdminHouseholdAccount>> {
   try {
     const { data, error, response } = await api.GET(accountsPath, {
       params: { path: { householdId }, query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'error' };
 }
 

@@ -134,14 +134,18 @@ export type AiAppsChangesPage =
 const CHANGES_PAGE_SIZE = 20;
 
 /** One newest-first page of every change to AI apps: the installation's, one account's and people's own. */
-export async function listAiAppsChanges(cursor?: string): Promise<AiAppsChangesPage> {
+export async function listAiAppsChanges(cursor?: string, signal?: AbortSignal): Promise<AiAppsChangesPage> {
   try {
     const { data, error, response } = await api.GET('/api/v1/admin/mcp-policy-events', {
       params: { query: { limit: CHANGES_PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor ?? null };
     const refused = refusal(response.status, error, false);
     if (refused?.kind === 'unauthenticated' || refused?.kind === 'forbidden') return { kind: refused.kind };
-  } catch { /* the retryable unavailable state */ }
+  } catch (error) {
+    // An abandoned read is discarded by the query layer; it must not show as the retryable unavailable state.
+    if (signal?.aborted) throw error;
+  }
   return { kind: 'unavailable' };
 }

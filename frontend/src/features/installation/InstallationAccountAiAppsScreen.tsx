@@ -44,7 +44,8 @@ const OWN: Record<ReturnType<typeof accessWord>, PlainKey> = {
  * installation's settings or sets this account differently. Nothing changes on screen before the server agrees, and
  * turning apps off for an account pauses its apps — it never disconnects them.
  */
-export function InstallationAccountAiAppsScreen({ userId, accountLogin, login, onSignedOut, onForbidden, onBack }: {
+export function InstallationAccountAiAppsScreen({ viewerId, userId, accountLogin, login, onSignedOut, onForbidden, onBack }: {
+  viewerId: string;
   userId: string;
   /** The login the directory row showed on the way in; a visit without one keeps the generic heading. */
   accountLogin: string | null;
@@ -86,7 +87,7 @@ export function InstallationAccountAiAppsScreen({ userId, accountLogin, login, o
       {state === 'notFound' ? <AccountGone t={t} headingRef={refusalHeadingRef} /> : null}
       {state === 'forbidden' || state === 'notFound' ? null : <>
         <AccountSection account={account} t={t} />
-        <AccountConnectedApps userId={userId} onSignedOut={onSignedOut}
+        <AccountConnectedApps viewerId={viewerId} userId={userId} onSignedOut={onSignedOut}
           onForbidden={(duringAction) => { setLost({ state: 'forbidden', duringAction }); forbidden(); }}
           onGone={(duringAction) => setLost({ state: 'notFound', duringAction })} />
       </>}

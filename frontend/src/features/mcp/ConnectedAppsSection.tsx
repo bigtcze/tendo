@@ -37,12 +37,13 @@ function focusAfterRemoval(list: HTMLElement | null, plan: FocusPlan, fallbacks:
  * account has no connected apps, so instances that never used MCP see no change. The live notice and the disconnect
  * dialog stay mounted in every state, so disconnecting the last app still announces and keeps focus somewhere real.
  */
-export function ConnectedAppsSection({ onSignedOut, pageHeadingRef }: {
+export function ConnectedAppsSection({ viewerId, onSignedOut, pageHeadingRef }: {
+  viewerId: string;
   onSignedOut: () => void;
   pageHeadingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const { t } = useTranslation();
-  const apps = useConnectedApps(ownGrants, { onSignedOut });
+  const apps = useConnectedApps(['account', viewerId, 'own-grants'], ownGrants, { onSignedOut });
   const disconnect = useAppDisconnect(apps);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);

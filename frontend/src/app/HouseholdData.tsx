@@ -69,7 +69,7 @@ export const householdReadKey = (userId: string, householdId: string | null) => 
 /**
  * One household request serves the navigation role, the Home heading and the Account admin link.
  * The account and household are part of the key, so a read made for one scope cannot be shown in another.
- * `gcTime: 0` drops the household when its last screen unmounts, so a remount is a cold read as it always was.
+ * A remount is a cold read (the client's `gcTime: 0`).
  */
 export function HouseholdDataProvider({ userId, householdId, onSignedOut, children }: {
   userId: string;
@@ -87,7 +87,6 @@ export function HouseholdDataProvider({ userId, householdId, onSignedOut, childr
   const query = useQuery({
     queryKey: householdReadKey(userId, householdId),
     queryFn: householdId === null ? skipToken : ({ signal }) => readHousehold(householdId, signal),
-    gcTime: 0,
   });
 
   const signedOut = query.error instanceof SignedOutError;

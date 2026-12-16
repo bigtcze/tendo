@@ -22,8 +22,9 @@ import { useAiAppsSettings, type AiAppsSettingsState } from './useAiAppsSettings
  * changes on screen before the server agrees, and turning apps off pauses connected apps — it never disconnects them.
  * Either read refused for the grant takes the whole section with it.
  */
-export function InstallationAiAppsScreen({ login, onSignedOut, onForbidden, onOpenAccounts }: {
+export function InstallationAiAppsScreen({ login, viewerId, onSignedOut, onForbidden, onOpenAccounts }: {
   login: string;
+  viewerId: string;
   onSignedOut: () => void;
   onForbidden: () => void;
   /** One account is set differently from its row in Accounts. */
@@ -43,6 +44,7 @@ export function InstallationAiAppsScreen({ login, onSignedOut, onForbidden, onOp
   };
   const settings = useAiAppsSettings({ onSignedOut, onForbidden: refuse });
   const changes = useAiAppsChanges({
+    viewerId,
     onSignedOut,
     onForbidden: (duringAction) => { setChangesRefused(true); refuse(duringAction); },
   });

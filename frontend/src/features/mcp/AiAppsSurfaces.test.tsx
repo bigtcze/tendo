@@ -8,7 +8,10 @@ import en from '../../i18n/locales/en.json' with { type: 'json' };
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import { ConnectedAppsSection } from './ConnectedAppsSection';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 import type { McpGrant } from './mcpGrantsApi';
+
+const USER_ID = '0198a2f0-0000-7000-8000-000000000001';
 import { OwnAiAppsSection } from './OwnAiAppsSection';
 
 /**
@@ -81,7 +84,7 @@ describe('AI apps calm surfaces', () => {
   it('keeps when an app was connected and when its access ends on one muted meta line', async () => {
     installFakeServer({ 'GET /api/v1/mcp/grants': json(200, { items: [grant('0198a2f0-0000-7000-8000-00000000000a', 'Claude Code')], nextCursor: null }) });
     const pageRef = { current: null };
-    render(<I18nProvider><ConnectedAppsSection onSignedOut={() => undefined} pageHeadingRef={pageRef} /></I18nProvider>);
+    render(<I18nProvider><SignedInQueryProvider><ConnectedAppsSection viewerId={USER_ID} onSignedOut={() => undefined} pageHeadingRef={pageRef} /></SignedInQueryProvider></I18nProvider>);
     await screen.findByRole('heading', { level: 2, name: en['connectedApps.title'] });
     const row = document.querySelector('li[data-grant-id]') as HTMLElement;
     const meta = row.querySelector('[data-grant-meta]') as HTMLElement;
@@ -99,7 +102,7 @@ describe('AI apps calm surfaces', () => {
       'GET /api/v1/mcp/grants': json(200, { items: [grant('0198a2f0-0000-7000-8000-00000000000a', 'Claude Code')], nextCursor: 'next' }),
     });
     const pageRef = { current: null };
-    render(<I18nProvider><ConnectedAppsSection onSignedOut={() => undefined} pageHeadingRef={pageRef} /></I18nProvider>);
+    render(<I18nProvider><SignedInQueryProvider><ConnectedAppsSection viewerId={USER_ID} onSignedOut={() => undefined} pageHeadingRef={pageRef} /></SignedInQueryProvider></I18nProvider>);
     const more = await screen.findByRole('button', { name: en['connectedApps.more'] });
     expect(more).toHaveClass('w-full', 'sm:w-auto');
   });

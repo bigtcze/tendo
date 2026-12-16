@@ -26,7 +26,7 @@ export function useHouseholdAccountActions({ householdId, viewerId, household, o
   const householdName = readyHouseholdRecord(household)?.name ?? null;
   // An authoritative refusal of administration is announced, so the focus the refused action held is not lost to the body.
   const accessLost = () => onAccessLost({ key: 'admin.notice.accessLost', tone: 'neutral' });
-  const list = useAccountList(householdId, onSignedOut, accessLost);
+  const list = useAccountList(viewerId, householdId, onSignedOut, accessLost);
   // A mutation refused as `forbidden` ends the list's data as well as the administration.
   const refused = () => { list.markForbidden(); accessLost(); };
   const change = useRoleChange({

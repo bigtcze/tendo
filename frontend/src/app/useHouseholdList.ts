@@ -30,7 +30,6 @@ function useFirstPage(key: readonly unknown[], enabled: boolean) {
       return page;
     },
     enabled,
-    gcTime: 0,
     refetchOnMount: false,
     // Every read yields a new page object, even an identical one, so a page appended to an older read is recognised.
     structuralSharing: false,

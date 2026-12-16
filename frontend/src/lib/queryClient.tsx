@@ -12,6 +12,8 @@ import { useEffect, useState, type ReactNode } from 'react';
  *   automatically, because the server may already have applied it (idempotency keys and ETags stay the guard).
  * - `staleTime: 0` and `refetchOnWindowFocus` / `refetchOnReconnect: false`. A read happens when a screen or panel
  *   asks for it, as it always has, not whenever the tab regains focus or the network returns.
+ * - `gcTime: 0` for queries. Data is dropped when its last observer unmounts, so a remount is a cold read as it
+ *   always was, and data read under a permission that has since been lost is not kept around for the next screen.
  */
 function createSignedInQueryClient(): QueryClient {
   return new QueryClient({
@@ -19,6 +21,7 @@ function createSignedInQueryClient(): QueryClient {
       queries: {
         retry: false,
         staleTime: 0,
+        gcTime: 0,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
       },
