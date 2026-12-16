@@ -1,7 +1,8 @@
-import { act, render, renderHook, waitFor } from '@testing-library/react';
-import { createElement, type MouseEvent } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { SignedInQueryProvider } from '../lib/queryClient';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { MouseEvent } from 'react';
+import { onlineManager } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderHookInProvider, withClient } from '../test/queryWrapper';
 import { useCursorList, type PageResult } from './useCursorList';
 
 type Row = { id: string };
@@ -25,7 +26,7 @@ function pagedServer(pages: Record<string, PageResult<Row>>) {
 /** The list reads its pages through the signed-in query client, as every screen does. */
 function renderList(load: (cursor: string | undefined, signal: AbortSignal) => Promise<PageResult<Row>>) {
   return renderHook(() => useCursorList<Row>({ queryKey: ['test', 'list'], load, onSignedOut: vi.fn(), keyOf: (row) => row.id }), {
-    wrapper: ({ children }) => createElement(SignedInQueryProvider, null, children),
+    ...withClient,
   });
 }
 
@@ -196,21 +197,6 @@ describe('useCursorList quiet reload', () => {
   });
 });
 
-/**
- * Mounts a hook under a provider that stays mounted, so unmounting the hook alone is what has to cancel its reads.
- * `renderHook`'s unmount also unmounts the provider, whose cleanup clears the client, which would hide a missing cancel.
- */
-function renderHookInProvider<R>(use: () => R) {
-  const latest: { value?: R } = {};
-  const Probe = () => { latest.value = use(); return null; };
-  const host = (mounted: boolean) => createElement(SignedInQueryProvider, null, mounted ? createElement(Probe) : null);
-  const view = render(host(true));
-  return {
-    result: { get current(): R { return latest.value as R; } },
-    unmount: () => { view.rerender(host(false)); },
-  };
-}
-
 describe('useCursorList cancellation', () => {
   it('aborts a page still on its way when the screen unmounts, and drops its late answer', async () => {
     const signals: AbortSignal[] = [];
@@ -280,5 +266,51 @@ describe('useCursorList cancellation', () => {
 
     await waitFor(() => expect(view.result.current.state).toBe('error'));
     expect(view.result.current.busy).toBe(false);
+  });
+});
+
+describe('useCursorList offline reads', () => {
+  afterEach(() => { onlineManager.setOnline(true); });
+
+  it('surfaces an error and offers Try again when the first read is attempted offline, instead of waiting forever', async () => {
+    // The browser reports offline and the request cannot be sent: the list must not wait for a connection that is
+    // not coming, the way a paused query would. The reader sees the error and can try again.
+    onlineManager.setOnline(false);
+    const load = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    const view = renderList(load);
+
+    await waitFor(() => expect(view.result.current.state).toBe('error'));
+    expect(view.result.current.busy).toBe(false);
+  });
+});
+
+describe('useCursorList scope isolation', () => {
+  it('aborts the first read of a scope that ends, never shows its late answer, and shows the rows of the new scope', async () => {
+    const signals: { scope: string; signal: AbortSignal }[] = [];
+    const pending: Record<string, (page: PageResult<Row>) => void> = {};
+    const load = vi.fn((_cursor: string | undefined, signal: AbortSignal) => {
+      const scope = signals.length === 0 ? 'house-a' : 'house-b';
+      signals.push({ scope, signal });
+      return new Promise<PageResult<Row>>((resolve) => { pending[scope] = resolve; });
+    });
+    const view = renderHook(({ queryKey }) => useCursorList<Row>({ queryKey, load, onSignedOut: vi.fn(), keyOf: (row) => row.id }), {
+      initialProps: { queryKey: ['account', 'me', 'household', 'house-a', 'accounts'] as readonly unknown[] },
+      ...withClient,
+    });
+    await waitFor(() => expect(signals).toHaveLength(1));
+
+    // The reader switches household while house-a's first page is still on its way.
+    view.rerender({ queryKey: ['account', 'me', 'household', 'house-b', 'accounts'] });
+    await waitFor(() => expect(signals).toHaveLength(2));
+    expect(signals[0].signal.aborted, 'the superseded scope read is aborted').toBe(true);
+    expect(signals[1].signal.aborted).toBe(false);
+
+    // house-a's answer arrives late: it must not show under house-b.
+    await act(async () => { pending['house-a']({ kind: 'ok', items: rows('stale-a'), nextCursor: null }); });
+    expect(view.result.current.items).toEqual([]);
+
+    await act(async () => { pending['house-b']({ kind: 'ok', items: rows('b1'), nextCursor: null }); });
+    await waitFor(() => expect(view.result.current.items).toEqual(rows('b1')));
+    expect(view.result.current.state).toBe('ready');
   });
 });

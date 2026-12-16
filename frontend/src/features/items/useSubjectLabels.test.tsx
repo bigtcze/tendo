@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { createElement, type ReactNode } from 'react';
-import { SignedInQueryProvider } from '../../lib/queryClient';
+import { withClient } from '../../test/queryWrapper';
 import { json, installFakeServer, HOUSEHOLD_ID } from '../../test/fakeServer';
 import { useSubjectLabels } from './useSubjectLabels';
 
-const withClient = { wrapper: ({ children }: { children: ReactNode }) => createElement(SignedInQueryProvider, null, children) };
 const path = `/api/v1/households/${HOUSEHOLD_ID}/subjects`;
 const subject = { id: 'found', name: 'Found', type: 'person', archived: false, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };
 

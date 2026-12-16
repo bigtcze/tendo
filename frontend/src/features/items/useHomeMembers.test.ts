@@ -1,11 +1,8 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Member, PageResult } from '../members/membersApi';
-import { createElement, type ReactNode } from 'react';
-import { SignedInQueryProvider } from '../../lib/queryClient';
+import { withClient } from '../../test/queryWrapper';
 import { useHomeMembers } from './useHomeMembers';
-
-const withClient = { wrapper: ({ children }: { children: ReactNode }) => createElement(SignedInQueryProvider, null, children) };
 
 const listMembers = vi.hoisted(() => vi.fn<(householdId: string, cursor?: string) => Promise<PageResult<Member>>>());
 vi.mock('../members/membersApi', () => ({ listMembers }));

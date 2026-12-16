@@ -1,7 +1,6 @@
-import { act, render, renderHook, waitFor } from '@testing-library/react';
-import { createElement, type ReactNode } from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { SignedInQueryProvider } from '../lib/queryClient';
+import { renderHookInProvider, withClient } from '../test/queryWrapper';
 import { useShowMoreList, type ShowMorePage } from './useShowMoreList';
 
 type Failed = { kind: 'unavailable' };
@@ -14,8 +13,6 @@ function heldReader() {
   return { calls, read };
 }
 const ok = (items: string[], nextCursor: string | null = null): Answer => ({ kind: 'ok', items, nextCursor });
-/** The list reads through the signed-in query client, as every screen does. */
-const withClient = { wrapper: ({ children }: { children: ReactNode }) => createElement(SignedInQueryProvider, null, children) };
 
 function renderList(reader: ReturnType<typeof heldReader>) {
   return renderHook(() => useShowMoreList<string, Failed>({
@@ -58,21 +55,6 @@ describe('useShowMoreList', () => {
     expect(result.current.nextCursor).toBeNull();
   });
 });
-
-/**
- * Mounts a hook under a provider that stays mounted, so unmounting the hook alone is what has to cancel its reads.
- * `renderHook`'s unmount also unmounts the provider, whose cleanup clears the client, which would hide a missing cancel.
- */
-function renderHookInProvider<R>(use: () => R) {
-  const latest: { value?: R } = {};
-  const Probe = () => { latest.value = use(); return null; };
-  const host = (mounted: boolean) => createElement(SignedInQueryProvider, null, mounted ? createElement(Probe) : null);
-  const view = render(host(true));
-  return {
-    result: { get current(): R { return latest.value as R; } },
-    unmount: () => { view.rerender(host(false)); },
-  };
-}
 
 describe('useShowMoreList cancellation', () => {
   /** Every read's signal, in order, next to the answer the test gives it. */

@@ -14,6 +14,10 @@ import { useEffect, useState, type ReactNode } from 'react';
  *   asks for it, as it always has, not whenever the tab regains focus or the network returns.
  * - `gcTime: 0` for queries. Data is dropped when its last observer unmounts, so a remount is a cold read as it
  *   always was, and data read under a permission that has since been lost is not kept around for the next screen.
+ * - `networkMode: 'always'` for queries and mutations. TanStack's default (`'online'`) pauses a request while the
+ *   browser reports offline, so the read never starts and the screen waits with no error and no "Try again". Here a
+ *   request is attempted at once and a network failure is an ordinary failed read, which the screens already report
+ *   with their own Try again. Nothing is queued or replayed when the connection returns.
  */
 function createSignedInQueryClient(): QueryClient {
   return new QueryClient({
@@ -22,11 +26,13 @@ function createSignedInQueryClient(): QueryClient {
         retry: false,
         staleTime: 0,
         gcTime: 0,
+        networkMode: 'always',
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
       },
       mutations: {
         retry: false,
+        networkMode: 'always',
       },
     },
   });
