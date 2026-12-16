@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row checked 2026-12-15; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; oauth2 row updated to v0.38.0 2026-12-16; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -30,7 +30,7 @@ Snapshot date: 2026-12-16 (i18next, react-i18next and i18next-cli rows added 202
 | `github.com/modelcontextprotocol/go-sdk` | v1.8.0 | direct; official MCP SDK serving `POST /mcp` (stateless Streamable HTTP, ADR 0023). Apache-2.0, with older contributions MIT during the project's relicensing |
 | `github.com/oapi-codegen/runtime` | v1.10.0 | direct; JSON helpers that the generated `apimodel` package calls (oapi-codegen v2.9.0 requires v1.9.1 or newer); Apache-2.0 |
 | `golang.org/x/crypto` | v0.58.0 | direct |
-| `golang.org/x/oauth2` | v0.37.0 | direct |
+| `golang.org/x/oauth2` | v0.38.0 | direct |
 | `golang.org/x/term` | v0.47.0 | direct; reads the new password without echo in `tendo users set-password` |
 | `github.com/go-jose/go-jose/v4` | v4.1.9 | direct; parses JWKS keys to refuse undersized RSA OIDC signing keys (already required by `go-oidc`); Apache-2.0 |
 | `github.com/apapsch/go-jsonmerge/v2` | v2.0.0 | indirect; required by `oapi-codegen/runtime`; MIT |
