@@ -403,6 +403,88 @@ describe('household switcher', () => {
     expect(await screen.findByLabelText('Username')).toBeVisible();
   });
 
+  it('reopening after Show more reads the first page again and drops the appended rows', async () => {
+    let firstReads = 0;
+    const fake = installFakeServer(appRoutes({
+      'GET /api/v1/households': () => {
+        firstReads += 1;
+        // The second open sees the first page without the household that was appended earlier.
+        return firstReads === 1
+          ? json(200, { items: [household, other], nextCursor: 'page-2' })
+          : json(200, { items: [household, other], nextCursor: null });
+      },
+      'GET /api/v1/households?cursor=page-2': json(200, { items: [third], nextCursor: null }),
+    }));
+    renderApp();
+    const first = await openPanel();
+    await householdsReady(first.panel);
+    await userEvent.click(within(first.panel).getByRole('button', { name: 'Show more households' }));
+    expect(await within(first.panel).findByRole('button', { name: third.name })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+
+    const { panel } = await openPanel();
+
+    await waitFor(() => expect(firstReads).toBe(2));
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: third.name })).not.toBeInTheDocument());
+    expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
+    expect(within(panel).queryByRole('button', { name: 'Show more households' })).not.toBeInTheDocument();
+    // Only the first page was read again: the appended page is not requested by the reopen.
+    expect(fake.requests.filter((request) => request.query.get('cursor') === 'page-2')).toHaveLength(1);
+  });
+
+  it('a Show more still on its way when the panel reopens never lands in the fresh list', async () => {
+    let firstReads = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let moreSignal: AbortSignal | undefined;
+    installFakeServer(appRoutes({
+      'GET /api/v1/households': () => {
+        firstReads += 1;
+        return json(200, { items: [household, other], nextCursor: 'page-2' });
+      },
+      'GET /api/v1/households?cursor=page-2': async (request) => {
+        moreSignal = request.signal;
+        await gate;
+        return json(200, { items: [third], nextCursor: null });
+      },
+    }));
+    renderApp();
+    const first = await openPanel();
+    await householdsReady(first.panel);
+    await userEvent.click(within(first.panel).getByRole('button', { name: 'Show more households' }));
+    await waitFor(() => expect(moreSignal).toBeDefined());
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Household: Veselí' }));
+    expect(moreSignal!.aborted, 'the abandoned page request is aborted, not left to land').toBe(true);
+    release();
+
+    await waitFor(() => expect(firstReads).toBe(2));
+    expect(within(first.panel).queryByRole('button', { name: third.name })).not.toBeInTheDocument();
+  });
+
+  it('a failed quiet re-read of the list shows the retryable error, as before, and retry recovers it', async () => {
+    let reads = 0;
+    installFakeServer(appRoutes({
+      'GET /api/v1/households': () => {
+        reads += 1;
+        // The first read, then one failed re-read on reopen, then a recovered read on Try again.
+        return reads === 2 ? problem(500) : json(200, { items: [household, other], nextCursor: null });
+      },
+    }));
+    renderApp();
+    const { panel } = await openPanel();
+    await householdsReady(panel);
+    await userEvent.keyboard('{Escape}');
+
+    const reopened = await openPanel();
+
+    expect(await within(reopened.panel).findByText('Your households couldn’t be loaded. Try again in a moment.')).toBeVisible();
+    expect(within(reopened.panel).queryByRole('button', { name: 'Chalupa' })).not.toBeInTheDocument();
+    await userEvent.click(within(reopened.panel).getByRole('button', { name: 'Try again' }));
+    expect(await within(reopened.panel).findByRole('button', { name: 'Chalupa' })).toBeVisible();
+  });
+
   it('offers the households in Czech', async () => {
     localStorage.setItem('tendo.locale', 'cs');
     installFakeServer(appRoutes());

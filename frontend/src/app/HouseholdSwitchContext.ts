@@ -6,7 +6,7 @@ import type { SwitchFailure } from './useHouseholdSwitch';
 export type HouseholdSwitchActions = {
   /** The households the panel offers; read on the first open and kept for this session and household; a switch starts afresh. */
   list: HouseholdList;
-  /** The panel opened: read the list now, or read a list already known again without taking it off screen. */
+  /** The panel opened: the first open reads the list; a later open re-reads it quietly, keeping the rows on screen. */
   openList: () => void;
   /** A switch is on its way; rows stay focusable, but pressing one again does nothing until it settles. */
   busy: boolean;

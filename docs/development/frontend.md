@@ -40,6 +40,20 @@ Vite proxies `/api` and `/health` to `http://localhost:8080` and rewrites the `O
 - `src/lib`: the API client and small helpers
 - `src/test`: test setup and the fake server used by tests
 
+## Server state
+
+Server reads that the shell shares use TanStack Query (`@tanstack/react-query`, pinned exactly). The client is created by `SignedInQueryProvider` in `src/lib/queryClient.tsx`, once per signed-in account and default household: `SignedInApp` keys it by `userId:householdId`. When that scope ends, the provider clears the client, which removes every query and cancels its in-flight fetch, so no response read for one account or household lands in the next. Nothing is persisted.
+
+Defaults, and why:
+
+- `retry: false` for queries and mutations. Every screen shows its own explicit error and "Try again"; a mutation is never retried automatically because the server may already have applied it (ETags, `If-Match` and idempotency keys remain the guard).
+- `staleTime: 0`, and no refetch on window focus or reconnect. A read happens when a screen or panel asks for it, as it always has.
+- A signed-out response (`401`) throws `SignedOutError`. The query keeps its last data and the owning hook ends the session once, so the shell never blanks before sign-out.
+- Query keys include the account (`userId`) and the household: `householdReadKey` in `HouseholdData.tsx` and `householdsQueryKey` in `useHouseholdList.ts`.
+- Reads take the request's `AbortSignal` where the client supports it (`api.GET(..., { signal })`).
+
+Migrated so far: the shell's household read (`HouseholdData.tsx`) and the top-bar household list (`useHouseholdList.ts`). Every other area (items, subjects, members, admin, installation, MCP, and the cursor and show-more lists) still uses its own hook and migrates in later increments.
+
 ## Localization
 
 Every user-visible string lives in `src/i18n/locales`. Add each new key to both `en.json` and `cs.json`, and read it with `useTranslation()` and `t('key', { name })`; placeholders use the i18next form `{{name}}`. Plurals are keyed by their base name with i18next suffixes (`_one`, `_few`, `_many`, `_other`); Czech uses all four, English uses `_one` and `_other`. The language comes from the saved choice, otherwise from the browser language, and can be switched in the footer. Keys are flat (`keySeparator` and `nsSeparator` are off), so dots are part of the key name.

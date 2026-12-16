@@ -11,12 +11,17 @@ export type HouseholdPage =
   | { kind: 'error' };
 
 /** The caller's own memberships, in stable order; the next page is only read when the reader asks for it. */
-export async function listHouseholds(cursor?: string): Promise<HouseholdPage> {
+export async function listHouseholds(cursor: string | undefined, signal: AbortSignal): Promise<HouseholdPage> {
   try {
-    const { data, response } = await api.GET('/api/v1/households', { params: { query: cursor ? { cursor } : {} } });
+    const { data, response } = await api.GET('/api/v1/households', {
+      params: { query: cursor ? { cursor } : {} },
+      signal,
+    });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
-  } catch {
+  } catch (error) {
+    // A read the reader abandoned is not a failure: the query layer discards it, so it must not show an error.
+    if (signal.aborted) throw error;
     // Network failures fall through to the retryable error state.
   }
   return { kind: 'error' };
