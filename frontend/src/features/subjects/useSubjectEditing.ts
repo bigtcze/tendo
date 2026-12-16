@@ -10,7 +10,7 @@ export function useSubjectEditing(ctx: {
   guarded: (id: string, work: () => Promise<void>) => Promise<void>; gone: () => void; changedMeanwhile: () => void;
   setNotice: Dispatch<SetStateAction<import('./subjectsModel').Notice | null | undefined>>;
   updateRow: (subject: Subject) => void; setAdding: Dispatch<SetStateAction<boolean>>;
-  resetMembers: () => void; setEditing: Dispatch<SetStateAction<Editing | null>>;
+  setEditing: Dispatch<SetStateAction<Editing | null>>;
   focusKey: MutableRefObject<string | null>; onSignedOut: () => void; setActionFailed: Dispatch<SetStateAction<boolean>>;
 }) {
   function closeEditing(id: string) {
@@ -40,7 +40,6 @@ export function useSubjectEditing(ctx: {
         }
         ctx.updateRow(result.subject);
         ctx.setAdding(false);
-        ctx.resetMembers();
         ctx.setEditing({ subject: result.subject, etag: result.etag, conflict: false });
       } else if (result.kind === 'notFound') ctx.gone();
       else ctx.setActionFailed(true);

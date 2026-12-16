@@ -12,7 +12,7 @@ export function useSubjectActions(ctx: {
   setMutationPending: Dispatch<SetStateAction<boolean>>; setActionFailed: Dispatch<SetStateAction<boolean>>;
   generation: MutableRefObject<number>; archivePage: MutableRefObject<number | null>; pageLoad: MutableRefObject<number>;
   setNotice: Dispatch<SetStateAction<Notice | null | undefined>>; setEditing: Dispatch<SetStateAction<Editing | null>>;
-  setAdding: Dispatch<SetStateAction<boolean>>; resetMembers: () => void; updateRow: (subject: Subject) => void;
+  setAdding: Dispatch<SetStateAction<boolean>>; updateRow: (subject: Subject) => void;
   reload: () => void; reloadPage: (cursor: string | undefined, stack: string[], focusId: string) => Promise<void>;
   currentCursor: string | undefined; cursorStack: string[]; focusKey: MutableRefObject<string | null>;
   setList: Dispatch<SetStateAction<import('./subjectsModel').ListState>>; noticeRef: MutableRefObject<HTMLDivElement | null>;

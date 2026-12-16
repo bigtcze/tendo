@@ -1,35 +1,46 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useHouseholdData } from '../../app/HouseholdData';
-import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
+import { SignedOutError } from '../../lib/queryClient';
 import { useHouseholdLifecycle } from '../admin/useHouseholdLifecycle';
 import type { NoticeSpec } from '../admin/useRoleChange';
 import { deleteAdminHousehold, readAdminHousehold, renameAdminHousehold, type AdminHousehold } from './instanceAdminApi';
+
+/** A read the installation grant refused: the owning screen re-reads the session once. */
+class RecordForbidden extends Error {}
 
 /**
  * This household's own record: its current name, the advisory `deletable` and `adminCount`. The list read cannot supply
  * them, so the screen reads them once per visit, takes the server's answer after a rename, and reads again after a role
  * change or removal (`reload`) so the count stays current. A refusal here is left to the list, which already answers the
- * same grant and not-found cases. The read belongs to the viewer's account and this household, so leaving the screen or
- * switching household cancels it.
+ * same grant and not-found cases. The query belongs to the viewer's account and this household, so leaving the screen
+ * or switching household aborts a read still on its way.
  */
 export function useHouseholdRecord(viewerId: string, householdId: string, { onSignedOut, onForbidden }: { onSignedOut: () => void; onForbidden: () => void }) {
-  const [record, setRecord] = useState<AdminHousehold | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const queryClient = useQueryClient();
+  const key = useMemo(() => ['account', viewerId, 'installation', 'household', householdId, 'record'] as const, [viewerId, householdId]);
   const outRef = useRef({ onSignedOut, onForbidden });
-  const { read, cancel } = useScopedReads(['account', viewerId, 'installation', 'household', householdId]);
   useEffect(() => { outRef.current = { onSignedOut, onForbidden }; });
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async ({ signal }) => {
+      const result = await readAdminHousehold(householdId, signal);
+      if (result.kind === 'ok') return result.household;
+      if (result.kind === 'unauthenticated') throw new SignedOutError();
+      if (result.kind === 'forbidden') throw new RecordForbidden();
+      throw new Error(`household record ${result.kind}`);
+    },
+  });
+  // Keyed on the error, not a flag: each refusal is a new error, so each one ends the session or re-reads it, once.
+  const { error, refetch } = query;
   useEffect(() => {
-    void answerUnlessCancelled(read('record', (signal) => readAdminHousehold(householdId, signal))).then((result) => {
-      // Cancelled by a reload, a household change or leaving the screen: that read owns the record now.
-      if (result === undefined) return;
-      if (result.kind === 'ok') setRecord(result.household);
-      else if (result.kind === 'unauthenticated') outRef.current.onSignedOut();
-      else if (result.kind === 'forbidden') outRef.current.onForbidden();
-    });
-    return () => { void cancel('record'); };
-  }, [householdId, attempt, read, cancel]);
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  return { record, set: setRecord, reload };
+    if (error instanceof SignedOutError) outRef.current.onSignedOut();
+    else if (error instanceof RecordForbidden) outRef.current.onForbidden();
+  }, [error]);
+  const reload = useCallback(() => { void refetch(); }, [refetch]);
+  // The server's answer to a rename is the record now; no read is needed for it.
+  const set = useCallback((household: AdminHousehold) => { queryClient.setQueryData(key, household); }, [queryClient, key]);
+  return { record: query.data ?? null, set, reload };
 }
 
 /**
