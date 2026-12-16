@@ -128,6 +128,7 @@ export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfL
           onDeleted={onDeleted}
           onAccessLost={onAccessLost}
           notify={notify}
+          focusShare={{ otherOwns: inv.invitationOwnsFocus, onActivate: () => core.setLastPager('accounts') }}
           invitations={<InvitePanel inv={inv} actions={actions} listReady={listReady} notice={notice} formatDate={formatDate} t={t} />}
         />
         : null}

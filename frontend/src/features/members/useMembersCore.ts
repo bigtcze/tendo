@@ -18,6 +18,8 @@ export function useMembersCore(onSignedOut: () => void, t: Translate, scope: rea
   const [state, setState] = useState<State>('loading');
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** The pager the user activated last; the accounts list yields its heading focus to a newer invitation page. */
+  const [lastPager, setLastPager] = useState<'accounts' | 'invitations' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeTone, setNoticeTone] = useState<NoticeTone>('neutral');
   const setTypedNotice = useCallback((message: string | null, tone: NoticeTone = 'neutral') => {
@@ -44,7 +46,7 @@ export function useMembersCore(onSignedOut: () => void, t: Translate, scope: rea
   }, [discardReads]);
 
   return {
-    state, setState, admin, setAdmin, attempt, setAttempt, notice, setNotice: setTypedNotice, noticeTone, noticeRef,
+    state, setState, admin, setAdmin, attempt, setAttempt, lastPager, setLastPager, notice, setNotice: setTypedNotice, noticeTone, noticeRef,
     onSignedOutRef, tRef, mountedRef, memberGenerationRef, read, cancel, discardReads,
   };
 }

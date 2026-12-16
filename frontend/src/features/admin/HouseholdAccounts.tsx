@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { useHouseholdOnOpen } from '../../app/HouseholdData';
+import type { FocusShare } from '../../app/useCursorList';
 import { useTranslation } from 'react-i18next';
 import { AdminAccountList } from './AdminAccountList';
 import { AdminHouseholdSettings } from './AdminHouseholdSettings';
@@ -34,6 +35,8 @@ export type HouseholdAccountsProps = {
   notify: (notice: NoticeSpec | null) => void;
   /** Rendered between the accounts and the household settings (the invitations on the Members page). */
   invitations?: ReactNode;
+  /** Shares the page focus with the invitations pager on the Members page (see FocusShare). */
+  focusShare?: FocusShare;
 };
 
 /** The list's state: loading, error, the refusal, or the accounts with the settings after them. */
@@ -133,6 +136,7 @@ export function HouseholdAccounts(props: HouseholdAccountsProps) {
     onSelfLeft: props.onSelfLeft,
     onAccessLost: props.onAccessLost,
     setNotice: props.notify,
+    focusShare: props.focusShare,
   });
 
   return <>

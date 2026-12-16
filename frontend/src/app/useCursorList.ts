@@ -26,6 +26,13 @@ type PageFailure = PageTarget & { stepBack: boolean };
  */
 export type NotFoundPolicy = 'retryable' | 'authoritative';
 
+/**
+ * Opt-in focus sharing with another pager on the same screen. While `otherOwns` is true, a settled page drops its
+ * heading claim instead of taking focus, so the other pager's page still on its way keeps the user's place.
+ * `onActivate` reports a pager click, so the screen knows which pager the user used last.
+ */
+export type FocusShare = { otherOwns: boolean; onActivate: () => void };
+
 export type CursorListOptions<T> = {
   /**
    * The scope every page read belongs to, e.g. `['account', userId, 'household', householdId, 'accounts']`. Page reads
@@ -48,6 +55,8 @@ export type CursorListOptions<T> = {
   dropFocusOnPageFailure?: boolean;
   /** The row identity a replacement matches; only rows the list itself already holds are replaced. */
   keyOf: (item: T) => string;
+  /** Opt-in (see FocusShare); absent for every list that does not share its page focus. */
+  focusShare?: FocusShare;
 };
 
 /**
@@ -88,7 +97,7 @@ function useCursorReads<T>(queryKey: readonly unknown[], load: CursorListOptions
  * changing the scope cancels whatever is on its way (see useCursorReads). An authoritative refusal empties the list;
  * `forbidden` then runs the caller's session re-read so a stale navigation hint corrects itself.
  */
-function useCursorPages<T>({ load, queryKey, onSignedOut, onForbidden, notFound = 'retryable', dropFocusOnPageFailure = false, keyOf }: CursorListOptions<T>) {
+function useCursorPages<T>({ load, queryKey, onSignedOut, onForbidden, notFound = 'retryable', dropFocusOnPageFailure = false, keyOf, focusShare }: CursorListOptions<T>) {
   const { readPage, cancelPages } = useCursorReads(queryKey, load);
   const scopeHash = useMemo(() => hashKey(queryKey), [queryKey]);
   const [items, setItems] = useState<T[]>([]);
@@ -134,7 +143,7 @@ function useCursorPages<T>({ load, queryKey, onSignedOut, onForbidden, notFound 
     return () => { void cancelPages(); };
   }, [load, scopeHash, attempt, fail, readPage, cancelPages]);
 
-  usePagedHeadingFocus(pageFocusRef, headingRef, items, busy);
+  usePagedHeadingFocus(pageFocusRef, headingRef, items, busy, focusShare?.otherOwns ?? false);
 
   /**
    * Reads one page. With `stepBack`, a later page that comes back empty and ends the list is not shown: its rows
@@ -142,7 +151,7 @@ function useCursorPages<T>({ load, queryKey, onSignedOut, onForbidden, notFound 
    * that still has rows, or to the first page. A pager click never steps back — it shows the page the reader asked for.
    */
   async function loadPage(target: PageTarget, activated?: HTMLElement, stepBack = false): Promise<void> {
-    if (activated) pageFocusRef.current = activated;
+    if (activated) { pageFocusRef.current = activated; focusShare?.onActivate(); }
     setPageFailure(null);
     setBusy(true);
     // A read still on its way is superseded by this one (cancelled inside readPage).

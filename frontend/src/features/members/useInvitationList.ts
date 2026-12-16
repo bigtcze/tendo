@@ -5,7 +5,7 @@ import { nextPage, previousPage } from './membersModel';
 import type { MembersCore } from './useMembersCore';
 
 export function useInvitationList(householdId: string, core: MembersCore) {
-  const { mountedRef, onSignedOutRef, tRef, setAdmin, setNotice, read, cancel } = core;
+  const { mountedRef, onSignedOutRef, tRef, setAdmin, setNotice, setLastPager, read, cancel } = core;
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [invitationCursor, setInvitationCursor] = useState<string | null>(null);
   const [invitationStack, setInvitationStack] = useState<string[]>([]);
@@ -76,6 +76,7 @@ export function useInvitationList(householdId: string, core: MembersCore) {
     // A newer page supersedes an older one still on its way: its late answer is cancelled, never applied.
     void cancel('invitations');
     invitationPageFocusRef.current = activated;
+    setLastPager('invitations');
     setInvitationBusy(true);
     const loaded = await loadInvitations(cursor ?? '', stack);
     // A cancelled read settles nothing: the newer read that cancelled it owns the busy state.
@@ -94,7 +95,7 @@ export function useInvitationList(householdId: string, core: MembersCore) {
   }
 
   return {
-    invitations, setInvitations, invitationCursor, setInvitationCursor, invitationStack, invitationBusy, setInvitationBusy,
+    invitations, setInvitations, invitationCursor, setInvitationCursor, invitationStack, invitationBusy, setInvitationBusy, invitationOwnsFocus: core.lastPager === 'invitations' && invitationBusy,
     invitationsError, setInvitationsError, invitationsLoaded, setInvitationsLoaded, invitationHeadingRef, invitationPageFocusRef,
     loadInvitations, refreshInvitations, nextInvitations, previousInvitations,
   };

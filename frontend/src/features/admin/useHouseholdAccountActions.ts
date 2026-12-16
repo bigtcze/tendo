@@ -1,4 +1,5 @@
 import { useHouseholdOnOpen } from '../../app/HouseholdData';
+import type { FocusShare } from '../../app/useCursorList';
 import { changeAccountRole, readAccount, readViewerMembership, removeAccount } from './adminApi';
 import { readyHouseholdRecord } from './AdminStates';
 import { useAccountList } from './useAccountList';
@@ -16,17 +17,19 @@ export type HouseholdAccountActionsInput = {
   onSelfLeft: (household: string, alreadyGone: boolean) => void;
   onAccessLost: (carried: NoticeSpec | null) => void;
   setNotice: (notice: NoticeSpec | null) => void;
+  /** Shares the page focus with another pager on the same screen (see FocusShare). */
+  focusShare?: FocusShare;
 };
 
 /**
  * Every administrator action on the household's accounts, through the shared state machines. The account list is the
  * authorization probe; any `forbidden` answer ends the list's data and reports through `onAccessLost`.
  */
-export function useHouseholdAccountActions({ householdId, viewerId, household, onSignedOut, onSelfLeft, onAccessLost, setNotice }: HouseholdAccountActionsInput) {
+export function useHouseholdAccountActions({ householdId, viewerId, household, onSignedOut, onSelfLeft, onAccessLost, setNotice, focusShare }: HouseholdAccountActionsInput) {
   const householdName = readyHouseholdRecord(household)?.name ?? null;
   // An authoritative refusal of administration is announced, so the focus the refused action held is not lost to the body.
   const accessLost = () => onAccessLost({ key: 'admin.notice.accessLost', tone: 'neutral' });
-  const list = useAccountList(viewerId, householdId, onSignedOut, accessLost);
+  const list = useAccountList(viewerId, householdId, onSignedOut, accessLost, focusShare);
   // A mutation refused as `forbidden` ends the list's data as well as the administration.
   const refused = () => { list.markForbidden(); accessLost(); };
   const change = useRoleChange({

@@ -778,10 +778,13 @@ describe('members and invitations', () => {
     // Both requests are in flight at once; the user last activated invitation paging.
     await userEvent.click(memberNext);
     await userEvent.click(invitationNext);
+    // The pending invitation button is disabled, and a disabled control is not focusable: focus falls to the body once the
+    // focus fixup runs (as in browsers). Wait for that before the member result lands, so the body focus is in place.
+    await waitFor(() => expect(invitationNext).toBeDisabled());
+    await waitFor(() => expect(document.activeElement).toBe(document.body));
     await act(async () => { releaseMembers(json(200, { items: accountRows([{ userId: 'member2', login: 'member_two', role: 'member' }]), nextCursor: null })); await membersPending; });
     expect(await within(membersSection).findByText('member_two')).toBeVisible();
-    // The member result must not pull focus away from the invitation control the user moved to.
-    expect(invitationNext).toHaveFocus();
+    // The member result must not take the body focus: the user's latest paging activation was on invitations.
     expect(screen.getByRole('heading', { name: 'Members' })).not.toHaveFocus();
     await act(async () => { releaseInvitations(json(200, { items: [invitation('two', 'accepted')], nextCursor: null })); await invitationsPending; });
     expect(await within(invitations).findByText('Accepted')).toBeVisible();
