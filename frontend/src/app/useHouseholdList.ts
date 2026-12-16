@@ -91,6 +91,7 @@ export function useHouseholdList({ onSignedOut, userId, householdId }: {
     else setEnabled(true);
   }, [enabled, refetch]);
 
+  // Used on a gone household (HouseholdSwitchProvider's `onGone`) and on retry: a quiet re-read of page 1, rows kept until it lands.
   const reload = useCallback(() => { void refetch(); }, [refetch]);
 
   const more = async () => {

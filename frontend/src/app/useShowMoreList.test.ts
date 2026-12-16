@@ -124,6 +124,26 @@ describe('useShowMoreList changes during Show more', () => {
     expect(result.current.nextCursor).toBe('after-b2');
   });
 
+  it('still lands the fresh first page of a reload when a row is removed while that reload is on its way', async () => {
+    const reader = heldReader();
+    const { result } = renderList(reader);
+    await act(async () => { reader.calls[0].answer(ok(['b1', 'b2'], 'after-b2')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1', 'b2']));
+
+    act(() => result.current.reload());
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    // The reader revokes b2 while the reload is still reading the first page.
+    act(() => result.current.remove((item) => item !== 'b2'));
+    await waitFor(() => expect(result.current.items).toEqual(['b1']));
+
+    // The reload was cancelled by the removal, so it must be read again; that fresh first page is what lands.
+    await waitFor(() => expect(reader.calls).toHaveLength(3));
+    expect(reader.calls[2].cursor).toBeUndefined();
+    await act(async () => { reader.calls[2].answer(ok(['a1', 'b1'], 'after-b1')); });
+    await waitFor(() => expect(result.current.items).toEqual(['a1', 'b1']));
+    expect(result.current.nextCursor).toBe('after-b1');
+  });
+
   it('keeps the list cleared while Show more is on its way, and reads it again to match the server', async () => {
     const reader = heldReader();
     const { result } = renderList(reader);
@@ -142,7 +162,7 @@ describe('useShowMoreList changes during Show more', () => {
     expect(result.current.items).toEqual([]);
   });
 
-  it('joins a Show more already on its way instead of sending the page again', async () => {
+  it('sends one Show more when a second press comes before the screen re-renders', async () => {
     const reader = heldReader();
     const { result } = renderList(reader);
     await act(async () => { reader.calls[0].answer(ok(['b1'], 'after-b1')); });
@@ -167,7 +187,6 @@ describe('useShowMoreList changes during Show more', () => {
     act(() => { void result.current.loadMore(); });
     expect(reader.calls).toHaveLength(2);
   });
-
 });
 
 describe('useShowMoreList failed reads', () => {

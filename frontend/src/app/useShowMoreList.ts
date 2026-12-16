@@ -14,8 +14,6 @@ const isPage = <T, F>(answer: ShowMorePage<T, F>): answer is Page<T> => (answer 
 /** A read the caller's `handOff` took: the screen moved on, so the list records no failure of its own. */
 class HandedOff extends Error {}
 
-
-
 export type ShowMoreListOptions<T, F> = {
   /** The scope the reads belong to, e.g. `['account', userId, 'household', householdId, 'mcp-grants']`. */
   queryKey: readonly unknown[];
@@ -63,25 +61,30 @@ export function useShowMoreList<T, F extends { kind: string }>(options: ShowMore
   const state: ShowMoreListState = pages ? 'ready' : failed ? 'error' : 'loading';
 
   /**
-   * Show more is not sent while the list is read again. The guard reads the live query, so a second press before the
-   * screen re-renders sees the first one; `cancelRefetch: false` makes that press join the page already on its way.
+   * Show more is not sent while any fetch is on its way. The guard reads the live query rather than the render, so a
+   * second press before the screen re-renders is refused too.
    */
   const loadMore = async () => {
     if (!nextCursor || queryClient.getQueryState(queryKey)?.fetchStatus !== 'idle') return;
-    await query.fetchNextPage({ cancelRefetch: false });
+    await query.fetchNextPage();
   };
 
   /** Reads the first page again; rows stay on screen until the fresh page lands, and a Show more on its way is cancelled. */
   const reload = () => { void query.refetch(); };
 
   /**
-   * A Show more on its way extends the pages as they were when it started, and it cannot land over an edit made
-   * meanwhile. Cancelling it first reverts the query to those pages with its cursor, so the edit applies to the
-   * rows the reader sees and the cancelled page never lands.
+   * A fetch on its way extends the pages as they were when it started, and it cannot land over an edit made
+   * meanwhile. Cancelling it first reverts the query to those pages, so the edit applies to the rows the reader sees
+   * and the cancelled fetch never lands. A cancelled first-page read is re-issued after the edit, because the revert
+   * would otherwise leave the rows without the fresh page it was reading.
    */
-  const editPages = (edit: (existing: InfiniteData<Page<T>, string | undefined>) => InfiniteData<Page<T>, string | undefined>) => {
+  const editPages = (edit: (existing: InfiniteData<Page<T>, string | undefined>) => InfiniteData<Page<T>, string | undefined>): boolean => {
+    const onWay = queryClient.getQueryState(queryKey);
+    const firstPageRead = onWay?.fetchStatus === 'fetching' && onWay.fetchMeta?.fetchMore === undefined;
     void queryClient.cancelQueries({ queryKey, exact: true }, { revert: true });
     queryClient.setQueryData<InfiniteData<Page<T>, string | undefined>>(queryKey, (existing) => existing && edit(existing));
+    if (firstPageRead) reload();
+    return firstPageRead;
   };
 
   /** Drops rows the server no longer has without reading again. */
@@ -94,8 +97,8 @@ export function useShowMoreList<T, F extends { kind: string }>(options: ShowMore
 
   /** Every row is gone on the server: they leave at once and the list is read again to match it. */
   const cleared = () => {
-    editPages((existing) => ({ ...existing, pages: [], pageParams: [] }));
-    reload();
+    const reread = editPages((existing) => ({ ...existing, pages: [], pageParams: [] }));
+    if (!reread) reload();
   };
 
   return {
