@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { CancelledError, useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { FIRST_PAGE_ONLY } from '../lib/queryClient';
 
 /** `loading` only before the first attempt settles; a failed first load stays `error` so the list can offer Retry. */
@@ -13,6 +13,8 @@ const isPage = <T, F>(answer: ShowMorePage<T, F>): answer is Page<T> => (answer 
 
 /** A read the caller's `handOff` took: the screen moved on, so the list records no failure of its own. */
 class HandedOff extends Error {}
+/** A Show more the server refused, kept apart from a failed first-page read so each keeps its own alert. */
+class MoreFailed extends Error {}
 
 export type ShowMoreListOptions<T, F> = {
   /** The scope the reads belong to, e.g. `['account', userId, 'household', householdId, 'mcp-grants']`. */
@@ -46,18 +48,32 @@ export function useShowMoreList<T, F extends { kind: string }>(options: ShowMore
     queryFn: async ({ pageParam, signal }): Promise<Page<T>> => {
       const duringAction = started.current;
       started.current = true;
-      const answer = await read(pageParam, signal);
+      const more = pageParam !== undefined;
+      let answer: ShowMorePage<T, F>;
+      try {
+        answer = await read(pageParam, signal);
+      } catch (error) {
+        // A read cancelled meanwhile is the query's own cancellation; any other throw is a failed read of this kind.
+        if (signal.aborted) throw error;
+        throw more ? new MoreFailed() : error;
+      }
       if (isPage(answer)) return answer;
+      // A read cancelled meanwhile (reload, leaving the screen) is not the screen's to hand off or to mark failed.
+      if (signal.aborted) throw new CancelledError();
       if (handOff(answer, duringAction)) throw new HandedOff();
-      throw new Error('show more list read refused');
+      throw more ? new MoreFailed() : new Error('show more list read refused');
     },
     ...FIRST_PAGE_ONLY,
   });
-  const { data, error, isFetchingNextPage, isFetchNextPageError } = query;
+  const { data, error, errorUpdateCount, isFetching, isFetchingNextPage } = query;
   const pages = data?.pages;
   const items = useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]);
   const nextCursor = pages?.at(-1)?.nextCursor ?? null;
-  const failed = error !== null && !(error instanceof HandedOff);
+  const moreFailedNow = error instanceof MoreFailed;
+  // A first-page failure that is being retried still counts as the failure: its retry resets `error` until it answers,
+  // and the rows are not there to show instead. A Show more has rows, so it never reaches this branch.
+  const retryingFirstLoad = !pages && isFetching && errorUpdateCount > 0;
+  const failed = (error !== null && !(error instanceof HandedOff) && !moreFailedNow) || retryingFirstLoad;
   const state: ShowMoreListState = pages ? 'ready' : failed ? 'error' : 'loading';
 
   /**
@@ -105,9 +121,9 @@ export function useShowMoreList<T, F extends { kind: string }>(options: ShowMore
     state,
     items,
     nextCursor,
-    refreshFailed: failed && !isFetchNextPageError,
+    refreshFailed: failed && !moreFailedNow,
     loadingMore: isFetchingNextPage,
-    moreFailed: failed && isFetchNextPageError,
+    moreFailed: moreFailedNow,
     reload,
     loadMore,
     remove,

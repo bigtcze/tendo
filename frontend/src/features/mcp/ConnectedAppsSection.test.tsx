@@ -88,6 +88,35 @@ describe('ConnectedAppsSection visibility', () => {
     expect(await screen.findByText('Claude Code')).toBeVisible();
   });
 
+  it('keeps Try again focused and the error visible while a retry of a failed first load is held', async () => {
+    let fail = true;
+    let releaseRetry!: () => void;
+    const retryHeld = new Promise<void>((resolve) => { releaseRetry = resolve; });
+    let loads = 0;
+    installFakeServer({
+      [LIST]: async () => {
+        loads += 1;
+        if (loads === 1) return problem(503, 'unavailable');
+        await retryHeld;
+        return fail ? problem(503, 'unavailable') : page([A]);
+      },
+    });
+    renders();
+    const retry = await screen.findByRole('button', { name: en['connectedApps.retry'] });
+    retry.focus();
+    await userEvent.click(retry);
+    await waitFor(() => expect(loads).toBe(2));
+
+    // The retry is still on its way: the error stays, and focus stays on Try again rather than falling to the page.
+    expect(screen.getByRole('heading', { level: 2, name: en['connectedApps.title'] })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(en['connectedApps.error.load']);
+    expect(screen.getByRole('button', { name: en['connectedApps.retry'] })).toHaveFocus();
+
+    fail = false;
+    releaseRetry();
+    expect(await screen.findByText('Claude Code')).toBeVisible();
+  });
+
   it('shows the error for a network failure too', async () => {
     installFakeServer({ [LIST]: () => Promise.reject(new Error('offline')) });
     renders();

@@ -209,4 +209,44 @@ describe('useShowMoreList failed reads', () => {
     await waitFor(() => expect(result.current.moreFailed).toBe(true));
     expect(result.current.loadingMore).toBe(false);
   });
+
+  it('keeps a failed Show more as a Show more failure while a reload that follows it is on its way', async () => {
+    const reader = heldReader();
+    const { result } = renderList(reader);
+    await act(async () => { reader.calls[0].answer(ok(['b1'], 'after-b1')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1']));
+
+    act(() => { void result.current.loadMore(); });
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    await act(async () => { reader.calls[1].answer({ kind: 'unavailable' }); });
+    await waitFor(() => expect(result.current.moreFailed).toBe(true));
+
+    act(() => result.current.reload());
+    await waitFor(() => expect(reader.calls).toHaveLength(3));
+    expect(result.current.refreshFailed).toBe(false);
+    expect(result.current.moreFailed).toBe(true);
+    expect(result.current.items).toEqual(['b1']);
+  });
+
+  // Characterization: a reload refetches only the first page because of `FIRST_PAGE_ONLY` (query-core's `pages`).
+  // A dependency bump that stops honouring it would request page 2 again here.
+  it('reloads only the first page after a successful Show more, and shows just that fresh page', async () => {
+    const reader = heldReader();
+    const { result } = renderList(reader);
+    await act(async () => { reader.calls[0].answer(ok(['b1'], 'after-b1')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1']));
+
+    act(() => { void result.current.loadMore(); });
+    await waitFor(() => expect(reader.calls).toHaveLength(2));
+    await act(async () => { reader.calls[1].answer(ok(['b2'], 'after-b2')); });
+    await waitFor(() => expect(result.current.items).toEqual(['b1', 'b2']));
+
+    act(() => result.current.reload());
+    await waitFor(() => expect(reader.calls).toHaveLength(3));
+    expect(reader.calls).toHaveLength(3);
+    expect(reader.calls[2].cursor).toBeUndefined();
+    await act(async () => { reader.calls[2].answer(ok(['a1'], null)); });
+    await waitFor(() => expect(result.current.items).toEqual(['a1']));
+    expect(result.current.nextCursor).toBeNull();
+  });
 });
