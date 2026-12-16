@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import type { Translate } from '../../i18n';
-import { useItemDetail } from './useItemDetail';
+import { useScopedReads } from '../../app/useScopedReads';
+import { useItemDetail, type DetailReads } from './useItemDetail';
 import { useItemDetailActions } from './useItemDetailActions';
 import { useItemDetailCompletion } from './useItemDetailCompletion';
 import { useItemDetailBusy } from './useItemDetailBusy';
@@ -17,7 +18,16 @@ type Options = {
   loads: LoadGeneration;
 };
 
+/** Every read part the detail screen makes; discarding the screen's reads cancels each of them. */
+const DETAIL_PARTS = ['item', 'subject', 'members', 'history', 'choices'];
+
 export function useItemDetailScreenState({ householdId, itemId, userId, onSignedOut, t, loads }: Options) {
+  const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'detail', itemId]);
+  const reads: DetailReads = useMemo(() => ({
+    read,
+    cancel,
+    discard: () => { for (const part of DETAIL_PARTS) void cancel(part); },
+  }), [read, cancel]);
   const historySectionRef = useRef<HTMLElement>(null);
   const historyHeadingRef = useRef<HTMLHeadingElement>(null);
   const history = useItemDetailHistory({
@@ -26,18 +36,17 @@ export function useItemDetailScreenState({ householdId, itemId, userId, onSigned
     householdId,
     itemId,
     onSignedOut,
-    current: loads.current,
-    liveToken: loads.live,
+    reads,
   });
-  const detail = useItemDetail({ householdId, itemId, onSignedOut, loads, history });
+  const detail = useItemDetail({ householdId, itemId, onSignedOut, loads, history, reads });
   const busy = useItemDetailBusy();
   const returnEditFocusRef = useRef(false);
   const moreActionsRef = useRef<HTMLButtonElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const completionNoticeRef = useRef<HTMLDivElement>(null);
-  const edit = useItemDetailEdit({ householdId, itemId, onSignedOut, t, detail, busy, loads, returnEditFocusRef });
+  const edit = useItemDetailEdit({ householdId, itemId, onSignedOut, t, detail, busy, loads, reads, returnEditFocusRef });
   const actions = useItemDetailActions({ householdId, itemId, onSignedOut, detail, busy, loads });
-  const completion = useItemDetailCompletion({ userId, householdId, itemId, onSignedOut, detail, busy, loads, noticeRef: completionNoticeRef, history });
+  const completion = useItemDetailCompletion({ userId, householdId, itemId, onSignedOut, detail, busy, loads, reads, noticeRef: completionNoticeRef, history });
   const focusRefs = { returnEditFocusRef, moreActionsRef, noticeRef, completionNoticeRef };
   const focus = { busy, actions: completion, refs: focusRefs, detail, focusAfterMutationRef: detail.focusAfterMutationRef };
 

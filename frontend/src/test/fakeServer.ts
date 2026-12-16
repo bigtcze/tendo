@@ -9,6 +9,8 @@ export interface RecordedRequest {
   headers: Headers;
   /** Browser path when the app issued the request, captured before any await so it names the requesting screen. */
   documentPath: string;
+  /** The request's abort signal, so a test can see whether the app cancelled a read that was still on its way. */
+  signal: AbortSignal;
 }
 
 type Handler = (req: RecordedRequest) => Response | Promise<Response>;
@@ -36,6 +38,7 @@ export function installFakeServer(routes: Record<string, Handler | Response>) {
         body: await input.text(),
         headers: input.headers,
         documentPath,
+        signal: input.signal,
       };
       requests.push(req);
       const queryRoute = `${req.method} ${req.path}?${url.searchParams.toString()}`;

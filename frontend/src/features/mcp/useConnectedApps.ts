@@ -19,10 +19,10 @@ export type ConnectedAppsCallbacks = {
 
 /**
  * Connected apps as an append-only list read from one grant source (see `useShowMoreList`); a disconnect removes its
- * row only after the server answers. The source and callbacks are read when used, so callers need not keep them
- * stable; a list for another account mounts anew.
+ * row only after the server answers. `scope` is the account (and, for an administrator, the target account) the reads
+ * belong to. The source and callbacks are read when used, so callers need not keep them stable.
  */
-export function useConnectedApps(source: GrantSource, callbacks: ConnectedAppsCallbacks) {
+export function useConnectedApps(scope: readonly unknown[], source: GrantSource, callbacks: ConnectedAppsCallbacks) {
   const sourceRef = useRef(source);
   const callbacksRef = useRef(callbacks);
 
@@ -40,7 +40,11 @@ export function useConnectedApps(source: GrantSource, callbacks: ConnectedAppsCa
     return false;
   }, []);
 
-  const list = useShowMoreList<McpGrant, Failed>({ read: (cursor) => sourceRef.current.list(cursor), handOff });
+  const list = useShowMoreList<McpGrant, Failed>({
+    queryKey: [...scope, 'connected-apps'],
+    read: (cursor, signal) => sourceRef.current.list(cursor, signal),
+    handOff,
+  });
   const { reload, remove } = list;
 
   async function disconnect(grant: McpGrant): Promise<DisconnectOutcome> {

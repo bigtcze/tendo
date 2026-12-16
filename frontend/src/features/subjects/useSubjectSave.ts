@@ -1,10 +1,12 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { answerUnlessCancelled, type ScopedRead } from '../../app/useScopedReads';
 import { getSubject, patchSubject, type PatchResult, type Subject } from './subjectsApi';
 import type { SubjectValues, SubmitOutcome } from './SubjectForm';
 import { subjectChanges, type Editing } from './subjectsModel';
 
 export function useSubjectSave(ctx: {
   editing: Editing | null; generation: MutableRefObject<number>; householdId: string; showArchived: boolean;
+  read: ScopedRead;
   closeEditing: (id: string) => void; updateRow: (subject: Subject) => void; setEditing: Dispatch<SetStateAction<Editing | null>>;
   changedMeanwhile: () => void; gone: () => void; onSignedOut: () => void;
 }) {
@@ -48,7 +50,9 @@ export function useSubjectSave(ctx: {
 async function resolveConflict(
   ctx: Parameters<typeof useSubjectSave>[0], values: SubjectValues, subject: Subject, started: number,
 ): Promise<SubmitOutcome> {
-  const latest = await getSubject(ctx.householdId, subject.id);
+  // The conflict re-read is a scoped read: leaving the screen drops it, and the answer is never applied after that.
+  const latest = await answerUnlessCancelled(ctx.read('editor', (signal) => getSubject(ctx.householdId, subject.id, signal)));
+  if (!latest) return { kind: 'handled' };
   if (latest.kind === 'unauthenticated') {
     ctx.onSignedOut();
     return { kind: 'handled' };

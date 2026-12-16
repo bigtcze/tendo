@@ -57,9 +57,9 @@ function useItemsScreen({ userId, householdId, onSignedOut }: Pick<ItemsScreenPr
   const mounted = useMountedRef();
   const lock = useMutationLock();
   const { busy } = lock;
-  const home = useHomeItems({ householdId, mounted, onSignedOut });
+  const home = useHomeItems({ userId, householdId, onSignedOut });
   const { groupData, summary, loading, error, refresh, sectionHeadingRefs } = home;
-  const homeMembers = useHomeMembers(householdId, onSignedOut);
+  const homeMembers = useHomeMembers(householdId, onSignedOut, userId);
   const noticeRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const addInitialFocusRef = useRef<HTMLElement | null>(null);
@@ -71,7 +71,7 @@ function useItemsScreen({ userId, householdId, onSignedOut }: Pick<ItemsScreenPr
   const labels = useSubjectLabels(userId, householdId, visibleSubjectIDs, onSignedOut);
   const add = useAddItem({
     userId, householdId, mounted, lock, refresh, invalidateHome: home.invalidate, dataHousehold: home.dataHousehold,
-    labelNames: labels.names, setNotice, onSignedOut, addRef, memberLoadGenerationRef: home.memberLoadGeneration,
+    labelNames: labels.names, setNotice, onSignedOut, addRef,
   });
   const { adding, createNotice, names, pendingCreate, createUncertain } = add;
   const recovering = createUncertain && !!pendingCreate;

@@ -1,70 +1,72 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getItemsSummary, listItemGroup, type ItemGroup, type ItemSummary } from './itemsApi';
-import { HOME_GROUP_ROW_CAP, type GroupData } from './homeGroups';
-import { emptyGroups, mergeGroupPage, fetchHomeGroups, isShowMoreBlocked } from './homeItemsHelpers';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
+import { listItemGroup, type ItemGroup, type ItemGroupPage, type ItemSummary } from './itemsApi';
+import type { GroupData } from './homeGroups';
+import { emptyGroups, mergeGroupPage, readHomeOverview, isShowMoreBlocked, type HomeOverview } from './homeItemsHelpers';
 
 type HomeItemGroups = Record<ItemGroup, GroupData>;
-type HomeItemsOptions = { householdId: string; mounted: { current: boolean }; onSignedOut: () => void };
+type HomeItemsOptions = { userId: string; householdId: string; onSignedOut: () => void };
 
-export function useHomeItems({ householdId, mounted, onSignedOut }: HomeItemsOptions) {
-  const [groupData, setGroupData] = useState<Record<ItemGroup, GroupData>>(emptyGroups);
+/**
+ * Home's reads for one account and household. The overview (summary, groups and one stale restart) and each Show more
+ * are scoped reads: a reload, an invalidation or leaving Home cancels whatever is still on its way, so its late answer
+ * never lands. Rows stay on screen through a quiet refresh; only a first load shows the loading state.
+ */
+export function useHomeItems({ userId, householdId, onSignedOut }: HomeItemsOptions) {
+  const [groupData, setGroupData] = useState<HomeItemGroups>(emptyGroups);
   const [summary, setSummary] = useState<ItemSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [itemsRequestComplete, setItemsRequestComplete] = useState(false);
   const [error, setError] = useState(false);
   const dataHousehold = useRef<string | null>(null);
-  const generation = useRef(0);
-  const memberLoadGenerationRef = useRef(0);
   const sectionHeadingRefs = useRef(new Map<ItemGroup, HTMLHeadingElement>());
   const showMoreButtons = useRef(new Map<ItemGroup, HTMLButtonElement>());
   const showMoreInFlight = useRef(new Set<ItemGroup>());
   const focusedMoreGroupRef = useRef<ItemGroup | null>(null);
+  const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'home']);
+
+  /** Cancels the overview and every Show more still on its way; their answers are dropped, never applied. */
+  const discardReads = useCallback(() => {
+    void cancel('overview');
+    void cancel('more');
+    showMoreInFlight.current.clear();
+  }, [cancel]);
 
   const loadHome = useCallback(async ({ allowStaleRestart }: { allowStaleRestart: boolean }) => {
-    const started = ++generation.current;
-    const current = () => mounted.current && started === generation.current;
+    discardReads();
     setLoading(true);
     setGroupData((old) => Object.fromEntries(
       Object.entries(old).map(([key, value]) => [key, { ...value, loadingMore: false }]),
     ) as HomeItemGroups);
-    showMoreInFlight.current.clear();
-    async function load(allowRestart: boolean): Promise<void> {
-      const summaryResult = await getItemsSummary(householdId);
-      if (!current()) return;
-      if (summaryResult.kind === 'unauthenticated') { if (!current()) return; onSignedOut(); setLoading(false); return; }
-      if (summaryResult.kind !== 'ok') { setError(true); setLoading(false); return; }
-      const nextSummary = summaryResult.summary;
-      const entries = await fetchHomeGroups(householdId, nextSummary);
-      if (!current()) return;
-      if (entries.some(([, result]) => result.kind === 'unauthenticated')) { if (!current()) return; onSignedOut(); setLoading(false); return; }
-      if (entries.some(([, result]) => result.kind === 'stale')) { if (allowRestart) return load(false); setError(true); setLoading(false); return; }
-      if (entries.some(([, result]) => result.kind !== 'ok')) { setError(true); setLoading(false); return; }
-      const nextData = emptyGroups();
-      for (const [id, result] of entries) if (result.kind === 'ok') nextData[id] = {
-        items: result.items.slice(0, HOME_GROUP_ROW_CAP), cursor: result.nextCursor, loadingMore: false,
-        overflow: result.items.length > HOME_GROUP_ROW_CAP,
-      };
-      dataHousehold.current = householdId; setSummary(nextSummary);
-      setGroupData(nextData); setError(false); setLoading(false);
+    // A read superseded by a newer load, an invalidation or unmount: its answer is not this screen's any more.
+    const outcome = await answerUnlessCancelled(
+      read('overview', (signal) => readHomeOverview(householdId, signal, allowStaleRestart)),
+      (): HomeOverview => ({ kind: 'error' }),
+    );
+    if (outcome === undefined) return;
+    if (outcome.kind === 'unauthenticated') onSignedOut();
+    else if (outcome.kind === 'error') setError(true);
+    else if (outcome.kind === 'ok') {
+      dataHousehold.current = householdId;
+      setSummary(outcome.summary);
+      setGroupData(outcome.groups);
+      setError(false);
     }
-    await load(allowStaleRestart); if (current()) setItemsRequestComplete(true);
-  }, [householdId, onSignedOut, mounted]);
+    setLoading(false);
+    setItemsRequestComplete(true);
+  }, [householdId, onSignedOut, read, discardReads]);
   const refresh = useCallback(() => loadHome({ allowStaleRestart: true }), [loadHome]);
 
-  useEffect(() => {
-    memberLoadGenerationRef.current++;
-    const generationRef = generation;
-    const inFlightRef = showMoreInFlight;
-    return () => { generationRef.current++; inFlightRef.current.clear(); };
-  }, []);
+  // Leaving Home, or a change of account or household, cancels its reads. The cleanup runs before the scope ref moves
+  // on, so it cancels the scope the reads were made under; a remount is a cold read.
+  useEffect(() => () => discardReads(), [discardReads, userId, householdId]);
   useEffect(() => {
     void loadHome({ allowStaleRestart: true });
   }, [loadHome]);
 
   async function showMore(id: ItemGroup) {
     const state = groupData[id];
-    if (isShowMoreBlocked(state, showMoreInFlight.current.has(id), Boolean(summary), mounted.current)) return;
-    const started = generation.current;
+    if (isShowMoreBlocked(state, showMoreInFlight.current.has(id), Boolean(summary))) return;
     const currentSummary = summary;
     const cursor = state.cursor;
     if (!currentSummary || !cursor) return;
@@ -72,20 +74,21 @@ export function useHomeItems({ householdId, mounted, onSignedOut }: HomeItemsOpt
     showMoreInFlight.current.add(id);
     focusedMoreGroupRef.current = focused ? id : null;
     setGroupData((current) => ({ ...current, [id]: { ...current[id], loadingMore: true } }));
-    const result = await listItemGroup(householdId, id, currentSummary.evaluatedOn, cursor);
-    if (!mounted.current || started !== generation.current) return;
+    const result = await answerUnlessCancelled(
+      read('more', (signal) => listItemGroup(householdId, id, currentSummary.evaluatedOn, cursor, signal)),
+      (): ItemGroupPage => ({ kind: 'error' }),
+    );
+    if (result === undefined) return;
     showMoreInFlight.current.delete(id);
     if (result.kind === 'unauthenticated') { onSignedOut(); setGroupData((current) => ({ ...current, [id]: { ...current[id], loadingMore: false } })); }
     else if (result.kind === 'stale') { focusedMoreGroupRef.current = null; await loadHome({ allowStaleRestart: false }); }
     else if (result.kind === 'ok') {
-      setGroupData((current) => {
-        return { ...current, [id]: mergeGroupPage(current[id], result) };
-      });
+      setGroupData((current) => ({ ...current, [id]: mergeGroupPage(current[id], result) }));
     } else { setGroupData((current) => ({ ...current, [id]: { ...current[id], loadingMore: false } })); setError(true); }
-    if (focused && mounted.current && started === generation.current && result.kind === 'ok') focusedMoreGroupRef.current = id;
+    if (focused && result.kind === 'ok') focusedMoreGroupRef.current = id;
   }
 
   return { groupData, summary, loading, error, itemsRequestComplete, dataHousehold,
-    refresh, loadHome, showMore, invalidate: () => { generation.current++; },
-    sectionHeadingRefs, showMoreButtons, focusedMoreGroupRef, memberLoadGeneration: memberLoadGenerationRef };
+    refresh, showMore, invalidate: discardReads,
+    sectionHeadingRefs, showMoreButtons, focusedMoreGroupRef };
 }

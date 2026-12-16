@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import { listSubjects, type Subject } from './subjectsApi';
 import { replaceById, type ListState } from './subjectsModel';
 import { useSubjectPaging } from './useSubjectPaging';
 
-export function useSubjectList(householdId: string, onSignedOut: () => void) {
+/**
+ * The People list. Its page reads are scoped under the account, household and archived filter: a reload, a page
+ * change, a view switch or leaving the screen cancels the read still on its way, so its late answer never lands.
+ * `generation` no longer discards reads; it stays only as the write continuations' gate (a reload or view switch
+ * that happened while a write was pending).
+ */
+export function useSubjectList(userId: string, householdId: string, onSignedOut: () => void) {
   const [showArchived, setShowArchived] = useState(false);
   const [list, setList] = useState<ListState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -16,12 +23,14 @@ export function useSubjectList(householdId: string, onSignedOut: () => void) {
   const pagingFocus = useRef<HTMLElement | null>(null);
   const generation = useRef(0);
   const focusKey = useRef<string | null>(null);
+  const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'subjects', showArchived ? 'archived' : 'active']);
 
   useEffect(() => {
-    let cancelled = false;
-    const token = ++generation.current;
-    listSubjects(householdId, { archived: showArchived }).then((result) => {
-      if (cancelled || token !== generation.current) return;
+    // A write continuation that started under the previous filter or reload is still discarded (write gate only).
+    generation.current += 1;
+    void (async () => {
+      const result = await answerUnlessCancelled(read('page', (signal) => listSubjects(householdId, { archived: showArchived }, signal)));
+      if (!result) return;
       if (result.kind === 'unauthenticated') onSignedOut();
       else if (result.kind === 'ok') {
         pageLoad.current += 1;
@@ -29,12 +38,13 @@ export function useSubjectList(householdId: string, onSignedOut: () => void) {
       }
       else if (result.kind === 'noHousehold') setList({ kind: 'noHousehold' });
       else setList({ kind: 'error' });
-    });
-    return () => { cancelled = true; };
-  }, [householdId, showArchived, attempt, onSignedOut]);
+    })();
+    return () => { void cancel('page'); };
+  }, [householdId, showArchived, attempt, onSignedOut, read, cancel]);
 
   const reload = useCallback(() => {
     generation.current += 1;
+    void cancel('page');
     setLoadingMore(false);
     setMutationPending(false);
     pagingFocus.current = null;
@@ -42,7 +52,7 @@ export function useSubjectList(householdId: string, onSignedOut: () => void) {
     setCurrentCursor(undefined);
     focusKey.current = null;
     setAttempt((n) => n + 1);
-  }, []);
+  }, [cancel]);
 
   function retryLoad() {
     setLoadingMore(false);
@@ -57,9 +67,10 @@ export function useSubjectList(householdId: string, onSignedOut: () => void) {
   }
 
   async function reloadPage(cursor: string | undefined, stack: string[], focusId: string) {
-    const token = ++generation.current;
-    const result = await listSubjects(householdId, { archived: showArchived, cursor });
-    if (token !== generation.current) return;
+    generation.current += 1;
+    void cancel('page');
+    const result = await answerUnlessCancelled(read('page', (signal) => listSubjects(householdId, { archived: showArchived, cursor }, signal)));
+    if (!result) return;
     if (result.kind === 'unauthenticated') { onSignedOut(); return; }
     if (result.kind === 'ok') {
       pageLoad.current += 1;
@@ -71,11 +82,11 @@ export function useSubjectList(householdId: string, onSignedOut: () => void) {
     } else setActionFailed(true);
   }
 
-  const paging = useSubjectPaging({ householdId, showArchived, list, cursorStack, currentCursor, generation,
+  const paging = useSubjectPaging({ householdId, showArchived, list, cursorStack, currentCursor, generation, read, cancel,
     pagingFocus, pageLoad, setLoadingMore, setActionFailed, setCursorStack, setCurrentCursor, setList, onSignedOut });
   return {
     showArchived, setShowArchived, list, setList, loadingMore, setLoadingMore, mutationPending, setMutationPending,
     cursorStack, setCursorStack, currentCursor, setCurrentCursor, pageLoad, pagingFocusRef: pagingFocus, generationRef: generation, focusKeyRef: focusKey,
-    reload, retryLoad, updateRow, reloadPage, actionFailed, setActionFailed, ...paging,
+    reload, retryLoad, updateRow, reloadPage, actionFailed, setActionFailed, read, cancel, ...paging,
   };
 }

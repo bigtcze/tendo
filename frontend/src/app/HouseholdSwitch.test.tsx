@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { components } from '../../../api/generated/api';
 import { I18nProvider } from '../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, session } from '../test/fakeServer';
 import { itemRoutes } from '../test/fakeItems';
+import { adminMembersRoutes } from '../test/membersAdminRoutes';
 import { App } from './App';
 
 const OTHER_ID = '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62';
@@ -34,6 +35,9 @@ function appRoutes(overrides: Routes = {}): Routes {
 }
 
 const problem = (status: number) => json(status, { type: 'about:blank', title: 'x', status });
+
+/** Lets pending query notifications run, so a synchronous assertion after a request settles sees the settled list. */
+const flushNotifications = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
 function renderApp() {
   return render(
@@ -160,6 +164,7 @@ describe('household switcher', () => {
   it('sends one session update when the same row is pressed twice', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
+    onTestFinished(() => release());
     const fake = installFakeServer(appRoutes({
       'PATCH /api/v1/session': async () => { await gate; return json(200, { ...session(), defaultHouseholdId: OTHER_ID }); },
     }));
@@ -193,9 +198,50 @@ describe('household switcher', () => {
     expect(window.location.pathname).toBe('/');
   });
 
+  it('a quiet re-read of the old household held on Members is aborted when the household switches and never shows its name', async () => {
+    let householdReads = 0;
+    let heldSignal: AbortSignal | undefined;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    onTestFinished(() => release());
+    installFakeServer(appRoutes({
+      ...adminMembersRoutes(household, [{ userId: session().userId, login: 'anna', role: 'admin', signInMethods: { password: true, oidc: false }, passwordReset: null }]),
+      // The shell's first read answers; the quiet re-read that opening Members issues is held on a gate.
+      [`GET /api/v1/households/${HOUSEHOLD_ID}`]: async (request) => {
+        householdReads += 1;
+        if (householdReads === 1) return json(200, household);
+        heldSignal = request.signal;
+        await gate;
+        return json(200, { ...household, name: 'Stale A renamed' });
+      },
+    }));
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
+    await waitFor(() => expect(householdReads).toBe(2));
+    expect(heldSignal, 'the re-read on open is the one held').toBeDefined();
+
+    const { panel } = await openPanel();
+    await householdsReady(panel);
+    await userEvent.click(within(panel).getByRole('button', { name: 'Chalupa' }));
+
+    expect(await screen.findByRole('button', { name: 'Household: Chalupa' })).toHaveAttribute('aria-expanded', 'false');
+    expect(window.location.pathname).toBe('/');
+    await waitFor(() => expect(heldSignal!.aborted, 'the switch aborts the read still on its way').toBe(true));
+
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.body).not.toHaveTextContent('Stale A renamed');
+    expect(screen.getByRole('button', { name: 'Household: Chalupa' })).toBeVisible();
+  });
+
   it('adopts a switch that finishes after the reader moved to another screen', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
+    onTestFinished(() => release());
     const fake = installFakeServer(appRoutes({
       'GET /api/v1/auth/oidc': json(200, { enabled: false }),
       'PATCH /api/v1/session': async () => { await gate; return json(200, { ...session(), defaultHouseholdId: OTHER_ID }); },
@@ -222,6 +268,7 @@ describe('household switcher', () => {
     let reads = 0;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
+    onTestFinished(() => release());
     installFakeServer(appRoutes({
       'GET /api/v1/auth/oidc': json(200, { enabled: false }),
       'GET /api/v1/households': async () => {
@@ -254,11 +301,15 @@ describe('household switcher', () => {
 
   it('keeps the panel open, explains and reads the list again when the household is gone', async () => {
     let reads = 0;
+    let releaseReread!: () => void;
+    const reread = new Promise<void>((resolve) => { releaseReread = resolve; });
+    onTestFinished(() => releaseReread());
     const fake = installFakeServer(appRoutes({
       'PATCH /api/v1/session': json(422, { type: 'about:blank', title: 'Unprocessable', status: 422, code: 'invalid_reference', field: 'defaultHouseholdId' }),
-      // The second read no longer offers the membership the server just refused.
-      'GET /api/v1/households': () => {
+      // The second read no longer offers the membership the server just refused; it is held until the test releases it.
+      'GET /api/v1/households': async () => {
         reads += 1;
+        if (reads === 2) await reread;
         return json(200, { items: reads === 1 ? [household, other] : [household], nextCursor: null });
       },
     }));
@@ -273,8 +324,13 @@ describe('household switcher', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(trigger).toHaveAccessibleName('Household: Veselí');
     expect(window.location.pathname).toBe('/');
-    // The list is read again, so a membership that went away stops being offered.
+    // The list is read again, so a membership that went away stops being offered. While that re-read is held, the rows
+    // stay on screen and no loading line replaces them.
     await waitFor(() => expect(reads).toBe(2));
+    await flushNotifications();
+    expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
+    expect(within(panel).queryByText('Loading your households…')).not.toBeInTheDocument();
+    releaseReread();
     await waitFor(() => expect(within(panel).queryByRole('button', { name: 'Chalupa' })).not.toBeInTheDocument());
     expect(within(panel).getByText('Veselí')).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'PATCH')).toHaveLength(1);
@@ -290,6 +346,7 @@ describe('household switcher', () => {
     let attempts = 0;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
+    onTestFinished(() => release());
     installFakeServer(appRoutes({
       'PATCH /api/v1/session': async () => {
         attempts += 1;
@@ -401,6 +458,129 @@ describe('household switcher', () => {
 
     expect(await screen.findByText('You were signed out. Sign in again to continue. Saved changes are kept.')).toBeVisible();
     expect(await screen.findByLabelText('Username')).toBeVisible();
+  });
+
+  it('reopening after Show more reads the first page again and drops the appended rows', async () => {
+    let firstReads = 0;
+    const fake = installFakeServer(appRoutes({
+      // The re-read returns the same first page, byte for byte. The appended page must still be dropped: an identical
+      // read is a new read, and structural sharing must not keep the old appended rows alive.
+      'GET /api/v1/households': () => {
+        firstReads += 1;
+        return json(200, { items: [household, other], nextCursor: 'page-2' });
+      },
+      'GET /api/v1/households?cursor=page-2': json(200, { items: [third], nextCursor: null }),
+    }));
+    renderApp();
+    const first = await openPanel();
+    await householdsReady(first.panel);
+    await userEvent.click(within(first.panel).getByRole('button', { name: 'Show more households' }));
+    expect(await within(first.panel).findByRole('button', { name: third.name })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+
+    const { panel } = await openPanel();
+
+    await waitFor(() => expect(firstReads).toBe(2));
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: third.name })).not.toBeInTheDocument());
+    expect(within(panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
+    // The fresh first page's cursor is offered again, and the appended page is not requested by the reopen itself.
+    expect(within(panel).getByRole('button', { name: 'Show more households' })).toBeVisible();
+    expect(fake.requests.filter((request) => request.query.get('cursor') === 'page-2')).toHaveLength(1);
+  });
+
+  it('a Show more still on its way when the panel reopens never lands in the fresh list', async () => {
+    let firstReads = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    onTestFinished(() => release());
+    let moreSignal: AbortSignal | undefined;
+    installFakeServer(appRoutes({
+      'GET /api/v1/households': () => {
+        firstReads += 1;
+        return json(200, { items: [household, other], nextCursor: 'page-2' });
+      },
+      'GET /api/v1/households?cursor=page-2': async (request) => {
+        moreSignal = request.signal;
+        await gate;
+        return json(200, { items: [third], nextCursor: null });
+      },
+    }));
+    renderApp();
+    const first = await openPanel();
+    await householdsReady(first.panel);
+    await userEvent.click(within(first.panel).getByRole('button', { name: 'Show more households' }));
+    await waitFor(() => expect(moreSignal).toBeDefined());
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Household: Veselí' }));
+    expect(moreSignal!.aborted, 'the abandoned page request is aborted, not left to land').toBe(true);
+    release();
+
+    await waitFor(() => expect(firstReads).toBe(2));
+    expect(within(first.panel).queryByRole('button', { name: third.name })).not.toBeInTheDocument();
+  });
+
+  it('a reopen keeps the appended rows on screen until the fresh first page lands, then replaces them', async () => {
+    let firstReads = 0;
+    let releaseReread!: () => void;
+    const reread = new Promise<void>((resolve) => { releaseReread = resolve; });
+    onTestFinished(() => releaseReread());
+    const fake = installFakeServer(appRoutes({
+      'GET /api/v1/households': async () => {
+        firstReads += 1;
+        // The second read is held: the panel must keep the rows it already shows meanwhile.
+        if (firstReads === 2) await reread;
+        return json(200, firstReads === 1
+          ? { items: [household, other], nextCursor: 'page-2' }
+          : { items: [household, other], nextCursor: 'page-3' });
+      },
+      'GET /api/v1/households?cursor=page-2': json(200, { items: [third], nextCursor: 'page-3' }),
+    }));
+    renderApp();
+    const first = await openPanel();
+    await householdsReady(first.panel);
+    await userEvent.click(within(first.panel).getByRole('button', { name: 'Show more households' }));
+    expect(await within(first.panel).findByRole('button', { name: third.name })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Household: Veselí' }));
+
+    await waitFor(() => expect(firstReads).toBe(2));
+    // The re-read is still out: the appended row and its Show more stay, and no loading line replaces them.
+    await flushNotifications();
+    expect(within(first.panel).getByRole('button', { name: third.name })).toBeVisible();
+    expect(within(first.panel).queryByText('Loading your households…')).not.toBeInTheDocument();
+    expect(within(first.panel).getByRole('button', { name: 'Show more households' })).toBeVisible();
+
+    releaseReread();
+
+    await waitFor(() => expect(within(first.panel).queryByRole('button', { name: third.name })).not.toBeInTheDocument());
+    expect(within(first.panel).getByRole('button', { name: 'Chalupa' })).toBeVisible();
+    // The Show more that follows is the fresh first page's cursor, so the old `page-2` is never requested again.
+    expect(fake.requests.filter((request) => request.query.get('cursor') === 'page-2')).toHaveLength(1);
+    expect(within(first.panel).getByRole('button', { name: 'Show more households' })).toBeVisible();
+  });
+
+  it('a failed quiet re-read of the list shows the retryable error, as before, and retry recovers it', async () => {
+    let reads = 0;
+    installFakeServer(appRoutes({
+      'GET /api/v1/households': () => {
+        reads += 1;
+        // The first read, then one failed re-read on reopen, then a recovered read on Try again.
+        return reads === 2 ? problem(500) : json(200, { items: [household, other], nextCursor: null });
+      },
+    }));
+    renderApp();
+    const { panel } = await openPanel();
+    await householdsReady(panel);
+    await userEvent.keyboard('{Escape}');
+
+    const reopened = await openPanel();
+
+    expect(await within(reopened.panel).findByText('Your households couldn’t be loaded. Try again in a moment.')).toBeVisible();
+    expect(within(reopened.panel).queryByRole('button', { name: 'Chalupa' })).not.toBeInTheDocument();
+    await userEvent.click(within(reopened.panel).getByRole('button', { name: 'Try again' }));
+    expect(await within(reopened.panel).findByRole('button', { name: 'Chalupa' })).toBeVisible();
   });
 
   it('offers the households in Czech', async () => {

@@ -15,9 +15,9 @@ export function renderAccountSections(route: Route, shared: Shared, viewerId: st
   if (route.kind === 'adminAccounts') {
     return <InstallationAccountsScreen {...shared} viewerId={viewerId} onOpenAiApps={navigation.openAdminAccountAiApps} />;
   }
-  if (route.kind === 'adminAiApps') return <InstallationAiAppsScreen {...shared} onOpenAccounts={navigation.openAdminAccounts} />;
+  if (route.kind === 'adminAiApps') return <InstallationAiAppsScreen {...shared} viewerId={viewerId} onOpenAccounts={navigation.openAdminAccounts} />;
   if (route.kind === 'adminAccountAiApps') {
-    return <InstallationAccountAiAppsScreen key={route.userId} {...shared} userId={route.userId}
+    return <InstallationAccountAiAppsScreen key={route.userId} {...shared} viewerId={viewerId} userId={route.userId}
       accountLogin={navigation.adminTargetNameFor(route.userId)} onBack={navigation.openAdminAccounts} />;
   }
   return null;

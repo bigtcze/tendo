@@ -18,6 +18,7 @@ import { clearPendingSubjectCreates } from './pendingSubjectCreate';
 import cs from '../../i18n/locales/cs.json' with { type: 'json' };
 import { LocaleProbe, type LocaleSetterRef } from '../../test/localeProbe';
 import { findSignOut, openAccountMenu } from '../../test/accountMenu';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 
 function renderApp() {
   return render(
@@ -299,10 +300,24 @@ describe('list', () => {
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     const onSignedOut = vi.fn();
     installFakeServer({ ...signedIn, [listKey]: () => pending });
-    const view = render(<I18nProvider><div><button type="button">Placeholder route</button><SubjectsScreen userId={session().userId} householdId={HOUSEHOLD_ID} login={session().login} onSignedOut={onSignedOut} /></div></I18nProvider>);
+    const view = render(<I18nProvider><SignedInQueryProvider><div><button type="button">Placeholder route</button><SubjectsScreen userId={session().userId} householdId={HOUSEHOLD_ID} login={session().login} onSignedOut={onSignedOut} /></div></SignedInQueryProvider></I18nProvider>);
     view.unmount();
     await act(async () => { release(problem(401)); await pending; });
     expect(onSignedOut).not.toHaveBeenCalled();
+  });
+
+  it('leaving the screen aborts the subject editor read still on its way', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer({ ...signedIn, [listKey]: page([anna]), [itemKey('s-1')]: () => pending });
+    renderApp(); await openPeople();
+    await openRowEdit(screen, 'Anna');
+    await waitFor(() => expect(fake.requests.some((r) => r.path === `${base}/subjects/s-1`)).toBe(true));
+    const editorRead = fake.requests.find((r) => r.path === `${base}/subjects/s-1`)!;
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(editorRead.signal.aborted, 'the editor read is aborted when the People screen is left').toBe(true);
+    await act(async () => { release(json(200, anna, { ETag: '"4"' })); await pending; });
   });
 
   it('does not sign out when a Next page request resolves 401 after leaving the screen', async () => {
@@ -550,6 +565,34 @@ describe('add', () => {
     expect(within(form).getByRole('button', { name: 'Check again' })).toBeVisible();
     expect(sent(fake.requests, 'POST')).toHaveLength(3);
   });
+
+  // A create is not a cancellable read: leaving People does not abort the POST, because the attempt is already stored
+  // and the server may have committed it. Its answer settles the stored attempt, so a return does not replay it.
+  it('a create still pending when People is left completes, and its stored attempt is not replayed on return', async () => {
+    let releaseCreate!: (response: Response) => void;
+    const pendingCreate = new Promise<Response>((resolve) => { releaseCreate = resolve; });
+    const fake = installFakeServer({ ...signedIn, [listKey]: page([]), [membersKey]: membersResponse(), [createKey]: () => pendingCreate });
+    renderApp();
+    const form = await openAddForm();
+    await userEvent.type(within(form).getByLabelText('Name'), 'Leaving Lena');
+    await userEvent.click(within(form).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(sent(fake.requests, 'POST')).toHaveLength(1));
+    const storageKey = `tendo.pendingSubjectCreate.v1:${session().userId}:${HOUSEHOLD_ID}`;
+    expect(JSON.parse(sessionStorage.getItem(storageKey)!).body).toEqual({ name: 'Leaving Lena', type: 'person' });
+    const post = sent(fake.requests, 'POST')[0]!;
+
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(post.signal.aborted, 'a pending create is not aborted by leaving the screen').toBe(false);
+
+    await act(async () => { releaseCreate(json(201, subject('s-lena', 'Leaving Lena'), { ETag: '"1"' })); await pendingCreate; });
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+
+    await openPeople();
+    expect(sent(fake.requests, 'POST')).toHaveLength(1);
+    expect(await screen.findByRole('button', { name: 'Add' })).toBeVisible();
+  });
+
   it('creates a person with the exact body and shows it in the list', async () => {
     const fake = installFakeServer({
       ...signedIn,
@@ -1291,6 +1334,24 @@ describe('member person reassociation', () => {
     await dialog.findByText(/This is not a merge/);
     return element;
   }
+
+  it('leaving the screen aborts the transfer preview read still on its way', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer({ ...routes(problem(500)), [`GET ${memberPersonPath(memberId)}`]: () => pending });
+    renderApp();
+    await openPeople();
+    await openRowEdit(screen, 'Anna');
+    const dialog = within((await screen.findByRole('form', { name: 'Edit Anna' })).closest('dialog')!);
+    await userEvent.click(dialog.getByRole('button', { name: 'This is a household member…' }));
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Household member' }), memberId);
+    await waitFor(() => expect(fake.requests.some((r) => r.path === memberPersonPath(memberId))).toBe(true));
+    const previewRead = fake.requests.find((r) => r.path === memberPersonPath(memberId))!;
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(previewRead.signal.aborted, 'the transfer preview read is aborted when the People screen is left').toBe(true);
+    await act(async () => { release(json(200, { person: anna, previous: anna })); await pending; });
+  });
 
   it('gives the transfer section its own dismiss name, so Cancel keeps one meaning in the dialog', async () => {
     installFakeServer(routes(json(200, { person: { ...anna, linkedUserId: memberId }, previous: currentPerson })));

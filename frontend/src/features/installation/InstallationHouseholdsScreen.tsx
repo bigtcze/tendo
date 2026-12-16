@@ -47,7 +47,7 @@ export function InstallationHouseholdsScreen({ login, viewerId, notice, onNotice
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const list = useAdminHouseholdList({ onSignedOut, onForbidden });
+  const list = useAdminHouseholdList(viewerId, { onSignedOut, onForbidden });
   // The handed-over notice is taken on mount and then owned here, so the shell's copy is dropped and it is spoken once.
   const [shown] = useState<NoticeSpec | null>(notice);
   useEffect(() => { if (notice) onNoticeDone(); }, [notice, onNoticeDone]);

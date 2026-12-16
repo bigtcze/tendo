@@ -79,7 +79,7 @@ export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfL
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const core = useMembersCore(onSignedOut, t);
+  const core = useMembersCore(onSignedOut, t, ['account', userId, 'household', householdId, 'members']);
   const inv = useInvitationList(householdId, core);
   const members = useMemberList(householdId, userId, onSignedOut, t, core, inv);
   const household = useHouseholdOnOpen();

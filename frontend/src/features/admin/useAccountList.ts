@@ -7,11 +7,13 @@ import { listAccounts, type Account } from './adminApi';
  * (`onForbidden` hands over to the member view) and no account data is kept. Paging, a quiet reload and a paging retry that keeps the
  * current page all come from the shared cursor list. A missing household is the same authoritative not-found outcome the
  * Members discovery reads, so the caller shows the household-not-available state. `onForbidden` runs after an
- * authoritative refusal so the caller can correct the stale viewerRole hint.
+ * authoritative refusal so the caller can correct the stale viewerRole hint. Pages are keyed by the viewer's account and
+ * the household, so another account's or household's rows never answer this list.
  */
-export function useAccountList(householdId: string, onSignedOut: () => void, onForbidden?: () => void) {
-  const load = useCallback((cursor?: string) => listAccounts(householdId, cursor), [householdId]);
+export function useAccountList(viewerId: string, householdId: string, onSignedOut: () => void, onForbidden?: () => void) {
+  const load = useCallback((cursor: string | undefined, signal: AbortSignal) => listAccounts(householdId, cursor, signal), [householdId]);
   const list = useCursorList<Account>({
+    queryKey: ['account', viewerId, 'household', householdId, 'accounts'],
     load, onSignedOut, onForbidden, notFound: 'authoritative', dropFocusOnPageFailure: true, keyOf: (account) => account.userId,
   });
   return { ...list, accounts: list.items };

@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Member, PageResult } from '../members/membersApi';
+import { withClient } from '../../test/queryWrapper';
 import { useHomeMembers } from './useHomeMembers';
 
 const listMembers = vi.hoisted(() => vi.fn<(householdId: string, cursor?: string) => Promise<PageResult<Member>>>());
@@ -24,8 +25,8 @@ describe('useHomeMembers', () => {
     const fastB = deferred<PageResult<Member>>();
     listMembers.mockImplementation((householdId) => householdId === 'house-a' ? slowA.promise : fastB.promise);
     const onSignedOut = vi.fn();
-    const { result, rerender } = renderHook(({ householdId }) => useHomeMembers(householdId, onSignedOut),
-      { initialProps: { householdId: 'house-a' } });
+    const { result, rerender } = renderHook(({ householdId }) => useHomeMembers(householdId, onSignedOut, 'user'),
+      { initialProps: { householdId: 'house-a' }, ...withClient });
     expect(result.current).toEqual({ members: [], loaded: false });
 
     rerender({ householdId: 'house-b' });
@@ -44,8 +45,8 @@ describe('useHomeMembers', () => {
       ? Promise.resolve({ kind: 'ok', items: [alice], nextCursor: null })
       : b.promise);
     const onSignedOut = vi.fn();
-    const { result, rerender } = renderHook(({ householdId }) => useHomeMembers(householdId, onSignedOut),
-      { initialProps: { householdId: 'house-a' } });
+    const { result, rerender } = renderHook(({ householdId }) => useHomeMembers(householdId, onSignedOut, 'user'),
+      { initialProps: { householdId: 'house-a' }, ...withClient });
     await waitFor(() => expect(result.current).toEqual({ members: [alice], loaded: true }));
 
     rerender({ householdId: 'house-b' });

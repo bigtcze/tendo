@@ -25,7 +25,8 @@ const ACCOUNT_VOICE: ConnectedAppsVoice = {
  * came here to check. Nothing leaves the list before the server's 204. A lost installation grant or a gone account
  * is handed to the screen, which says so in place of the whole page.
  */
-export function AccountConnectedApps({ userId, onSignedOut, onForbidden, onGone }: {
+export function AccountConnectedApps({ viewerId, userId, onSignedOut, onForbidden, onGone }: {
+  viewerId: string;
   userId: string;
   onSignedOut: () => void;
   onForbidden: (duringAction: boolean) => void;
@@ -35,7 +36,7 @@ export function AccountConnectedApps({ userId, onSignedOut, onForbidden, onGone 
   const callbacks = { onSignedOut, onForbidden, onGone };
   // The screen mounts anew for another account, so the source is fixed for the section's life.
   const source = useMemo(() => accountGrants(userId), [userId]);
-  const apps = useConnectedApps(source, callbacks);
+  const apps = useConnectedApps(['account', viewerId, 'installation', 'account-grants', userId], source, callbacks);
   const disconnect = useAppDisconnect(apps);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);

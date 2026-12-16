@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlainKey } from '../../i18n';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import type { VersionedRead, VersionedSave } from './aiAppsApi';
 
 /** `error` is worth a retry; `refused` is an answer a retry would only repeat; `notFound` is a target that is gone. */
@@ -10,7 +11,10 @@ export type VersionedOutcome = { key: PlainKey; tone: 'success' | 'neutral' | 'e
 export type SaveResult = 'saved' | 'stale' | 'invalid' | 'other';
 
 export type VersionedFormOptions<T, D> = {
-  read: () => Promise<VersionedRead<T>>;
+  /** The scope the reads belong to, e.g. `['account', viewerId, 'installation', 'aiApps']`; a read is cancelled with it. */
+  scope: readonly unknown[];
+  /** Reads the settings; the signal is aborted when a newer read starts, the form unmounts or its scope ends. */
+  read: (signal: AbortSignal) => Promise<VersionedRead<T>>;
   write: (draft: D, version: string) => Promise<VersionedSave<T>>;
   draftOf: (value: T) => D;
   /** A draft the server must refuse: it is answered on the field instead of by a request that must fail. */
@@ -45,7 +49,6 @@ export function useVersionedForm<T, D>(options: VersionedFormOptions<T, D>) {
   const versionRef = useRef<string | null>(null);
   // The guard lives in a ref: two submits before the next render must still send one save.
   const savingRef = useRef(false);
-  const generationRef = useRef(0);
   const optionsRef = useRef(options);
   useEffect(() => { optionsRef.current = options; });
 
@@ -60,30 +63,7 @@ export function useVersionedForm<T, D>(options: VersionedFormOptions<T, D>) {
     setValue(null); setDraft(null); setState(next);
   }, []);
 
-  /** Settles one read; only the newest read may change the screen. */
-  const settle = useCallback((token: number, result: VersionedRead<T>, duringSave: boolean) => {
-    if (token !== generationRef.current) return false;
-    if (result.kind === 'ok') { adopt(result.value, result.version); return true; }
-    if (result.kind === 'unauthenticated') optionsRef.current.onSignedOut();
-    else if (result.kind === 'forbidden') { drop('forbidden'); optionsRef.current.onForbidden(duringSave); }
-    else if (result.kind === 'notFound') drop('notFound');
-    else setState(result.kind === 'rejected' ? 'refused' : 'error');
-    return false;
-  }, [adopt, drop]);
-
-  /** Reads again; `duringSave` keeps the current form on screen while the read is on its way. */
-  const load = useCallback(async (duringSave: boolean) => {
-    const token = ++generationRef.current;
-    if (!duringSave) setState('loading');
-    return settle(token, await optionsRef.current.read(), duringSave);
-  }, [settle]);
-
-  // The first read: the state already starts as loading, so nothing is set before the answer arrives.
-  useEffect(() => {
-    const token = ++generationRef.current;
-    void optionsRef.current.read().then((result) => settle(token, result, false));
-    return () => { generationRef.current += 1; };
-  }, [settle]);
+  const { load, generation } = useVersionedRead<T, D>({ scope: options.scope, optionsRef, setState, adopt, drop });
 
   const retry = useCallback(() => { setOutcome(null); void load(false); }, [load]);
   /** Every edit drops what the last save said, which no longer describes the form. */
@@ -119,17 +99,70 @@ export function useVersionedForm<T, D>(options: VersionedFormOptions<T, D>) {
     if (optionsRef.current.refusedLocally(draft)) { setFieldInvalid(true); setOutcome(null); return 'invalid'; }
     savingRef.current = true;
     setSaving(true); setOutcome(null);
-    const token = generationRef.current;
+    const token = generation();
     try {
       const result = await optionsRef.current.write(draft, versionRef.current);
-      return token === generationRef.current ? await settleSave(result) : 'other';
+      return token === generation() ? await settleSave(result) : 'other';
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
-  }, [draft, settleSave]);
+  }, [draft, settleSave, generation]);
 
   return { state, value, draft, saving, outcome, fieldInvalid, retry, edit, save };
+}
+
+/**
+ * The read side of a versioned form: the first read, and any read after a save. Newest read wins. A read in flight is
+ * cancelled by the scoped read; the generation also drops a read that already resolved whose continuation runs after a
+ * newer read started, which cancellation cannot reach. A save reads `generation` only to see whether a read started
+ * while it was on its way. Reads keep the screen on the settings they were asked for, and leave save untouched.
+ */
+function useVersionedRead<T, D>({ scope, optionsRef, setState, adopt, drop }: {
+  scope: readonly unknown[];
+  optionsRef: { current: VersionedFormOptions<T, D> };
+  setState: (state: VersionedFormState) => void;
+  adopt: (next: T, version: string) => void;
+  drop: (next: VersionedFormState) => void;
+}) {
+  const { read, cancel } = useScopedReads(scope);
+  const generationRef = useRef(0);
+
+  /** Settles one read; only the newest read may change the screen. */
+  const settle = useCallback((token: number, result: VersionedRead<T>, duringSave: boolean) => {
+    if (token !== generationRef.current) return false;
+    if (result.kind === 'ok') { adopt(result.value, result.version); return true; }
+    if (result.kind === 'unauthenticated') optionsRef.current.onSignedOut();
+    else if (result.kind === 'forbidden') { drop('forbidden'); optionsRef.current.onForbidden(duringSave); }
+    else if (result.kind === 'notFound') drop('notFound');
+    else setState(result.kind === 'rejected' ? 'refused' : 'error');
+    return false;
+  }, [adopt, drop, optionsRef, setState]);
+
+  /** One read under the scope: a cancel (newer read, or leaving the screen) yields `undefined`, which owns nothing. */
+  const readSettings = useCallback(() => answerUnlessCancelled(read('read', (signal) => optionsRef.current.read(signal))), [read, optionsRef]);
+
+  /** Reads again; `duringSave` keeps the current form on screen while the read is on its way. */
+  const load = useCallback(async (duringSave: boolean) => {
+    const token = ++generationRef.current;
+    void cancel('read');
+    if (!duringSave) setState('loading');
+    const result = await readSettings();
+    return result !== undefined && settle(token, result, duringSave);
+  }, [cancel, readSettings, settle, setState]);
+
+  // The first read: the state already starts as loading, so nothing is set before the answer arrives. Leaving the
+  // screen cancels it, so its answer never reaches a screen that is gone.
+  useEffect(() => {
+    const token = ++generationRef.current;
+    void readSettings().then((result) => {
+      if (result !== undefined) settle(token, result, false);
+    });
+    return () => { generationRef.current += 1; void cancel('read'); };
+  }, [cancel, readSettings, settle]);
+
+  const generation = useCallback(() => generationRef.current, []);
+  return { load, generation };
 }
 
 export type VersionedForm<T, D> = ReturnType<typeof useVersionedForm<T, D>>;

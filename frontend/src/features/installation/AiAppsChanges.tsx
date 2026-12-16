@@ -17,14 +17,16 @@ type Failed = Exclude<AiAppsChangesPage, { kind: 'ok' }>;
  * Every change to AI apps, newest first, read by cursor. A session that ended signs out; a lost installation grant
  * is handed to the screen, which says so in place of the whole page. Any other failure keeps the rows and retries.
  */
-export function useAiAppsChanges({ onSignedOut, onForbidden }: {
+export function useAiAppsChanges({ viewerId, onSignedOut, onForbidden }: {
+  viewerId: string;
   onSignedOut: () => void;
   /** `duringAction` says the refusal followed something the reader did, so focus has somewhere to go. */
   onForbidden: (duringAction: boolean) => void;
 }): ShowMoreList<AiAppsChange> {
   // The options are read when used, so these closures always see the screen's current handlers.
   return useShowMoreList<AiAppsChange, Failed>({
-    read: listAiAppsChanges,
+    queryKey: ['account', viewerId, 'installation', 'ai-apps-changes'],
+    read: (cursor, signal) => listAiAppsChanges(cursor, signal),
     handOff: (failure, duringAction) => {
       if (failure.kind === 'unauthenticated') { onSignedOut(); return true; }
       if (failure.kind === 'forbidden') { onForbidden(duringAction); return true; }

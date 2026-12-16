@@ -92,6 +92,9 @@ function settleCreate(
   }
 }
 
+/** The account directory a create dialog reads under: one scope per viewer, cancelled with the dialog's account. */
+const createDirectoryScope = (viewerId: string) => ['account', viewerId, 'installation', 'householdCreate'] as const;
+
 /**
  * The screen's one way of creating a household: a name, a timezone and an existing account that becomes its first
  * administrator. All three are required, so nothing is sent until they are all there.
@@ -117,7 +120,7 @@ export function useHouseholdCreate(outcomes: Outcomes) {
   const mountedRef = useRef(false);
   const outcomesRef = useRef(outcomes);
   const intentRef = useRef<{ signature: string; key: string } | null>(null);
-  const directory = useDirectorySearch({
+  const directory = useDirectorySearch({ scope: createDirectoryScope(outcomes.viewerId),
     onSignedOut: () => outcomesRef.current.onSignedOut(),
     // The grant is gone with the dialog: there is nothing left to create a household with here.
     onForbidden: () => { setOpen(false); outcomesRef.current.onForbidden(); },

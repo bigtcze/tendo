@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '../../../api/generated/api';
 import { api } from '../lib/api';
+import { SignedOutError } from '../lib/queryClient';
 
 export type Household = components['schemas']['Household'];
 
@@ -44,68 +46,76 @@ export function useHouseholdOnOpen(): HouseholdDataValue | null {
   return value;
 }
 
-async function readHousehold(householdId: string): Promise<HouseholdData | 'unauthenticated'> {
-  try {
-    const { data, response } = await api.GET('/api/v1/households/{householdId}', { params: { path: { householdId } } });
-    if (data && response.status === 200) return { kind: 'ready', household: data };
-    if (response.status === 401) return 'unauthenticated';
-    if (response.status === 404) return { kind: 'none' };
-  } catch {
-    // Network failures fall through to the retryable error state.
-  }
-  return { kind: 'error' };
+/**
+ * `none` is a household that is no longer readable. A `401` throws `SignedOutError` and any other failure throws too,
+ * so TanStack Query keeps the last good household and reports the error instead of emptying the shell.
+ */
+type HouseholdRead = { kind: 'ready'; household: Household } | { kind: 'none' };
+
+async function readHousehold(householdId: string, signal: AbortSignal): Promise<HouseholdRead> {
+  const { data, response } = await api.GET('/api/v1/households/{householdId}', {
+    params: { path: { householdId } },
+    signal,
+  });
+  if (data && response.status === 200) return { kind: 'ready', household: data };
+  if (response.status === 401) throw new SignedOutError();
+  if (response.status === 404) return { kind: 'none' };
+  throw new Error(`household read failed with ${response.status}`);
 }
+
+/** The account and household both scope the key: a read made for one scope is never shown in another. */
+export const householdReadKey = (userId: string, householdId: string | null) => ['account', userId, 'household', householdId] as const;
 
 /**
  * One household request serves the navigation role, the Home heading and the Account admin link.
- * A quiet refresh never clears the screen, and both paths ignore results that a newer request replaced.
+ * The account and household are part of the key, so a read made for one scope cannot be shown in another.
+ * A remount is a cold read (the client's `gcTime: 0`).
  */
-export function HouseholdDataProvider({ householdId, onSignedOut, children }: {
+export function HouseholdDataProvider({ userId, householdId, onSignedOut, children }: {
+  userId: string;
   householdId: string | null;
   onSignedOut: () => void;
   children: ReactNode;
 }) {
-  const [data, setData] = useState<HouseholdData>(householdId ? { kind: 'loading' } : { kind: 'none' });
-  const [attempt, setAttempt] = useState(0);
-  const generation = useRef(0);
+  const queryClient = useQueryClient();
   const onSignedOutRef = useRef(onSignedOut);
 
   useEffect(() => {
     onSignedOutRef.current = onSignedOut;
   }, [onSignedOut]);
 
-  useEffect(() => {
-    const token = ++generation.current;
-    let cancelled = false;
-    (async () => {
-      if (!householdId) {
-        setData({ kind: 'none' });
-        return;
-      }
-      setData({ kind: 'loading' });
-      const next = await readHousehold(householdId);
-      if (cancelled || generation.current !== token) return;
-      if (next === 'unauthenticated') { onSignedOutRef.current(); return; }
-      setData(next);
-    })();
-    return () => { cancelled = true; };
-  }, [householdId, attempt]);
+  const query = useQuery({
+    queryKey: householdReadKey(userId, householdId),
+    queryFn: householdId === null ? skipToken : ({ signal }) => readHousehold(householdId, signal),
+  });
+
+  const signedOut = query.error instanceof SignedOutError;
+  useEffect(() => { if (signedOut) onSignedOutRef.current(); }, [signedOut]);
 
   const retry = useCallback(() => {
-    setData({ kind: 'loading' });
-    setAttempt((n) => n + 1);
-  }, []);
+    // Reset drops the held household (showing loading) and cancels any read on its way, then reads again.
+    void queryClient.resetQueries({ queryKey: householdReadKey(userId, householdId), exact: true });
+  }, [queryClient, userId, householdId]);
 
   const refresh = useCallback(() => {
-    if (!householdId) return;
-    const token = ++generation.current;
-    void readHousehold(householdId).then((next) => {
-      if (generation.current !== token) return;
-      if (next === 'unauthenticated') { onSignedOutRef.current(); return; }
-      // A transient failure keeps the last known name and role instead of emptying the shell.
-      if (next.kind !== 'error') setData(next);
-    });
-  }, [householdId]);
+    if (householdId === null) return;
+    // Invalidation cancels a read still on its way, so the newest read is the one that lands. A failed read keeps the
+    // last known household on screen, because TanStack Query keeps the data of a query whose refetch errored.
+    void queryClient.invalidateQueries({ queryKey: householdReadKey(userId, householdId), exact: true });
+  }, [queryClient, userId, householdId]);
 
+  // A refused session keeps the last household on screen (or loading, if nothing was read) until the shell ends it.
+  const data = toData(householdId, query.data, query.isError && !signedOut);
   return <HouseholdDataContext value={{ data, retry, refresh }}>{children}</HouseholdDataContext>;
+}
+
+/**
+ * The last successful read is kept through a failed quiet refresh (`isError` with `data` still present), so only a
+ * failure with nothing to show becomes the retryable error state.
+ */
+function toData(householdId: string | null, read: HouseholdRead | undefined, failed: boolean): HouseholdData {
+  if (householdId === null) return { kind: 'none' };
+  if (read) return read;
+  if (failed) return { kind: 'error' };
+  return { kind: 'loading' };
 }

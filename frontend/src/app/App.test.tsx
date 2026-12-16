@@ -715,6 +715,56 @@ describe('signed in', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
   });
+
+  it('a failed quiet household re-read keeps the last household name on screen', async () => {
+    let reads = 0;
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
+      [householdPath]: () => {
+        reads += 1;
+        return reads === 1 ? json(200, household) : problem(500);
+      },
+      [`GET /api/v1/households/${HOUSEHOLD_ID}/members`]: json(200, { items: [], nextCursor: null }),
+      [`GET /api/v1/households/${HOUSEHOLD_ID}/invitations`]: json(200, { items: [], nextCursor: null }),
+      [`GET /api/v1/households/${HOUSEHOLD_ID}/accounts`]: json(200, { items: [], nextCursor: null }),
+      'GET /api/v1/auth/oidc': json(200, { enabled: false }),
+    });
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    // Members re-reads the household it opens over, which is the quiet refresh that is refused here.
+    await userEvent.click(screen.getByRole('link', { name: 'Household members' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
+
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByRole('button', { name: `Household: ${household.name}` })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('a household read that lands after the account signed out never shows, and its request is aborted', async () => {
+    let release!: (response: Response) => void;
+    const late = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
+      [householdPath]: () => late,
+      'DELETE /api/v1/session': json(204),
+      'GET /api/v1/auth/setup': json(200, { required: false }),
+      'GET /api/v1/auth/oidc': json(200, { enabled: false }),
+    });
+    renderApp();
+    await waitFor(() => expect(fake.requests.some((r) => r.method === 'GET' && r.path === `/api/v1/households/${HOUSEHOLD_ID}`)).toBe(true));
+    const read = fake.requests.find((r) => r.method === 'GET' && r.path === `/api/v1/households/${HOUSEHOLD_ID}`)!;
+
+    await userEvent.click(await findSignOut());
+    expect(await screen.findByLabelText('Password')).toBeVisible();
+    // The read for the account that left is cancelled by its scope ending, not left to land in the next session.
+    expect(read.signal.aborted, 'the household read is aborted when its scope ends').toBe(true);
+    release(json(200, household));
+
+    expect(screen.queryByRole('heading', { level: 1, name: 'Overview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Household: ${household.name}` })).not.toBeInTheDocument();
+  });
 });
 
 describe('localization', () => {

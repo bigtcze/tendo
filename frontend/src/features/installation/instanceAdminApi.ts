@@ -42,14 +42,17 @@ function refusal(status: number, code: string | undefined): Refusal | null {
   return null;
 }
 
-export async function listAdminHouseholds(cursor?: string): Promise<InstancePage<AdminHousehold>> {
+export async function listAdminHouseholds(cursor?: string, signal?: AbortSignal): Promise<InstancePage<AdminHousehold>> {
   try {
     const { data, error, response } = await api.GET(householdsPath, {
       params: { query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch {
+    // An abandoned read is discarded by the query layer; it must not show as the unavailable state.
+  }
   return { kind: 'error' };
 }
 
@@ -64,27 +67,33 @@ export type DirectoryPage =
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
 /** The account directory an assignment picks from: identifier and login only, filtered by a login substring. */
-export async function listAdminDirectory(q: string, cursor?: string): Promise<DirectoryPage> {
+export async function listAdminDirectory(q: string, cursor?: string, signal?: AbortSignal): Promise<DirectoryPage> {
   const needle = q.trim();
   try {
     const { data, error, response } = await api.GET(directoryPath, {
       params: { query: { limit: DIRECTORY_PAGE_SIZE, ...(needle ? { q: needle } : {}), ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 400 && problemCode(error) === 'invalid_query') return { kind: 'invalidQuery' };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
+  }
   return { kind: 'error' };
 }
 
-export async function listAdminHouseholdAccounts(householdId: string, cursor?: string): Promise<InstancePage<AdminHouseholdAccount>> {
+export async function listAdminHouseholdAccounts(householdId: string, cursor?: string, signal?: AbortSignal): Promise<InstancePage<AdminHouseholdAccount>> {
   try {
     const { data, error, response } = await api.GET(accountsPath, {
       params: { path: { householdId }, query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
+  }
   return { kind: 'error' };
 }
 
@@ -93,13 +102,15 @@ export type AdminAccountRead =
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
 /** Reads one membership for a fresh version tag; an assignee's role change must quote that exact strong tag. */
-export async function readAdminHouseholdAccount(householdId: string, userId: string): Promise<AdminAccountRead> {
+export async function readAdminHouseholdAccount(householdId: string, userId: string, signal?: AbortSignal): Promise<AdminAccountRead> {
   try {
-    const { data, error, response } = await api.GET(accountPath, { params: { path: { householdId, userId } } });
+    const { data, error, response } = await api.GET(accountPath, { params: { path: { householdId, userId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', account: data, etag };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* fall through */ }
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
+  }
   return { kind: 'error' };
 }
 
@@ -281,13 +292,16 @@ export type AdminHouseholdRead =
   | { kind: 'ok'; household: AdminHousehold; etag: string }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
-export async function readAdminHousehold(householdId: string): Promise<AdminHouseholdRead> {
+/** Reads the household for its version; a read passes its signal so an abandoned read is discarded by the query layer. */
+export async function readAdminHousehold(householdId: string, signal?: AbortSignal): Promise<AdminHouseholdRead> {
   try {
-    const { data, error, response } = await api.GET(householdPath, { params: { path: { householdId } } });
+    const { data, error, response } = await api.GET(householdPath, { params: { path: { householdId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', household: data, etag };
     return refusal(response.status, problemCode(error)) ?? { kind: 'error' };
-  } catch { /* the common unavailable state */ }
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
+  }
   return { kind: 'error' };
 }
 

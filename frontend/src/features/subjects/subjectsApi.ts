@@ -41,6 +41,7 @@ export type ListResult =
 export async function listSubjects(
   householdId: string,
   options: { archived: boolean; cursor?: string },
+  signal?: AbortSignal,
 ): Promise<ListResult> {
   try {
     const { data, response } = await api.GET(listPath, {
@@ -52,12 +53,13 @@ export async function listSubjects(
           ...(options.cursor ? { cursor: options.cursor } : {}),
         },
       },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 404) return { kind: 'noHousehold' };
   } catch {
-    // fall through
+    // Network failures fall through to the retryable error state; an abandoned read is discarded by the query layer.
   }
   return { kind: 'error' };
 }
@@ -90,9 +92,9 @@ export async function createSubject(
 export type GetResult = { kind: 'ok'; subject: Subject; etag: string } | { kind: 'notFound' } | Failure;
 
 /** List items carry no version, so a subject is read first to learn its ETag. */
-export async function getSubject(householdId: string, subjectId: string): Promise<GetResult> {
+export async function getSubject(householdId: string, subjectId: string, signal?: AbortSignal): Promise<GetResult> {
   try {
-    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, subjectId } } });
+    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, subjectId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', subject: data, etag };
     if (response.status === 401) return { kind: 'unauthenticated' };
@@ -163,9 +165,9 @@ export function subjectVersion(etag: string | null | undefined): number | null {
 export type MemberPersonResult = { kind: 'ok'; person: Subject; version: number } | { kind: 'notFound' } | Failure;
 
 /** Reads a member's canonical person directly, so a transfer needs no subject-list paging. */
-export async function getMemberPerson(householdId: string, userId: string): Promise<MemberPersonResult> {
+export async function getMemberPerson(householdId: string, userId: string, signal?: AbortSignal): Promise<MemberPersonResult> {
   try {
-    const { data, response } = await api.GET(memberPersonPath, { params: { path: { householdId, userId } } });
+    const { data, response } = await api.GET(memberPersonPath, { params: { path: { householdId, userId } }, signal });
     const version = subjectVersion(response.headers.get('ETag'));
     if (data && response.status === 200 && version !== null) return { kind: 'ok', person: data, version };
     if (response.status === 401) return { kind: 'unauthenticated' };

@@ -14,26 +14,30 @@ function problemCode(error: unknown): string | undefined { return (error as { co
 /** Invitation routes use the legacy `owner_required`; newer admin-only routes use `admin_required`. */
 function isAdminRequired(code: string | undefined): boolean { return code === 'owner_required' || code === 'admin_required'; }
 
-export async function listMembers(householdId: string, cursor?: string): Promise<PageResult<Member>> {
+export async function listMembers(householdId: string, cursor?: string, signal?: AbortSignal): Promise<PageResult<Member>> {
   try {
-    const { data, error, response } = await api.GET(membersPath, { params: { path: { householdId }, query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } } });
+    const { data, error, response } = await api.GET(membersPath, { params: { path: { householdId }, query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } }, signal });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch { /* show the common unavailable state */ }
+  } catch {
+    // Network failures fall through to the retryable error state; an abandoned read is discarded by the query layer.
+  }
   return { kind: 'error' };
 }
 
 /** Lists invitations an administrator can still act on or needs as history; expired pending links are hidden server-side before paging. */
-export async function listInvitations(householdId: string, cursor?: string): Promise<PageResult<Invitation>> {
+export async function listInvitations(householdId: string, cursor?: string, signal?: AbortSignal): Promise<PageResult<Invitation>> {
   try {
-    const { data, error, response } = await api.GET(invitationsPath, { params: { path: { householdId }, query: { limit: PAGE_SIZE, includeExpired: false, ...(cursor ? { cursor } : {}) } } });
+    const { data, error, response } = await api.GET(invitationsPath, { params: { path: { householdId }, query: { limit: PAGE_SIZE, includeExpired: false, ...(cursor ? { cursor } : {}) } }, signal });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-  } catch { /* show the common unavailable state */ }
+  } catch {
+    // Network failures fall through to the retryable error state; an abandoned read is discarded by the query layer.
+  }
   return { kind: 'error' };
 }
 

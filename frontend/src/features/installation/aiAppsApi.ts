@@ -73,7 +73,10 @@ function saveAnswer<T>({ data, error, response }: Answer<T>, account: boolean): 
   return { kind: 'error' };
 }
 
-/** A request that never got an answer is the common unavailable state. */
+/**
+ * A request that never got an answer is the common unavailable state. An abandoned read is discarded by the query layer
+ * before its answer is used, so it needs no case of its own here.
+ */
 async function answered<R>(call: () => Promise<R>): Promise<R | { kind: 'error' }> {
   try {
     return await call();
@@ -86,8 +89,8 @@ async function answered<R>(call: () => Promise<R>): Promise<R | { kind: 'error' 
 const writeHeaders = (version: string) => ({ Origin: window.location.origin, 'If-Match': version });
 
 /** The installation's AI app settings and the version a save has to name. */
-export function readAiAppsSettings(): Promise<VersionedRead<AiAppsSettings>> {
-  return answered(async () => readAnswer(await api.GET(installationPath), false));
+export function readAiAppsSettings(signal?: AbortSignal): Promise<VersionedRead<AiAppsSettings>> {
+  return answered(async () => readAnswer(await api.GET(installationPath, { signal }), false));
 }
 
 /** Replaces the installation's settings, naming the version they were read at. */
@@ -99,8 +102,8 @@ export function saveAiAppsSettings(draft: AiAppsDraft, version: string): Promise
 }
 
 /** One account's AI apps: the administrator's choice, the owner's own and what apps may do now. */
-export function readAccountAiApps(userId: string): Promise<VersionedRead<AccountAiApps>> {
-  return answered(async () => readAnswer(await api.GET(accountPath, { params: { path: { userId } } }), true));
+export function readAccountAiApps(userId: string, signal?: AbortSignal): Promise<VersionedRead<AccountAiApps>> {
+  return answered(async () => readAnswer(await api.GET(accountPath, { params: { path: { userId } }, signal }), true));
 }
 
 /** Replaces the administrator's choice for one account; the owner's own choice is never changed here. */
@@ -112,8 +115,8 @@ export function saveAccountAiApps(userId: string, update: AccountAiAppsUpdate, v
 }
 
 /** The signed-in person's own AI apps: their switch and choice, what they are allowed and what apps may do now. */
-export function readOwnAiApps(): Promise<VersionedRead<OwnAiApps>> {
-  return answered(async () => readAnswer(await api.GET(ownPath), false));
+export function readOwnAiApps(signal?: AbortSignal): Promise<VersionedRead<OwnAiApps>> {
+  return answered(async () => readAnswer(await api.GET(ownPath, { signal }), false));
 }
 
 /** Replaces the person's own switch and choice, naming the version they were read at. */
@@ -134,14 +137,17 @@ export type AiAppsChangesPage =
 const CHANGES_PAGE_SIZE = 20;
 
 /** One newest-first page of every change to AI apps: the installation's, one account's and people's own. */
-export async function listAiAppsChanges(cursor?: string): Promise<AiAppsChangesPage> {
+export async function listAiAppsChanges(cursor?: string, signal?: AbortSignal): Promise<AiAppsChangesPage> {
   try {
     const { data, error, response } = await api.GET('/api/v1/admin/mcp-policy-events', {
       params: { query: { limit: CHANGES_PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor ?? null };
     const refused = refusal(response.status, error, false);
     if (refused?.kind === 'unauthenticated' || refused?.kind === 'forbidden') return { kind: refused.kind };
-  } catch { /* the retryable unavailable state */ }
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
+  }
   return { kind: 'unavailable' };
 }

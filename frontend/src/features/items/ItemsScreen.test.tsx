@@ -7,6 +7,7 @@ import { App } from '../../app/App';
 import { ItemsScreen } from './ItemsScreen';
 import { HomeScreen } from '../home/HomeScreen';
 import { HouseholdDataProvider } from '../../app/HouseholdData';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, household, installFakeServer, json, session, type RecordedRequest } from '../../test/fakeServer';
 import type { Item, Subject } from './itemsApi';
@@ -382,7 +383,7 @@ describe('item creation', () => {
     const baseB = '/api/v1/households/household-b';
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), ...itemRoutes(baseB, [item({ id: 'b-1', title: 'Household B row' })]), [subjectList]: (request) => request.query.has('id') ? json(200, { items: [subject], nextCursor: null }) : deferred, [memberList]: memberPage(), [`GET ${baseB}`]: json(200, householdB), [`GET ${baseB}/subjects`]: json(200, { items: [], nextCursor: null }), [`GET ${baseB}/members`]: memberPage() });
     const signedOut = vi.fn();
-    const home = (householdId: string) => <MemoryRouter><I18nProvider><HouseholdDataProvider householdId={householdId} onSignedOut={signedOut}><HomeScreen session={{ ...session(), defaultHouseholdId: householdId }} onSignedOut={signedOut} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} /></HouseholdDataProvider></I18nProvider></MemoryRouter>;
+    const home = (householdId: string) => <MemoryRouter><I18nProvider><SignedInQueryProvider><HouseholdDataProvider userId={session().userId} householdId={householdId} onSignedOut={signedOut}><HomeScreen session={{ ...session(), defaultHouseholdId: householdId }} onSignedOut={signedOut} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} /></HouseholdDataProvider></SignedInQueryProvider></I18nProvider></MemoryRouter>;
     const view = render(home(HOUSEHOLD_ID));
     await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`).filter((request) => !request.query.has('id'))).toHaveLength(1));
@@ -507,11 +508,11 @@ describe('item creation', () => {
       let subjectCalls = 0;
       const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: () => ++subjectCalls <= 2 ? deferred : json(200, { items: [subject], nextCursor: null }), [memberList]: memberPage(), 'GET /api/v1/auth/setup': json(200, { required: false }) });
       const signedOut = vi.fn();
-      const view = render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider></MemoryRouter>);
+      const view = render(<MemoryRouter><I18nProvider><SignedInQueryProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></SignedInQueryProvider></I18nProvider></MemoryRouter>);
       await screen.findByText('Renew passport');
       await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(2));
       view.unmount();
-      render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider></MemoryRouter>);
+      render(<MemoryRouter><I18nProvider><SignedInQueryProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></SignedInQueryProvider></I18nProvider></MemoryRouter>);
       await screen.findByText('Anna');
       await act(async () => release(result));
       expect(screen.queryByText('Obsolete labels')).not.toBeInTheDocument();
@@ -539,7 +540,7 @@ describe('item creation', () => {
           [memberList]: () => { if (target !== 'members' || ++memberCalls === 1) return memberPage(); unmountLater(); return json(401); },
         });
         const lateSignOut = vi.fn();
-        views.push(render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={() => { if (!mounted) lateSignOut(); }} /></I18nProvider></MemoryRouter>));
+        views.push(render(<MemoryRouter><I18nProvider><SignedInQueryProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={() => { if (!mounted) lateSignOut(); }} /></SignedInQueryProvider></I18nProvider></MemoryRouter>));
         await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
         await waitFor(() => expect(mounted).toBe(false));
         await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -554,7 +555,7 @@ describe('item creation', () => {
     const deferred = new Promise<Response>((resolve) => { release = resolve; });
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: () => deferred, [memberList]: memberPage(), 'GET /api/v1/auth/setup': json(200, { required: false }) });
     const signedOut = vi.fn();
-    render(<MemoryRouter><I18nProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></I18nProvider></MemoryRouter>);
+    render(<MemoryRouter><I18nProvider><SignedInQueryProvider><ItemsScreen userId={session().userId} householdId={HOUSEHOLD_ID} onOpenPeople={() => {}} onOpenItem={() => {}} onOpenAllItems={() => {}} onSignedOut={signedOut} /></SignedInQueryProvider></I18nProvider></MemoryRouter>);
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(2));
     cleanup();
     await act(async () => { release(json(401)); });
@@ -2547,6 +2548,19 @@ describe('Home items', () => {
     await act(async () => resolveSummary(json(401)));
     expect(await screen.findByRole('heading', { level: 1, name: 'People and things' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Welcome back' })).not.toBeInTheDocument();
+    expect(requestsOf(fake.requests, 'GET', `${base}/items`)).toHaveLength(0);
+  });
+
+  it('aborts the home summary still on its way when the reader leaves Home, and its late answer never lands', async () => {
+    let resolveSummary!: (response: Response) => void;
+    const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: subjects, [`GET ${base}/items/summary`]: () => new Promise<Response>((resolve) => { resolveSummary = resolve; }) });
+    app();
+    await waitFor(() => expect(resolveSummary).toBeDefined());
+    const summary = requestsOf(fake.requests, 'GET', `${base}/items/summary`)[0]!;
+    await userEvent.click(screen.getByRole('link', { name: 'People and things' }));
+    expect(summary.signal.aborted, 'the home summary read is aborted when Home unmounts').toBe(true);
+    await act(async () => resolveSummary(json(200, { evaluatedOn: '2026-01-15', total: 1, needsAttention: 1, inProgress: 0, waiting: 0, upcoming: 0, paused: 0, done: 0, archived: 0 })));
+    expect(screen.queryByRole('link', { name: 'Renew passport' })).not.toBeInTheDocument();
     expect(requestsOf(fake.requests, 'GET', `${base}/items`)).toHaveLength(0);
   });
 

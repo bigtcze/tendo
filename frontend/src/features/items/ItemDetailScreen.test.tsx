@@ -921,6 +921,18 @@ describe('item details', () => {
     expect(screen.queryByRole('heading', { name: 'Renew passport' })).not.toBeInTheDocument();
   });
 
+  it('aborts the item read still on its way when the reader goes Back to Home, and its late answer never lands', async () => {
+    let itemSignal: AbortSignal | undefined;
+    let resolveItem!: (response: Response) => void;
+    installFakeServer(common({ [`GET ${path}`]: (request) => { itemSignal = request.signal; return new Promise<Response>((resolve) => { resolveItem = resolve; }); } }));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    await waitFor(() => expect(itemSignal).toBeDefined());
+    await act(async () => { window.history.pushState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(itemSignal!.aborted, 'leaving the item aborts its read').toBe(true));
+    await act(async () => { resolveItem(json(200, { ...item(), title: 'Late title' }, { ETag: '"late"' })); });
+    expect(screen.queryByText('Late title')).not.toBeInTheDocument();
+  });
+
   it.each([401, 200])('drops an obsolete edit-open subject list %s after navigating to another detail', async (status) => {
     let resolveSubjects!: (response: Response) => void;
     const itemB = { ...item(), id: itemIdB, title: 'Different item' };
@@ -935,6 +947,34 @@ describe('item details', () => {
     expect(screen.getByRole('heading', { name: 'Different item' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Welcome back' })).not.toBeInTheDocument();
     expect(fake.requests).toHaveLength(before);
+  });
+
+  it('keeps an edit save on its way when the reader goes Home, and the Home read waits for that write', async () => {
+    let release!: (response: Response) => void;
+    const hold = new Promise<Response>((resolve) => { release = resolve; });
+    const fake = installFakeServer(common({
+      [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }),
+      [`PATCH ${path}`]: () => hold,
+    }));
+    window.history.replaceState(null, '', `/items/${itemId}`); app();
+    await chooseMore('Edit');
+    const form = await screen.findByRole('form', { name: 'Edit item' });
+    await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Saved');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
+    const summariesBefore = requestsOf(fake.requests, 'GET', `${base}/items/summary`).length;
+    // The reader leaves while the write is still on its way.
+    await act(async () => { window.history.pushState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    // Home's summary waits behind the write it could otherwise overtake, so it is not requested while the write is pending.
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(requestsOf(fake.requests, 'GET', `${base}/items/summary`)).toHaveLength(summariesBefore);
+    await act(async () => { release(json(200, item({ title: 'Saved' }), { ETag: '"2"' })); });
+    // The write completes with the ETag from the read it was made on, and the next Home read happens after it.
+    const patch = requestsOf(fake.requests, 'PATCH', path)[0]!;
+    expect(patch.headers.get('If-Match')).toBe('"1"');
+    expect(JSON.parse(patch.body)).toEqual({ title: 'Saved' });
+    await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/items/summary`).length).toBeGreaterThan(summariesBefore));
   });
 
   it('drops an obsolete post-save subject refresh 401 after navigating to another detail', async () => {

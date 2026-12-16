@@ -5,11 +5,13 @@ import type { components } from '../../../../api/generated/api';
 import { I18nProvider } from '../../i18n';
 import cs from '../../i18n/locales/cs.json' with { type: 'json' };
 import { installFakeServer, json, type RecordedRequest } from '../../test/fakeServer';
+import { SignedInQueryProvider } from '../../lib/queryClient';
 import { OwnAiAppsSection } from './OwnAiAppsSection';
 import { isOwnAiAppsRelevant } from './useOwnAiApps';
 
 type Settings = components['schemas']['McpSettings'];
 
+const USER_ID = '0198a2f0-0000-7000-8000-000000000001';
 const path = '/api/v1/mcp/settings';
 const READ = `GET ${path}`;
 const SAVE = `PUT ${path}`;
@@ -29,7 +31,7 @@ const stored = (req: RecordedRequest, base: Settings = settings()): Settings => 
 const onSignedOut = vi.fn();
 function renders(routes: Parameters<typeof installFakeServer>[0]) {
   const fake = installFakeServer(routes);
-  const view = render(<I18nProvider><OwnAiAppsSection onSignedOut={onSignedOut} /></I18nProvider>);
+  const view = render(<I18nProvider><SignedInQueryProvider><OwnAiAppsSection viewerId={USER_ID} onSignedOut={onSignedOut} /></SignedInQueryProvider></I18nProvider>);
   return { fake, view };
 }
 const heading = () => screen.findByRole('heading', { level: 2, name: 'AI apps' });

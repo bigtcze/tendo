@@ -43,6 +43,7 @@ export async function listCompletions(
   itemId: string,
   cursor?: string,
   options: { order?: 'oldest' | 'newest'; limit?: number } = {},
+  signal?: AbortSignal,
 ): Promise<CompletionPage> {
   try {
     const { data, response } = await api.GET(completionPath, {
@@ -54,6 +55,7 @@ export async function listCompletions(
           ...(cursor ? { cursor } : {}),
         },
       },
+      signal,
     });
     if (data && response.status === 200) {
       return { kind: 'ok', completions: data.items, nextCursor: data.nextCursor };
@@ -152,10 +154,10 @@ function groupQuery(
   };
 }
 
-export async function getFilteredItemsSummary(householdId: string, filters: AllItemsFilters): Promise<FilteredSummaryResult> {
+export async function getFilteredItemsSummary(householdId: string, filters: AllItemsFilters, signal?: AbortSignal): Promise<FilteredSummaryResult> {
   await afterItemWrites();
   try {
-    const { data, response } = await api.GET(summaryPath, { params: { path: { householdId }, query: filterQuery(filters) } });
+    const { data, response } = await api.GET(summaryPath, { params: { path: { householdId }, query: filterQuery(filters) }, signal });
     if (data && response.status === 200) return { kind: 'ok' as const, summary: data };
     if (response.status === 401) return { kind: 'unauthenticated' as const };
     if (response.status === 404) return { kind: 'noHousehold' as const };
@@ -168,12 +170,13 @@ export async function listAllItems(
   filters: AllItemsFilters,
   attentionDate: string,
   cursor?: string,
+  signal?: AbortSignal,
 ): Promise<AllItemsPageResult> {
   await afterItemWrites();
   const common = { sort: 'attention_on' as const, attentionDate, ...filterQuery(filters) };
 
   async function fetchStream(query: operations['listItems']['parameters']['query']) {
-    const { data, error, response } = await api.GET(listPath, { params: { path: { householdId }, query } });
+    const { data, error, response } = await api.GET(listPath, { params: { path: { householdId }, query }, signal });
     if (data && response.status === 200) return { kind: 'ok' as const, items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' as const };
     if (response.status === 404) return { kind: 'noHousehold' as const };
@@ -193,21 +196,21 @@ export async function listAllItems(
   return { kind: 'error' };
 }
 const summaryPath = '/api/v1/households/{householdId}/items/summary';
-export async function getItemsSummary(householdId: string): Promise<{ kind: 'ok'; summary: ItemSummary } | { kind: 'noHousehold' } | Failure> {
+export async function getItemsSummary(householdId: string, signal?: AbortSignal): Promise<{ kind: 'ok'; summary: ItemSummary } | { kind: 'noHousehold' } | Failure> {
   await afterItemWrites();
   try {
-    const { data, response } = await api.GET(summaryPath, { params: { path: { householdId } } });
+    const { data, response } = await api.GET(summaryPath, { params: { path: { householdId } }, signal });
     if (data && response.status === 200) return { kind: 'ok', summary: data };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 404) return { kind: 'noHousehold' };
   } catch { /* network failure */ }
   return { kind: 'error' };
 }
-export async function listItemGroup(householdId: string, group: ItemGroup, attentionDate: string, cursor?: string): Promise<ItemGroupPage> {
+export async function listItemGroup(householdId: string, group: ItemGroup, attentionDate: string, cursor?: string, signal?: AbortSignal): Promise<ItemGroupPage> {
   await afterItemWrites();
   const query = groupQuery(group, attentionDate, {}, cursor);
   try {
-    const { data, error, response } = await api.GET(listPath, { params: { path: { householdId }, query } });
+    const { data, error, response } = await api.GET(listPath, { params: { path: { householdId }, query }, signal });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 404) return { kind: 'noHousehold' };
@@ -223,10 +226,11 @@ export type SubjectsResult =
   | { kind: 'unauthenticated' }
   | { kind: 'error' }
   | { kind: 'noHousehold' };
-export async function listSubjectsByIDs(householdId: string, ids: string[], archived: boolean): Promise<SubjectsResult> {
+export async function listSubjectsByIDs(householdId: string, ids: string[], archived: boolean, signal?: AbortSignal): Promise<SubjectsResult> {
   try {
     const { data, response } = await api.GET('/api/v1/households/{householdId}/subjects', {
       params: { path: { householdId }, query: { limit: 100, archived, id: ids } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', subjects: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
@@ -235,10 +239,11 @@ export async function listSubjectsByIDs(householdId: string, ids: string[], arch
   return { kind: 'error' };
 }
 
-export async function listActiveSubjects(householdId: string, archived = false, cursor?: string): Promise<SubjectsResult> {
+export async function listActiveSubjects(householdId: string, archived = false, cursor?: string, signal?: AbortSignal): Promise<SubjectsResult> {
   try {
     const { data, response } = await api.GET('/api/v1/households/{householdId}/subjects', {
       params: { path: { householdId }, query: { limit: 100, archived, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', subjects: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
@@ -268,9 +273,9 @@ async function sendCreateItem(householdId: string, body: components['schemas']['
 }
 
 export type ItemRead = { kind: 'ok'; item: Item; etag: string } | { kind: 'notFound' | 'conflict' | 'changed' } | Failure;
-export async function getItem(householdId: string, itemId: string): Promise<ItemRead> {
+export async function getItem(householdId: string, itemId: string, signal?: AbortSignal): Promise<ItemRead> {
   try {
-    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, itemId } } });
+    const { data, response } = await api.GET(itemPath, { params: { path: { householdId, itemId } }, signal });
     const etag = response.headers.get('ETag');
     if (data && response.status === 200 && etag) return { kind: 'ok', item: data, etag };
     if (response.status === 401) return { kind: 'unauthenticated' };

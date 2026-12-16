@@ -23,7 +23,7 @@ export type McpGrantRevoke =
 
 /** Where a connected-apps list reads its grants and disconnects one: the viewer's own, or one account's for an administrator. */
 export type GrantSource = {
-  list: (cursor?: string) => Promise<McpGrantPage>;
+  list: (cursor: string | undefined, signal: AbortSignal) => Promise<McpGrantPage>;
   revoke: (grantId: string) => Promise<McpGrantRevoke>;
 };
 
@@ -34,14 +34,17 @@ const isAdminRefusal = (error: unknown) => (error as { code?: string } | undefin
 const origin = () => ({ Origin: window.location.origin });
 
 /** One page of the signed-in account's live connected apps, newest first. */
-export async function listMcpGrants(cursor?: string): Promise<McpGrantPage> {
+export async function listMcpGrants(cursor?: string, signal?: AbortSignal): Promise<McpGrantPage> {
   try {
     const { data, response } = await api.GET('/api/v1/mcp/grants', {
       params: { query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
-  } catch { /* show the retryable unavailable state */ }
+  } catch {
+    // An abandoned read is discarded by the query layer; it must not show as the retryable unavailable state.
+  }
   return { kind: 'unavailable' };
 }
 
@@ -65,16 +68,19 @@ export async function revokeMcpGrant(grantId: string): Promise<McpGrantRevoke> {
 export const ownGrants: GrantSource = { list: listMcpGrants, revoke: revokeMcpGrant };
 
 /** One page of one account's live connected apps, read by an installation administrator, newest first. */
-export async function listAccountMcpGrants(userId: string, cursor?: string): Promise<McpGrantPage> {
+export async function listAccountMcpGrants(userId: string, cursor?: string, signal?: AbortSignal): Promise<McpGrantPage> {
   try {
     const { data, error, response } = await api.GET('/api/v1/admin/accounts/{userId}/mcp-grants', {
       params: { path: { userId }, query: { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+      signal,
     });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403 && isAdminRefusal(error)) return { kind: 'forbidden' };
     if (response.status === 404) return { kind: 'gone' };
-  } catch { /* show the retryable unavailable state */ }
+  } catch {
+    // An abandoned read is discarded by the query layer before its answer is used.
+  }
   return { kind: 'unavailable' };
 }
 
@@ -123,7 +129,7 @@ export async function revokeAllAccountMcpGrants(userId: string): Promise<McpGran
 /** One account's grants as an administrator sees and disconnects them. */
 export function accountGrants(userId: string): GrantSource {
   return {
-    list: (cursor) => listAccountMcpGrants(userId, cursor),
+    list: (cursor, signal) => listAccountMcpGrants(userId, cursor, signal),
     revoke: (grantId) => revokeAccountMcpGrant(userId, grantId),
   };
 }

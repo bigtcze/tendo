@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useHouseholdData } from '../../app/HouseholdData';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import { useHouseholdLifecycle } from '../admin/useHouseholdLifecycle';
 import type { NoticeSpec } from '../admin/useRoleChange';
 import { deleteAdminHousehold, readAdminHousehold, renameAdminHousehold, type AdminHousehold } from './instanceAdminApi';
@@ -8,23 +9,25 @@ import { deleteAdminHousehold, readAdminHousehold, renameAdminHousehold, type Ad
  * This household's own record: its current name, the advisory `deletable` and `adminCount`. The list read cannot supply
  * them, so the screen reads them once per visit, takes the server's answer after a rename, and reads again after a role
  * change or removal (`reload`) so the count stays current. A refusal here is left to the list, which already answers the
- * same grant and not-found cases.
+ * same grant and not-found cases. The read belongs to the viewer's account and this household, so leaving the screen or
+ * switching household cancels it.
  */
-export function useHouseholdRecord(householdId: string, { onSignedOut, onForbidden }: { onSignedOut: () => void; onForbidden: () => void }) {
+export function useHouseholdRecord(viewerId: string, householdId: string, { onSignedOut, onForbidden }: { onSignedOut: () => void; onForbidden: () => void }) {
   const [record, setRecord] = useState<AdminHousehold | null>(null);
   const [attempt, setAttempt] = useState(0);
   const outRef = useRef({ onSignedOut, onForbidden });
+  const { read, cancel } = useScopedReads(['account', viewerId, 'installation', 'household', householdId]);
   useEffect(() => { outRef.current = { onSignedOut, onForbidden }; });
   useEffect(() => {
-    let cancelled = false;
-    void readAdminHousehold(householdId).then((result) => {
-      if (cancelled) return;
+    void answerUnlessCancelled(read('record', (signal) => readAdminHousehold(householdId, signal))).then((result) => {
+      // Cancelled by a reload, a household change or leaving the screen: that read owns the record now.
+      if (result === undefined) return;
       if (result.kind === 'ok') setRecord(result.household);
       else if (result.kind === 'unauthenticated') outRef.current.onSignedOut();
       else if (result.kind === 'forbidden') outRef.current.onForbidden();
     });
-    return () => { cancelled = true; };
-  }, [householdId, attempt]);
+    return () => { void cancel('record'); };
+  }, [householdId, attempt, read, cancel]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return { record, set: setRecord, reload };
 }

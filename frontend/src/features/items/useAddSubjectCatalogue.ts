@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { answerUnlessCancelled, useScopedReads, type ScopedRead } from '../../app/useScopedReads';
 import { getSubject } from '../subjects/subjectsApi';
 import { listActiveSubjects, type Subject } from './itemsApi';
 import type { PendingItemCreate } from './pendingItemCreate';
@@ -27,6 +28,9 @@ export function useAddSubjectCatalogue(options: CatalogueOptions) {
   const [subjectState, setSubjectState] = useState<SubjectState>('loading');
   const subjectGeneration = useRef(0);
   const catalogueLoaded = useRef(false);
+  const { read, cancel: cancelReads } = useScopedReads(['account', userId, 'household', householdId, 'items', 'addCatalogue']);
+  // Leaving the screen or changing scope aborts the catalogue walk still on its way.
+  useEffect(() => () => { void cancelReads('page'); }, [cancelReads, userId, householdId]);
   const { catalogueRetryRef, noSubjectsRef, subjectFieldRef, markRetryFocus, clearRetryFocus } = useCatalogueRetryFocus(subjectState);
   const activeSubjects = useMemo(
     () => subjectScope === `${userId}:${householdId}` ? subjects : [],
@@ -45,7 +49,7 @@ export function useAddSubjectCatalogue(options: CatalogueOptions) {
     setSubjectScope(scope);
     setSubjectState('loading');
     setSubjectLoading(true);
-    const loaded = await collectSubjects(householdId, isCurrent);
+    const loaded = await collectSubjects(read, householdId, isCurrent);
     // Returning from the collector is another async boundary: re-check before acting on its outcome.
     if (loaded === 'stale' || !isCurrent()) return;
     if (loaded === 'unauthenticated') { setSubjectLoading(false); onSignedOut(); return; }
@@ -95,7 +99,7 @@ export function useAddSubjectCatalogue(options: CatalogueOptions) {
   }
 
   useRecoverySubjectLookup({
-    householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects,
+    householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects, read, cancel: cancelReads,
   });
 
   return {
@@ -105,14 +109,16 @@ export function useAddSubjectCatalogue(options: CatalogueOptions) {
 }
 
 async function collectSubjects(
+  read: ScopedRead,
   householdId: string,
   isCurrent: () => boolean,
 ): Promise<Subject[] | 'stale' | 'unauthenticated' | 'error'> {
   const collected: Subject[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_SUBJECT_PAGES; page++) {
-    const result = await listActiveSubjects(householdId, false, cursor);
-    if (!isCurrent()) return 'stale';
+    // A walk the scope cancelled (unmount or scope change) has no answer for this form.
+    const result = await answerUnlessCancelled(read('page', (signal) => listActiveSubjects(householdId, false, cursor, signal)));
+    if (result === undefined || !isCurrent()) return 'stale';
     if (result.kind === 'unauthenticated') return 'unauthenticated';
     if (result.kind !== 'ok') return 'error';
     collected.push(...result.subjects);
@@ -132,27 +138,32 @@ type RecoveryLookupOptions = {
   subjectGeneration: RefObject<number>;
   onSignedOut: () => void;
   setSubjects: Dispatch<SetStateAction<Subject[]>>;
+  read: ScopedRead;
+  cancel: (part: string) => unknown;
 };
 
-/** Fetches the pending create's subject when it is not in the catalogue, so recovery can show its name. */
+/**
+ * Fetches the pending create's subject when it is not in the catalogue, so recovery can show its name. The lookup is a
+ * scoped read: tearing the effect down (unmount, or the pending create or its names changing) cancels it. Reopening
+ * the catalogue does not cancel it, so the generation check still drops an answer from a superseded open.
+ */
 function useRecoverySubjectLookup(options: RecoveryLookupOptions) {
-  const { householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects } = options;
+  const { householdId, mounted, addingRef, adding, pendingCreate, names, subjectGeneration, onSignedOut, setSubjects, read, cancel } = options;
   const recoveryLookup = useRef(new Set<string>());
   useEffect(() => {
     if (!pendingCreate || !adding) return;
     const id = pendingCreate.body.subjectId;
     if (names.has(id) || recoveryLookup.current.has(id)) return;
     const token = subjectGeneration.current;
-    const lookup = { active: true };
     const lookupSet = recoveryLookup.current;
     lookupSet.add(id);
-    void getSubject(householdId, id).then((result) => {
-      if (!lookup.active || !mounted.current || token !== subjectGeneration.current || !addingRef.current) return;
+    void answerUnlessCancelled(read('recovery', (signal) => getSubject(householdId, id, signal))).then((result) => {
+      if (!result || !mounted.current || token !== subjectGeneration.current || !addingRef.current) return;
       if (result.kind === 'unauthenticated') { onSignedOut(); return; }
       if (result.kind === 'ok') setSubjects((current) => [...current.filter((entry) => entry.id !== id), result.subject]);
     });
-    return () => { lookup.active = false; lookupSet.delete(id); };
-  }, [adding, pendingCreate, names, householdId, onSignedOut, mounted, addingRef, subjectGeneration, setSubjects]);
+    return () => { lookupSet.delete(id); void cancel('recovery'); };
+  }, [adding, pendingCreate, names, householdId, onSignedOut, mounted, addingRef, subjectGeneration, setSubjects, read, cancel]);
 }
 
 /** After a catalogue retry the user started, focus follows the outcome unless the user moved it. */

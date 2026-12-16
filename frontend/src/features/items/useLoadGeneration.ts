@@ -12,8 +12,7 @@ export function useLoadGeneration() {
     return () => { active.current = false; };
   }, []);
   const current = useCallback((token: number) => active.current && generationRef.current === token, []);
-  const live = useCallback(() => generationRef.current, []);
-  return { generationRef, current, live };
+  return { generationRef, current };
 }
 
 export type LoadGeneration = ReturnType<typeof useLoadGeneration>;

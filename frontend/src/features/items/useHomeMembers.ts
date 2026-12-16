@@ -1,34 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { answerUnlessCancelled, useScopedReads } from '../../app/useScopedReads';
 import { listMembers, type Member } from '../members/membersApi';
 
 const MAX_MEMBER_PAGES = 20;
 
-export function useHomeMembers(householdId: string, onSignedOut: () => void) {
+/**
+ * The household's members for Home's assignee names, walked page by page under the account and household scope. A
+ * change of household or leaving Home cancels the walk, so its late pages never show another household's members.
+ */
+export function useHomeMembers(householdId: string, onSignedOut: () => void, userId: string) {
   const [state, setState] = useState<{
     householdId: string;
     members: Member[];
   } | null>(null);
-  const generation = useRef(0);
-  const mounted = useRef(false);
+  const { read, cancel } = useScopedReads(['account', userId, 'household', householdId, 'items', 'members']);
 
   useEffect(() => {
-    mounted.current = true;
-    const generationRef = generation;
-    return () => {
-      mounted.current = false;
-      generationRef.current++;
-    };
-  }, []);
-
-  useEffect(() => {
-    const token = ++generation.current;
     const collected: Member[] = [];
     let cursor: string | undefined;
-    const current = () => mounted.current && token === generation.current;
+    let active = true;
     const load = async () => {
       for (let page = 0; page < MAX_MEMBER_PAGES; page++) {
-        const result = await listMembers(householdId, cursor);
-        if (!current()) return;
+        const result = await read('page', (signal) => listMembers(householdId, cursor, signal));
+        if (!active) return;
         if (result.kind === 'unauthenticated') {
           onSignedOut();
           return;
@@ -44,14 +38,14 @@ export function useHomeMembers(householdId: string, onSignedOut: () => void) {
         }
         cursor = result.nextCursor;
       }
-      if (current()) setState(null);
+      if (active) setState(null);
     };
-    void load();
-    const generationRef = generation;
+    void answerUnlessCancelled(load(), () => { setState(null); });
     return () => {
-      generationRef.current++;
+      active = false;
+      void cancel('page');
     };
-  }, [householdId, onSignedOut]);
+  }, [householdId, onSignedOut, read, cancel]);
 
   const current = state?.householdId === householdId;
   return { members: current ? state.members : [], loaded: current };

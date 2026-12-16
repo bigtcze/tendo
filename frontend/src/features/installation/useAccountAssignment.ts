@@ -88,6 +88,7 @@ export function useAccountAssignment(householdId: string, outcomes: Outcomes) {
   const outcomesRef = useRef(outcomes);
   const mountedRef = useRef(false);
   const directory = useDirectorySearch({
+    scope: ['account', outcomes.viewerId, 'household', householdId, 'installation', 'assignment'],
     onSignedOut: () => outcomesRef.current.onSignedOut(),
     // A refusal of the grant ends the dialog with the screen: there is nothing left to add an account to here.
     onForbidden: () => { setOpen(false); outcomesRef.current.onForbidden(); },

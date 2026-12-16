@@ -18,6 +18,7 @@ import { NotFoundScreen } from './StatusScreens';
 import { SignOutContext } from './SignOutContext';
 import { AccountActions } from './AccountActions';
 import { HouseholdDataProvider } from './HouseholdData';
+import { SignedInQueryProvider } from '../lib/queryClient';
 import { HouseholdNavigationContext, type NavigationActions } from './HouseholdNavigation';
 import { householdNavRoute, resolveAdminRoute, type Route } from './routes';
 import type { Session } from '../features/auth/sessionApi';
@@ -101,18 +102,21 @@ export function SignedInApp(incoming: Props) {
   // asked for it was replaced on the way. The key restarts them with the new session: the list read for the account
   // that was left behind cannot land in the one that replaced it.
   return <>
-    <HouseholdSwitchProvider
-      key={`${session.userId}:${householdId ?? 'none'}`}
-      onAdopt={adopt}
-      onSignedOut={sessionActions.sessionEnded}
-    >
-      {route.kind === 'notFound'
-        ? renderNotFound(props, householdId ?? null, navigationActions)
-        : renderHouseholdScreens(props, householdId ?? null, navRoute, navigationActions, selfLeft, householdDeleted, {
-          handoff: installHandoff, setHandoff: setInstallHandoff, clearHandoff: clearInstallHandoff,
-          listNotice, setListNotice, clearListNotice: clearListNoticeState,
-        })}
-    </HouseholdSwitchProvider>
+    <SignedInQueryProvider key={`${session.userId}:${householdId ?? 'none'}`}>
+      <HouseholdSwitchProvider
+        userId={session.userId}
+        householdId={householdId ?? null}
+        onAdopt={adopt}
+        onSignedOut={sessionActions.sessionEnded}
+      >
+        {route.kind === 'notFound'
+          ? renderNotFound(props, householdId ?? null, navigationActions)
+          : renderHouseholdScreens(props, householdId ?? null, navRoute, navigationActions, selfLeft, householdDeleted, {
+            handoff: installHandoff, setHandoff: setInstallHandoff, clearHandoff: clearInstallHandoff,
+            listNotice, setListNotice, clearListNotice: clearListNoticeState,
+          })}
+      </HouseholdSwitchProvider>
+    </SignedInQueryProvider>
     {/* WCAG 4.1.3: one polite host sits beside the screens and never remounts, so a switch is spoken once Home has
         taken over. It carries no status role, so it never competes with the screen's own mutation notice. */}
     <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
@@ -123,7 +127,7 @@ export function SignedInApp(incoming: Props) {
 function renderNotFound(props: Props, householdId: string | null, navigationActions: NavigationActions) {
   const { session, sessionActions, navigation } = props;
   return <SignOutContext value={sessionActions.signedOut}>
-    <HouseholdDataProvider key={householdId ?? 'none'} householdId={householdId} onSignedOut={sessionActions.sessionEnded}>
+    <HouseholdDataProvider key={householdId ?? 'none'} userId={session.userId} householdId={householdId} onSignedOut={sessionActions.sessionEnded}>
       <HouseholdNavigationContext value={{
         route: 'home', actions: navigationActions, household: Boolean(householdId), instanceAdmin: session.instanceAdmin,
         archivedView: navigation.archivedView, itemOrigin: navigation.itemOrigin,
@@ -243,7 +247,7 @@ function renderHouseholdScreens(
 ) {
   const { sessionActions, navigation } = props;
   return <SignOutContext value={sessionActions.signedOut}>
-    <HouseholdDataProvider key={householdId ?? 'none'} householdId={householdId} onSignedOut={sessionActions.sessionEnded}>
+    <HouseholdDataProvider key={householdId ?? 'none'} userId={props.session.userId} householdId={householdId} onSignedOut={sessionActions.sessionEnded}>
       <HouseholdNavigationContext value={{
         route: navRoute, actions: navigationActions, household: Boolean(householdId), instanceAdmin: props.session.instanceAdmin,
         archivedView: navigation.archivedView, itemOrigin: navigation.itemOrigin,

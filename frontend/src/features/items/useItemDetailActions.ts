@@ -34,10 +34,9 @@ export function useItemDetailActions({ householdId, itemId, onSignedOut, detail,
       const result = await changeItem(householdId, itemId, body);
       if (!current(token)) return;
       if (result.kind === 'changed') {
-        // Changed concurrently: reload the latest item under a new generation, then say so.
-        const next = ++generationRef.current;
-        await detail.load(next, keepUndo);
-        if (current(next)) detail.announce('itemDetail.changed');
+        // Changed concurrently: reload the latest item (its reads supersede any still on their way), then say so.
+        const reloaded = await detail.load(keepUndo);
+        if (reloaded) detail.announce('itemDetail.changed');
         return;
       }
       settle(result, body);

@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useScopedReads } from '../../app/useScopedReads';
 import type { Translate } from '../../i18n';
 import type { State } from './membersModel';
 
 export type NoticeTone = 'neutral' | 'success';
 
+/** Every read part of the members screen: the discovery walk, the member pages and the invitation pages. */
+const READ_PARTS = ['discovery', 'members', 'invitations'] as const;
+
 /**
- * Shared screen state and request guards. Effect order is observable and
- * matches the original screen: callback refs sync, then mount tracking whose
- * cleanup invalidates every in-flight member, member-page and invitation
- * request.
+ * Shared screen state. Reads run under the screen's scope (account, household, members); a new discovery, a page
+ * change, a refresh or leaving the screen cancels the read still on its way, so its late answer never lands.
+ * `memberGenerationRef` is kept only as the write gate: an invite or revoke that started under an earlier discovery
+ * is still discarded when it settles. `mountedRef` gates write and sign-out continuations after unmount.
  */
-export function useMembersCore(onSignedOut: () => void, t: Translate) {
+export function useMembersCore(onSignedOut: () => void, t: Translate, scope: readonly unknown[]) {
   const [state, setState] = useState<State>('loading');
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -24,20 +28,24 @@ export function useMembersCore(onSignedOut: () => void, t: Translate) {
   useEffect(() => { onSignedOutRef.current = onSignedOut; }, [onSignedOut]);
   const mountedRef = useRef(false);
   const memberGenerationRef = useRef(0);
-  const memberPageGenerationRef = useRef(0);
-  const invitationGenerationRef = useRef(0);
   const tRef = useRef(t);
   useEffect(() => { tRef.current = t; }, [t]);
   const noticeRef = useRef<HTMLDivElement>(null);
+  const { read, cancel } = useScopedReads(scope);
+
+  /** Cancels every read still on its way: a restart, a refresh that supersedes them, or leaving the screen. */
+  const discardReads = useCallback(() => {
+    for (const part of READ_PARTS) void cancel(part);
+  }, [cancel]);
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; memberGenerationRef.current += 1; memberPageGenerationRef.current += 1; invitationGenerationRef.current += 1; };
-  }, []);
+    return () => { mountedRef.current = false; memberGenerationRef.current += 1; discardReads(); };
+  }, [discardReads]);
 
   return {
     state, setState, admin, setAdmin, attempt, setAttempt, notice, setNotice: setTypedNotice, noticeTone, noticeRef,
-    onSignedOutRef, tRef, mountedRef, memberGenerationRef, memberPageGenerationRef, invitationGenerationRef,
+    onSignedOutRef, tRef, mountedRef, memberGenerationRef, read, cancel, discardReads,
   };
 }
 

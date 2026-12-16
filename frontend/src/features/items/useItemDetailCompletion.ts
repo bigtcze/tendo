@@ -5,8 +5,9 @@ import { completeItem, getItem, trackItemWrite, undoCompletion } from './itemsAp
 import { getPendingCompletion, setPendingCompletion } from './pendingCompletions';
 import { handleCompletionResult, handleUndoResult, settleCompletionKey, type CompletionTools, type ReadThenWrite } from './completionOutcomes';
 import type { Notice } from './HomeOverview';
+import { answerUnlessCancelled } from '../../app/useScopedReads';
 import type { ItemDetailBusy } from './useItemDetailBusy';
-import type { ItemDetailState } from './useItemDetail';
+import type { DetailReads, ItemDetailState } from './useItemDetail';
 import type { ItemDetailHistoryState } from './useItemDetailHistory';
 import type { LoadGeneration } from './useLoadGeneration';
 
@@ -18,11 +19,12 @@ type Options = {
   detail: ItemDetailState;
   busy: ItemDetailBusy;
   loads: LoadGeneration;
+  reads: DetailReads;
   noticeRef: { current: HTMLDivElement | null };
   history: Pick<ItemDetailHistoryState, 'load' | 'reset'>;
 };
 
-export function useItemDetailCompletion({ userId, householdId, itemId, onSignedOut, detail, busy, loads, noticeRef, history }: Options) {
+export function useItemDetailCompletion({ userId, householdId, itemId, onSignedOut, detail, busy, loads, reads, noticeRef, history }: Options) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const { current, generationRef } = loads;
@@ -40,9 +42,11 @@ export function useItemDetailCompletion({ userId, householdId, itemId, onSignedO
   };
 
   async function refreshDetail(): Promise<boolean> {
-    const token = ++generationRef.current;
-    const read = await getItem(householdId, itemId);
-    if (!current(token)) return false;
+    generationRef.current++;
+    // A reload supersedes every detail read still on its way (item, subject, members, history), as the generation bump did.
+    reads.discard();
+    const read = await answerUnlessCancelled(reads.read('item', (signal) => getItem(householdId, itemId, signal)));
+    if (!read) return false;
     if (read.kind === 'unauthenticated') { onSignedOut(); return false; }
     if (read.kind === 'notFound') { detail.setState('gone'); return false; }
     if (read.kind === 'ok') {
@@ -50,7 +54,7 @@ export function useItemDetailCompletion({ userId, householdId, itemId, onSignedO
       detail.setItem(read.item);
       // The latest completion (or its undo) belongs at the top of History: return to the newest page.
       history.reset();
-      void history.load(token);
+      void history.load();
       return true;
     } else {
       detail.setStale(true);
