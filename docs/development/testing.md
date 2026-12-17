@@ -120,10 +120,12 @@ The new-account invitation acceptance (`POST /api/v1/auth/invitations/accept`) a
 
 Statement coverage is an optional diagnostic, not a required CI gate or quota. Run it when investigating coverage or collecting fresh evidence. Required CI retains the race-enabled unit and real-PostgreSQL integration suites and the frontend unit suite. Coverage shows which code no test runs; it is not a measure of test quality, and tests are never written only to raise it ([test strategy](../../.agents/TEST_STRATEGY.md)).
 
-| Code | Command | Measured | Result on 2026-11-28 |
+| Code | Command | Measured | Result on 2026-12-17 (v5.1.1) |
 |---|---|---|---|
-| Go | `mise run coverage-go` (needs `TENDO_TEST_POSTGRES_ADMIN_URL`) | Every package of this module that `./cmd/tendo` links, run by the unit suite and the real-PostgreSQL integration suite together (`-coverpkg`, merged profiles). Generated sqlc and oapi-codegen files (`// Code generated ... DO NOT EDIT.`) and test-only packages are left out. | 88.7% of 10,816 statements (unit suite alone 65.3%) |
-| TypeScript | `mise run coverage-frontend` (after `mise exec -- npm --prefix frontend ci`) | Vitest with the V8 provider over authored `src/**/*.{ts,tsx}`; tests and `src/test/` helpers are left out. | 93.8% of 8,456 statements |
+| Go | `mise run coverage-go` (needs `TENDO_TEST_POSTGRES_ADMIN_URL`) | Every package of this module that `./cmd/tendo` links, run by the unit suite and the real-PostgreSQL integration suite together (`-coverpkg`, merged profiles). Generated sqlc and oapi-codegen files (`// Code generated ... DO NOT EDIT.`) and test-only packages are left out. | 88.9% across 30 production packages |
+| TypeScript | `mise run coverage-frontend` (after `mise exec -- npm --prefix frontend ci`) | Vitest with the V8 provider over authored `src/**/*.{ts,tsx}`; tests and `src/test/` helpers are left out. | 92.96% (8,215 of 8,837 statements) |
+
+The measurements were taken from release `v5.1.1` (`c0e5b147f742e08d59aa55959d844e8a2956098c`) on 2026-12-17, using a dedicated PostgreSQL 19.0 container. Both diagnostics exited with code 0. Frontend coverage also reported 89.25% branches, 96.63% functions and 96.86% lines.
 
 The Go script runs the suites without the race detector, so it does not replace the race-enabled runs; Playwright E2E and the deployment smokes are not instrumented and add coverage that these numbers do not count. Set `TENDO_GO_COVERAGE_PROFILE=<path>` to keep the merged Go profile for `go tool cover -html`; `npm run test:coverage -- --coverage.reporter=html` writes an HTML report to `frontend/coverage/`.
 
