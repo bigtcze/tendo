@@ -76,7 +76,7 @@ describe('household switcher', () => {
   it('reads the household list only when the panel opens, and offers nothing to switch with one membership', async () => {
     const fake = installFakeServer(appRoutes({ 'GET /api/v1/households': json(200, { items: [household], nextCursor: null }) }));
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     const reads = () => fake.requests.filter((request) => request.path === '/api/v1/households');
     expect(reads(), 'a page load never reads the household list').toHaveLength(0);
 
@@ -103,7 +103,7 @@ describe('household switcher', () => {
     const { panel } = await openPanel();
     await householdsReady(panel);
     expect(within(panel).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
-    expect(within(panel).getByText('Ask a household administrator to change members.')).toBeVisible();
+    expect(within(panel).getByText('Ask a household administrator to manage membership.')).toBeVisible();
     expect(within(panel).queryAllByRole('button')).toHaveLength(0);
   });
 
@@ -128,7 +128,7 @@ describe('household switcher', () => {
   it('switches to another household and comes back to Home on that household', async () => {
     const fake = installFakeServer(appRoutes());
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     const { panel } = await openPanel();
     await householdsReady(panel);
 
@@ -148,7 +148,7 @@ describe('household switcher', () => {
     expect(window.location.pathname).toBe('/');
     const adopted = await screen.findByRole('button', { name: 'Household: Chalupa' });
     expect(adopted, 'the panel closes behind the switch').toHaveAttribute('aria-expanded', 'false');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toHaveFocus();
     await waitFor(() => expect(fake.requests.some((request) => request.path === `/api/v1/households/${OTHER_ID}/items/summary`)).toBe(true));
     // The change is spoken politely, not only seen.
     expect(screen.getByText('You’re now in Chalupa.').closest('[aria-live="polite"]')).not.toBeNull();
@@ -169,7 +169,7 @@ describe('household switcher', () => {
       'PATCH /api/v1/session': async () => { await gate; return json(200, { ...session(), defaultHouseholdId: OTHER_ID }); },
     }));
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     const { panel } = await openPanel();
     await householdsReady(panel);
 
@@ -185,16 +185,16 @@ describe('household switcher', () => {
   it('switching from another screen returns to Home', async () => {
     installFakeServer(appRoutes({ 'GET /api/v1/auth/oidc': json(200, { enabled: false }) }));
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
-    await userEvent.click(screen.getByRole('link', { name: 'Your account' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toHaveFocus();
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
+    await userEvent.click(screen.getByRole('link', { name: 'Account settings' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toHaveFocus();
     expect(window.location.pathname).toBe('/account');
 
     const { panel } = await openPanel();
     await householdsReady(panel);
     await userEvent.click(within(panel).getByRole('button', { name: 'Chalupa' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toHaveFocus();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -216,7 +216,7 @@ describe('household switcher', () => {
       },
     }));
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
     await waitFor(() => expect(householdReads).toBe(2));
@@ -247,20 +247,20 @@ describe('household switcher', () => {
       'PATCH /api/v1/session': async () => { await gate; return json(200, { ...session(), defaultHouseholdId: OTHER_ID }); },
     }));
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     const { panel } = await openPanel();
     await householdsReady(panel);
 
     await userEvent.click(within(panel).getByRole('button', { name: 'Chalupa' }));
-    await userEvent.click(screen.getByRole('link', { name: 'Your account' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    await userEvent.click(screen.getByRole('link', { name: 'Account settings' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'PATCH')).toHaveLength(1);
 
     release();
 
     // The menu that asked was replaced on the way, yet the household the server stored is adopted, not dropped.
     expect(await screen.findByRole('button', { name: 'Household: Chalupa' })).toBeVisible();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toHaveFocus();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -278,14 +278,14 @@ describe('household switcher', () => {
       },
     }));
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     const first = await openPanel();
     await householdsReady(first.panel);
     expect(reads).toBe(1);
     await userEvent.keyboard('{Escape}');
 
-    await userEvent.click(screen.getByRole('link', { name: 'Your account' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    await userEvent.click(screen.getByRole('link', { name: 'Account settings' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     const { panel } = await openPanel();
 
     // The list belongs to the account, not to the screen: the same households are on screen straight away while
@@ -368,7 +368,7 @@ describe('household switcher', () => {
     release();
 
     expect(await within(panel).findByRole('alert'))
-      .toHaveTextContent('Couldn’t move to that household. Try again in a moment.');
+      .toHaveTextContent('Couldn’t switch households. Try again in a moment.');
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(trigger).toHaveAccessibleName('Household: Veselí');
     expect(window.location.pathname).toBe('/');
@@ -396,7 +396,7 @@ describe('household switcher', () => {
   it('signs out when opening the panel is refused as signed out', async () => {
     installFakeServer(appRoutes({ 'GET /api/v1/households': problem(401) }));
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await userEvent.click(screen.getByRole('button', { name: 'Household: Veselí' }));
 
     expect(await screen.findByText('You were signed out. Sign in again to continue. Saved changes are kept.')).toBeVisible();

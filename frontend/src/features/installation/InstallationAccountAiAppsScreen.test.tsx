@@ -44,7 +44,7 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = pagePa
 const radio = (group: string, name: string) =>
   within(screen.getByRole('group', { name: group })).getByRole('radio', { name });
 const useGroup = 'AI apps for this account';
-const maxGroup = 'The most apps may do';
+const maxGroup = 'Maximum permissions';
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
 const saves = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'PUT' && request.path === policyPath);
@@ -70,7 +70,7 @@ describe('one account’s AI apps', () => {
     expect(await screen.findByRole('radio', { name: 'Allowed' })).toBeChecked();
 
     expect(screen.getByRole('heading', { level: 1, name: 'AI apps for this account' })).toBeVisible();
-    expect(screen.getByRole('heading', { level: 2, name: 'What apps can do now' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Current permissions' })).toBeVisible();
     expect(nowText()).toHaveTextContent('Read only.');
     expect(ownText()).toHaveTextContent('They allow read only.');
     expect(radio(maxGroup, 'Read')).toBeChecked();
@@ -85,22 +85,22 @@ describe('one account’s AI apps', () => {
     expect(screen.getByText(/paused, not disconnected/).closest('label')?.querySelector('input')).toBe(radio(useGroup, 'Not allowed'));
     expect(within(screen.getByRole('navigation', { name: 'Admin center sections' })).getByRole('link', { name: 'Accounts' }))
       .toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('main')).not.toHaveTextContent(/tendo:|scope|polic|MCP|override/i);
+    expect(screen.getByRole('main')).not.toHaveTextContent(/tendo:|scope|polic|MCP/i);
   });
 
   it('says the account follows the installation when nothing is set for it', async () => {
     renderAt({ [readPath]: answer(policy(), 1) });
     expect(await screen.findByRole('radio', { name: 'Allowed' })).not.toBeChecked();
-    expect(radio(useGroup, 'Same as other accounts')).toBeChecked();
-    expect(radio(useGroup, 'Same as other accounts')).toHaveAccessibleDescription('Follows “Let accounts use AI apps” in AI apps.');
-    expect(radio(maxGroup, 'Same as other accounts')).toBeChecked();
+    expect(radio(useGroup, 'Use account defaults')).toBeChecked();
+    expect(radio(useGroup, 'Use account defaults')).toHaveAccessibleDescription('Uses the “Allow accounts to use AI apps” setting in AI apps.');
+    expect(radio(maxGroup, 'Use account defaults')).toBeChecked();
     expect(nowText()).toHaveTextContent('Read and change.');
     expect(ownText()).toHaveTextContent('They allow read and change.');
   });
 
   it('says plainly when apps can do nothing now, and when the person turned them off', async () => {
     renderAt({ [readPath]: answer(policy({ userEnabled: false, effectiveScopes: [] }), 1) });
-    expect(await screen.findByText('Nothing. Apps can’t work with Tendo for this account right now.')).toBeVisible();
+    expect(await screen.findByText('AI apps currently have no access to Tendo for this account.')).toBeVisible();
     expect(ownText()).toHaveTextContent('They turned AI apps off for their account.');
   });
 
@@ -116,7 +116,7 @@ describe('one account’s AI apps', () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     renderAt({ [readPath]: () => pending });
-    const label = await screen.findByText('Loading this account’s AI apps…');
+    const label = await screen.findByText('Loading AI app settings for this account…');
     expect(label).toHaveAttribute('role', 'status');
     await act(async () => { release(answer(policy(), 1)); await pending; });
     expect(await screen.findByRole('radio', { name: 'Allowed' })).toBeVisible();
@@ -133,18 +133,18 @@ describe('one account’s AI apps', () => {
     expect(saves(fake)).toHaveLength(0);
     await userEvent.click(saveButton());
 
-    expect(await screen.findByText('This account’s AI apps were saved.')).toBeVisible();
+    expect(await screen.findByText('AI app settings saved for this account.')).toBeVisible();
     expect(saves(fake)).toHaveLength(1);
     const [request] = saves(fake);
     expect(request.headers.get('If-Match')).toBe('"7"');
     expect(JSON.parse(request.body)).toEqual({ enabled: false, maxScopes: ['tendo:read'] });
-    // What apps may do now is the server's answer, never worked out on screen.
-    expect(nowText()).toHaveTextContent('Nothing.');
+    // Maximum permissions now is the server's answer, never worked out on screen.
+    expect(nowText()).toHaveTextContent('AI apps currently have no access to Tendo for this account.');
     expect(radio(useGroup, 'Not allowed')).toBeChecked();
 
     // Back to the installation's settings: null for both, and the next save names the new version.
-    await userEvent.click(radio(useGroup, 'Same as other accounts'));
-    await userEvent.click(radio(maxGroup, 'Same as other accounts'));
+    await userEvent.click(radio(useGroup, 'Use account defaults'));
+    await userEvent.click(radio(maxGroup, 'Use account defaults'));
     await userEvent.click(saveButton());
     await waitFor(() => expect(saves(fake)).toHaveLength(2));
     expect(saves(fake)[1].headers.get('If-Match')).toBe('"8"');
@@ -172,7 +172,7 @@ describe('one account’s AI apps', () => {
     await waitFor(() => expect(saves(fake)).toHaveLength(1));
     expect(radio(useGroup, 'Allowed')).toBeDisabled();
     await act(async () => { release(answer(policy({ enabled: true }), 2)); });
-    expect(await screen.findByText('This account’s AI apps were saved.')).toBeVisible();
+    expect(await screen.findByText('AI app settings saved for this account.')).toBeVisible();
     expect(saves(fake)).toHaveLength(1);
   });
 
@@ -180,9 +180,9 @@ describe('one account’s AI apps', () => {
     renderAt({ [readPath]: answer(policy(), 1), [savePath]: (req: RecordedRequest) => answer(stored(req), 2) });
     await userEvent.click(await screen.findByRole('radio', { name: 'Allowed' }));
     await userEvent.click(saveButton());
-    expect(await screen.findByText('This account’s AI apps were saved.')).toBeVisible();
+    expect(await screen.findByText('AI app settings saved for this account.')).toBeVisible();
     await userEvent.click(radio(maxGroup, 'Read'));
-    expect(screen.queryByText('This account’s AI apps were saved.')).not.toBeInTheDocument();
+    expect(screen.queryByText('AI app settings saved for this account.')).not.toBeInTheDocument();
   });
 
   it('reads the account again when someone else changed it in between, and keeps nothing of the losing edit', async () => {
@@ -194,7 +194,7 @@ describe('one account’s AI apps', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Allowed' }));
     await userEvent.click(saveButton());
 
-    expect(await screen.findByText(/Someone else changed this account’s AI apps in the meantime/)).toBeVisible();
+    expect(await screen.findByText(/Someone else changed this account’s AI app settings/)).toBeVisible();
     expect(radio(useGroup, 'Not allowed')).toBeChecked();
     // The person's own change is what overtook the save here, and the facts follow it too.
     expect(ownText()).toHaveTextContent('They turned AI apps off for their account.');
@@ -214,7 +214,7 @@ describe('one account’s AI apps', () => {
     });
     await userEvent.click(await screen.findByRole('radio', { name: 'Allowed' }));
     await userEvent.click(saveButton());
-    expect(await screen.findByText('This account’s AI apps were saved.')).toBeVisible();
+    expect(await screen.findByText('AI app settings saved for this account.')).toBeVisible();
     await userEvent.click(radio(useGroup, 'Not allowed'));
     await userEvent.click(saveButton());
     await waitFor(() => expect(saves(fake)).toHaveLength(2));
@@ -230,10 +230,10 @@ describe('one account’s AI apps', () => {
     await userEvent.click(saveButton());
     expect(await screen.findByText('That choice couldn’t be saved. Choose another one.')).toBeVisible();
     // The default was chosen, so the reader lands on it, where the message is said.
-    expect(radio(maxGroup, 'Same as other accounts')).toHaveFocus();
+    expect(radio(maxGroup, 'Use account defaults')).toHaveFocus();
     expect(screen.getByRole('group', { name: maxGroup })).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('group', { name: maxGroup })).toHaveAccessibleDescription(
-      'The person can allow less for their own account, never more. That choice couldn’t be saved. Choose another one.',
+      'The user can further restrict their own permissions, but cannot exceed this limit. That choice couldn’t be saved. Choose another one.',
     );
     await userEvent.click(radio(maxGroup, 'Read'));
     expect(screen.queryByText('That choice couldn’t be saved. Choose another one.')).not.toBeInTheDocument();
@@ -251,7 +251,7 @@ describe('one account’s AI apps', () => {
     expect(alert.closest('[role="alert"]')).not.toBeNull();
     expect(radio(useGroup, 'Not allowed')).toBeChecked();
     await userEvent.click(saveButton());
-    expect(await screen.findByText('This account’s AI apps were saved.')).toBeVisible();
+    expect(await screen.findByText('AI app settings saved for this account.')).toBeVisible();
   });
 
   it.each([
@@ -262,7 +262,7 @@ describe('one account’s AI apps', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Allowed' }));
     await userEvent.click(saveButton());
     expect(await screen.findByText('The settings couldn’t be saved, and nothing was changed.')).toBeVisible();
-    expect(screen.queryByText('Only an installation administrator can see this.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Installation administrator access required')).not.toBeInTheDocument();
   });
 
   it('says the account is gone when the address names one that does not exist, without a retry', async () => {
@@ -286,14 +286,14 @@ describe('one account’s AI apps', () => {
     const fake = renderAt({ [readPath]: answer(policy(), 1), [savePath]: problem(403, 'instance_admin_required') });
     await userEvent.click(await screen.findByRole('radio', { name: 'Allowed' }));
     await userEvent.click(saveButton());
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
     await waitFor(() => expect(heading).toHaveFocus());
     await waitFor(() => expect(fake.requests.filter((request) => request.path === '/api/v1/session').length).toBeGreaterThanOrEqual(2));
   });
 
   it('shows the calm refusal on arrival without moving focus', async () => {
     renderAt({ [readPath]: problem(403, 'instance_admin_required') });
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
     expect(heading).not.toHaveFocus();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
@@ -301,20 +301,20 @@ describe('one account’s AI apps', () => {
   it('offers a retry when the account cannot be read, and none for a read refused for another reason', async () => {
     let attempt = 0;
     renderAt({ [readPath]: () => (++attempt === 1 ? problem(503, 'unavailable') : answer(policy(), 1)) });
-    expect(await screen.findByText('This account’s AI apps couldn’t be loaded. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t load AI app settings for this account. Try again in a moment.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('radio', { name: 'Allowed' })).toBeVisible();
   });
 
   it('says a read refused for another reason plainly, without a retry', async () => {
     renderAt({ [readPath]: problem(403) });
-    expect(await screen.findByText('This account’s AI apps couldn’t be loaded.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t load AI app settings for this account.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   it('treats a read without its version as unusable rather than saving blind', async () => {
     renderAt({ [readPath]: json(200, policy()) });
-    expect(await screen.findByText('This account’s AI apps couldn’t be loaded. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t load AI app settings for this account. Try again in a moment.')).toBeVisible();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 
@@ -360,7 +360,7 @@ describe('one account’s AI apps', () => {
       'GET /api/v1/admin/accounts': json(200, { items: [], nextCursor: null }),
       'GET /api/v1/admin/mcp-policy-events': json(200, { items: [], nextCursor: null }),
     }, '/admin/ai-apps');
-    const pointer = await screen.findByText(/To set one account differently/);
+    const pointer = await screen.findByText(/To change settings for a specific account/);
     expect(pointer).toBeVisible();
     const link = within(pointer).getByRole('link', { name: 'Accounts' });
     expect(link).toHaveAttribute('href', '/admin/accounts');
@@ -371,7 +371,7 @@ describe('one account’s AI apps', () => {
 
   it('offers no Admin center sections without the installation grant', async () => {
     renderAt({ [readPath]: problem(403, 'instance_admin_required') }, pagePath, session());
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });
 

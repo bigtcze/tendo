@@ -85,7 +85,7 @@ describe('signed-out consent entry', () => {
     await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'correct-horse-battery');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -98,7 +98,7 @@ describe('signed-out consent entry', () => {
     await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'correct-horse-battery');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(window.location.pathname).toBe('/');
     expect(readConnectEntry()).toBeNull();
   });
@@ -198,7 +198,7 @@ describe('abandoned consent flags', () => {
       ...householdData,
     }));
     renderApp();
-    await userEvent.type(await screen.findByLabelText('Login'), 'anna');
+    await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'correct-horse-battery');
     await userEvent.click(screen.getByRole('button', { name: en['invite.create'] }));
     await waitFor(() => expect(screen.queryByRole('button', { name: en['invite.create'] })).toBeNull());
@@ -249,7 +249,7 @@ describe('boot return to the consent screen', () => {
 
     window.history.replaceState(null, '', '/');
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(window.location.pathname).toBe('/');
   });
 

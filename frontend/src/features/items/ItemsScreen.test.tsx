@@ -39,7 +39,7 @@ function appWithLocale(setterRef: LocaleSetterRef) {
 }
 function requestsOf(requests: RecordedRequest[], method: string, path: string) { return requests.filter((request) => request.method === method && request.path === path); }
 async function openForm() {
-  await screen.findByRole('heading', { name: 'Overview' });
+  await screen.findByRole('heading', { name: 'Home' });
   await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
   return screen.findByRole('form', { name: 'Add an item' });
 }
@@ -354,7 +354,7 @@ describe('item creation', () => {
       [memberList]: memberPage(),
     });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     const form = await screen.findByRole('form', { name: 'Add an item' });
     expect(within(form).getByRole('option', { name: 'Anna' })).toBeVisible();
@@ -367,7 +367,7 @@ describe('item creation', () => {
       return request.query.get('cursor') === 'subject-cursor' ? json(200, { items: [second], nextCursor: null }) : json(200, { items: [subject], nextCursor: 'subject-cursor' });
     }, [memberList]: memberPage() });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await screen.findByRole('button', { name: 'Add item' });
     expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Add item' }));
@@ -408,7 +408,7 @@ describe('item creation', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(calls).toBe(3));
     await act(async () => resolveSecond(json(200, { items: [ownerMember, secondMember], nextCursor: null })));
-    await waitFor(() => expect(screen.getByLabelText("Who's looking after it")).toBeVisible());
+    await waitFor(() => expect(screen.getByLabelText('Assigned to')).toBeVisible());
     await act(async () => resolveFirst(json(200, { items: [ownerMember], nextCursor: null })));
     expect(screen.getByRole('option', { name: 'petr' })).toBeInTheDocument();
   });
@@ -488,7 +488,7 @@ describe('item creation', () => {
     const pending = new Promise<Response>((resolve) => { release = resolve; });
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: () => ++calls === 1 ? pending : json(200, { items: [subject], nextCursor: null }), [memberList]: memberPage() });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await screen.findByRole('button', { name: 'Add item' });
     await userEvent.click(screen.getByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(1));
@@ -572,12 +572,12 @@ describe('item creation', () => {
     let calls = 0;
     installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: subjectPages, [memberList]: () => ++calls === 1 ? memberPage() : pending });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     const form = await screen.findByRole('form', { name: 'Add an item' });
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     await act(async () => resolveMembers(json(401)));
-    expect(screen.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Welcome back' })).not.toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Add an item' })).not.toBeInTheDocument();
   });
@@ -587,7 +587,7 @@ describe('item creation', () => {
     app();
     const form = await openForm();
     await userEvent.type(within(form).getByLabelText('What needs doing?'), 'Call dentist');
-    await userEvent.selectOptions(within(form).getByLabelText("Who's looking after it"), 'u-2');
+    await userEvent.selectOptions(within(form).getByLabelText('Assigned to'), 'u-2');
     await userEvent.click(within(form).getByRole('button', { name: 'Add item' }));
     await screen.findByText('“Call dentist” was added.');
     expect(JSON.parse(requestsOf(fake.requests, 'POST', `${base}/items`)[0]!.body)).toEqual({ title: 'Call dentist', subjectId: 's-1', recurrence: null, responsibleUserId: 'u-2' });
@@ -597,7 +597,7 @@ describe('item creation', () => {
     installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: subjectPages, [memberList]: memberPage([ownerMember]) });
     app();
     const form = await openForm();
-    expect(within(form).queryByLabelText("Who's looking after it")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText('Assigned to')).not.toBeInTheDocument();
   });
 
   it.each([{ fluid: false, mode: 'fixed' }, { fluid: true, mode: 'after_completion' }])('creates repeat mode $mode with chosen interval', async ({ fluid, mode }) => {
@@ -608,13 +608,13 @@ describe('item creation', () => {
     await userEvent.click(within(form).getByRole('switch', { name: 'Repeat' }));
     expect(within(form).getByRole('spinbutton', { name: 'Repeat every' })).toBeVisible();
     expect(within(form).getByRole('switch', { name: /count the next repeat/i })).not.toBeChecked();
-    expect(within(form).getByText('Keeps the plan: the boiler check stays on its planned dates. If you finish late, the next one is the next planned date.')).toBeVisible();
+    expect(within(form).getByText('The boiler check follows its original schedule. If you finish late, the next check stays on the next scheduled date.')).toBeVisible();
     await userEvent.clear(within(form).getByRole('spinbutton'));
     await userEvent.type(within(form).getByRole('spinbutton'), '3');
     await userEvent.selectOptions(within(form).getByRole('combobox', { name: 'Repeat interval' }), 'month');
     if (fluid) {
       await userEvent.click(within(form).getByRole('switch', { name: /count the next repeat/i }));
-      expect(within(form).getByText('Counts from when you finish: the next boiler check is 3 months after the day you finish it.')).toBeVisible();
+      expect(within(form).getByText('The next boiler check is scheduled 3 months after you complete this one.')).toBeVisible();
     }
     await userEvent.click(within(form).getByRole('button', { name: 'Add item' }));
     await screen.findByText('“Check smoke alarm” was added.');
@@ -637,7 +637,7 @@ describe('item creation', () => {
       [`POST ${base}/items`]: (request) => { const saved = { ...created, title: JSON.parse(request.body).title }; source.push(saved); return json(201, saved); },
     });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await screen.findByRole('button', { name: 'Add item' });
     expect(requestsOf(fake.requests, 'GET', `${base}/subjects`)).toHaveLength(0);
     const form = await openForm();
@@ -729,7 +729,7 @@ describe('item creation', () => {
   it('distinguishes no subjects from a retryable subjects error', async () => {
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: json(200, { items: [], nextCursor: null }) });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     expect(await screen.findByText('Add a person or thing before adding an item.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'People and things' })).toBeVisible();
@@ -739,7 +739,7 @@ describe('item creation', () => {
     cleanup();
     const failed = installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: json(503) });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await userEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     expect(await screen.findByText('People and things could not be loaded. Try again.')).toBeVisible();
     expect(screen.queryByText('Add a person or thing before adding an item.')).not.toBeInTheDocument();
@@ -771,7 +771,7 @@ describe('Home items', () => {
   it('avoids catalogue requests without rows and batch-loads only unique row subjects across groups', async () => {
     const noRows = installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: subjects });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     expect(requestsOf(noRows.requests, 'GET', `${base}/subjects`)).toHaveLength(0);
     cleanup();
 
@@ -806,7 +806,7 @@ describe('Home items', () => {
     }
     expect(within(group).getAllByRole('listitem')).toHaveLength(100);
     expect(within(group).queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
-    const link = within(group).getByRole('link', { name: 'See all 130 in All items' });
+    const link = within(group).getByRole('link', { name: 'View all 130 items' });
     expect(link).toHaveAttribute('href', '/items?status=upcoming');
     expect(link).toHaveAttribute('data-group-all', 'upcoming');
     await waitFor(() => expect(link).toHaveFocus());
@@ -844,7 +844,7 @@ describe('Home items', () => {
       await userEvent.click(within(section).getByRole('button', { name: /Show more/ }));
     }
     expect(within(section).getAllByRole('listitem')).toHaveLength(100);
-    const link = within(section).getByRole('link', { name: 'See all in All items' });
+    const link = within(section).getByRole('link', { name: 'View all items' });
     expect(link).toHaveAttribute('href', '/items?status=upcoming');
     expect(requestsOf(fake.requests, 'GET', `${base}/items`).filter((request) => request.query.get('attention') === 'upcoming')).toHaveLength(5);
     // A refresh that fails keeps the rendered rows, so it must keep the overflow evidence and the link too.
@@ -853,7 +853,7 @@ describe('Home items', () => {
     await screen.findByText('This couldn’t be loaded. Try again in a moment.');
     const refreshed = within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Coming up 100 items' }).closest('section')!;
     expect(within(refreshed).getAllByRole('listitem')).toHaveLength(100);
-    expect(within(refreshed).getByRole('link', { name: 'See all in All items' })).toHaveAttribute('href', '/items?status=upcoming');
+    expect(within(refreshed).getByRole('link', { name: 'View all items' })).toHaveAttribute('href', '/items?status=upcoming');
   });
 
   it('renders the see-all group label in Czech after an in-place locale change', async () => {
@@ -953,13 +953,13 @@ describe('Home items', () => {
     app();
     const needs = await screen.findByRole('link', { name: 'Open item Needs date' });
     const needsRow = needs.closest('li')!;
-    await waitFor(() => expect(needsRow).toHaveTextContent('Looked after by you'));
+    await waitFor(() => expect(needsRow).toHaveTextContent('Assigned to you'));
     // The group heading already says "Needs attention", so the row names only the date, since when.
     expect(needsRow).toHaveTextContent('Since Dec 3');
     expect(needsRow).not.toHaveTextContent('Last done');
-    expect(needsRow).toHaveTextContent('Looked after by you');
+    expect(needsRow).toHaveTextContent('Assigned to you');
     const progressRow = screen.getByText('In progress date').closest('li')!;
-    await waitFor(() => expect(progressRow).toHaveTextContent('Looked after by petr'));
+    await waitFor(() => expect(progressRow).toHaveTextContent('Assigned to petr'));
     // Every other group names the same date form: the bare date, marked by the calendar icon, never "due".
     expect(progressRow).toHaveTextContent('Mar 4');
     expect(progressRow).not.toHaveTextContent('Attention date');
@@ -998,14 +998,14 @@ describe('Home items', () => {
     expect(fluidRow.textContent).not.toMatch(/3 months|3 měsíce|counted from|od dokončení/);
   });
 
-  it('names the screen Overview without repeating the household in the window title', async () => {
+  it('names the screen Home without repeating the household in the window title', async () => {
     installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: subjectPages, [memberList]: memberPage() });
     app();
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Home' });
     // The household name lives in the top bar selector, so the headline carries no decorative period.
-    expect(heading.textContent).toBe('Overview');
+    expect(heading.textContent).toBe('Home');
     // Every screen follows the same "<screen> — Tendo" title; the household selector carries the household.
-    expect(document.title).toBe('Overview — Tendo');
+    expect(document.title).toBe('Home — Tendo');
     expect(await screen.findByRole('button', { name: 'Add item' })).toBeVisible();
   });
 
@@ -1062,7 +1062,7 @@ describe('Home items', () => {
     const flea = (await screen.findByText('Flea treatment')).closest('li')!;
     expect(within(flea).getByRole('img', { name: 'Repeats' })).toBeVisible();
     expect(flea).not.toHaveTextContent('counted from');
-    expect(flea).not.toHaveTextContent('Looked after by');
+    expect(flea).not.toHaveTextContent('Assigned to');
   });
 
   it('keeps the date, responsibility and repeat glyph as separate facts, and leaves last done to the item detail', async () => {
@@ -1077,13 +1077,13 @@ describe('Home items', () => {
     installFakeServer({ ...routes, ...itemRoutes(base, entries), [subjectList]: subjectPages, [memberList]: memberPage() });
     app();
     await screen.findByText('Facts needs');
-    await waitFor(() => expect(screen.getByText('Facts needs').closest('li')).toHaveTextContent('Looked after by petr'));
+    await waitFor(() => expect(screen.getByText('Facts needs').closest('li')).toHaveTextContent('Assigned to petr'));
     for (const title of ['Facts needs', 'Facts progress', 'Facts waiting', 'Facts paused', 'Facts upcoming']) {
       const row = screen.getByText(title).closest('li')!;
       expect(row).not.toHaveTextContent('Last done');
       expect(row).not.toHaveTextContent('stays on the planned dates');
       expect(within(row).getByRole('img', { name: 'Repeats' })).toBeVisible();
-      expect(row).toHaveTextContent('Looked after by petr');
+      expect(row).toHaveTextContent('Assigned to petr');
       // Only an open needs-attention row reads "Since" for a date more than six days back. The other groups keep the
       // bare date, so a paused or waiting row never claims it has been paused or waiting since that day.
       if (title === 'Facts needs') expect(row).toHaveTextContent('Since Jan 2');
@@ -1102,7 +1102,7 @@ describe('Home items', () => {
     app();
     await screen.findByText('Once needs');
     const needs = screen.getByText('Once needs').closest('li')!;
-    await waitFor(() => expect(needs).toHaveTextContent('Looked after by petr'));
+    await waitFor(() => expect(needs).toHaveTextContent('Assigned to petr'));
     // One element per fact, and one wording per fact: nothing is rendered twice for a second width.
     expect([...needs.querySelectorAll('[data-item-fact]')].map((fact) => fact.getAttribute('data-item-fact')))
       .toEqual(['attention']);
@@ -1116,10 +1116,10 @@ describe('Home items', () => {
     // The group heading says "Needs attention"; the row must not say it again.
     expect(needs).not.toHaveTextContent('Needs attention since');
     const progress = screen.getByText('Once progress').closest('li')!;
-    await waitFor(() => expect(progress).toHaveTextContent('Looked after by petr'));
+    await waitFor(() => expect(progress).toHaveTextContent('Assigned to petr'));
     const text = progress.textContent!.replaceAll('\u00a0', ' ');
     expect(text.indexOf('Since Jan 2')).toBeLessThan(text.indexOf('Anna'));
-    expect(text.indexOf('Anna')).toBeLessThan(text.indexOf('Looked after by petr'));
+    expect(text.indexOf('Anna')).toBeLessThan(text.indexOf('Assigned to petr'));
     expect(text).not.toContain('Last done');
     // One Done control, and no fact is copied into the row a second time.
     expect(within(needs).getAllByRole('button', { name: 'Done: Once needs' })).toHaveLength(1);
@@ -1132,12 +1132,12 @@ describe('Home items', () => {
     installFakeServer({ ...routes, ...itemRoutes(base, [entry]), [subjectList]: subjectPages, [memberList]: memberPage() });
     app();
     const row = (await screen.findByText('Space needs')).closest('li')!;
-    await waitFor(() => expect(row).toHaveTextContent('Looked after by petr'));
+    await waitFor(() => expect(row).toHaveTextContent('Assigned to petr'));
     // The text a user copies or a screen reader reads: real word boundaries between the facts, in reading order.
     // The dots are decorative separators, so the boundary that matters is the space between one fact and the next.
     const meta = row.querySelector('[data-item-meta]')!;
     const text = meta.textContent!.replaceAll('\u00a0', ' ').replaceAll('·', '');
-    expect(text.replace(/\s+/g, ' ').trim()).toBe('Since Jan 2 Anna Looked after by petr');
+    expect(text.replace(/\s+/g, ' ').trim()).toBe('Since Jan 2 Anna Assigned to petr');
     expect(text).not.toMatch(/\S(Since|Anna|Looked)/);
     // The line stays flex for wrapping, so the space lives inside each unit after its content, where flex keeps it.
     expect(meta.className).toContain('flex');
@@ -1351,7 +1351,7 @@ describe('Home items', () => {
     let memberCalls = 0;
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: subjects, [memberList]: () => ++memberCalls === 1 ? deferred : memberPage(), 'GET /api/v1/auth/setup': json(200, { required: false }) });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     await userEvent.click(screen.getByRole('link', { name: 'People and things' }));
     await screen.findByRole('heading', { name: 'People and things' });
     await act(async () => { release(json(401)); });
@@ -1436,7 +1436,7 @@ describe('Home items', () => {
     app();
     const done = await screen.findByRole('button', { name: /Done:/ });
     await userEvent.click(done);
-    const completionNotice = (await screen.findByText('That didn’t work. Try again in a moment.')).closest<HTMLElement>('[role="status"]')!;
+    const completionNotice = (await screen.findByText('Couldn’t complete the action. Try again.')).closest<HTMLElement>('[role="status"]')!;
     expect(within(completionNotice).getByRole('button', { name: 'Try again' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: /Done:/ }));
     await screen.findByText('“Renew passport” is done.');
@@ -1537,7 +1537,7 @@ describe('Home items', () => {
     app();
     await userEvent.click(await screen.findByRole('button', { name: /Done:/ }));
     const key = requestsOf(fake.requests, 'POST', donePath)[0]!.headers.get('Idempotency-Key');
-    await screen.findByText('That didn’t work. Try again in a moment.');
+    await screen.findByText('Couldn’t complete the action. Try again.');
     await userEvent.click(screen.getByRole('link', { name: 'People and things' }));
     await screen.findByRole('heading', { name: 'People and things' });
     await userEvent.click(screen.getByRole('link', { name: /^Home$/ }));
@@ -1947,7 +1947,7 @@ describe('Home items', () => {
     });
     app();
     await userEvent.click(await screen.findByRole('button', { name: /Done:/ }));
-    expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t complete the action. Try again.')).toBeVisible();
     expect(requestsOf(fake.requests, 'POST', donePath)[0]!.headers.get('If-Match')).toBe('"7"');
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/Next time: Jan 1, 2027/)).toBeVisible();
@@ -1990,7 +1990,7 @@ describe('Home items', () => {
     expect(patch.headers.get('If-Match')).toBe('"10"');
   });
 
-  it.each([{ status: 412, message: 'That changed just now.' }, { status: 409, message: 'This item is already done. The list is up to date.' }])('shows a calm $status completion notice and refreshes', async ({ status, message }) => {
+  it.each([{ status: 412, message: 'This item changed. The list has been refreshed.' }, { status: 409, message: 'This item is already complete. The list has been refreshed.' }])('shows a calm $status completion notice and refreshes', async ({ status, message }) => {
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: (request) => request.query.get('archived') === 'true' ? json(200, { items: [], nextCursor: null }) : subjects, [`GET ${base}/items/i-1`]: json(200, item(), { ETag: '"3"' }), [`POST ${donePath}`]: status === 409 ? json(409, { type: 'about:blank', title: 'Conflict', status: 409, code: 'item_done' }) : json(status), 'GET /api/v1/auth/setup': json(200, { required: false }) });
     app();
     await userEvent.click(await screen.findByRole('button', { name: /Done:/ }));
@@ -2003,7 +2003,7 @@ describe('Home items', () => {
     installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: subjects, [`GET ${base}/items/i-1`]: json(404) });
     app();
     await userEvent.click(await screen.findByRole('button', { name: /Done:/ }));
-    await screen.findByText('That item is gone. The list is up to date.');
+    await screen.findByText('This item no longer exists. The list has been refreshed.');
     expect(sessionStorage.getItem(`tendo.pendingCompletion:${session().userId}:${HOUSEHOLD_ID}:i-1`)).toBeNull();
   });
 
@@ -2103,7 +2103,7 @@ describe('Home items', () => {
     const undoButton = await screen.findByRole('button', { name: 'Undo' });
     const summaryReads = requestsOf(fake.requests, 'GET', `${base}/items/summary`).length;
     await userEvent.click(undoButton);
-    expect(await screen.findByText('That item is gone. The list is up to date.')).toBeVisible();
+    expect(await screen.findByText('This item no longer exists. The list has been refreshed.')).toBeVisible();
     expect(requestsOf(fake.requests, 'GET', `${base}/items/summary`).length).toBeGreaterThan(summaryReads);
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
@@ -2137,7 +2137,7 @@ describe('Home items', () => {
   it('maps a notes 422 to the expanded, focused accessible notes field', async () => {
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: subjectPages, [memberList]: memberPage(), [`POST ${base}/items`]: json(422, { type: 'about:blank', title: 'Validation Failed', status: 422, field: 'notes', code: 'invalid_characters' }) });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     const form = await openForm();
     await userEvent.type(within(form).getByLabelText('What needs doing?'), 'A note');
     await userEvent.click(within(form).getByRole('button', { name: 'Add notes (optional)' }));
@@ -2183,7 +2183,7 @@ describe('Home items', () => {
     await userEvent.click(disclosure);
     const previousDate = within(form).getByLabelText('Last completed on');
     expect(previousDate).toHaveValue('');
-    expect(within(form).getByText("Only enter a date you know. We'll use it to set the first attention date.")).toBeVisible();
+    expect(within(form).getByText("Enter the actual completion date. Tendo uses it to calculate the first attention date.")).toBeVisible();
     await userEvent.clear(previousDate);
     await userEvent.type(previousDate, '2025-06-12');
     await userEvent.click(within(form).getByRole('button', { name: 'Add item' }));
@@ -2228,7 +2228,7 @@ describe('Home items', () => {
     app();
     const form = await openForm();
     await userEvent.type(within(form).getByLabelText('What needs doing?'), 'Renew passport');
-    if (attention) await userEvent.type(within(form).getByLabelText('When should this need attention?'), '2026-10-20');
+    if (attention) await userEvent.type(within(form).getByLabelText('When does this need attention?'), '2026-10-20');
     await userEvent.click(within(form).getByRole('switch', { name: 'Repeat' }));
     await userEvent.click(within(form).getByRole('button', { name: 'Add a previous completion' }));
     const previousDate = within(form).getByLabelText('Last completed on');
@@ -2238,11 +2238,11 @@ describe('Home items', () => {
     expect(previousDate).toHaveFocus();
     expect(previousDate).toHaveAttribute('aria-invalid', 'true');
     const [hintId, errorId] = previousDate.getAttribute('aria-describedby')!.split(' ');
-    expect(document.getElementById(hintId!)).toHaveTextContent("Only enter a date you know. We'll use it to set the first attention date.");
+    expect(document.getElementById(hintId!)).toHaveTextContent("Enter the actual completion date. Tendo uses it to calculate the first attention date.");
     expect(errorId).toBe(within(form).getByRole('alert').id);
-    expect(previousDate).toHaveAccessibleDescription(`Only enter a date you know. We'll use it to set the first attention date. ${message}`);
+    expect(previousDate).toHaveAccessibleDescription(`Enter the actual completion date. Tendo uses it to calculate the first attention date. ${message}`);
     expect(previousDate).toHaveValue('2025-06-12');
-    if (attention) expect(within(form).getByLabelText('When should this need attention?')).toHaveValue('2026-10-20');
+    if (attention) expect(within(form).getByLabelText('When does this need attention?')).toHaveValue('2026-10-20');
     const body = JSON.parse(requestsOf(fake.requests, 'POST', `${base}/items`)[0]!.body);
     expect(body).toHaveProperty('historicalCompletedOn', '2025-06-12');
     if (attention) expect(body).toHaveProperty('attentionOn', '2026-10-20');
@@ -2695,7 +2695,7 @@ describe('Home items', () => {
   it('creates an item and focuses Add after success', async () => {
     const fake = installFakeServer({ ...routes, ...itemRoutes(base, []), [subjectList]: subjectPages, [memberList]: memberPage(), [`POST ${base}/items`]: (request) => json(201, item({ title: JSON.parse(request.body).title })) });
     app();
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     const form = await openForm();
     await userEvent.type(within(form).getByLabelText('What needs doing?'), 'Call dentist');
     await userEvent.click(within(form).getByRole('button', { name: 'Add item' }));
@@ -2708,7 +2708,7 @@ describe('Home items', () => {
     installFakeServer({ ...routes, ...itemRoutes(base, [item()]), [subjectList]: subjectPages, [memberList]: memberPage() });
     app();
     const add = await screen.findByRole('button', { name: 'Add item' });
-    const heading = screen.getByRole('heading', { level: 1, name: 'Overview' });
+    const heading = screen.getByRole('heading', { level: 1, name: 'Home' });
     const main = screen.getByRole('main');
     expect(within(main).getAllByRole('button', { name: 'Add item' })).toHaveLength(1);
     // The one Add sits on the headline line; there is no second promo row offering the same form.

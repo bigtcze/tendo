@@ -95,14 +95,14 @@ test('n16b. keyboard only: People add/type/edit/archive/undo, Members invite/rev
   await expect(main.getByRole('button', { name: en['subjects.actions.label'].replace('{{name}}', renamedSubject), exact: true }), 'n16b save returns focus to the row').toBeFocused();
   expect((await activeSubjects()).items.find((subject) => subject.id === subjectId), 'n16b keyboard rename persisted').toMatchObject({ name: renamedSubject, type: 'home' });
 
-  // Members: Create invite link focuses the link; Revoke → Cancel restores focus; Revoke → Yes revokes.
+  // Members: Create invitation link focuses the link; Revoke → Cancel restores focus; Revoke → Yes revokes.
   const invitationsBefore = await invitationList();
   expect(invitationsBefore.nextCursor, 'n16b invitations fit on one API page').toBeNull();
   expect(invitationsBefore.items.length, 'n16b invitations fit on the first UI page').toBeLessThan(49);
   await page.goto('/members');
   await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
   await startFromTop();
-  await tabTo(main.getByRole('button', { name: en['members.invite.action'], exact: true }), 'Create invite link');
+  await tabTo(main.getByRole('button', { name: en['members.invite.action'], exact: true }), 'Create invitation link');
   await page.keyboard.press('Enter');
   const link = main.getByLabel(en['members.invite.link']);
   await expect(link, 'n16b new invite link takes focus').toBeFocused();

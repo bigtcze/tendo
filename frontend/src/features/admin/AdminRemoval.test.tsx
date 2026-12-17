@@ -118,9 +118,9 @@ describe('Members admin view: membership removal', () => {
     expect(dialog).toHaveTextContent('You keep your other households.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave household' }));
 
-    expect(await screen.findByText('You left Veselí. You’re not in a household now — join one with an invitation.')).toBeVisible();
+    expect(await screen.findByText('You left Veselí. Join another household with an invitation link.')).toBeVisible();
     expect(window.location.pathname).toBe('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' })).toBeVisible();
     // The shell decides where Home opens from a fresh session read, not from the household this screen booted with.
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/session')).toHaveLength(2);
     const removal = fake.requests.find((request) => request.method === 'DELETE' && request.path === `${base}/accounts/${anna.userId}`);
@@ -148,7 +148,7 @@ describe('Members admin view: membership removal', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
 
     expect(await screen.findByText('You left Veselí. Choose another household in the menu above.')).toBeVisible();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     // Home opens in the household the fresh session names, and that household is what the shell reads.
     await waitFor(() => expect(fake.requests.some((request) => request.path === otherBase)).toBe(true));
     expect(window.location.pathname).toBe('/');
@@ -158,9 +158,9 @@ describe('Members admin view: membership removal', () => {
 
   it.each([
     [404, 'not_found', 'That person is no longer a member of this household. The list has been refreshed.', true],
-    [412, 'precondition_failed', 'This account changed elsewhere. The list has been refreshed; check the current role and try again.', true],
+    [412, 'precondition_failed', 'This account was changed elsewhere. The list has been refreshed. Check the current role and try again.', true],
     [409, 'last_admin', 'A household needs at least one administrator. Make someone else an administrator first.', false],
-    [503, 'unavailable', 'That didn’t work. Try again in a moment.', false],
+    [503, 'unavailable', 'Couldn’t update the account. Try again.', false],
   ])('speaks the calm outcome for a %i removal refusal', async (status, code, message, reloads) => {
     let listCalls = 0;
     installFakeServer(adminMembersRoutes(household, [anna, petr], {

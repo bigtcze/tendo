@@ -30,15 +30,15 @@ describe('responsibilityText', () => {
   it('shows the line when a person subject is linked to a different member', () => {
     expect(responsibilityText({
       item: item(ANNA), subject: subject('person', 'user-someone-else'), members, membersLoaded: true, userId: USER, t: translate,
-    })).toBe('Looked after by anna_novak');
+    })).toBe('Assigned to anna_novak');
   });
 
   it('shows the line for an unlinked subject, and for a subject that is not a person', () => {
     expect(responsibilityText({
       item: item(ANNA), subject: subject('person', null), members, membersLoaded: true, userId: USER, t: translate,
-    })).toBe('Looked after by anna_novak');
+    })).toBe('Assigned to anna_novak');
     expect(responsibilityText({
       item: item(ANNA), subject: subject('vehicle', ANNA), members, membersLoaded: true, userId: USER, t: translate,
-    })).toBe('Looked after by anna_novak');
+    })).toBe('Assigned to anna_novak');
   });
 });

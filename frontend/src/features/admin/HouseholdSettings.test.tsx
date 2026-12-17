@@ -82,7 +82,7 @@ describe('household settings on the Members admin view', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save name' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('That name contains characters Tendo can’t store.');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The name contains unsupported characters. Use plain text.');
     expect(within(dialog).getByLabelText('Household name')).toHaveAttribute('aria-invalid', 'true');
     expect(within(dialog).getByLabelText('Household name')).toHaveValue(household.name);
   });
@@ -116,9 +116,9 @@ describe('household settings on the Members admin view', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete household' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: `Delete ${household.name}?` })).toBeVisible();
-    expect(dialog).toHaveTextContent('Deleting this household is permanent and can’t be undone.');
+    expect(dialog).toHaveTextContent('This permanently deletes the household');
     expect(dialog).toHaveTextContent('items, history, people and things, and invitations');
-    expect(dialog).toHaveTextContent('Accounts are not deleted.');
+    expect(dialog).toHaveTextContent('Members keep their accounts, sign-in methods and access to other households.');
     // Confirm first, then Cancel, in the shared action band; the confirm uses the danger look.
     const confirm = within(dialog).getByRole('button', { name: 'Delete household' });
     expect(confirm).toHaveAttribute('data-variant', 'danger');

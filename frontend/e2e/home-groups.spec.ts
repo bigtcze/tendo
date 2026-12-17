@@ -5,7 +5,7 @@ import { accountMenu, accountMenuName, accountSignOutName, expectNoOverlap, grou
 import { waitForSettledAnimations } from './motion';
 
 // n11: Home groups carry complete server counts in their headings and page each group on its own (Show more, then
-// See all in All items), a Done/Undo deep in a long group keeps scroll and focus clear of the notice, and the header
+// View all items), a Done/Undo deep in a long group keeps scroll and focus clear of the notice, and the header
 // panels stay inside the narrowest phones. This spec owns a runner-seeded household and owner
 // (scripts/e2e_db_fixtures.py); the test seeds its own 123 items through that owner's API session, so every count it
 // reads is exactly what it created.
@@ -172,7 +172,7 @@ test('n11. home groups use complete server counts and per-group pagination', asy
   }
   await expect(upcoming.getByRole('listitem')).toHaveCount(100);
   const seeAll = upcoming.locator('[data-group-all="upcoming"]');
-  await expect(seeAll).toHaveText(`See all ${counts.upcoming} in All items`);
+  await expect(seeAll).toHaveText(`View all ${counts.upcoming} items`);
   await expect(seeAll).toBeFocused();
   await seeAll.click();
   await expect(page).toHaveURL('/items?status=upcoming');

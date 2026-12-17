@@ -104,7 +104,7 @@ describe('one account’s connected apps', () => {
     await screen.findByText('Claude Code');
     await userEvent.click(disconnectFor('Claude Code'));
     const dialog = screen.getByRole('dialog', { name: 'Disconnect Claude Code?' });
-    expect(dialog).toHaveTextContent('Claude Code loses access to this account right away.');
+    expect(dialog).toHaveTextContent('Claude Code loses access to this account immediately.');
     expect(deletes(fake)).toHaveLength(0);
     await userEvent.click(within(dialog).getByRole('button', { name: en['connectedApps.dialog.confirm'] }));
 

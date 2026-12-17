@@ -37,7 +37,7 @@ function rows() {
 function logins() {
   return [...screen.getByRole('main').querySelectorAll('[data-install-login]')].map((node) => node.textContent);
 }
-const field = () => screen.getByLabelText('Login');
+const field = () => screen.getByLabelText('Username');
 const asks = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts');
 const sections = () => screen.getByRole('navigation', { name: 'Admin center sections' });
@@ -60,7 +60,7 @@ describe('installation account directory', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Admin center' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: 'Accounts' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'Accounts' })).toHaveTextContent(
-      'Every account in Tendo, including people who belong to no household. Search by login to find one.',
+      'View all Tendo accounts, including those without a household. Search by username.',
     );
 
     // No account deletes itself: the viewer's own row says so and carries no action at all.
@@ -125,7 +125,7 @@ describe('installation account directory', () => {
     await waitFor(() => expect(field()).toHaveAttribute('aria-invalid', 'true'));
     const describedBy = field().getAttribute('aria-describedby');
     expect(document.getElementById(describedBy!)).toHaveTextContent(
-      'That search can’t be used. Use plain text and 64 characters or fewer.',
+      'Enter plain text, up to 64 characters.',
     );
     await waitFor(() => expect(field()).toHaveFocus());
     expect(asks(fake)).toHaveLength(2);
@@ -143,7 +143,7 @@ describe('installation account directory', () => {
     await waitFor(() => expect(field()).toHaveAttribute('aria-invalid', 'true'));
     const describedBy = field().getAttribute('aria-describedby');
     expect(document.getElementById(describedBy!)).toHaveTextContent(
-      'That search can’t be used. Use plain text and 64 characters or fewer.',
+      'Enter plain text, up to 64 characters.',
     );
     // The field the reader has to fix takes the focus, and nothing offers a retry that could never work.
     await waitFor(() => expect(field()).toHaveFocus());
@@ -250,8 +250,8 @@ describe('installation account directory', () => {
       [`GET ${base}`]: json(200, memberHousehold),
       [directoryPath]: problem(403, 'instance_admin_required'),
     });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
-    expect(screen.getByRole('main')).toHaveTextContent('Ask whoever set up Tendo if you need access.');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(screen.getByRole('main')).toHaveTextContent('Ask your Tendo administrator if you need access.');
     expect(rows()).toHaveLength(0);
 
     // The stale grant is re-read once, and both the section switcher and the Admin center entry follow it.
@@ -266,7 +266,7 @@ describe('installation account directory', () => {
   it('does not mistake a request-origin refusal for the calm grant refusal', async () => {
     renderAt({ [directoryPath]: problem(403, 'forbidden_origin') });
     expect(await screen.findByText('Accounts couldn’t be loaded. Try again in a moment.')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Only an installation administrator can see this.' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Installation administrator access required' })).not.toBeInTheDocument();
   });
 
   it('returns to sign-in when the directory reports an ended session', async () => {
@@ -316,7 +316,7 @@ describe('account directory sections', () => {
       [directoryPath]: problem(403, 'instance_admin_required'),
       'GET /api/v1/session': json(200, session()),
     }, '/admin/accounts', session());
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });
 });
