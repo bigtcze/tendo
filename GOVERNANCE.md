@@ -32,6 +32,18 @@ The project aims to continue within a week if either maintainer becomes unavaila
 - The repository remains under a personal GitHub account. Owner-only settings and ownership transfer are outside the collaborator role. Access by the second maintainer to the security mailbox has not been confirmed. GitHub private vulnerability reporting remains available through the repository.
 - Self-hosted installations keep running without an external project service. The Apache-2.0 license permits a fork if the original repository or package becomes unavailable.
 
-## Future work
+## Roadmap – 2027
 
-GitHub issues are the sole source of planned changes and release scope. Maintain dependencies and toolchain, product quality and applicable OpenSSF criteria without creating a parallel roadmap. Deferred product boundaries remain in [the charter](.agents/CHARTER.md) and [product scope](.agents/PRODUCT_SCOPE.md). Changes require authorized scope, not a version label or a roadmap idea.
+Over the next 12 months, Tendo will focus on becoming a mature, dependable application for managing everyday household obligations.
+
+The main areas of development are:
+
+- Improving the user experience and existing household workflows.
+- Strengthening security, privacy and reliability.
+- Improving accessibility and localization.
+- Keeping installation, maintenance and upgrades simple for self-hosters.
+- Maintaining high engineering standards, performance and long-term maintainability.
+
+Tendo will remain a focused, self-hosted household management application without mandatory external services.
+
+Specific features, priorities and release scope are tracked through GitHub issues.
