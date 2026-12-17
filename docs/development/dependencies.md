@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-12-17 (i18next, react-i18next, i18next-cli and @tanstack/react-query rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row updated to CI binary 2026.12.8 2026-12-17; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; oauth2 row updated to v0.38.0 2026-12-16; @testing-library/jest-dom 8 migration notes added 2026-12-16; mise-action row updated to v5.6.1 2026-12-17; @redocly/cli row updated to 2.92.0 2026-12-17; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-12-17 (i18next, react-i18next, i18next-cli and @tanstack/react-query rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row updated to CI binary 2026.12.8 2026-12-17; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; oauth2 row updated to v0.38.0 2026-12-16; @testing-library/jest-dom 8 migration notes added 2026-12-16; mise-action row updated to v5.6.1 2026-12-17; @redocly/cli row updated to 2.92.0 2026-12-17; typescript-eslint row updated to 8.76.0 2026-12-17; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -71,7 +71,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 | `frontend`: `react-router` | 8.5.4 | MIT; declarative mode only (`BrowserRouter`, `Link`, `matchRoutes`, `useLocation`, `useNavigate`, `useNavigationType`), no data or framework routers |
 | `frontend`: `@fontsource-variable/inter` | 5.3.1 | Self-hosted Inter Variable (SIL OFL 1.1); bundled `woff2` under `/assets/` and `/fonts/INTER-OFL-LICENSE.txt`, no CDN; see [V4 design system](../design/v4-design-system.md) |
 | `frontend`: `typescript` | 6.0.3 | Held; see below |
-| `frontend`: `typescript-eslint` | 8.75.0 | |
+| `frontend`: `typescript-eslint` | 8.76.0 | |
 | `frontend`: `@axe-core/playwright` (+ `axe-core`) | 4.14.1 | MPL-2.0; test-only, runs WCAG scans in production E2E, not shipped in the bundle |
 
 ## Upgrading a pin
@@ -153,7 +153,7 @@ Procedure for every dependency PR (human, Renovate or self-opened). Scheduling a
 
 ## Held upgrades
 
-- **TypeScript 7.0.2**: `typescript-eslint` 8.75.0 declares a `typescript <6.1.0` peer range. TypeScript's documented side-by-side setup (TS 6 for tooling, TS 7 native compiler for type checking) is possible but adds a second compiler; revisit when `typescript-eslint` supports TS 7.
+- **TypeScript 7.0.2**: `typescript-eslint` 8.76.0 declares a `typescript <6.1.0` peer range. TypeScript's documented side-by-side setup (TS 6 for tooling, TS 7 native compiler for type checking) is possible but adds a second compiler; revisit when `typescript-eslint` supports TS 7.
 
 ## @testing-library/jest-dom 8 migration notes (7.0.1 → 8.0.0)
 
