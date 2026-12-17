@@ -21,7 +21,7 @@ This inventory distinguishes pull-request CI from the release-only qualification
 
 The Orca job runs in `debian:trixie` pinned by digest (see `release-qualification.yml`), matching the Debian 13 host family where the harness was first proven locally. The first attempt on GitHub-hosted Ubuntu 26.04 / Orca 50.3 (run 41172097678) failed at the native runner's 15-second Orca readiness wait, shorter than the session helper's 30 seconds (the log does not show whether Orca would have become ready later); both now share `TENDO_SR_READY_TIMEOUT_SECONDS` (default 30). The pinned Debian job passed end to end on the qualification branch (run 41183252613). The manifest records host, package and tool versions. Release publication remains blocked until the reusable job succeeds for the exact tag SHA; a passing branch run does not substitute for that.
 
-The release workflow also verifies the tag points to `main`, checks release notes and the successful `required` check on that commit, rejects existing releases and non-highest tags. Qualification is an additional dependency, not a replacement for any check.
+The release workflow also verifies the tag points to `main`, checks that the tag is annotated and carries meaningful release notes and the successful `required` check on that commit, rejects existing releases and non-highest tags. Qualification is an additional dependency, not a replacement for any check.
 
 ## Upgrade sources
 

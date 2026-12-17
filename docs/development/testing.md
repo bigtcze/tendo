@@ -156,7 +156,7 @@ The required workflow retains one stable branch-protection aggregate check named
 
 | Job | Commands and prerequisites |
 |---|---|
-| `backend` | Locked-contract checksum verification and upgrade-source policy tests (`scripts/test_upgrade_sources.py`, `scripts/upgrade-sources.py check`); Go 1.27.5 from `mise.lock`; actionlint over `.github/workflows`, which is the only pre-tag check of the tag-only release workflow; gofmt, `golangci-lint run ./...` (go vet, staticcheck, gosec, structure), unit race tests excluding four PostgreSQL adapters, and `go build ./...` |
+| `backend` | Locked-contract checksum verification, upgrade-source policy tests (`scripts/test_upgrade_sources.py`, `scripts/upgrade-sources.py check`) and offline release-notes tests (`scripts/test_release_notes.py`, covering `scripts/release-notes.py`, the release workflow's annotated-tag gate); Go 1.27.5 from `mise.lock`; actionlint over `.github/workflows`, which is the only pre-tag check of the tag-only release workflow; gofmt, `golangci-lint run ./...` (go vet, staticcheck, gosec, structure), unit race tests excluding four PostgreSQL adapters, and `go build ./...` |
 | `api` | Go 1.27.5, Node 26.13.0, API npm cache; `npm ci`, moderate audit, `npm run check` |
 | `frontend` | Node 26.13.0/frontend npm cache; `npm ci`, moderate audit, full `npm run check` (unit tests) |
 | `postgres` | PostgreSQL 19.0 service, native psql 19 and sqlc 1.31.1; `tendo` NOLOGIN role bootstrap, race-enabled integration suite and sqlc drift check |
