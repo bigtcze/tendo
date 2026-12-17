@@ -39,6 +39,18 @@ OpenSSF Best Practices asks that a project can keep going within a week if any o
 
 **Options that would close the gap:** giving a trusted second person write access to the repository and access to the `ghcr.io/bigtcze/tendo` package, which is enough to handle issues, accept changes and push release tags but not to change repository settings; a second owner through a GitHub organization; or a [GitHub account successor](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/maintaining-ownership-continuity-of-your-personal-accounts-repositories), which applies only after the account holder's death, goes through GitHub Support, and covers repositories but not the published image. Whether to use any of them is the maintainer's decision; none is a project requirement.
 
-## Future work
+## Roadmap – 2027
 
-GitHub issues are the sole source of planned changes and release scope. Maintain dependencies and toolchain, product quality and applicable OpenSSF criteria without creating a parallel roadmap. Deferred product boundaries remain in [the charter](.agents/CHARTER.md) and [product scope](.agents/PRODUCT_SCOPE.md). Changes require authorized scope, not a version label or a roadmap idea.
+Over the next 12 months, Tendo will focus on becoming a mature, dependable application for managing everyday household obligations.
+
+The main areas of development are:
+
+- Improving the user experience and existing household workflows.
+- Strengthening security, privacy and reliability.
+- Improving accessibility and localization.
+- Keeping installation, maintenance and upgrades simple for self-hosters.
+- Maintaining high engineering standards, performance and long-term maintainability.
+
+Tendo will remain a focused, self-hosted household management application without mandatory external services.
+
+Specific features, priorities and release scope are tracked through GitHub issues.
