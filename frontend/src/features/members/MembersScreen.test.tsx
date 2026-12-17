@@ -345,7 +345,7 @@ describe('members and invitations', () => {
     installFakeServer(defaults());
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Členové domácnosti' }));
     const main = screen.getByRole('main');
-    const action = await within(main).findByRole('button', { name: 'Vytvořit pozvánku' });
+    const action = await within(main).findByRole('button', { name: 'Vytvořit odkaz na pozvánku' });
     expect(action).toHaveClass('whitespace-normal', 'w-full');
   });
 

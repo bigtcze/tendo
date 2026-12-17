@@ -865,7 +865,7 @@ describe('Home items', () => {
     const main = screen.getByRole('main');
     for (const remaining of [76, 51, 26]) await userEvent.click(await within(main).findByRole('button', { name: `Show more (${remaining} remaining)` }));
     await act(async () => { setterRef.current?.('cs'); });
-    expect(await within(main).findByRole('link', { name: 'Všechny položky (101)' })).toHaveAttribute('href', '/items?status=upcoming');
+    expect(await within(main).findByRole('link', { name: 'Zobrazit všechny položky (101)' })).toHaveAttribute('href', '/items?status=upcoming');
   });
 
   it('Show more requests only newly visible subject IDs and locale changes reuse labels', async () => {
@@ -2824,6 +2824,6 @@ describe('Home items', () => {
     await userEvent.click(within(form).getByRole('switch', { name: 'Opakovat' }));
     await userEvent.click(within(form).getByRole('button', { name: 'Zadat poslední dokončení' }));
     expect(within(form).getByLabelText('Datum posledního dokončení')).toBeVisible();
-    expect(within(form).getByText('Datum zadejte pouze tehdy, pokud ho znáte. Podle něj se vypočítá první termín.')).toBeVisible();
+    expect(within(form).getByText('Zadejte skutečné datum dokončení. Tendo podle něj vypočítá, od kdy je potřeba položku znovu řešit.')).toBeVisible();
   });
 });
