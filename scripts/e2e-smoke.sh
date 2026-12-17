@@ -13,11 +13,11 @@ if [[ ! -x "$root/frontend/node_modules/.bin/playwright" ]]; then
 fi
 
 mode_count=0
-for mode in TENDO_README_SCREENSHOT TENDO_UX_AUDIT_DIR TENDO_SR_AUDIT_DIR TENDO_DESIGN_CAPTURE_DIR TENDO_VISUAL_MODE; do
+for mode in TENDO_UX_AUDIT_DIR TENDO_SR_AUDIT_DIR TENDO_DESIGN_CAPTURE_DIR TENDO_VISUAL_MODE; do
   [[ -n "${!mode:-}" ]] && ((mode_count+=1))
 done
 if (( mode_count > 1 )); then
-  printf 'TENDO_README_SCREENSHOT, TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
+  printf 'TENDO_UX_AUDIT_DIR, TENDO_SR_AUDIT_DIR, TENDO_DESIGN_CAPTURE_DIR and TENDO_VISUAL_MODE are mutually exclusive\n' >&2
   exit 1
 fi
 # Reject a bad group before the build; the runner validates it again (single source: its GROUPS).
@@ -37,15 +37,12 @@ tmp="$root/frontend/test-results/e2e-bin"
 mkdir -p "$tmp"
 (cd "$root/frontend" && npm run build)
 [[ -s "$root/backend/internal/platform/webui/dist/index.html" ]] || { printf 'frontend build did not produce embedded dist/index.html\n' >&2; exit 1; }
-find "$root/backend/internal/platform/webui/dist/assets" -type f -print -quit | grep -q . || { printf 'frontend build did not produce hashed embedded assets\n' >&2; exit 1; }
+[[ -n "$(find "$root/backend/internal/platform/webui/dist/assets" -type f -print -quit)" ]] || { printf 'frontend build did not produce hashed embedded assets\n' >&2; exit 1; }
 (cd "$root/backend" && go build -trimpath -o "$tmp/tendo" ./cmd/tendo && go build -trimpath -o "$tmp/oidc-provider" ./test/oidc-provider)
 [[ -s "$tmp/tendo" && -s "$tmp/oidc-provider" ]] || { printf 'native production binaries were not built\n' >&2; exit 1; }
 runner_args=(--root "$root" --app "$tmp/tendo" --provider "$tmp/oidc-provider")
-if [[ -n "${TENDO_README_SCREENSHOT:-}" ]]; then
-  screenshot_path=$(realpath -m -- "$TENDO_README_SCREENSHOT")
-  mkdir -p "$(dirname "$screenshot_path")"
-  runner_args+=(--screenshot "$screenshot_path")
-elif [[ -n "${TENDO_UX_AUDIT_DIR:-}" ]]; then
+visual_mode=""
+if [[ -n "${TENDO_UX_AUDIT_DIR:-}" ]]; then
   audit_path=$(realpath -m -- "$TENDO_UX_AUDIT_DIR")
   mkdir -p "$audit_path"
   runner_args+=(--audit-dir "$audit_path")
@@ -61,20 +58,25 @@ elif [[ -n "${TENDO_VISUAL_MODE:-}" ]]; then
   if [[ "${TENDO_VISUAL_MODE}" != 1 ]]; then printf 'TENDO_VISUAL_MODE must be 1\n' >&2; exit 1; fi
   if [[ "${TENDO_VISUAL_UPDATE:-0}" != 0 && "${TENDO_VISUAL_UPDATE}" != 1 ]]; then printf 'TENDO_VISUAL_UPDATE must be 0 or 1\n' >&2; exit 1; fi
   if [[ "${TENDO_VISUAL_UPDATE:-0}" == 1 && -n "${CI:-}" ]]; then printf 'visual snapshots are never updated in CI\n' >&2; exit 1; fi
-  runner_args+=(--visual)
+  visual_mode=1
 fi
 if [[ -n "${TENDO_E2E_GROUP:-}" ]]; then
   # CI runs one group per leg: exec keeps signals and exit status exactly as the single-run path always had.
   exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$TENDO_E2E_GROUP"
 fi
-if (( mode_count > 0 )); then
+if (( mode_count > 0 )) && [[ -z "$visual_mode" ]]; then
   exec python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}"
 fi
-# Default: every required group, each on its own PostgreSQL database, one after another. The first failure stops the
-# run; a signal stops the group in progress and no later group starts.
-python3 "$root/scripts/e2e-native-runner.py" --root "$root" --check-groups
-mapfile -t groups < <(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)
-(( ${#groups[@]} > 0 )) || { printf 'no required E2E groups listed\n' >&2; exit 1; }
+# Each step is one runner invocation on its own PostgreSQL database, one after another. The first failure stops the run;
+# a signal stops the step in progress and no later step starts. Steps are the required groups by default, or the
+# visual suite followed by the README image check (onboarding is single-shot, so the README check needs a fresh database).
+if [[ -n "$visual_mode" ]]; then
+  steps=(visual readme)
+else
+  python3 "$root/scripts/e2e-native-runner.py" --root "$root" --check-groups
+  mapfile -t steps < <(python3 "$root/scripts/e2e-native-runner.py" --root "$root" --list-groups)
+  (( ${#steps[@]} > 0 )) || { printf 'no required E2E groups listed\n' >&2; exit 1; }
+fi
 cancelled=""
 child=""
 stop_group() {
@@ -86,10 +88,16 @@ stop_group() {
 }
 trap 'stop_group 15' TERM
 trap 'stop_group 2' INT
-for group in "${groups[@]}"; do
-  # A signal that arrived before this iteration started has set `cancelled`; no new group may start.
+for step in "${steps[@]}"; do
+  # A signal that arrived before this iteration started has set `cancelled`; no new step may start.
   [[ -z "$cancelled" ]] || exit $((128 + cancelled))
-  python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" --group "$group" </dev/null &
+  label="E2E group $step"
+  step_flags=(--group "$step")
+  if [[ -n "$visual_mode" ]]; then
+    label="E2E $step"
+    step_flags=("--$step")
+  fi
+  python3 "$root/scripts/postgres-test-service.py" python3 "$root/scripts/e2e-native-runner.py" "${runner_args[@]}" "${step_flags[@]}" </dev/null &
   child=$!
   # A signal that landed between the trap and `child=$!` set `cancelled` without a child to signal, so forward it now.
   [[ -z "$cancelled" ]] || kill -TERM "$child" 2>/dev/null || true
@@ -103,13 +111,17 @@ for group in "${groups[@]}"; do
   child=""
   if [[ -n "$cancelled" ]]; then
     (( status != 0 )) || status=$((128 + cancelled))
-    printf 'E2E group %s was cancelled (exit %s)\n' "$group" "$status" >&2
+    printf '%s was cancelled (exit %s)\n' "$label" "$status" >&2
     exit "$status"
   fi
   if (( status != 0 )); then
-    printf 'E2E group %s failed with exit %s\n' "$group" "$status" >&2
+    printf '%s failed with exit %s\n' "$label" "$status" >&2
     exit "$status"
   fi
-  printf 'E2E group %s passed\n' "$group"
+  printf '%s passed\n' "$label"
 done
-printf 'All required E2E groups passed.\n'
+if [[ -n "$visual_mode" ]]; then
+  printf 'Visual regression and README image checks passed.\n'
+else
+  printf 'All required E2E groups passed.\n'
+fi

@@ -1,20 +1,47 @@
-import { expect, test } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
+import { assertInterReady } from './visual/capture';
 import { REFERENCE_HOUSEHOLD, REFERENCE_OWNER_LOGIN, REFERENCE_TITLES, seedReferenceFixture } from './referenceFixture';
 
 function required(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is required; run scripts/e2e-smoke.sh with TENDO_README_SCREENSHOT`);
+  if (!value) throw new Error(`${name} is required; run scripts/e2e-smoke.sh with TENDO_VISUAL_MODE=1`);
   return value;
 }
 
 const setupToken = required('E2E_SETUP_TOKEN');
 const ownerPassword = required('E2E_OWNER_PASSWORD');
-const screenshotPath = resolve(required('E2E_SCREENSHOT_PATH'));
+
+// The README images are compared against the committed files in docs/images (playwright.config.ts maps this project's
+// snapshots there). Playwright compares decoded pixels and size, so PNG metadata alone never fails.
+const DESKTOP_IMAGE = 'v5-overview.png';
+const PHONE_IMAGE = 'v5-overview-phone.png';
+const REGENERATE = 'TENDO_VISUAL_MODE=1 TENDO_VISUAL_UPDATE=1 mise exec -- bash scripts/e2e-smoke.sh';
+const readmePath = fileURLToPath(new URL('../../README.md', import.meta.url));
+
+function imageMessage(image: string): string {
+  return `docs/images/${image} is missing or differs from the Home screen this run captured. If the UI change is intended, regenerate and review the README images in this PR with: ${REGENERATE}`;
+}
+
+// Same pinned rendering inputs as the visual suite (e2e/visual/visual.spec.ts): fixed clock, zone, locale and motion.
+test.use({ reducedMotion: 'reduce', colorScheme: 'light', locale: 'en-US', timezoneId: 'Europe/Prague' });
+
+/** Clears focus and the pointer so neither shows in the image; the caret is hidden by the assertion itself. */
+async function settle(page: Page, label: string) {
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); window.scrollTo(0, 0); });
+  await page.mouse.move(0, 0);
+  await assertInterReady(page, label);
+}
 
 test('capture populated README household home screen', async ({ page }) => {
+  // Fail closed before the browser run when the README stops referencing the images this check compares.
+  const readme = readFileSync(readmePath, 'utf8');
+  expect(readme, `README.md must show docs/images/${DESKTOP_IMAGE} as its desktop image`).toContain(`](docs/images/${DESKTOP_IMAGE})`);
+  expect(readme, `README.md must show docs/images/${PHONE_IMAGE} as its phone image`).toContain(`src="docs/images/${PHONE_IMAGE}"`);
+
+  await page.clock.install({ time: new Date('2026-05-14T08:00:00Z') });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: en['onboarding.title'] })).toBeVisible();
@@ -59,13 +86,19 @@ test('capture populated README household home screen', async ({ page }) => {
   await expect(main.getByText(en['items.responsible.read'].replace('{{name}}', 'anna_novak')).first()).toBeVisible();
   await expect(main.getByText(en['items.responsible.you']).first()).toBeVisible();
 
-  mkdirSync(dirname(screenshotPath), { recursive: true });
-  await page.screenshot({ path: screenshotPath, fullPage: true });
+  await settle(page, 'README desktop Home');
+  // Soft: a stale desktop image must not hide a stale phone image, so one run reports both.
+  await expect.soft(page, imageMessage(DESKTOP_IMAGE)).toHaveScreenshot(DESKTOP_IMAGE, {
+    animations: 'disabled', caret: 'hide', fullPage: true, maxDiffPixels: 0,
+  });
 
   // Phone companion image: the first screen a household member sees on a phone, next to the desktop path.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(390);
   await expect(page.getByRole('navigation', { name: en['nav.label'] })).toBeVisible();
   await expect(page.getByText("Book Anna's dental check-up", { exact: true })).toBeVisible();
-  await page.screenshot({ path: screenshotPath.replace(/\.png$/, '-phone.png') });
+  await settle(page, 'README phone Home');
+  await expect.soft(page, imageMessage(PHONE_IMAGE)).toHaveScreenshot(PHONE_IMAGE, {
+    animations: 'disabled', caret: 'hide', maxDiffPixels: 0,
+  });
 });

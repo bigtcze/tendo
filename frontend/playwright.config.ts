@@ -41,7 +41,13 @@ const projects: Project[] = [
   { name: 'cross-browser-firefox', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'firefox' } },
   { name: 'cross-browser-webkit', testMatch: ['cross-browser.spec.ts'], use: { browserName: 'webkit' } },
   { name: 'clock', testMatch: ['attention-clock.spec.ts'] },
-  { name: 'readme-screenshot', testMatch: ['readme-screenshot.spec.ts'] },
+  // The committed README images live in docs/images, outside the frontend tree, so this project maps capture names
+  // there. Playwright compares the decoded pixels and size (PNG metadata is ignored); on a failure it writes the
+  // actual and diff images only to the output directory. Pinned like the visual project: Chromium, English browser UI.
+  {
+    name: 'readme-screenshot', testMatch: ['readme-screenshot.spec.ts'], snapshotPathTemplate: '../docs/images/{arg}{ext}',
+    use: { browserName: 'chromium' as const, launchOptions: { env: { ...process.env, ...ENGLISH_BROWSER_ENV } } },
+  },
   { name: 'ux-audit', testMatch: ['ux-audit.spec.ts'] },
   // Both assert native date fields, whose layout follows the browser's UI language rather than the page's.
   { name: 'design-capture', testMatch: ['design-capture.spec.ts'], use: { launchOptions: { env: { ...process.env, ...ENGLISH_BROWSER_ENV } } } },
