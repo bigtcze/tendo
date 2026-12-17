@@ -2,7 +2,7 @@
 
 OIDC lets people sign in to Tendo with one configured identity provider. A provider identity, the exact issuer and subject pair, belongs to at most one Tendo account. On first use Tendo either recognizes the account through a verified email it already trusts, or asks the person to create a new account or confirm an existing one with its Tendo password. OIDC never grants the administrator role and adds household membership only through a valid invite link the person opened. Local password sign-in keeps working and does not depend on the provider. The design decision is [ADR 0012](../adr/0012-oidc-jit-and-verified-email.md).
 
-When OIDC is enabled, the sign-in screen and invite pages show a **Sign in with <display name>** or **Continue with <display name>** button. There is no separate connect step on the **Your account** screen: people with an existing password account connect their provider sign-in once, the first time they use it, by choosing **Use my existing account** on **Finish signing in**. Identities connected earlier, including from the Account screen of Tendo v3, keep signing in unchanged. See [Your account and sign-in](../user/account.md) for the user steps.
+When OIDC is enabled, the sign-in screen and invite pages show a **Sign in with <display name>** or **Continue with <display name>** button. There is no separate connect step on the **Account settings** screen: people with an existing password account connect their provider sign-in once, the first time they use it, by choosing **Use my existing account** on **Finish signing in**. Identities connected earlier, including from the Account screen of Tendo v3, keep signing in unchanged. See [Your account and sign-in](../user/account.md) for the user steps.
 
 ## Configuration
 
@@ -61,7 +61,7 @@ An email is stored on an account only after it arrived verified through this pro
 
 **Finish signing in** lasts 10 minutes and works only in the browser that started it. Five wrong passwords end it. A new account gets a generated login such as `member-k3x9q2ab`, no password, no household and no administrator role; it joins a household only through an invite link. Because it has no password, its owner signs in only through the provider.
 
-If someone created a new account by mistake while they already had one, they can select **I already have a Tendo account — connect to it instead** on the "Join your household by invitation" screen. That removes the new account and returns them to **Finish signing in**. This works only while the new account has no household and no password. After it has joined a household, Tendo does not merge accounts; the provider identity stays with the new account.
+If someone created a new account by mistake while they already had one, they can select **Connect to my existing account** on the "Join a household by invitation" screen. That removes the new account and returns them to **Finish signing in**. This works only while the new account has no household and no password. After it has joined a household, Tendo does not merge accounts; the provider identity stays with the new account.
 
 ## API use
 

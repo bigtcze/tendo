@@ -9,7 +9,7 @@ Choose **Members** in the household navigation to open **Household members**. On
 ## Invite someone (administrators)
 
 1. Choose **Members** in the navigation.
-2. Select **Create invite link**.
+2. Select **Create invitation link**.
 3. Copy the link and send it to the person through a private channel, such as a direct message.
 
 The link is shown only once. Tendo stores only a fingerprint of it, so it cannot show the link again later. Anyone who has the link can use it, so do not post it in a shared place.
@@ -81,9 +81,9 @@ Each link:
 - sets the password and signs that person out everywhere, so they must sign in again,
 - is replaced when you reset the same person again, because only one link can be active at a time.
 
-Select **Cancel link** in the row's menu on an outstanding reset if it should no longer be used. **Members** also shows a link that another administrator of this household created, even through another household this person belongs to, and you can cancel it. The person cannot use a cancelled or replaced link; ask them to tell you if a link no longer works, then create a new one.
+Select **Cancel reset link** in the row's menu on an outstanding reset if it should no longer be used. **Members** also shows a link that another administrator of this household created, even through another household this person belongs to, and you can cancel it. The person cannot use a cancelled or replaced link; ask them to tell you if a link no longer works, then create a new one.
 
-Password reset works only for accounts with a local password (password only, or password plus single sign-on). A member who signs in only with single sign-on cannot use it, because Tendo does not set passwords for those accounts. Administrators cannot reset their own password; to replace your own password, change it in **Your account** (see [your account](account.md#changing-your-password)) or ask another administrator for a reset link. If the only administrator forgets their password, whoever runs your Tendo installation can set a new one from the host; see [troubleshooting](../admin/troubleshooting.md#restore-a-forgotten-password-from-the-host).
+Password reset works only for accounts with a local password (password only, or password plus single sign-on). A member who signs in only with single sign-on cannot use it, because Tendo does not set passwords for those accounts. Administrators cannot reset their own password; to replace your own password, change it in **Account settings** (see [your account](account.md#changing-your-password)) or ask another administrator for a reset link. If the only administrator forgets their password, whoever runs your Tendo installation can set a new one from the host; see [troubleshooting](../admin/troubleshooting.md#restore-a-forgotten-password-from-the-host).
 
 A password belongs to the person, not to one household. If the person also belongs to another household, only someone who is an administrator of every household they belong to can reset their password; otherwise Tendo says you can't reset it. Only an administrator of the whole installation can reset the password of another installation administrator. A link stops working if, before it is used, the person joins a household you don't administer, or becomes an installation administrator while you are not one.
 
@@ -106,8 +106,8 @@ Removing someone from a single household stays in **Households**; **Accounts** i
 **AI apps** decides whether people can connect AI apps to their Tendo account (see [Connect an AI app](account.md#connect-an-ai-app)) and what those apps may do. Nothing changes until you select **Save**.
 
 - **Allow AI apps in Tendo** is the switch for the whole installation. Turning it off pauses every connected app: no app can connect or work with Tendo, but nothing is disconnected, and the apps work again when you turn it back on. A long pause can still outlast an app's sign-in; that app then asks its person to connect it again.
-- **Let accounts use AI apps** applies to every account unless it is set differently for that account.
-- **What apps may do** is, by default, the most an app may do for an account, unless it is set differently for that account: **Read** (see households, items, and people and things) and **Change** (add and change items, add people and things, complete items and undo a completion; this does not include reading). Choose at least one. People can allow less for their own account, never more.
+- **Allow accounts to use AI apps** applies to every account unless it is set differently for that account.
+- **Maximum permissions** is, by default, the most an app may do for an account, unless it is set differently for that account: **Read** (see households, items, and people and things) and **Change** (add and change items, add people and things, complete items and undo a completion; this does not include reading). Choose at least one. People can allow less for their own account, never more.
 
 If someone else saved these settings while you were editing, Tendo shows their settings and keeps nothing of yours; make your change again. When whoever runs Tendo has switched AI apps off on the server, the screen says so: no app can connect until it is switched on there, but you can still change these settings.
 
@@ -115,10 +115,10 @@ If someone else saved these settings while you were editing, Tendo shows their s
 
 ### One account's AI apps
 
-To set one account differently, open **Accounts** and choose **AI apps** on its row. The page shows **What apps can do now** for that account and **The person's own choice**, which only they can change in their Account; it can allow less than you do, never more. Under **Your choice for this account**:
+To set one account differently, open **Accounts** and choose **AI apps** on its row. The page shows **Current permissions** for that account and **User preferences**, which only they can change in their Account; it can allow less than you do, never more. Under **Account settings override**:
 
-- **AI apps for this account** is **Same as other accounts** (it follows **Let accounts use AI apps**), **Allowed** or **Not allowed**. **Not allowed** pauses the account's apps without disconnecting them; they can work again once you allow them.
-- **The most apps may do** is **Same as other accounts** (it follows **What apps may do**), **Read**, **Change** or **Read and change**.
+- **AI apps for this account** is **Use account defaults** (it follows **Allow accounts to use AI apps**), **Allowed** or **Not allowed**. **Not allowed** pauses the account's apps without disconnecting them; they can work again once you allow them.
+- **Maximum permissions** is **Use account defaults** (it follows the **Maximum permissions** setting in **AI apps**), **Read**, **Change** or **Read and change**.
 
 Nothing changes until you select **Save**. If someone else, including the person themselves, changed the account's AI apps while you were editing, Tendo shows them as they are now and keeps nothing of yours; make your change again. Each app still does only what the person approved for it.
 
