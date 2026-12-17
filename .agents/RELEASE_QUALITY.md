@@ -17,6 +17,6 @@ Release scope and authorization belong in GitHub issues and explicit maintainer 
 
 ## Release notes
 
-- Write professional, user-facing `docs/releases/<tag>.md` in a reviewed PR before tagging. Explain actual shipped changes, security fixes with known vulnerability identifiers where applicable, compatibility, upgrade steps and limitations. Do not substitute a raw PR/commit list or a speculative release plan for meaningful notes.
+- Carry professional, user-facing release notes in the annotated tag message, published verbatim as the GitHub release body, and independently review them before tagging. Explain actual shipped changes, security fixes with known vulnerability identifiers where applicable, compatibility, upgrade steps and limitations. Do not substitute a raw PR/commit list or a speculative release plan for meaningful notes.
 - Review outstanding PRs and blockers and disclose justified unresolved prerequisites; never publish with an unresolved release-blocking defect.
 - Technical procedures, verification commands and recovery are maintained in `docs/development/release.md`, `docs/development/release-qualification.md` and `docs/admin/update.md`. Preserve the existing release contract rather than inventing a parallel pipeline.

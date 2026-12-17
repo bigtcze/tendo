@@ -16,24 +16,26 @@ The deployment smokes build the app from the checkout with `deploy/compose.build
 Release scheduling, approval and permission to publish are external to the repository. The following is the technical qualification and publication procedure for an authorized release. Never publish an empty or documentation-only release; releases must have meaningful user-facing, dependency, security or compatibility changes. Independently review notes and candidate evidence; review outstanding PRs and document any genuine unresolved prerequisite before publication.
 
 1. Choose the version with [semantic versioning](https://semver.org/). A change that needs manual action from self-hosters, or breaks `/api/v1` clients, is a new major version.
-2. In a pull request, add the release notes as `docs/releases/vX.Y.Z.md`. Write them for the people who run Tendo: what changed for them, anything they must do when updating, and known limitations. Do not paste the commit list. Under a **Security** heading, list every publicly known vulnerability that the release fixes in Tendo's own code or in what the image ships (Go toolchain, modules, npm packages built into the frontend, the runtime base image), by its CVE or Go vulnerability ID, with one line on who is affected. Find them with `govulncheck -mode=binary` on the previous release's binary and a container scanner on its image, and compare with the new build. Development-only tools are not listed.
-3. After that pull request is merged and `main` is green, dispatch `Release qualification` on `main` and wait until it succeeds for that exact commit ([release proof](release-qualification.md#release-proof)). Then tag the merge commit and push the tag:
+2. Prepare the release notes and have them reviewed before tagging. They are not committed to the repository: they become the message of the annotated tag. Write them for the people who run Tendo: what changed for them, anything they must do when updating, and known limitations. Do not paste the commit list. Under a **Security** heading, list every publicly known vulnerability that the release fixes in Tendo's own code or in what the image ships (Go toolchain, modules, npm packages built into the frontend, the runtime base image), by its CVE or Go vulnerability ID, with one line on who is affected. Find them with `govulncheck -mode=binary` on the previous release's binary and a container scanner on its image, and compare with the new build. Development-only tools are not listed.
+3. Once `main` is green, dispatch `Release qualification` on `main` and wait until it succeeds for that exact commit ([release proof](release-qualification.md#release-proof)). Then tag that commit with the reviewed notes as an annotated tag and push it. Use `--cleanup=verbatim` so Git keeps Markdown headings (its default strips lines that start with `#`):
 
    ```sh
    git switch main
    git pull --ff-only
-   git tag -a vX.Y.Z -m "Tendo vX.Y.Z"
+   git tag -a vX.Y.Z --cleanup=verbatim -F <reviewed-notes-file>
    git push origin vX.Y.Z
    ```
 
+   By convention the message starts with the release title, for example `# vX.Y.Z`, followed by the notes; the title is kept as written. A lightweight tag, or a message with no notes beyond headings, a version title, links or placeholders, is refused.
+
 4. The `Release` workflow (`.github/workflows/release.yml`) then:
    - runs [release qualification](release-qualification.md) on the tagged commit, including the in-place upgrade from every published release;
-   - refuses the tag unless its commit is on `main`, passed the `required` check, and has release notes;
+   - refuses the tag unless its commit is on `main`, passed the `required` check, and is an annotated stable tag whose message carries meaningful release notes (`scripts/release-notes.py`), before anything is built or published;
    - builds the image for `linux/amd64` and `linux/arm64` and pushes it as `vX.Y.Z`, `vX.Y`, `vX`, and `latest`;
    - signs the image's multi-platform digest with SLSA build provenance (`actions/attest`, keyless Sigstore through the workflow's OIDC token) and pushes the signature to the registry next to the image;
    - stages `compose.yaml` and `example.env` (`.env.example` under a name GitHub keeps) with `scripts/release-assets.sh` and signs both files the same way;
    - verifies every signature with `gh attestation verify`, pinned to this repository, `.github/workflows/release.yml`, the tag, and GitHub-hosted runners, and fails before publishing if any check fails;
-   - creates the GitHub release with the notes and attaches the two signed files.
+   - creates the GitHub release with the tag's notes, published verbatim, and attaches the two signed files.
 
 5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, the release page lists both files, and the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) succeed for the image and both downloaded files.
 6. In the next pull request, make the new release the upgrade source that required CI tests ([After publishing a release](release-qualification.md#after-publishing-a-release)). Release qualification refuses to run while a published release is missing from `scripts/upgrade-sources.tsv`.

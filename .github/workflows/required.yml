@@ -26,6 +26,8 @@ jobs:
         run: |
           python3 scripts/test_upgrade_sources.py
           python3 scripts/upgrade-sources.py check
+      - name: Release notes policy
+        run: python3 scripts/test_release_notes.py
       - uses: ./.github/actions/toolchain
       # release.yml runs only for a pushed tag; this is the only check of its syntax, expressions and scripts before a
       # tag runs it. actionlint silently skips ShellCheck when it is not on PATH, so fail first if it is missing.

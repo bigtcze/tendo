@@ -4,7 +4,8 @@ name: Release
 # then creates the GitHub release with compose.yaml and example.env attached.
 # The image and both files are signed with keyless Sigstore build provenance (GitHub artifact attestations),
 # and the release is created only after those signatures verify against this workflow and tag.
-# The release notes come from docs/releases/vX.Y.Z.md, which must already be on main.
+# The release notes are the annotated tag's message, published verbatim. A tag that is lightweight, has no meaningful
+# notes or is not on main is refused in the verify job, before the image is built or anything is published.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -46,9 +47,15 @@ jobs:
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Tag $GITHUB_REF_NAME is not on main" >&2; exit 1; }
-          test -s "docs/releases/$GITHUB_REF_NAME.md" || { echo "Missing docs/releases/$GITHUB_REF_NAME.md" >&2; exit 1; }
           conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=required" --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.completed_at) | last | .conclusion // "missing"')
           [[ $conclusion == success ]] || { echo "required check on $GITHUB_SHA is $conclusion, not success" >&2; exit 1; }
+      # The tag name is data passed as an argument; the notes are read from the tag object and never evaluated.
+      - name: Tag is annotated and carries meaningful release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --force --no-tags origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          python3 scripts/release-notes.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/release-notes.md"
       - name: Tag is new and the highest version, so floating tags never move backwards
         shell: bash
         env:
@@ -129,6 +136,13 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
+      # Re-derives the same notes from the same immutable tag that verify validated; the script refuses again on failure.
+      - name: Extract release notes from the annotated tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --force --no-tags origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          python3 scripts/release-notes.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/release-notes.md"
       - name: Stage release files
         run: bash scripts/release-assets.sh "$RUNNER_TEMP/release-assets"
       - name: Sign release files build provenance
@@ -162,5 +176,5 @@ jobs:
             --verify-tag \
             --latest \
             --title "Tendo $GITHUB_REF_NAME" \
-            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
             "$RUNNER_TEMP/release-assets/compose.yaml" "$RUNNER_TEMP/release-assets/example.env"
