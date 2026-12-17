@@ -59,7 +59,7 @@ describe('locale catalogs', () => {
     // so it must not promise "one interval after the planned date"); after-completion counts one interval from the finish.
     expect(english['items.repeatExample.fixed']).toContain('follows its original schedule');
     expect(english['items.repeatExample.fixed']).toContain('finish late, the next check stays on the next scheduled date');
-    expect(czech['items.repeatExample.fixed']).toContain('v nejbližším plánovaném termínu');
+    expect(czech['items.repeatExample.fixed']).toContain('řídí původním plánem');
     expect(czech['items.repeatExample.fixed']).toContain('dokončíte později, další zůstane v nejbližším plánovaném termínu');
     for (const catalog of [english, czech]) expect(catalog['items.repeatExample.fixed']).not.toContain('{{interval}}');
     expect(english['items.repeatExample.after']).toContain('{{interval}} after you complete this one');
