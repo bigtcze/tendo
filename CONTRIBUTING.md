@@ -23,6 +23,22 @@ A pull request is merged only when all of these hold:
 6. **Checks pass.** The `required` GitHub check is green on the latest commit, the branch is current with `main`, and review conversations are resolved. Run the complete local gate before you open the pull request when you can.
 7. **Review.** The maintainer reviews contributor pull requests. Changes written by the coding agents are independently reviewed by a reviewer that did not write them, and the verdict is recorded on the pull request. Every Renovate pull request requires independent review and green required CI before protected merge ([Renovate maintenance](docs/development/dependencies.md#renovate-maintenance)). Review depth is proportional to dependency risk and the actual diff; the verdict is recorded on the pull request. Renovate itself never merges PRs. GitHub does not require an approving review; this is a project rule, not a repository setting.
 
+## Developer Certificate of Origin (DCO)
+
+Tendo uses the [Developer Certificate of Origin 1.1](https://developercertificate.org/) to record that contributors have the right to submit their changes under the project license. It applies to contributions made after adoption of this policy.
+
+Sign off your commits using your real name or established contributor identity and email address:
+
+```sh
+git commit -s -m "Describe the change"
+```
+
+This adds a `Signed-off-by: Name <email>` trailer. By signing off, you certify the DCO for the contribution. A sign-off is not a cryptographic signature. If you forgot to sign off a commit you authored, add the trailer before submitting it for review.
+
+Automated contributions, including dependency updates and AI-assisted changes, require a responsible human to certify the contribution under the DCO. The maintainer may sign off changes that they have the right to submit, including on the final squash commit for automated contributions. Preserve applicable contributor sign-offs when merging. Automation must not invent a sign-off or certify rights on behalf of someone who has not authorized it.
+
+The maintainer verifies the applicable sign-offs before accepting a contribution. Unsigned automated intermediate commits require the responsible maintainer’s sign-off on the final contribution.
+
 ## Set up and run the checks
 
 The [development and tests guide](docs/development/testing.md) describes the pinned toolchain (Go, Node.js and sqlc through [mise](https://mise.jdx.dev), checksum-verified) and the dedicated PostgreSQL 19 test service you need to provide. Then run the complete gate:
