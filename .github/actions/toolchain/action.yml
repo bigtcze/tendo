@@ -5,7 +5,7 @@ runs:
   steps:
     # mise-action runs `mise install --locked` because mise.lock exists: every Go, Node.js, sqlc, golangci-lint,
     # actionlint, ShellCheck and oasdiff archive must match its recorded SHA-256, exactly as native mise tasks do locally.
-    - uses: jdx/mise-action@v5.6.0
+    - uses: jdx/mise-action@v5.6.1
       with:
         version: v2026.12.7
         sha256: 76af7c63ab8c198f9a3e071839b6b3d1b68697d39e99b9af7d3b3c103abefc1d
