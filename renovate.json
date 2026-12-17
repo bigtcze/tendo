@@ -72,7 +72,7 @@
         "/^scripts/proxy-smoke\\.sh$/"
       ],
       "matchStrings": [
-        "'(?<depName>caddy|nginx|traefik):(?<currentValue>[^'@']+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?'",
+        "'(?<depName>caddy|nginx|traefik):(?<currentValue>[^'@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?'",
         "(?<depName>curlimages/curl):(?<currentValue>[0-9.]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"
       ],
       "datasourceTemplate": "docker",
