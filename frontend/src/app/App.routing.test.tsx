@@ -46,9 +46,9 @@ const signedInRoutes = (extra: Record<string, unknown> = {}) => ({
 
 describe('App route characterization', () => {
   it.each([
-    ['/', 'Overview'], ['/items', 'All items'], ['/items/a/b', 'We couldn’t find that page.'],
+    ['/', 'Home'], ['/items', 'All items'], ['/items/a/b', 'We couldn’t find that page.'],
     ['/people', 'People and things'],
-    ['/members', 'Household members'], ['/account', 'Your account'], ['/unknown', 'We couldn’t find that page.'],
+    ['/members', 'Household members'], ['/account', 'Account settings'], ['/unknown', 'We couldn’t find that page.'],
   ])('routes %s as expected', async (path, heading) => {
     window.history.replaceState(null, '', path);
     installFakeServer(signedInRoutes({
@@ -140,7 +140,7 @@ describe('App route characterization', () => {
     const lengthBefore = window.history.length;
     installFakeServer(signedInRoutes());
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
     // A replace: the redirect adds no history entry, so Back does not return to the sign-in address.
     expect(window.history.length).toBe(lengthBefore);
@@ -163,7 +163,7 @@ describe('App route characterization', () => {
     window.history.replaceState(null, '', '/');
     installFakeServer(signedInRoutes());
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 
     act(() => {
       window.history.pushState(null, '', '/unknown');
@@ -198,7 +198,7 @@ describe('App route characterization', () => {
     const lengthBefore = window.history.length;
     installFakeServer({ 'GET /api/v1/session': json(200, session(false)) });
     renderApp();
-    expect(await screen.findByText('Join your household by invitation')).toBeVisible();
+    expect(await screen.findByText('Join a household by invitation')).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
     // A replace: the redirect adds no history entry, so Back does not return to the People address.
     expect(window.history.length).toBe(lengthBefore);
@@ -227,7 +227,7 @@ describe('App route characterization', () => {
     await screen.findByRole('heading', { level: 1, name: 'Routing item' });
     const deepLinkEntry = entryOf();
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     expect(window.location.pathname).toBe('/');
     expect(entryOf().idx).toBe(deepLinkEntry.idx + 1);
     expect(entryOf().length).toBe(deepLinkEntry.length + 1);
@@ -323,7 +323,7 @@ describe('App route characterization', () => {
       'GET /api/v1/auth/setup': json(200, { required: false }),
     });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' })).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 
@@ -365,9 +365,9 @@ describe('App route characterization', () => {
     expect(await screen.findByLabelText('Password')).toBeVisible();
     window.history.pushState(null, '', '/invite');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    await screen.findByRole('heading', { level: 1, name: 'This invite link isn’t complete' });
+    await screen.findByRole('heading', { level: 1, name: 'This invitation link is incomplete' });
     await act(async () => { releaseHistory(json(401, { type: 'about:blank', title: 'x', status: 401 })); });
-    expect(await screen.findByRole('heading', { level: 1, name: 'This invite link isn’t complete' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'This invitation link is incomplete' })).toBeVisible();
     expect(window.location.pathname).toBe('/invite');
   });
 });

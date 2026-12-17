@@ -68,7 +68,7 @@ describe('SubjectForm behavior', () => {
       </I18nProvider>,
     );
     fireEvent.submit(screen.getByRole('form', { name: 'Edit Anna' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save that. Try again in a moment.'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the person or thing. Try again.'));
   });
 
   it('dismisses the notice when the user edits the name', async () => {
@@ -86,13 +86,13 @@ describe('SubjectForm behavior', () => {
     expect(screen.getByLabelText('Name')).toBeVisible();
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.getByText(/household member’s person/)).toBeVisible();
+    expect(screen.getByText(/linked to a household member’s account/)).toBeVisible();
   });
 
   it('keeps member-person lock and link conflicts visible as an alert', async () => {
     const { rerender } = renderSubjectForm({ onSubmit: async () => ({ kind: 'locked' }) });
     fireEvent.submit(screen.getByRole('form', { name: 'Edit Anna' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/belongs to a household member/));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/is linked to a household member/));
 
     rerender(
       <I18nProvider>
@@ -101,6 +101,6 @@ describe('SubjectForm behavior', () => {
       </I18nProvider>,
     );
     fireEvent.submit(screen.getByRole('form', { name: 'Edit Anna' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/already has a person/));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/already has an entry/));
   });
 });

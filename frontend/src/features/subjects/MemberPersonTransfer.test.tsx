@@ -37,7 +37,7 @@ describe('member person transfer', () => {
 
     await userEvent.selectOptions(select, member.userId);
     await waitFor(() => expect(api.preview).toHaveBeenCalledWith(member.userId));
-    expect(await screen.findByText(/This is not a merge/)).toHaveTextContent('“Tomas Novák”');
+    expect(await screen.findByText(/This links /)).toHaveTextContent('“Tomas Novák”');
     expect(confirm).toBeEnabled();
 
     await userEvent.click(confirm);
@@ -70,12 +70,12 @@ describe('member person transfer', () => {
 
     // The newer choice resolves first; the older, slower one must not overwrite it.
     await act(async () => { resolveBob({ kind: 'ok', name: 'Bob’s current person' }); await bobPreview; });
-    expect(await screen.findByText(/This is not a merge/)).toHaveTextContent('“Bob’s current person”');
+    expect(await screen.findByText(/This links /)).toHaveTextContent('“Bob’s current person”');
     expect(confirm).toBeEnabled();
 
     await act(async () => { resolveAlice({ kind: 'ok', name: 'Alice’s current person' }); await alicePreview; });
-    expect(screen.getByText(/This is not a merge/)).toHaveTextContent('“Bob’s current person”');
-    expect(screen.getByText(/This is not a merge/)).not.toHaveTextContent('Alice’s current person');
+    expect(screen.getByText(/This links /)).toHaveTextContent('“Bob’s current person”');
+    expect(screen.getByText(/This links /)).not.toHaveTextContent('Alice’s current person');
     expect(confirm).toBeEnabled();
 
     await userEvent.click(confirm);
@@ -103,7 +103,7 @@ describe('member person transfer', () => {
     renderTransfer(api);
     await userEvent.click(screen.getByRole('button', { name: 'This is a household member…' }));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Household member' }), member.userId);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/doesn’t have a person record/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/has no person profile/);
     expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
   });
 

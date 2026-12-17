@@ -36,7 +36,7 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admi
 }
 
 const installationSwitch = () => screen.getByRole('switch', { name: 'Allow AI apps in Tendo' });
-const accountsSwitch = () => screen.getByRole('switch', { name: 'Let accounts use AI apps' });
+const accountsSwitch = () => screen.getByRole('switch', { name: 'Allow accounts to use AI apps' });
 const read = () => screen.getByRole('checkbox', { name: /^Read/ });
 const change = () => screen.getByRole('checkbox', { name: /^Change/ });
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
@@ -65,7 +65,7 @@ describe('installation AI apps', () => {
     expect(change()).not.toBeChecked();
     // Pausing is not disconnecting, and the hint says so before anyone turns the switch off.
     expect(installationSwitch()).toHaveAccessibleDescription(
-      'When this is off, no app can connect or work with Tendo. Apps that are already connected are paused, not disconnected, and work again when you turn this back on.',
+      'Disabling AI access pauses existing connections and prevents new ones. Re-enable access to resume them.',
     );
     expect(within(sections()).getByRole('link', { name: 'AI apps' })).toHaveAttribute('aria-current', 'page');
     // The server configuration allows apps, so nothing says otherwise.
@@ -86,7 +86,7 @@ describe('installation AI apps', () => {
 
   it('says when the server configuration keeps apps off, and still lets the settings change', async () => {
     renderAt({ [readPath]: answer(settings({ operatorEnabled: false }), 1) });
-    expect(await screen.findByText(/switched off in the server configuration/)).toBeVisible();
+    expect(await screen.findByText(/disabled in the server configuration/)).toBeVisible();
     expect(installationSwitch()).toBeEnabled();
     expect(saveButton()).toBeEnabled();
   });
@@ -137,8 +137,8 @@ describe('installation AI apps', () => {
     expect(saves(fake)).toHaveLength(0);
     expect(read()).toHaveFocus();
     expect(read()).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('group', { name: 'What apps may do' })).toHaveAccessibleDescription(
-      'By default, the most an app may do for an account, unless it is set differently for that account. People can allow less for their own account, never more. Choose at least one.',
+    expect(screen.getByRole('group', { name: 'Maximum permissions' })).toHaveAccessibleDescription(
+      'Set the default maximum permissions for all accounts. Individual account settings can override this default. Users can further restrict their own permissions. Choose at least one.',
     );
 
     // Choosing one clears the message.
@@ -229,7 +229,7 @@ describe('installation AI apps', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: /^Change/ }));
     await userEvent.click(saveButton());
 
-    expect(await screen.findByText(/Someone else changed these settings in the meantime/)).toBeVisible();
+    expect(await screen.findByText(/Someone else changed these settings/)).toBeVisible();
     // The screen shows the other save, not the edit that lost.
     expect(installationSwitch()).not.toBeChecked();
     expect(accountsSwitch()).not.toBeChecked();
@@ -251,7 +251,7 @@ describe('installation AI apps', () => {
     expect(read()).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
     await act(async () => { release(answer(settings({ enabled: false }), 4)); });
-    expect(await screen.findByText(/Someone else changed these settings in the meantime/)).toBeVisible();
+    expect(await screen.findByText(/Someone else changed these settings/)).toBeVisible();
     expect(installationSwitch()).toBeEnabled();
     expect(installationSwitch()).not.toBeChecked();
   });
@@ -264,7 +264,7 @@ describe('installation AI apps', () => {
     });
     await userEvent.click(await screen.findByRole('checkbox', { name: /^Change/ }));
     await userEvent.click(saveButton());
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
@@ -302,7 +302,7 @@ describe('installation AI apps', () => {
     await userEvent.click(await screen.findByRole('switch', { name: 'Allow AI apps in Tendo' }));
     await userEvent.click(saveButton());
     expect(await screen.findByText('The settings couldn’t be saved, and nothing was changed.')).toBeVisible();
-    expect(screen.queryByText('Only an installation administrator can see this.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Installation administrator access required')).not.toBeInTheDocument();
   });
 
   it('offers a retry when the settings cannot be read', async () => {
@@ -318,7 +318,7 @@ describe('installation AI apps', () => {
     renderAt({ [readPath]: problem(403) });
     expect(await screen.findByText('AI app settings couldn’t be loaded for this account.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Only an installation administrator can see this.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Installation administrator access required')).not.toBeInTheDocument();
   });
 
   it('treats a read without its version as unusable rather than saving blind', async () => {
@@ -329,18 +329,18 @@ describe('installation AI apps', () => {
 
   it('shows the calm refusal when the grant is gone, and re-reads the session', async () => {
     const fake = renderAt({ [readPath]: problem(403, 'instance_admin_required') });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     await waitFor(() => expect(fake.requests.filter((request) => request.path === '/api/v1/session').length).toBeGreaterThanOrEqual(2));
     // Nothing the reader was using went away, so focus is left where the page put it.
-    expect(screen.getByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).not.toHaveFocus();
+    expect(screen.getByRole('heading', { level: 2, name: 'Installation administrator access required' })).not.toHaveFocus();
   });
 
   it('moves focus to the calm refusal when a save is refused for the grant', async () => {
     renderAt({ [readPath]: answer(settings(), 1), [savePath]: problem(403, 'instance_admin_required') });
     await userEvent.click(await screen.findByRole('switch', { name: 'Allow AI apps in Tendo' }));
     await userEvent.click(saveButton());
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
@@ -372,7 +372,7 @@ describe('installation AI apps', () => {
 
   it('offers no AI apps section without the installation grant', async () => {
     renderAt({ [readPath]: problem(403, 'instance_admin_required') }, '/admin/ai-apps', session());
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });
 

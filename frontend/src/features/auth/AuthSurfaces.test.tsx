@@ -95,7 +95,7 @@ describe('account page is an identity summary and two groups', () => {
   it('groups sign-in and security, then preferences, each under one h2 with one rule between them', async () => {
     installFakeServer(signedInRoutes());
     open('/account');
-    await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await screen.findByRole('heading', { level: 1, name: 'Account settings' });
     await screen.findByRole('heading', { level: 3, name: 'Password' });
     const main = screen.getByRole('main');
     for (const id of ['account-security-heading', 'account-preferences-heading']) {
@@ -139,7 +139,7 @@ describe('account page is an identity summary and two groups', () => {
       }),
     }));
     open('/account');
-    await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await screen.findByRole('heading', { level: 1, name: 'Account settings' });
     const connected = await screen.findByRole('heading', { level: 2, name: 'Connected apps' });
     const section = connected.closest('section');
     if (!section) throw new Error('connected apps section missing');
@@ -157,7 +157,7 @@ describe('account page is an identity summary and two groups', () => {
   it('summarises the identity with the login, its initial and the sign-in method, without an extra sign-in heading', async () => {
     installFakeServer(signedInRoutes());
     open('/account');
-    await screen.findByRole('heading', { level: 1, name: 'Your account' });
+    await screen.findByRole('heading', { level: 1, name: 'Account settings' });
     const main = screen.getByRole('main');
     expect(within(main).queryByRole('heading', { name: 'Your sign-in' })).not.toBeInTheDocument();
     const identity = main.querySelector<HTMLElement>('[data-account-identity]');
@@ -179,7 +179,7 @@ describe('signed-out page titles share the signed-in scale', () => {
     ['reset form', `/reset-password#${resetToken}`, 'Choose a new password', {}],
     ['expired reset link', '/reset-password', 'This reset link can’t be used', {}],
     ['invitation', `/invite#${inviteToken}`, 'You’ve been invited to Tendo', { 'POST /api/v1/auth/invitations/accept': json(201, {}) }],
-    ['incomplete invitation', '/invite', 'This invite link isn’t complete', {}],
+    ['incomplete invitation', '/invite', 'This invitation link is incomplete', {}],
     ['first-run setup', '/', 'Welcome to Tendo', { 'GET /api/v1/auth/setup': json(200, { required: true }) }],
     ['provider continuation', '/login#oidc=continue', 'Finish signing in with Pocket ID', {
       'GET /api/v1/auth/oidc': json(200, { enabled: true, displayName: 'Pocket ID' }),

@@ -68,7 +68,7 @@ describe('Members admin view', () => {
     expect(rows[2]).toHaveTextContent('Password and single sign-on');
     expect(await rowAction('petr', 'Make administrator')).toHaveTextContent('Make administrator');
     expect(within(rowOf('anna')).getByRole('button', { name: 'Actions for anna' })).toBeVisible();
-    expect(main).toHaveTextContent('Administrators can invite people and manage invitations; members can use the household.');
+    expect(main).toHaveTextContent('Administrators can manage members and invitations. Members can use the household.');
   });
 
   it('promotes a member by reading a fresh version and quoting it exactly in the change, then updates the row', async () => {
@@ -226,7 +226,7 @@ describe('Members admin view', () => {
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
-    expect(await screen.findByText('This account changed elsewhere. The list has been refreshed; check the current role and try again.')).toBeVisible();
+    expect(await screen.findByText('This account was changed elsewhere. The list has been refreshed. Check the current role and try again.')).toBeVisible();
     await waitFor(() => expect(listCalls).toBe(2));
     expect(rowOf('petr_novak')).toHaveTextContent('Member');
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/accounts`)).toHaveLength(2);
@@ -252,7 +252,7 @@ describe('Members admin view', () => {
     await chooseRowAction('anna', 'Make member');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
 
-    expect(await screen.findByText('You’re now a member of this household and no longer have access to manage it.')).toBeVisible();
+    expect(await screen.findByText('You’re now a member and can no longer manage this household.')).toBeVisible();
     // The demotion names the closed administration, never the ordinary promotion notice.
     expect(screen.queryByText('anna is now an administrator.')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
@@ -283,7 +283,7 @@ describe('Members admin view', () => {
     // Regression: an accepted self change used to mark the admin view forbidden and speak the demotion notice
     // for every outcome, so a promotion closed the screen the viewer still administers.
     expect(await screen.findByText('anna is now an administrator.')).toBeVisible();
-    expect(screen.queryByText('You’re now a member of this household and no longer have access to manage it.')).not.toBeInTheDocument();
+    expect(screen.queryByText('You’re now a member and can no longer manage this household.')).not.toBeInTheDocument();
     await waitFor(() => expect(rowOf('anna')).toHaveTextContent('Administrator'));
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(2);
     // The household is re-read after the accepted change (its admin count moved), and the re-read still says admin:
@@ -400,7 +400,7 @@ describe('Members admin view', () => {
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
-    expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t update the account. Try again.')).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(rowOf('petr')).toHaveTextContent('Member');
   });
@@ -434,7 +434,7 @@ describe('Members admin view', () => {
     await chooseRowAction('petr', 'Make administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make administrator' }));
 
-    expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t update the account. Try again.')).toBeVisible();
     expect(rowOf('petr')).toHaveTextContent('Member');
     expect(await rowAction('petr', 'Make administrator')).toHaveAttribute('aria-disabled', 'false');
   });
@@ -576,7 +576,7 @@ describe('Members admin view', () => {
     expect(rowOf('anna')).toHaveTextContent(`Reset link active until ${new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2030-01-02T10:30:00Z'))}`);
     // The viewer's own row offers no reset, renew or cancel rows, only the role and leave actions.
     const ownMenu = await openMenu('anna');
-    expect(within(ownMenu).queryByRole('button', { name: /Reset password|Create new link|Cancel link/ })).not.toBeInTheDocument();
+    expect(within(ownMenu).queryByRole('button', { name: /Reset password|Create new link|Cancel reset link/ })).not.toBeInTheDocument();
     expect(within(ownMenu).getByRole('button', { name: 'Make member' })).toBeVisible();
     // Someone else's outstanding link still has both actions.
     expect(await rowAction('jana', 'Reset password')).toBeVisible();
@@ -599,8 +599,8 @@ describe('Members admin view', () => {
     expect(renew).toHaveTextContent('The existing link stops working as soon as you create the new one.');
     await userEvent.click(within(renew).getByRole('button', { name: 'Cancel' }));
 
-    await chooseRowAction('jana', 'Cancel link');
-    expect(await screen.findByText('The reset link for jana was cancelled.')).toBeVisible();
+    await chooseRowAction('jana', 'Cancel reset link');
+    expect(await screen.findByText('The reset link for jana was canceled.')).toBeVisible();
     await waitFor(() => expect(rowOf('jana')).not.toHaveTextContent('Reset link active until'));
     expect(await rowAction('jana', 'Reset password')).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'DELETE' && request.path === `${base}/accounts/${both.userId}/password-reset`)).toHaveLength(1);
@@ -611,7 +611,7 @@ describe('Members admin view', () => {
     [409, 'cannot_reset_self', 'You can’t reset your own password here. Use Account to change it.'],
     [409, 'password_reset_not_permitted', 'You can’t reset jana’s password. They also belong to a household you don’t administer, or they administer this installation.'],
     [404, 'not_found', 'That person is no longer a member of this household. The list has been refreshed.'],
-    [429, 'rate_limited', 'Too many reset links were created just now. Wait a little, then try again.'],
+    [429, 'rate_limited', 'Too many reset links were created. Wait a moment, then try again.'],
     [503, 'unavailable', 'The reset link couldn’t be created. Try again in a moment.'],
   ])('speaks the calm outcome for a %i reset issue refusal', async (status, code, message) => {
     installFakeServer(adminMembersRoutes(household, [owner, both], {
@@ -674,7 +674,7 @@ describe('Members admin view', () => {
     }));
     app();
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
-    await chooseRowAction('jana', 'Cancel link');
+    await chooseRowAction('jana', 'Cancel reset link');
 
     expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();

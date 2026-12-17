@@ -77,7 +77,7 @@ describe('sign in with the configured provider', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'password');
     await userEvent.click(signIn);
     await waitFor(() => expect(fake.requests.some((request) => request.path === '/api/v1/session' && request.method === 'POST')).toBe(true));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
   });
 
   it('retries a network failure, shows the provider, and moves focus from Retry', async () => {
@@ -259,7 +259,7 @@ describe('sign in with the configured provider', () => {
 
 describe('callback results', () => {
   it('keeps the cancelled dictionary entry equal to the approved copy', () => {
-    expect(en['oidc.error.cancelled']).toBe('Sign-in was cancelled. You can try again or use your password.');
+    expect(en['oidc.error.cancelled']).toBe('Sign-in was canceled. You can try again or use your password.');
   });
 
   it.each([
@@ -315,14 +315,14 @@ describe('callback results', () => {
     window.history.replaceState(null, '', '/login');
     installFakeServer({ ...signedIn, ...enabled });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/');
   });
 
   it('a successful login callback (/) lands on home without any notice', async () => {
     installFakeServer({ ...signedIn, ...enabled });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
     expect(screen.queryByText(/sign-in/i)).not.toBeInTheDocument();
   });
 });
@@ -337,7 +337,7 @@ describe('account screen', () => {
       window.history.replaceState(null, '', '/account');
       installFakeServer({ ...signedIn, 'GET /api/v1/auth/oidc': json(200, { enabled: false }) });
       renderApp();
-      await waitFor(() => expect(screen.getByRole('main').querySelector('h1')?.textContent).toBe(locale === 'cs' ? 'Váš účet' : 'Your account'));
+      await waitFor(() => expect(screen.getByRole('main').querySelector('h1')?.textContent).toBe(locale === 'cs' ? 'Váš účet' : 'Account settings'));
       const main = screen.getByRole('main');
       expect(await within(main).findByRole('heading', { name: title })).toBeVisible();
       expect(within(main).getByText(body)).toBeVisible();
@@ -383,7 +383,7 @@ describe('account screen', () => {
     window.history.replaceState(null, '', '/account#oidc=connected');
     const fake = installFakeServer({ ...signedIn, ...enabled });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     await waitFor(() => expect(window.location.hash).toBe(''));
     expect(window.location.pathname).toBe('/account');
     // The password section's own live region stays mounted and empty, so "no notice" means it is empty.
@@ -396,7 +396,7 @@ describe('account screen', () => {
     window.history.replaceState(null, '', '/account#oidcError=identity_conflict');
     installFakeServer({ ...signedIn, ...enabled });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     await waitFor(() => expect(window.location.hash).toBe(''));
     expect(await accountSectionStatus('account-password-heading')).toBeEmptyDOMElement();
     expect(screen.queryByText(en['oidc.error.identity_conflict'], { exact: true })).not.toBeInTheDocument();

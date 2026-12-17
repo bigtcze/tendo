@@ -56,7 +56,7 @@ const changesList = () => screen.getByRole('list', { name: 'Recent changes' });
 const rows = () => within(changesList()).getAllByRole('listitem');
 const changeReads = (fake: { requests: RecordedRequest[] }) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/mcp-policy-events');
-const refusal = 'Only an installation administrator can see this.';
+const refusal = 'Installation administrator access required';
 
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
@@ -81,12 +81,12 @@ describe('recent AI apps changes', () => {
     });
     await waitFor(() => expect(rows()).toHaveLength(6));
     const text = rows().map((row) => row.textContent);
-    expect(text[0]).toBe(`petr’s own choiceThey allow read only.Changed by petr, ${formatted('2026-11-24T12:00:00Z')}`);
+    expect(text[0]).toBe(`petr’s preferencesThey allow read only.Changed by petr, ${formatted('2026-11-24T12:00:00Z')}`);
     expect(text[1]).toContain('They turned AI apps off for their account.');
-    expect(text[2]).toBe(`AI apps for petrNot allowed for this account. The most apps may do: change only, without reading.Changed by anna, ${formatted('2026-11-24T10:00:00Z')}`);
-    expect(text[3]).toBe(`AI apps for a deleted accountSame as other accounts. The most apps may do: the same as other accounts.Changed by a deleted account, ${formatted('2026-11-24T10:00:00Z')}`);
-    expect(text[4]).toContain('AI apps for everyoneNot allowed in Tendo. Accounts can’t use them unless set differently. The most apps may do: read only.');
-    expect(text[5]).toContain('AI apps for everyoneAllowed in Tendo. Accounts can use them. The most apps may do: read and change.');
+    expect(text[2]).toBe(`AI apps for petrNot allowed for this account. Maximum permissions: change only, without reading.Changed by anna, ${formatted('2026-11-24T10:00:00Z')}`);
+    expect(text[3]).toBe(`AI apps for a deleted accountUses the account defaults. Maximum permissions: account defaults.Changed by a deleted account, ${formatted('2026-11-24T10:00:00Z')}`);
+    expect(text[4]).toContain('AI apps for everyoneNot allowed in Tendo. Accounts can’t use them unless set differently. Maximum permissions: read only.');
+    expect(text[5]).toContain('AI apps for everyoneAllowed in Tendo. Accounts can use them. Maximum permissions: read and change.');
     expect(changesList().textContent).not.toMatch(/tendo:|0198a2f0|installation|policy/);
 
     // One page of twenty is read, with no cursor; the last page offers no Show more.
@@ -187,7 +187,7 @@ describe('recent AI apps changes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('AI app settings saved.')).toBeVisible();
     await waitFor(() => expect(rows()).toHaveLength(1));
-    expect(rows()[0]).toHaveTextContent('The most apps may do: read only.');
+    expect(rows()[0]).toHaveTextContent('Maximum permissions: read only.');
     expect(changeReads(fake)).toHaveLength(2);
   });
 
@@ -201,7 +201,7 @@ describe('recent AI apps changes', () => {
     });
     await userEvent.click(await screen.findByRole('checkbox', { name: /^Change/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(/Someone else changed these settings in the meantime/)).toBeVisible();
+    expect(await screen.findByText(/Someone else changed these settings/)).toBeVisible();
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]).toHaveTextContent('Changed by petr');
     expect(changeReads(fake)).toHaveLength(2);

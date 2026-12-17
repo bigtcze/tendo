@@ -52,7 +52,7 @@ const title = () => screen.getByLabelText('What needs doing?');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: locale === 'cs' ? 'Jednotka opakování' : 'Repeat interval' }), unit);
     const completion = screen.getByRole('switch', { name: locale === 'cs' ? 'Počítat další termín od dokončení' : 'Count the next repeat from when I complete this' });
     await userEvent.click(completion);
-    const example = locale === 'cs' ? `Od dokončení: další kontrola kotle bude za ${expected} ode dne, kdy ji dokončíte.` : `Counts from when you finish: the next boiler check is ${expected} after the day you finish it.`;
+    const example = locale === 'cs' ? `Od dokončení: další kontrola kotle bude za ${expected} ode dne, kdy ji dokončíte.` : `The next boiler check is scheduled ${expected} after you complete this one.`;
     expect(screen.getByText(example)).toBeVisible();
   });
 
@@ -135,7 +135,7 @@ const title = () => screen.getByLabelText('What needs doing?');
     expect(fluid).toHaveAccessibleDescription(en['items.repeatExample.fixed']);
     const fixedDescription = fluid.getAttribute('aria-describedby');
     await userEvent.click(fluid);
-    expect(fluid).toHaveAccessibleDescription(/Counts from when you finish/);
+    expect(fluid).toHaveAccessibleDescription(/The next boiler check is scheduled/);
     expect(fluid.getAttribute('aria-describedby')).toBe(fixedDescription);
   });
 
@@ -290,7 +290,7 @@ const title = () => screen.getByLabelText('What needs doing?');
     const recurrence = { intervalValue: 1, intervalUnit: 'month' as const, mode: 'fixed' as const };
     renderForm({ initialValues: { ...values, recurrence }, onSubmit: vi.fn(async () => ({ kind: 'invalid' as const, field: 'historicalCompletedOn' as const, code })) });
     await userEvent.click(screen.getByRole('button', { name: 'Add item' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a real previous completion date.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid completion date.');
   });
 
   it('restores the pre-submission baseline, previous date included, when a lock lifts before any submit', async () => {

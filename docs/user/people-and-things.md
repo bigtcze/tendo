@@ -38,4 +38,4 @@ To see archived entries, select **Show archived**. Select **Restore** next to an
 
 ## Language
 
-The screen is available in English and Czech. In **Your account** under **Language**, or in the footer, you can switch the language.
+The screen is available in English and Czech. In **Account settings** under **Language**, or in the footer, you can switch the language.

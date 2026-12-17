@@ -33,8 +33,8 @@ describe('members and invitations', () => {
     const fake = installFakeServer(defaults());
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    expect(await screen.findByText('Administrators can invite people and manage invitations; members can use the household.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(await screen.findByText('Administrators can manage members and invitations. Members can use the household.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeVisible();
     const memberList = screen.getByRole('list', { name: 'Members' });
     expect(within(memberList).getAllByRole('listitem')).toHaveLength(2);
     expect(fake.requests.some((request) => request.path === `${base}/members`)).toBe(true);
@@ -57,7 +57,7 @@ describe('members and invitations', () => {
     });
     renderApp();
     await openMembersAfterHomeRead(fake);
-    expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Create invitation link' })).toBeVisible();
     expect(routeRequests).toBe(20);
     expect(discoveryCursors).toEqual([null, ...Array.from({ length: 19 }, (_, i) => `p${i + 2}`)]);
     expect(fake.requests.filter((request) => request.path === `${base}/invitations`)).toHaveLength(1);
@@ -159,8 +159,8 @@ describe('members and invitations', () => {
     expect(section.className).not.toMatch(/rounded-2xl|bg-raised/);
     expect(section.querySelector('.rounded-2xl')).toBeNull();
     expect(within(section).getByRole('heading', { name: 'Invite someone' })).toBeVisible();
-    expect(within(section).getByText('Create a private link to invite someone to your household. The link works once and is shown only now.')).toBeVisible();
-    expect(within(section).getByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(within(section).getByText('Create a private invitation link for your household. It can be used once and is shown only when created.')).toBeVisible();
+    expect(within(section).getByRole('button', { name: 'Create invitation link' })).toBeVisible();
   });
 
   it('shows invitation status as text beside one created and expiry line', async () => {
@@ -211,7 +211,7 @@ describe('members and invitations', () => {
     expect(list.querySelector('button[aria-controls]')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Invite someone' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Household settings' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument();
     // Only the viewer's own row carries Leave.
     expect(within(rows[0]!).getByRole('button', { name: 'Leave household' })).toBeVisible();
     expect(within(rows[1]!).queryByRole('button', { name: 'Leave household' })).not.toBeInTheDocument();
@@ -232,8 +232,8 @@ describe('members and invitations', () => {
     await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
-    const notice = await screen.findByText('You left Veselí. You’re not in a household now — join one with an invitation.');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' })).toBeVisible();
+    const notice = await screen.findByText('You left Veselí. Join another household with an invitation link.');
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(fake.requests.find((request) => request.method === 'DELETE')?.headers.get('If-Match')).toBe('"2"');
@@ -251,7 +251,7 @@ describe('members and invitations', () => {
     await userEvent.click(within(within(list).getAllByRole('listitem')[0]!).getByRole('button', { name: 'Leave household' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave household' }));
 
-    const notice = await screen.findByText('Your membership changed elsewhere. Try again.');
+    const notice = await screen.findByText('Your membership was changed elsewhere. Try again.');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
@@ -313,7 +313,7 @@ describe('members and invitations', () => {
     await screen.findByRole('region', { name: 'Members' });
     await chooseRowAction('anna', 'Make member');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make member' }));
-    expect(await screen.findByText('You’re now a member of this household and no longer have access to manage it.')).toBeVisible();
+    expect(await screen.findByText('You’re now a member and can no longer manage this household.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Household settings' })).not.toBeInTheDocument();
   });
@@ -325,7 +325,7 @@ describe('members and invitations', () => {
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     const list = await screen.findByRole('list', { name: 'Members' });
-    expect(await within(list.closest('section')!).findByText('Administrators can invite people and manage invitations; members can use the household.')).toBeVisible();
+    expect(await within(list.closest('section')!).findByText('Administrators can manage members and invitations. Members can use the household.')).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Invite someone' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Need to invite someone?' })).not.toBeInTheDocument();
   });
@@ -360,7 +360,7 @@ describe('members and invitations', () => {
       [`POST ${base}/invitations`]: () => pending,
     });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    const invite = await screen.findByRole('button', { name: 'Create invite link' });
+    const invite = await screen.findByRole('button', { name: 'Create invitation link' });
     await userEvent.click(invite);
     const membersSection = screen.getByRole('region', { name: 'Members' });
     await userEvent.click(within(membersSection).getByRole('button', { name: 'Next page' }));
@@ -369,22 +369,22 @@ describe('members and invitations', () => {
     expect(await screen.findByLabelText('Invitation link')).toHaveValue(`${location.origin}/invite#${'x'.repeat(43)}`);
     const pageStatuses = screen.getAllByRole('status').filter((element) => !screen.getByRole('region', { name: 'Invite someone' }).contains(element));
     expect(pageStatuses).toHaveLength(1);
-    expect(pageStatuses[0]).toHaveTextContent('Your invite link is ready.');
-    expect(screen.getByRole('button', { name: 'Create invite link' })).toBeEnabled();
+    expect(pageStatuses[0]).toHaveTextContent('Your invitation link is ready.');
+    expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeEnabled();
   });
 
   it('creates links with unique idempotency keys, empty body, and copies the exact URL', async () => {
     const token = 'a'.repeat(43); const fake = installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: json(201, { token }) });
     const writeText = vi.fn().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    const create = await screen.findByRole('button', { name: 'Create invite link' });
+    const create = await screen.findByRole('button', { name: 'Create invitation link' });
     await userEvent.click(create); const link = `${location.origin}/invite#${token}`;
     expect(await screen.findByLabelText('Invitation link')).toHaveValue(link);
     // 16 px like every field, so iOS Safari does not zoom the page when the selected link takes focus.
     expect(screen.getByLabelText('Invitation link')).toHaveClass('text-control');
     expect(screen.getByLabelText('Invitation link').className).not.toMatch(/\btext-(small|label|meta|micro|sm|xs)\b/);
     await userEvent.click(screen.getByRole('button', { name: 'Copy' })); expect(writeText).toHaveBeenCalledWith(link);
-    await userEvent.click(screen.getByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create invitation link' }));
     const posts = fake.requests.filter((r) => r.method === 'POST' && r.path === `${base}/invitations`);
     expect(posts).toHaveLength(2); expect(posts.map((r) => r.body)).toEqual(['{}', '{}']);
     const keys = posts.map((r) => r.headers.get('Idempotency-Key'));
@@ -395,7 +395,7 @@ describe('members and invitations', () => {
   it('selects the invite link and announces manual copy when clipboard fails', async () => {
     const token = 'b'.repeat(43); installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: json(201, { token }) });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error()) } });
-    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
     const invitePanel = screen.getByRole('region', { name: 'Invite someone' });
     const copyNotice = await within(invitePanel).findByText('The link could not be copied. It is selected so you can copy it manually.');
@@ -412,9 +412,9 @@ describe('members and invitations', () => {
 
   it('200 retry response explains that the link was not shown and refreshes invitations', async () => {
     let posts = 0; let lists = 0; const fake = installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: () => (++lists <= 2 ? page([]) : page([invitation('one')])), [`POST ${base}/invitations`]: () => (++posts === 1 ? json(201, { id: 'first', token: 'a'.repeat(43) }) : json(200, invitation('one'))) });
-    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     await screen.findByLabelText('Invitation link');
-    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     expect(await screen.findByText('That invitation was created, but its link can’t be shown again. Revoke it and create a new one.')).toBeVisible();
     expect(await screen.findByText('Pending')).toBeVisible(); expect(screen.queryByLabelText('Invitation link')).not.toBeInTheDocument();
     await waitFor(() => expect(fake.requests.filter((r) => r.method === 'GET' && r.path === `${base}/invitations`)).toHaveLength(3));
@@ -426,7 +426,7 @@ describe('members and invitations', () => {
     const fake = installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: () => (++lists < 3 ? page([pending, invitation('two', 'accepted'), invitation('three', 'revoked')]) : page([invitation('one', 'revoked'), invitation('two', 'accepted'), invitation('three', 'revoked')])), [`POST ${base}/invitations`]: json(201, { id: 'one', token: 'c'.repeat(43) }), [`DELETE ${base}/invitations/one`]: json(204) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     expect(await screen.findByText('Pending')).toBeVisible(); expect(screen.getByText('Accepted')).toBeVisible(); expect(screen.getByText('Revoked')).toBeVisible();
-    const invite = await screen.findByRole('button', { name: 'Create invite link' });
+    const invite = await screen.findByRole('button', { name: 'Create invitation link' });
     await userEvent.click(invite); expect(await screen.findByLabelText('Invitation link')).toHaveValue(`${location.origin}/invite#${'c'.repeat(43)}`);
     const invitationsRegion = screen.getByRole('region', { name: 'Invite someone' });
     const invitations = within(invitationsRegion).getByRole('list', { name: 'Invitations' });
@@ -458,34 +458,34 @@ describe('members and invitations', () => {
     });
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument();
     expect(fake.requests.some((request) => request.path === `${base}/invitations` && request.method === 'POST')).toBe(true);
   });
 
   it('Origin rejection keeps owner controls and explains the refusal', async () => {
     installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: problem(403) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
-    const notice = await screen.findByText('Tendo refused this request. If this keeps happening, ask whoever runs Tendo to check its address settings.');
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
+    const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your Tendo administrator to check its address settings.');
     expect(notice).toBeVisible();
     expect(notice.closest('[role="status"]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeVisible();
   });
 
   it.each(['owner_required', 'admin_required'])('a %s 403 hides invite controls', async (code) => {
     installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: problem(403, { code }) });
-    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
-    expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible(); expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
+    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
+    expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible(); expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument();
   });
 
   it('member never requests invitations or sees invite controls', async () => {
     const routes = defaults(); routes[`GET ${base}/members`] = page(members('member')); const fake = installFakeServer(routes);
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument(); expect(fake.requests.some((r) => r.path === `${base}/invitations`)).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument(); expect(fake.requests.some((r) => r.path === `${base}/invitations`)).toBe(false);
   });
 
   it('finds the viewer on page three but renders only first-page rows', async () => {
@@ -498,7 +498,7 @@ describe('members and invitations', () => {
       return json(200, { items: [{ userId: session().userId, login: 'anna', role: 'admin' }], nextCursor: 'p4' });
     } });
     renderApp(); await openMembersAfterHomeRead(fake);
-    expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Create invitation link' })).toBeVisible();
     const memberList = screen.getByRole('list', { name: 'Members' });
     expect(within(memberList).getByText('anna')).toBeVisible();
     expect(within(memberList).queryByText('first_page')).not.toBeInTheDocument();
@@ -521,12 +521,12 @@ describe('members and invitations', () => {
     });
     renderApp();
     await openMembersAfterHomeRead(fake);
-    expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Create invitation link' })).toBeVisible();
     expect(routeCursors).toHaveLength(20);
     expect(routeCursors.filter((cursor) => cursor !== null)).toHaveLength(19);
     expect(screen.getByRole('heading', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Invitations' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeVisible();
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(1);
   });
 
@@ -543,12 +543,12 @@ describe('members and invitations', () => {
     });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     expect(await screen.findByText('Invitations couldn’t be loaded. Try again.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Create invitation link' })).toBeEnabled();
     expect(screen.getByText('Pending')).toBeVisible();
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(2);
   });
@@ -574,7 +574,7 @@ describe('members and invitations', () => {
     expect(screen.queryByText('Invitations couldn’t be loaded. Try again.')).not.toBeInTheDocument();
     expect(screen.getByText('Loading…')).toBeVisible();
     await act(async () => { release(page([invitation('one')])); await pending; });
-    expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Create invitation link' })).toBeEnabled();
     expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(2);
   });
 
@@ -594,7 +594,7 @@ describe('members and invitations', () => {
     await waitFor(() => expect(fake.requests.filter((r) => r.path === `${base}/invitations`)).toHaveLength(2));
     expect(await screen.findByText('Invitations couldn’t be loaded. Try again.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument();
   });
 
   it('caps viewer discovery and uses owner_required to confirm non-owner status', async () => {
@@ -615,10 +615,10 @@ describe('members and invitations', () => {
     renderApp();
     await screen.findByRole('link', { name: 'Household members' });
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await openMembersAfterHomeRead(fake);
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Create invite link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create invitation link' })).not.toBeInTheDocument();
     expect(initialMemberCalls).toBe(20);
     expect(within(screen.getByRole('list', { name: 'Members' })).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByText('page_1')).toBeVisible();
@@ -636,7 +636,7 @@ describe('members and invitations', () => {
     const membersRequestsBeforeNavigation = fake.requests.filter((r) => r.path === `${base}/members`);
     const beforeMembersPage = membersRequestsBeforeNavigation.length;
     await userEvent.click(screen.getByRole('link', { name: 'Household members' }));
-    expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Create invitation link' })).toBeVisible();
     // The admin list is the accounts list: both accounts render, and no discovery-only row from /members appears.
     const memberList = screen.getByRole('list', { name: 'Members' });
     expect(within(memberList).getByText('petr')).toBeVisible();
@@ -653,7 +653,7 @@ describe('members and invitations', () => {
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Tendo refused this request. If this keeps happening, ask whoever runs Tendo to check its address settings.');
+    expect(alert).toHaveTextContent('Tendo rejected this request. If the problem persists, ask your Tendo administrator to check its address settings.');
     expect(alert).toBeVisible();
     failing = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -676,18 +676,18 @@ describe('members and invitations', () => {
     let count = 0; installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: () => (++count === 1 ? problem(503) : page([])) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     expect(await screen.findByText('Invitations couldn’t be loaded. Try again.')).toBeVisible(); expect(screen.queryByText('No invitations to show.')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' })); expect(await screen.findByText('No invitations to show.')).toBeVisible(); expect(screen.getByText('Expired invite links aren’t listed. Create a new link if someone still needs one.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' })); expect(await screen.findByText('No invitations to show.')).toBeVisible(); expect(screen.getByText('Expired invitation links aren’t listed. Create a new link if needed.')).toBeVisible();
   });
 
   it('replays unresolved creation with the same key, and a deliberate create gets a new key', async () => {
     let posts = 0;
     const fake = installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: () => { posts += 1; return posts === 1 ? Promise.reject(new Error('network')) : posts === 2 ? json(201, { id: 'recovered', token: 'd'.repeat(43) }) : json(201, { id: 'fresh', token: 'e'.repeat(43) }); } });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     expect(await screen.findByRole('button', { name: 'Check again' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(await screen.findByLabelText('Invitation link')).toHaveValue(`${location.origin}/invite#${'d'.repeat(43)}`);
-    await userEvent.click(screen.getByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create invitation link' }));
     const postsSent = fake.requests.filter((r) => r.method === 'POST' && r.path === `${base}/invitations`);
     expect(postsSent).toHaveLength(3);
     expect(postsSent[0]!.headers.get('Idempotency-Key')).toBe(postsSent[1]!.headers.get('Idempotency-Key'));
@@ -697,7 +697,7 @@ describe('members and invitations', () => {
   it('replay 200 identifies the invitation and revokes that exact id', async () => {
     let posts = 0;
     const fake = installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: () => (++posts === 1 ? Promise.reject(new Error('network')) : json(200, invitation('known'))), [`DELETE ${base}/invitations/known`]: json(204) });
-    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' })); await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Check again' }));
     expect(await screen.findByText('That invitation was created, but its link can’t be shown again. Revoke it and create a new one.')).toBeVisible();
     expect(screen.queryByLabelText('Invitation link')).not.toBeInTheDocument();
@@ -714,9 +714,9 @@ describe('members and invitations', () => {
     const initial = new Promise<Response>((resolve) => { release = resolve; });
     installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: () => initial });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Create invite link' })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeDisabled());
     release(page([invitation('first')]));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Create invite link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeEnabled());
     expect(screen.getByText('Pending')).toBeVisible();
   });
 
@@ -770,7 +770,7 @@ describe('members and invitations', () => {
         ? invitationsPending : json(200, { items: [invitation('one')], nextCursor: 'i2' }),
     });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Create invite link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeEnabled());
     const membersSection = screen.getByRole('region', { name: 'Members' });
     const invitations = screen.getByRole('list', { name: 'Invitations' });
     const memberNext = within(membersSection).getByRole('button', { name: 'Next page' });
@@ -918,7 +918,7 @@ describe('members and invitations', () => {
       [`DELETE ${base}/invitations/older`]: json(204),
     });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     await screen.findByRole('button', { name: 'Check again' });
     await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
@@ -932,7 +932,7 @@ describe('members and invitations', () => {
   it('a household 404 on create is definitive: household message and no Check again', async () => {
     installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: problem(404, { code: 'not_found' }) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     const notice = await screen.findByText('This household isn’t available to your account.');
     expect(notice).toBeVisible();
     expect(screen.getByRole('status')).toContainElement(notice);
@@ -960,7 +960,7 @@ describe('members and invitations', () => {
   it('create 401 signs out', async () => {
     installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: problem(401), 'GET /api/v1/auth/setup': json(200, { required: false }) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
     expect(await screen.findByLabelText('Password')).toBeVisible();
   });
 
@@ -970,7 +970,7 @@ describe('members and invitations', () => {
     [403, 'admin_required', 'admin'],
     [403, undefined, 'refused'],
     [404, undefined, 'not-found'],
-    [503, undefined, 'That didn’t work. Try again in a moment.'],
+    [503, undefined, 'Couldn’t complete the member action. Try again.'],
   ])('revoke status %s maps to %s outcome', async (status, code, outcome) => {
     installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: page([invitation('one')]), [`DELETE ${base}/invitations/one`]: problem(status, code ? { code } : {}) , 'GET /api/v1/auth/setup': json(200, { required: false }) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
@@ -979,7 +979,7 @@ describe('members and invitations', () => {
     if (outcome === 'signed-out') expect(await screen.findByLabelText('Password')).toBeVisible();
     if (outcome === 'admin') expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible();
     if (outcome === 'refused') {
-      const notice = await screen.findByText('Tendo refused this request. If this keeps happening, ask whoever runs Tendo to check its address settings.');
+      const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your Tendo administrator to check its address settings.');
       expect(notice).toBeVisible();
       expect(notice.closest('[role="status"]')).not.toBeNull();
     }
@@ -988,7 +988,7 @@ describe('members and invitations', () => {
       expect(notice).toBeVisible();
       expect(notice.closest('[role="status"]')).not.toBeNull();
     }
-    if (typeof outcome === 'string' && outcome.includes('didn’t work')) {
+    if (typeof outcome === 'string' && outcome.includes('Couldn’t complete the member action')) {
       const notice = await screen.findByText(outcome);
       expect(notice).toBeVisible();
       expect(notice.closest('[role="status"]')).not.toBeNull();
@@ -1007,7 +1007,7 @@ describe('members and invitations', () => {
         [`DELETE ${base}/invitations/one`]: method === 'revoke' ? () => pending : json(204),
       });
       const view = render(<I18nProvider><SignedInQueryProvider><MembersScreen householdId={HOUSEHOLD_ID} userId={session().userId} login={session().login} onSignedOut={onSignedOut} onSelfLeft={() => {}} onDeleted={() => {}} /></SignedInQueryProvider></I18nProvider>);
-      if (method === 'create') await userEvent.click(await screen.findByRole('button', { name: 'Create invite link' }));
+      if (method === 'create') await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
       else {
         await screen.findByText('Pending');
         await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
@@ -1058,7 +1058,7 @@ describe('members and invitations', () => {
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     const next = within(await screen.findByRole('navigation', { name: 'Members' })).getByRole('button', { name: 'Next page' });
     await userEvent.click(next);
-    screen.getByRole('button', { name: 'Create invite link' }).focus();
+    screen.getByRole('button', { name: 'Create invitation link' }).focus();
     await act(async () => { release(problem(503)); await pending; });
     const notice = await screen.findByText('Accounts couldn’t be loaded. Try again in a moment.');
     expect(notice).toBeVisible();
@@ -1077,7 +1077,7 @@ describe('members and invitations', () => {
       },
     });
     renderApp(); await openMembersAfterHomeRead(fake);
-    expect(await screen.findByRole('button', { name: 'Create invite link' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Create invitation link' })).toBeVisible();
     expect(fake.requests.filter((request) => request.documentPath === '/members' && request.path === `${base}/members`)).toHaveLength(20);
     const memberList = screen.getByRole('list', { name: 'Members' });
     expect(within(memberList).getByText('anna')).toBeVisible();

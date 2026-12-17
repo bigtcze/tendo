@@ -66,7 +66,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await screen.findByText('petr');
     const responsible = document.querySelector<HTMLElement>('[data-item-fact="responsible"]')!;
-    expect(responsible.querySelector('dt')).toHaveTextContent('Looked after by');
+    expect(responsible.querySelector('dt')).toHaveTextContent('Assigned to');
     expect(responsible.querySelector('dd')).toHaveTextContent('petr');
     cleanup(); window.history.replaceState(null, '', `/items/${itemId}`);
     installFakeServer(common({ [`GET ${base}/members`]: members })); app();
@@ -202,7 +202,7 @@ describe('item details', () => {
     const fact = (name: string) => facts.querySelector<HTMLElement>(`[data-item-fact="${name}"]`)!;
     // The next attention date is the header's one line, so the facts list starts with the last completion.
     expect([...facts.querySelectorAll('dt')].map((term) => term.textContent))
-      .toEqual(['Last done', 'Repeats', 'Looked after by', 'Notes']);
+      .toEqual(['Last completed', 'Repeats', 'Assigned to', 'Notes']);
     const value = (name: string) => fact(name).querySelector('dd')!.textContent!.replaceAll('\u00a0', ' ');
     expect(document.querySelector('[data-item-fact="attention"]')).toHaveTextContent('Attention date: Oct 10, 2026');
     expect(value('lastDone')).toBe('Oct 10, 2025');
@@ -272,12 +272,12 @@ describe('item details', () => {
   it('offers a way back to the overview from the gone item screen', async () => {
     installFakeServer(common({ [`GET ${path}`]: json(404) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    const gone = await screen.findByRole('heading', { level: 1, name: 'That item is gone' });
+    const gone = await screen.findByRole('heading', { level: 1, name: 'Item no longer available' });
     expect(gone.closest('.rounded-2xl')).toBeNull();
     const back = screen.getByRole('link', { name: 'Back to overview' });
     expect(back).toHaveAttribute('href', '/');
     await userEvent.click(back);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   });
 
   it('gives the failed and gone states the same page-title type as the ready item', async () => {
@@ -294,7 +294,7 @@ describe('item details', () => {
     cleanup(); window.history.replaceState(null, '', `/items/${itemId}`);
     installFakeServer(common({ [`GET ${path}`]: json(404) }));
     app();
-    const gone = await screen.findByRole('heading', { level: 1, name: 'That item is gone' });
+    const gone = await screen.findByRole('heading', { level: 1, name: 'Item no longer available' });
     expect(gone.className).toBe(ready.className);
   });
 
@@ -358,7 +358,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`);
     app();
     await userEvent.click(await screen.findByRole('button', { name: 'Done: Renew passport' }));
-    const failure = await screen.findByText('That didn’t work. Try again in a moment.');
+    const failure = await screen.findByText('Couldn’t complete the action. Try again.');
     await waitFor(() => expect(failure.closest('[role="status"]')).toHaveFocus());
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     const success = await screen.findByText('“Renew passport” is done.');
@@ -455,7 +455,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`);
     app();
     await userEvent.click(await screen.findByRole('button', { name: 'Done: Renew passport' }));
-    await screen.findByText('That didn’t work. Try again in a moment.');
+    await screen.findByText('Couldn’t complete the action. Try again.');
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(posts).toBe(2));
     const elsewhere = screen.getAllByRole('link')[0]!;
@@ -549,7 +549,7 @@ describe('item details', () => {
     await chooseMore('Start');
     expect(await screen.findByRole('heading', { name: 'New title' })).toBeVisible();
     expect(screen.getByText('Latest note')).toBeVisible();
-    expect(screen.getByText('That changed just now. Here is the latest.')).toBeVisible();
+    expect(screen.getByText('This item changed. The latest version is shown.')).toBeVisible();
   });
 
   it('archives and undoes using exact patch bodies and the latest ETags', async () => {
@@ -581,7 +581,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Archive');
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText('That changed just now. Here is the latest.')).toBeVisible();
+    expect(await screen.findByText('This item changed. The latest version is shown.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
     expect(requestsOf(fake.requests, 'GET', path).length).toBeGreaterThanOrEqual(2);
     expect(requestsOf(fake.requests, 'PATCH', path).map((request) => JSON.parse(request.body))).toEqual([{ archived: true }, { archived: false }]);
@@ -720,7 +720,7 @@ describe('item details', () => {
     await main.findByText('Done Apr 2, 2025');
     await userEvent.click(main.getByRole('button', { name: 'Next page' }));
     await chooseMore('Start');
-    const notice = await screen.findByText('That changed just now. Here is the latest.');
+    const notice = await screen.findByText('This item changed. The latest version is shown.');
     await waitFor(() => expect(notice).toHaveFocus());
     await waitFor(() => expect(historyCalls).toBe(3));
     await act(async () => releaseReload(json(200, { items: [completion('reloaded', '2025-05-05')], nextCursor: null })));
@@ -898,12 +898,12 @@ describe('item details', () => {
   it('loads details via deep link, shows gone for 404/malformed ids and Home returns home', async () => {
     const first = installFakeServer(common({ [`GET ${path}`]: json(404), [`GET ${base}/items`]: json(200, { items: [], nextCursor: null }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
-    expect(await screen.findByRole('heading', { name: 'That item is gone' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Item no longer available' })).toBeVisible();
     await userEvent.click(screen.getByRole('link', { name: /^Home$/ }));
-    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeVisible();
     cleanup(); window.history.replaceState(null, '', '/items/not-an-id');
     const malformed = installFakeServer(baseRoutes); app();
-    expect(await screen.findByRole('heading', { name: 'That item is gone' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Item no longer available' })).toBeVisible();
     expect(requestsOf(first.requests, 'GET', path)).toHaveLength(1);
     expect(malformed.requests.some((request) => request.method === 'GET' && request.path.includes('/items/'))).toBe(false);
   });
@@ -965,7 +965,7 @@ describe('item details', () => {
     const summariesBefore = requestsOf(fake.requests, 'GET', `${base}/items/summary`).length;
     // The reader leaves while the write is still on its way.
     await act(async () => { window.history.pushState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     // Home's summary waits behind the write it could otherwise overtake, so it is not requested while the write is pending.
     await new Promise((resolve) => { setTimeout(resolve, 50); });
     expect(requestsOf(fake.requests, 'GET', `${base}/items/summary`)).toHaveLength(summariesBefore);
@@ -998,7 +998,7 @@ describe('item details', () => {
     const fake = installFakeServer(common({ [`GET ${path}`]: json(200, item({ archived: true }), { ETag: '"1"' }), [`PATCH ${path}`]: json(503) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await userEvent.click(await screen.findByRole('button', { name: 'Restore' }));
-    expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t update the item. Try again.')).toBeVisible();
     expect(screen.getByText(/This item stays here, and its history is still available\./)).toBeVisible();
     expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1);
 
@@ -1007,12 +1007,12 @@ describe('item details', () => {
     await chooseMore('Archive');
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await userEvent.click(undo);
-    expect(await screen.findByText('That didn’t work. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Couldn’t update the item. Try again.')).toBeVisible();
     expect(screen.getByText(/This item stays here, and its history is still available\./)).toBeVisible();
 
     cleanup(); window.history.replaceState(null, '', `/items/${itemId}`);
     installFakeServer(common({ [`GET ${path}`]: json(404) })); app();
-    await screen.findByRole('heading', { name: 'That item is gone' });
+    await screen.findByRole('heading', { name: 'Item no longer available' });
     cleanup(); window.history.replaceState(null, '', `/items/${itemId}`);
     installFakeServer(common({ [`GET ${path}`]: json(401) })); app();
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeVisible();
@@ -1075,14 +1075,14 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
-    await userEvent.selectOptions(screen.getByLabelText("Who's looking after it"), 'u-2');
+    await userEvent.selectOptions(screen.getByLabelText("Assigned to"), 'u-2');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[0]!.body)).toEqual({ responsibleUserId: 'u-2' });
 
     await chooseMore('Edit');
     const secondForm = await screen.findByRole('form', { name: 'Edit item' });
-    await userEvent.selectOptions(screen.getByLabelText("Who's looking after it"), '');
+    await userEvent.selectOptions(screen.getByLabelText("Assigned to"), '');
     await userEvent.click(within(secondForm).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[1]!.body)).toEqual({ responsibleUserId: null });
@@ -1094,7 +1094,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
-    const select = screen.getByLabelText("Who's looking after it");
+    const select = screen.getByLabelText("Assigned to");
     expect(select).toHaveValue(unknownId);
     expect(within(select).getByRole('option', { name: 'Unknown member' })).toBeInTheDocument();
     await userEvent.selectOptions(select, '');
@@ -1117,7 +1117,7 @@ describe('item details', () => {
     expect(within(form).queryByLabelText('Last completed on')).not.toBeInTheDocument();
     expect(screen.getByLabelText('What needs doing?')).toHaveValue('Renew passport');
     expect(screen.getByLabelText('For')).toHaveValue('s-1');
-    expect(screen.getByLabelText('When should this need attention?')).toHaveValue('2026-10-10');
+    expect(screen.getByLabelText('When does this need attention?')).toHaveValue('2026-10-10');
     expect(screen.getByLabelText('Notes')).toHaveValue('Bring old passport');
     await userEvent.clear(screen.getByLabelText('What needs doing?'));
     await userEvent.type(screen.getByLabelText('What needs doing?'), 'Renew passport soon');
@@ -1196,7 +1196,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
-    await userEvent.clear(screen.getByLabelText('When should this need attention?'));
+    await userEvent.clear(screen.getByLabelText('When does this need attention?'));
     await userEvent.clear(screen.getByLabelText('Notes'));
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
@@ -1229,7 +1229,7 @@ describe('item details', () => {
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.selectOptions(screen.getByLabelText('For'), other.id);
-    const date = screen.getByLabelText('When should this need attention?'); await userEvent.clear(date); await userEvent.type(date, '2027-01-01');
+    const date = screen.getByLabelText('When does this need attention?'); await userEvent.clear(date); await userEvent.type(date, '2027-01-01');
     const notes = screen.getByLabelText('Notes'); await userEvent.clear(notes); await userEvent.type(notes, 'Mine');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     const summary = (await screen.findByText('Someone else changed this item.')).parentElement!;
@@ -1265,7 +1265,7 @@ describe('item details', () => {
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Mine');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(screen.queryByText(/Latest saved person looking after it:/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Who's looking after it")).toHaveValue('u-2');
+    expect(screen.getByLabelText("Assigned to")).toHaveValue('u-2');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[1]!.body)).toEqual({ title: 'Mine' });
@@ -1279,11 +1279,11 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
-    await userEvent.selectOptions(screen.getByLabelText("Who's looking after it"), secondMember.userId);
+    await userEvent.selectOptions(screen.getByLabelText("Assigned to"), secondMember.userId);
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'My title');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('Latest saved person looking after it: anna')).toBeVisible();
-    expect(screen.getByLabelText("Who's looking after it")).toHaveValue(secondMember.userId);
+    expect(await screen.findByText('Latest saved assignee: anna')).toBeVisible();
+    expect(screen.getByLabelText("Assigned to")).toHaveValue(secondMember.userId);
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[1]!.body)).toEqual({ title: 'My title', responsibleUserId: secondMember.userId });
@@ -1300,7 +1300,7 @@ describe('item details', () => {
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'My title');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByLabelText('Notes')).toHaveValue('Changed note');
-    expect(screen.getByLabelText('When should this need attention?')).toHaveValue('2027-02-02');
+    expect(screen.getByLabelText('When does this need attention?')).toHaveValue('2027-02-02');
     expect(screen.getByRole('switch', { name: 'Count the next repeat from when I complete this' })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
@@ -1386,7 +1386,7 @@ describe('item details', () => {
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(screen.getByRole('switch', { name: 'Repeat' }));
-    expect(screen.getByText(/Changes apply from the next time/)).toBeVisible();
+    expect(screen.getByText(/Changes take effect the next time/)).toBeVisible();
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[0]!.body)).toEqual({ recurrence: null });
@@ -1465,7 +1465,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
-    expect(screen.getByLabelText("Who's looking after it")).toHaveValue(secondMember.userId);
+    expect(screen.getByLabelText("Assigned to")).toHaveValue(secondMember.userId);
     expect(within(form).getByRole('option', { name: 'Unknown member' })).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Changed title');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
@@ -1478,7 +1478,7 @@ describe('item details', () => {
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit');
     const form = await screen.findByRole('form', { name: 'Edit item' });
-    const select = screen.getByLabelText("Who's looking after it");
+    const select = screen.getByLabelText("Assigned to");
     await userEvent.selectOptions(select, 'u-2');
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('That person is no longer in this household.');
@@ -1494,10 +1494,10 @@ describe('item details', () => {
     expect(await within(form).findByRole('alert')).toHaveTextContent('The title needs to be 1 to 200 characters long.'); expect(title).toHaveFocus(); expect(title).toHaveValue('x');
     cleanup(); setup(json(503)); app(); await chooseMore('Edit'); form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Kept'); await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Couldn’t save that'); expect(screen.getByLabelText('What needs doing?')).toHaveValue('Kept');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Couldn’t save the item'); expect(screen.getByLabelText('What needs doing?')).toHaveValue('Kept');
     cleanup(); setup(json(404)); app(); await chooseMore('Edit'); form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Gone'); await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByRole('heading', { name: 'That item is gone' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Item no longer available' })).toBeVisible();
     cleanup(); setup(json(401)); app(); await chooseMore('Edit'); form = await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Signed out'); await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeVisible();
@@ -1514,7 +1514,7 @@ describe('item details', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(screen.getByLabelText('What needs doing?')).toBeDisabled();
     expect(screen.getByLabelText('For')).toBeDisabled();
-    expect(screen.getByLabelText('When should this need attention?')).toBeDisabled();
+    expect(screen.getByLabelText('When does this need attention?')).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Repeat' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Count the next repeat from when I complete this' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Hide notes' })).toBeDisabled();
@@ -1527,7 +1527,7 @@ describe('item details', () => {
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(++itemReads === 2 ? 503 : 200, item(), { ETag: '"item"' }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Edit');
-    await screen.findByText('That didn’t work. Try again in a moment.');
+    await screen.findByText('Couldn’t update the item. Try again.');
     await chooseMore('Edit');
     await screen.findByRole('form', { name: 'Edit item' });
     await userEvent.click(screen.getByRole('dialog').querySelector('header button[aria-label="Close"]')!);
@@ -1540,7 +1540,7 @@ describe('item details', () => {
     const fake = installFakeServer(common({ [`GET ${path}`]: () => json(200, item(), { ETag: `"${++itemReads}"` }), [`GET ${base}/subjects`]: json(200, { items: [subject], nextCursor: null }), [`PATCH ${path}`]: () => ++writes === 1 ? json(412) : json(200, item({ workflowState: 'in_progress' })) }));
     window.history.replaceState(null, '', `/items/${itemId}`); app();
     await chooseMore('Start');
-    await screen.findByText('That changed just now. Here is the latest.');
+    await screen.findByText('This item changed. The latest version is shown.');
     await chooseMore('Start');
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
   });

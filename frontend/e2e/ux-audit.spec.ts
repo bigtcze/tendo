@@ -264,7 +264,7 @@ function rng(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525
     await invalidPage.getByLabel(en['invite.login'], { exact: true }).fill('audit_invalid_invite');
     await invalidPage.getByLabel(en['onboarding.password'], { exact: true }).fill('audit-member-password-long-enough');
     await invalidPage.getByRole('button', { name: en['invite.create'], exact: true }).click();
-    await expect(invalidPage.getByRole('status')).toContainText(/invite link can’t be used/);
+    await expect(invalidPage.getByRole('status')).toContainText(/invitation link may have expired/);
     await capture(invalidPage, join(dir, `audit-invite-invalid-en-${width}.png`));
     await context.close();
   }

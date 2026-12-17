@@ -107,11 +107,11 @@ afterEach(() => {
 
 describe('signed-in page openings', () => {
   it.each([
-    ['Home', '/', 'Overview', null],
+    ['Home', '/', 'Home', null],
     ['All items', '/items', 'All items', removedDecoration.allItems],
     ['People and things', '/people', 'People and things', removedDecoration.subjects],
     ['Members', '/members', 'Household members', removedDecoration.members],
-    ['Account', '/account', 'Your account', removedDecoration.account],
+    ['Account', '/account', 'Account settings', removedDecoration.account],
     ['Admin center', '/admin/households', 'Admin center', removedDecoration.admin],
   ])('%s opens on its title alone', async (_screen, path, title, decoration) => {
     // The installation Admin center is only for an installation administrator, so that opening needs its grant.
@@ -130,10 +130,10 @@ describe('signed-in page openings', () => {
   it('opens on its title alone without a household as well', async () => {
     installFakeServer({ 'GET /api/v1/session': json(200, session(false)) });
     open('/');
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' });
     expectCalmOpening(heading);
     // Kept: it is the instruction that explains how a person joins.
-    expect(screen.getByText('An administrator of your household sends you a private invitation link. Open that link while you’re signed in and you’ll join the household.')).toBeVisible();
+    expect(screen.getByText('Ask a household administrator for a private invitation link. Open it while signed in to join the household.')).toBeVisible();
   });
 });
 
@@ -200,7 +200,7 @@ describe('signed-out page openings', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Signed in as anna' });
     expectCalmOpening(heading);
     // Kept: the title names only the account, so this sentence is the one thing saying this is an invitation.
-    expect(screen.getByText('Join the household to share its people, things and plans. You’ll return to the household when you’re done.')).toBeVisible();
+    expect(screen.getByText('Join the household to access its shared people, things and items.')).toBeVisible();
   });
 
   it('the sign-in decision after a provider sign-in opens on its title alone and keeps its explanation', async () => {
@@ -213,7 +213,7 @@ describe('signed-out page openings', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Finish signing in with Pocket ID' });
     expectCalmOpening(heading);
     // Kept: it explains why this screen exists and asks the person to choose.
-    expect(screen.getByText('Tendo didn’t find a Tendo account connected to this sign-in yet. Choose how you’d like to continue.')).toBeVisible();
+    expect(screen.getByText('No Tendo account is linked to this sign-in yet. Choose how to continue.')).toBeVisible();
   });
 
   it('a reset link opens on its title alone and keeps the instruction that explains the link', async () => {

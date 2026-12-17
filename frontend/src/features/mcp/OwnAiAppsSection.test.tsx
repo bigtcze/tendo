@@ -35,7 +35,7 @@ function renders(routes: Parameters<typeof installFakeServer>[0]) {
   return { fake, view };
 }
 const heading = () => screen.findByRole('heading', { level: 2, name: 'AI apps' });
-const ownSwitch = () => screen.getByRole('switch', { name: 'Let my AI apps work with Tendo' });
+const ownSwitch = () => screen.getByRole('switch', { name: 'Allow my AI apps to access Tendo' });
 const read = () => screen.getByRole('checkbox', { name: /^Read/ });
 const change = () => screen.getByRole('checkbox', { name: /^Change/ });
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
@@ -96,10 +96,10 @@ describe('own AI apps on Account', () => {
     expect(title.closest('section')).toHaveAttribute('aria-labelledby', title.id);
     expect(nowText()).toHaveTextContent('Read and change.');
     expect(ownSwitch()).toBeChecked();
-    expect(ownSwitch()).toHaveAccessibleDescription(/paused, not disconnected/);
+    expect(ownSwitch()).toHaveAccessibleDescription(/pauses existing connections/);
     expect(read()).toBeChecked();
     expect(change()).toBeChecked();
-    expect(screen.getByRole('group', { name: 'What my apps may do' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Allowed permissions' })).toBeVisible();
     // Nothing is withheld by the administrator here, so no option carries a note.
     expect(screen.queryByText(/doesn’t allow this for your account/)).toBeNull();
     expect(screen.getByRole('region', { name: 'AI apps' })).not.toHaveTextContent(/tendo:|scope|polic|MCP|override|ETag/i);
@@ -109,7 +109,7 @@ describe('own AI apps on Account', () => {
     renders({ [READ]: answer(settings({ maximumScopes: ['tendo:read'], effectiveScopes: ['tendo:read'] }), 2) });
     await heading();
     expect(nowText()).toHaveTextContent('Read only.');
-    expect(change()).toHaveAccessibleName(/Your administrator doesn’t allow this for your account/);
+    expect(change()).toHaveAccessibleName(/Your administrator has not granted this permission/);
     expect(read()).not.toHaveAccessibleName(/administrator/);
     expect(change()).toBeEnabled();
   });
@@ -117,8 +117,8 @@ describe('own AI apps on Account', () => {
   it('shows a narrowed choice even where AI apps are not allowed, and says the choice waits', async () => {
     renders({ [READ]: answer(settings({ enabled: false, maximumScopes: [], effectiveScopes: [] }), 4) });
     await heading();
-    expect(nowText()).toHaveTextContent('Nothing. Your apps can’t work with Tendo right now.');
-    expect(screen.getByText(/aren’t allowed for your account right now/)).toBeVisible();
+    expect(nowText()).toHaveTextContent('Your AI apps currently have no access to Tendo.');
+    expect(screen.getByText(/AI apps are currently disabled for your account/)).toBeVisible();
     expect(ownSwitch()).not.toBeChecked();
     // The notice already says why; no option repeats it.
     expect(screen.queryByText(/doesn’t allow this for your account/)).toBeNull();
@@ -131,7 +131,7 @@ describe('own AI apps on Account', () => {
     // Nothing is sent before Save.
     expect(saves(fake)).toHaveLength(0);
     await userEvent.click(saveButton());
-    expect(await screen.findByText('Your AI app settings were saved.')).toBeVisible();
+    expect(await screen.findByText('Your AI app settings have been saved.')).toBeVisible();
     const [request] = saves(fake);
     expect(request.headers.get('If-Match')).toBe('"7"');
     expect(JSON.parse(request.body)).toEqual({ enabled: true, scopes: ['tendo:read'] });
@@ -152,7 +152,7 @@ describe('own AI apps on Account', () => {
     await userEvent.click(ownSwitch());
     await userEvent.click(change());
     await userEvent.click(saveButton());
-    expect(await screen.findByText('Your AI app settings were saved.')).toBeVisible();
+    expect(await screen.findByText('Your AI app settings have been saved.')).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: 'AI apps' })).toBeVisible();
     expect(ownSwitch()).toBeChecked();
   });
@@ -177,7 +177,7 @@ describe('own AI apps on Account', () => {
     await heading();
     await userEvent.click(change());
     await userEvent.click(saveButton());
-    expect(await screen.findByText(/changed elsewhere in the meantime/)).toBeVisible();
+    expect(await screen.findByText(/changed elsewhere/)).toBeVisible();
     expect(reads(fake)).toHaveLength(2);
     expect(ownSwitch()).not.toBeChecked();
     expect(change()).toBeChecked();
@@ -188,8 +188,8 @@ describe('own AI apps on Account', () => {
     await heading();
     await userEvent.click(change());
     await userEvent.click(saveButton());
-    expect(await screen.findByText('Too many saves just now. Nothing was changed; try again in a minute.')).toBeVisible();
-    expect(screen.getByRole('alert')).toHaveTextContent('Too many saves just now.');
+    expect(await screen.findByText('Too many save attempts. Nothing was changed. Try again in a minute.')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many save attempts.');
     expect(change()).not.toBeChecked();
     expect(saveButton()).toBeEnabled();
   });
@@ -235,7 +235,7 @@ describe('own AI apps on Account', () => {
     act(() => { form.requestSubmit(); form.requestSubmit(); });
     await waitFor(() => expect(saves(fake)).toHaveLength(1));
     await act(async () => { release(answer(settings(), 2)); });
-    expect(await screen.findByText('Your AI app settings were saved.')).toBeVisible();
+    expect(await screen.findByText('Your AI app settings have been saved.')).toBeVisible();
     expect(saves(fake)).toHaveLength(1);
   });
 
@@ -248,7 +248,7 @@ describe('own AI apps on Account', () => {
     await userEvent.click(retry);
     // The heading stays, so the section never empties under the reader while it reads again.
     expect(screen.getByRole('heading', { level: 2, name: 'AI apps' })).toBeVisible();
-    expect(await screen.findByRole('switch', { name: 'Let my AI apps work with Tendo' })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: 'Allow my AI apps to access Tendo' })).toBeChecked();
   });
 
   it('speaks Czech', async () => {

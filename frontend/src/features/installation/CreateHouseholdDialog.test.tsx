@@ -69,7 +69,7 @@ async function openDialog() {
 
 const nameField = (dialog: HTMLElement) => within(dialog).getByLabelText('Household name');
 const zoneField = (dialog: HTMLElement) => within(dialog).getByLabelText('Time zone') as HTMLSelectElement;
-const loginField = (dialog: HTMLElement) => within(dialog).getByLabelText('Login');
+const loginField = (dialog: HTMLElement) => within(dialog).getByLabelText('Username');
 const submitButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Create household' });
 const submit = async (dialog: HTMLElement) => { await userEvent.click(submitButton(dialog)); };
 
@@ -106,7 +106,7 @@ describe('installation household creation', () => {
     const { dialog } = await openDialog();
 
     expect(within(dialog).getByRole('heading', { name: 'Create a household' })).toBeVisible();
-    expect(dialog).toHaveTextContent('Give the household a name');
+    expect(dialog).toHaveTextContent('Name the household, choose its time zone');
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     await waitFor(() => expect(nameField(dialog)).toHaveFocus());
     expect(nameField(dialog)).toHaveValue('');
@@ -170,7 +170,7 @@ describe('installation household creation', () => {
 
     const name = nameField(dialog);
     await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'));
-    expect(name).toHaveAccessibleDescription(/wrong length/);
+    expect(name).toHaveAccessibleDescription(/1 to 100 characters long/);
     await waitFor(() => expect(name).toHaveFocus());
     expect(screen.getByRole('dialog')).toBeVisible();
     expect(posts(fake)).toHaveLength(1);
@@ -184,7 +184,7 @@ describe('installation household creation', () => {
 
     const zone = zoneField(dialog);
     await waitFor(() => expect(zone).toHaveAttribute('aria-invalid', 'true'));
-    expect(zone).toHaveAccessibleDescription(/Tendo recognizes/);
+    expect(zone).toHaveAccessibleDescription(/Used for dates in your household/);
     await waitFor(() => expect(zone).toHaveFocus());
     expect(screen.getByRole('dialog')).toBeVisible();
   });
@@ -215,7 +215,7 @@ describe('installation household creation', () => {
     await search(dialog, 'pet');
 
     expect(name).toHaveAttribute('aria-invalid', 'true');
-    expect(name).toHaveAccessibleDescription(/wrong length/);
+    expect(name).toHaveAccessibleDescription(/1 to 100 characters long/);
     expect(within(dialog).getByRole('radio', { name: 'petr' })).toBeInTheDocument();
   });
 
@@ -258,7 +258,7 @@ describe('installation household creation', () => {
     await submit(dialog);
 
     await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'));
-    expect(name).toHaveAccessibleDescription(/up to 100 characters/);
+    expect(name).toHaveAccessibleDescription(/100 characters or fewer/);
     await waitFor(() => expect(name).toHaveFocus());
     expect(posts(fake)).toHaveLength(0);
   });
@@ -483,7 +483,7 @@ describe('installation household creation', () => {
     await fillForm(dialog);
     await submit(dialog);
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(2));
   });
