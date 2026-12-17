@@ -12,6 +12,10 @@ This is Tendo's own assessment against the [OpenSSF Best Practices](https://www.
 
 To confirm a run published, check its job summary and look up the score, scan date and commit in the [public results API](https://api.scorecard.dev/projects/github.com/bigtcze/tendo). A successful scan alone does not establish publication.
 
+**Pinned-Dependencies:** every third-party GitHub Action is pinned to a full commit SHA, and every external build, test and CI image to its index digest, with the version kept in the tag or a comment for Renovate ([immutable pins](dependencies.md#immutable-pins)). The score changes only after Scorecard rescans `main`; this repository does not record a score here. `compose.yaml` and the project's own image are tag-only by design.
+
+**`downloadThenRun` finding on `scripts/setup-smoke.sh`:** this is a false positive. The smoke test runs `curl -fsS … "$origin/api/v1/auth/setup"` and pipes that response, a JSON body from the Tendo instance under test, into a fixed `python3 -c` assertion. Nothing downloaded is executed, and the piped data is never run as code. The script is not rewritten for the finding.
+
 ## Reading the inventory
 
 Status values:
