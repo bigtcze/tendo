@@ -1,6 +1,6 @@
 # Contributing to Tendo
 
-Thank you for helping. Tendo is a small project with one maintainer, so focused, well-tested changes are the easiest to accept. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). How decisions are made is in [governance](GOVERNANCE.md).
+Thank you for helping. Tendo is a small project, so focused, well-tested changes are the easiest to accept. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). How decisions are made is in [governance](GOVERNANCE.md).
 
 ## Report a problem or suggest a change
 

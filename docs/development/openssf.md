@@ -32,7 +32,6 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | Gap | Criteria | Kind |
 |---|---|---|
 | Project not registered on bestpractices.dev; no badge | `achieve_passing` (MUST, not met) | External, maintainer only |
-| One maintainer; nobody else can administer the repository or the image | `access_continuity` (MUST), `bus_factor` (SHOULD) | External, maintainer only ([governance](../../GOVERNANCE.md#continuity)) |
 | Two-factor authentication on the account that owns the repository cannot be read through the API | Baseline OSPS-AC-01.01 | Unverifiable |
 | No published release is signed yet; release tags are not signed | `signed_releases` (MUST, not met; fixed on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
 | `v4.0.0` image carries operating-system package CVEs older than 60 days | `vulnerabilities_fixed_60_days` (MUST, not met; fixed on `main`) | Next release |
@@ -157,8 +156,8 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `governance` | MUST | Met | [GOVERNANCE](../../GOVERNANCE.md#how-decisions-are-made) |
 | `code_of_conduct` | MUST | Met | [CODE_OF_CONDUCT](../../CODE_OF_CONDUCT.md) (Contributor Covenant) |
 | `roles_responsibilities` | MUST | Met | [Roles and who holds them](../../GOVERNANCE.md#roles-and-who-holds-them) |
-| `access_continuity` | MUST | Not met | [Continuity](../../GOVERNANCE.md#continuity): one maintainer; repository and image owned by a personal account |
-| `bus_factor` | SHOULD | Not met | Bus factor 1 |
+| `access_continuity` | MUST | Met | [Continuity](../../GOVERNANCE.md#continuity): @archaoncze has repository write access (GitHub API, 2026-12-17) and package access (lead maintainer confirmation). The lead maintainer confirmed on 2026-12-17 that both maintainers can independently maintain the project and publish releases. The documented handover delegates the necessary authority; owner-only settings remain with the personal account. |
+| `bus_factor` | SHOULD | Met | Bus factor of at least 2, based on the lead maintainer confirmation on 2026-12-17: @archaoncze understands the product direction and founding principles, and can independently maintain and release the project. See [governance](../../GOVERNANCE.md#continuity). |
 | `documentation_roadmap` | MUST | Met | [Future work](../../GOVERNANCE.md#future-work) and [GitHub issues](https://github.com/bigtcze/tendo/issues) |
 | `documentation_architecture` | MUST | Met | [ARCHITECTURE](../../.agents/ARCHITECTURE.md), [ADRs](../adr/), [runtime](runtime.md) |
 | `documentation_security` | MUST | Met | [Security requirements](../../.agents/SECURITY.md), [assurance case](assurance-case.md), [security policy scope](../../.github/SECURITY.md#scope) |
@@ -222,7 +221,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 
 | Control | Status | Evidence |
 |---|---|---|
-| OSPS-AC-01.01 MFA for sensitive repository actions | Unverifiable | The API token used for this assessment cannot read the two-factor status of the owner account `bigtcze`, and a personal-account repository cannot enforce two-factor authentication on collaborators. Only `bigtcze` has access |
+| OSPS-AC-01.01 MFA for sensitive repository actions | Unverifiable | The API token used for this assessment cannot read the two-factor status of the owner account `bigtcze`, and a personal-account repository cannot enforce two-factor authentication on collaborators. Both `bigtcze` and `archaoncze` have repository access; their MFA status has not been verified |
 | OSPS-AC-02.01 Least privilege for new collaborators | Partly met | Collaborators join only by a manual invitation from the owner. A personal-account repository has one collaborator level (read and write), so a lower default is not available |
 | OSPS-AC-03.01 No direct commits to the primary branch | Met | `main` protection: pull request required, `required` status check, enforced for administrators |
 | OSPS-AC-03.02 Primary branch deletion | Met | Deletion and force pushes are disabled for `main` |
@@ -256,7 +255,7 @@ None of these is required by the project ([governance](../../GOVERNANCE.md#conti
 1. **Register the project** on [bestpractices.dev](https://www.bestpractices.dev/) while signed in as the repository owner, and answer the criteria from this page. Passing is the prerequisite for silver (`achieve_passing`).
 2. **Link a granted badge** from the README within 48 hours (`documentation_achievements`).
 3. **Confirm two-factor authentication** on the `bigtcze` account (OSPS-AC-01.01). Signed in as that account, `gh api user --jq .two_factor_authentication` prints `true` once it is on; the token needs the `user` scope (`gh auth refresh -s user`).
-4. **Arrange continuity** with one of the options in [governance](../../GOVERNANCE.md#continuity) (`access_continuity`, `bus_factor`).
+4. **Continuity arranged (completed 2026-12-17):** the second maintainer has the necessary access and independent maintenance and release capability, as confirmed by the lead maintainer ([governance](../../GOVERNANCE.md#continuity), `access_continuity`, `bus_factor`).
 5. **Decide on a contributor sign-off** (DCO) before accepting outside contributions (`dco`).
 6. **Optionally sign release tags** with a key the maintainer controls (`version_tags_signed`).
 7. **State on bestpractices.dev** that the maintainer knows secure design principles and common errors (`know_secure_design`, `know_common_errors`), and whether any vulnerability report arrived by email in the last six months (`vulnerability_report_response`).
