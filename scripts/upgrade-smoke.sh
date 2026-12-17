@@ -2,10 +2,11 @@
 # Prove a published release installation upgrades in place to this checkout without losing data.
 # TENDO_UPGRADE_FROM selects the published source release (default v1.0.0) from scripts/upgrade-sources.tsv;
 # required CI runs the ci=required source, release qualification runs every listed source.
-# Every listed source ships PostgreSQL 18 and this checkout runs PostgreSQL 19, so the upgrade follows the
-# documented major-version path (docs/admin/update.md): dump on the source release, keep its data files in the
-# volume, and restore the dump into a fresh PostgreSQL 19 cluster before the app migrates. The smoke then proves
-# the documented way back to the source release's data.
+# This checkout runs PostgreSQL 19. A source that ships PostgreSQL 18 (up to v5.0.0) follows the documented
+# major-version path (docs/admin/update.md): dump on the source release, keep its data files in the volume, and
+# restore the dump into a fresh PostgreSQL 19 cluster before the app migrates; the smoke then proves the documented
+# way back to the source release's data. A source that already ships PostgreSQL 19 (v5.1.1 and later) upgrades its
+# own volume in place.
 set -Eeuo pipefail
 umask 077
 
@@ -63,15 +64,20 @@ source_version=${TENDO_UPGRADE_FROM:-v1.0.0}
 TENDO_VERSION=$source_version
 expected_source=$(python3 "$root/scripts/upgrade-sources.py" last-migration "$TENDO_VERSION") || exit $?
 # Source-specific expectations follow the source schema, not tag names: a source whose ledger
-# ends before 017 predates household admin roles (V4), and one ending before 021 predates the
-# V5 schedule anchors, instance administrators, session sign-in methods and membership versions.
-pre_v4=false pre_v5=false
+# ends before 017 predates household admin roles (V4), one ending before 021 predates the
+# V5 schedule anchors, instance administrators, session sign-in methods and membership versions,
+# and one ending before 034 predates household deletion and its deletable/adminCount capabilities.
+pre_v4=false pre_v5=false pre_v5_1=false
 (( 10#$expected_source >= 17 )) || pre_v4=true
 (( 10#$expected_source >= 21 )) || pre_v5=true
+(( 10#$expected_source >= 34 )) || pre_v5_1=true
 # Start the source release from the compose.yaml published with that exact release, not this checkout.
 source_compose="$temp_dir/source-compose.yaml"
 curl -fsSL -o "$source_compose" "https://github.com/bigtcze/tendo/releases/download/${TENDO_VERSION}/compose.yaml"
 grep -qx 'services:' "$source_compose" || { printf 'Published %s compose.yaml is not a Compose file\n' "$TENDO_VERSION" >&2; exit 1; }
+# The PostgreSQL major the source's volume holds, from its own compose file; the upgrade path below depends on it.
+source_postgres_major=$(sed -n 's/^ *image: postgres:\([0-9][0-9]*\)[.].*/\1/p' "$source_compose" | head -1)
+[[ $source_postgres_major == 18 || $source_postgres_major == 19 ]] || { printf 'Published %s runs PostgreSQL "%s"; the smoke knows PostgreSQL 18 and 19 only\n' "$TENDO_VERSION" "$source_postgres_major" >&2; exit 1; }
 compose_source=(docker compose --project-name "$project" -f "$source_compose" -f "$oidc_overlay")
 expected_current=$(migration_max)
 (( 10#$expected_current >= expected_source )) || { printf 'Checkout migrations (%s) are older than %s (%s)\n' "$expected_current" "$TENDO_VERSION" "$expected_source" >&2; exit 1; }
@@ -105,14 +111,14 @@ item_column() {
   "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT $1 FROM items WHERE id='${recurrence_item[$2]}'"
 }
 api() {
-  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_PRE_V4="$pre_v4" UPGRADE_SMOKE_PRE_V5="$pre_v5" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
+  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_PRE_V4="$pre_v4" UPGRADE_SMOKE_PRE_V5="$pre_v5" UPGRADE_SMOKE_PRE_V5_1="$pre_v5_1" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
 }
 cat >"$temp_dir/api.py" <<'PY'
 import http.client, json, os, sys, urllib.error, urllib.parse, urllib.request
 origin=os.environ['UPGRADE_SMOKE_ORIGIN']; state_path=os.environ['UPGRADE_SMOKE_STATE']; phase=sys.argv[1]
 source=os.environ['UPGRADE_SMOKE_SOURCE']
-# Derived once by the shell from the source's last migration; see pre_v4/pre_v5 there.
-PRE_V4=os.environ['UPGRADE_SMOKE_PRE_V4']=='true'; PRE_V5=os.environ['UPGRADE_SMOKE_PRE_V5']=='true'
+# Derived once by the shell from the source's last migration; see pre_v4/pre_v5/pre_v5_1 there.
+PRE_V4=os.environ['UPGRADE_SMOKE_PRE_V4']=='true'; PRE_V5=os.environ['UPGRADE_SMOKE_PRE_V5']=='true'; PRE_V5_1=os.environ['UPGRADE_SMOKE_PRE_V5_1']=='true'
 # A subject the shared OIDC test overlay accepts; here it is linked to the invited member.
 oidc_subject='owner-subject'
 
@@ -301,14 +307,19 @@ def verify():
         else:
             assert household.get('viewerMembershipVersion')==1,('household viewerMembershipVersion',source,household.get('viewerMembershipVersion'))
         household['viewerMembershipVersion']=1
-        # deletable (ADR 0025) is new in this checkout: a populated source has one household, so the
-        # admin caller must see false after the upgrade. Sources never exposed it.
-        assert 'deletable' not in household,('source release already exposed deletable',source,household.get('deletable'))
+        # deletable (ADR 0025) and adminCount (#721) are shown to the admin caller. Sources before
+        # v5.1.1 (migration 034) never exposed them. A populated source has one household, so the
+        # owner sees deletable false; from v4.0.0 the fixture promotes a co-administrator, so the
+        # owner sees two admins, and older sources one.
+        expected_admin_count=1 if PRE_V4 else 2
+        if PRE_V5_1:
+            assert 'deletable' not in household,('source release before v5.1.1 already exposed deletable',source,household.get('deletable'))
+            assert 'adminCount' not in household,('source release before v5.1.1 already exposed adminCount',source,household.get('adminCount'))
+        else:
+            assert household.get('deletable') is False,('household deletable',source,household.get('deletable'))
+            assert household.get('adminCount')==expected_admin_count,('household adminCount',source,household.get('adminCount'))
         household['deletable']=False
-        # adminCount (#721) is new in this checkout and shown to the admin caller. From v4.0.0 the
-        # populated fixture promotes a co-administrator, so the owner sees two; older sources one.
-        assert 'adminCount' not in household,('source release already exposed adminCount',source,household.get('adminCount'))
-        household['adminCount']=1 if PRE_V4 else 2
+        household['adminCount']=expected_admin_count
     def flatten(groups):
         return [item for page in groups for item in page['body']['items']]
     active_key='subjects archived=false'
@@ -521,9 +532,10 @@ refuse_untouched_18() {
   "${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'test -s /var/lib/postgresql/18/docker/PG_VERSION'
 }
 
-# Documented PostgreSQL 18 -> 19 path (docs/admin/update.md, troubleshooting): stop PostgreSQL, prove the refusal
-# on the untouched 18 data, then restart the source release on that data (the same recovery an operator runs).
 "${compose_source[@]}" stop
+if [[ $source_postgres_major == 18 ]]; then
+# Documented PostgreSQL 18 -> 19 path (docs/admin/update.md, troubleshooting): prove the refusal on the untouched
+# 18 data, then restart the source release on that data (the same recovery an operator runs).
 refuse_untouched_18
 TENDO_VERSION=$source_version "${compose_source[@]}" up -d --wait --wait-timeout 240
 wait_ready
@@ -549,6 +561,11 @@ empty=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U pos
 [[ "$empty" == 0 ]] || { printf 'PostgreSQL 19 database is not empty before the restore: %s tables\n' "$empty" >&2; exit 1; }
 "${compose_build[@]}" run -T --rm --no-deps --build app ensure-role
 "${compose_build[@]}" exec -T postgres pg_restore --exit-on-error --single-transaction -U postgres -d tendo <"$dump"
+else
+# A source on PostgreSQL 19 keeps its own volume: stop it and start this checkout on the same data, with no dump.
+unset TENDO_VERSION
+"${compose_build[@]}" up -d --wait --wait-timeout 240 postgres
+fi
 
 # The checkout app bootstraps the role and schema
 # itself; --remove-orphans deletes the source release's one-shot migrate container.
@@ -700,6 +717,7 @@ api exercise
 # Accounts created after the upgrade (exercise) get their default policy row from the trigger.
 mcp_policy_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1")
 [[ "$mcp_policy_after" == "0" ]] || { printf 'Migration 032: %s accounts lack exactly one default MCP policy row after exercise\n' "$mcp_policy_after" >&2; exit 1; }
+if [[ $source_postgres_major == 18 ]]; then
 # Documented way back (docs/admin/update.md): stop the checkout stack, keep the volume, move the PostgreSQL 18
 # files back, and start the source release's PostgreSQL. Its tables must equal the pre-upgrade snapshot.
 "${compose_build[@]}" down
@@ -720,4 +738,5 @@ cmp -s "$temp_dir/ledger-before.txt" "$temp_dir/ledger-rolled-back.txt" || { pri
 "${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'test ! -e /var/lib/postgresql/19/docker/PG_VERSION'
 refuse_untouched_18
 printf 'Rolled back to %s: %s table row counts and the migration ledger match the pre-upgrade snapshot; a retried 19 start refuses again.\n' "$source_version" "$(wc -l <"$temp_dir/counts-before.txt")"
+fi
 printf 'Published %s in-place upgrade smoke passed.\n' "$source_version"
