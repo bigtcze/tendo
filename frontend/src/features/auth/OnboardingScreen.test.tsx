@@ -115,7 +115,7 @@ describe('onboarding', () => {
     expect(screen.getByText(/Used for dates in your household: Prague · /)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Create household' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     const put = fake.requests.find((r) => r.method === 'PUT')!;
     expect(put.path).toBe('/api/v1/auth/setup');
     expect(put.headers.get('X-Tendo-Setup-Token')).toBe('secret-code');
@@ -166,10 +166,10 @@ describe('onboarding', () => {
   });
 
   it.each([
-    ['timezone', 'Time zone', 'That time zone isn’t recognised. Pick one from the list.'],
-    ['login', 'Username', /That username won’t work/],
-    ['password', 'Password', 'Passwords need to be 15 to 128 characters long.'],
-    ['householdName', 'Household name', /household name won’t work/],
+    ['timezone', 'Time zone', 'Choose a valid time zone from the list.'],
+    ['login', 'Username', /Use at least 3 characters/],
+    ['password', 'Password', 'Passwords must be 15 to 128 characters long.'],
+    ['householdName', 'Household name', /Enter a valid household name/],
   ])('422 on %s shows a specific message and marks that field', async (field, label, message) => {
     installFakeServer({ ...setupRequired, 'PUT /api/v1/auth/setup': validation(field) });
     renderApp();
@@ -194,7 +194,7 @@ describe('onboarding', () => {
     await fillForm();
     await userEvent.click(screen.getByRole('button', { name: 'Create household' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'First-time setup is closed. Ask whoever looks after Tendo to reopen it if you still need to create an account.',
+      'Initial setup is closed. Ask your Tendo administrator to reopen it if you still need to create an account.',
     );
     expect(screen.getByLabelText('Username')).toHaveValue('anna');
   });

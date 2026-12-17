@@ -43,7 +43,7 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = detail
 }
 
 const addButton = () => screen.getByRole('button', { name: 'Add an account' });
-const loginField = () => screen.getByLabelText('Login');
+const loginField = () => screen.getByLabelText('Username');
 
 /** The screen's one primary action is only there once the list itself is: open the dialog through it. */
 async function openDialog() {
@@ -84,7 +84,7 @@ describe('installation household adding an account', () => {
     const dialog = await openDialog();
 
     expect(dialog).toHaveTextContent('Add an account');
-    expect(dialog).toHaveTextContent('Choose an account that already exists in Tendo.');
+    expect(dialog).toHaveTextContent('Select an existing Tendo account.');
     // The screen's one primary action heads the Accounts section, and nothing is added until it is used.
     const section = screen.getByRole('region', { name: 'Accounts' });
     expect(within(section).getByRole('button', { name: 'Add an account' })).toBeVisible();
@@ -346,7 +346,7 @@ describe('installation household adding an account', () => {
     const login = loginField();
     await waitFor(() => expect(login).toHaveAttribute('aria-invalid', 'true'));
     const describedBy = login.getAttribute('aria-describedby');
-    expect(document.getElementById(describedBy!)).toHaveTextContent('That search can’t be used. Use plain text and 64 characters or fewer.');
+    expect(document.getElementById(describedBy!)).toHaveTextContent('Enter plain text, up to 64 characters.');
     // The field the reader has to fix takes the focus, and nothing offers a retry that could never work.
     await waitFor(() => expect(login).toHaveFocus());
     expect(within(dialog).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
@@ -483,7 +483,7 @@ describe('installation household adding an account', () => {
     await choose(dialog, 'petr');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add to household' }));
 
-    expect(await within(dialog).findByText('That didn’t work. Try again in a moment.')).toBeVisible();
+    expect(await within(dialog).findByText('Couldn’t update the account. Try again.')).toBeVisible();
     // The reader keeps the account and the role they picked, so trying again is one press away.
     expect(within(dialog).getByRole('radio', { name: 'petr' })).toBeChecked();
     expect(within(dialog).getByRole('radio', { name: 'Member' })).toBeChecked();
@@ -565,7 +565,7 @@ describe('installation household adding an account', () => {
     await waitFor(() => expect(addButton()).toBeEnabled());
     await userEvent.click(addButton());
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('main').querySelectorAll('li[data-install-account-id]')).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
@@ -587,7 +587,7 @@ describe('installation household adding an account', () => {
     await choose(dialog, 'petr');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add to household' }));
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(2));
   });

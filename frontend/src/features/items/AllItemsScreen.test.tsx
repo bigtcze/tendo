@@ -118,7 +118,7 @@ describe('All items', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'All items' }));
     expect(await screen.findByRole('heading', { name: 'All items' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByLabelText('For')).not.toBeInTheDocument());
-    expect(screen.queryByLabelText("Who's looking after it")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Assigned to")).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole('searchbox'), 'Item');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText('Item 1')).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe('All items', () => {
     await userEvent.click(input);
     await userEvent.paste('😀'.repeat(201));
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Search needs to be 200 characters or fewer.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a search term of up to 200 characters.');
     const before = reqs(fake.requests, `${base}/items`).length;
     // 200 emoji are 400 UTF-16 code units but 200 code points, which the API accepts.
     await userEvent.clear(input);
@@ -285,14 +285,14 @@ describe('All items', () => {
     await userEvent.clear(input);
     await userEvent.type(input, 'x'.repeat(201));
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Search needs to be 200 characters or fewer.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a search term of up to 200 characters.');
     expect(input).toHaveFocus();
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAttribute('aria-describedby', 'all-items-search-error');
     const firstAlert = screen.getByRole('alert');
     await userEvent.type(input, '{Enter}');
     expect(screen.getByRole('alert')).not.toBe(firstAlert);
-    expect(screen.getByRole('alert')).toHaveTextContent('Search needs to be 200 characters or fewer.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a search term of up to 200 characters.');
     expect(reqs(fake.requests, `${base}/items`).length).toBe(before);
   });
 
@@ -318,9 +318,9 @@ describe('All items', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'All items' }));
     const main = screen.getByRole('main');
     const row = (title: string) => within(main).getByRole('link', { name: title }).closest('li')!;
-    await waitFor(() => expect(row('Mine').querySelector('[data-item-responsible]')).toHaveTextContent(/^Looked after by you$/));
+    await waitFor(() => expect(row('Mine').querySelector('[data-item-responsible]')).toHaveTextContent(/^Assigned to you$/));
     expect(row('Mine')).not.toHaveTextContent('anna');
-    await waitFor(() => expect(row('Theirs').querySelector('[data-item-responsible]')).toHaveTextContent(/^Looked after by petr$/));
+    await waitFor(() => expect(row('Theirs').querySelector('[data-item-responsible]')).toHaveTextContent(/^Assigned to petr$/));
   });
 
   it('names a responsible account that left the household "Unknown member"', async () => {
@@ -328,7 +328,7 @@ describe('All items', () => {
     app();
     await userEvent.click(await screen.findByRole('link', { name: 'All items' }));
     const row = within(screen.getByRole('main')).getByRole('link', { name: 'Orphaned' }).closest('li')!;
-    await waitFor(() => expect(row.querySelector('[data-item-responsible]')).toHaveTextContent(/^Looked after by Unknown member$/));
+    await waitFor(() => expect(row.querySelector('[data-item-responsible]')).toHaveTextContent(/^Assigned to Unknown member$/));
   });
 
   it('names the search landmark and the results region', async () => {
@@ -379,7 +379,7 @@ describe('All items', () => {
     expect(disclosure).toHaveAttribute('aria-expanded', 'true');
     expect(filtersPanel).not.toHaveAttribute('hidden');
     await userEvent.selectOptions(screen.getByLabelText('For'), 's-1');
-    await userEvent.selectOptions(screen.getByLabelText("Who's looking after it"), member.userId);
+    await userEvent.selectOptions(screen.getByLabelText("Assigned to"), member.userId);
     await userEvent.selectOptions(screen.getByLabelText('Repeat'), 'true');
     await waitFor(() => expect(reqs(fake.requests, `${base}/items`).at(-1)?.query.get('recurring')).toBe('true'));
     const summary = reqs(fake.requests, `${base}/items/summary`).at(-1)!;
@@ -452,7 +452,7 @@ describe('All items', () => {
     expect(row.querySelector('[data-item-repeat]')!.closest('[data-item-meta-unit]')).toBe(row.querySelector('[data-item-state]')!.closest('[data-item-meta-unit]'));
     expect(metadata).toHaveTextContent('Needs attention');
     expect(metadata).toHaveTextContent('Café');
-    expect(metadata).toHaveTextContent('Looked after by you');
+    expect(metadata).toHaveTextContent('Assigned to you');
     expect(row.querySelector('[data-item-repeat]')).toHaveAttribute('aria-label', 'Repeats');
     // Facts are parted like Home's: each fact is one wrapping unit led by a decorative middle dot hidden from
     // assistive technology. The line is shifted into a clipped parent so a line never starts on a dot; the real
@@ -533,7 +533,7 @@ describe('All items', () => {
     await userEvent.click(add);
     const form = await screen.findByRole('form', { name: 'Add an item' });
     expect(window.location.pathname + window.location.search).toBe('/');
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
     // No Add item request is carried in history: the router's own entry holds no application state (`usr` is null).
     expect(window.history.state).toEqual({ usr: null, key: expect.any(String), idx: expect.any(Number) });
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
@@ -543,7 +543,7 @@ describe('All items', () => {
     await userEvent.click(screen.getByRole('link', { name: 'All items' }));
     await screen.findByRole('heading', { level: 1, name: 'All items' });
     await act(async () => { window.history.back(); });
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await screen.findByRole('button', { name: 'Add item' });
     await settleEffects();
     expect(screen.queryByRole('form', { name: 'Add an item' })).not.toBeInTheDocument();
@@ -561,7 +561,7 @@ describe('All items', () => {
     await screen.findByText('Item 1');
     held = true;
     await userEvent.click(screen.getByRole('button', { name: 'Add item' }));
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await userEvent.click(screen.getByRole('link', { name: 'People and things' }));
     await screen.findByRole('heading', { level: 1, name: 'People and things' });
     held = false;
@@ -591,7 +591,7 @@ describe('All items', () => {
     await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'pw');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await screen.findByRole('button', { name: 'Add item' });
     await settleEffects();
     expect(screen.queryByRole('form', { name: 'Add an item' })).not.toBeInTheDocument();
@@ -776,7 +776,7 @@ describe('All items', () => {
     } });
     window.history.replaceState({ usr: { allItemsCursors: ['c:0'] }, key: 'stale', idx: 0 }, '', '/items?cursor=c:25');
     app();
-    expect(await screen.findByText('The list changed, so we started from the top.')).toBeInTheDocument();
+    expect(await screen.findByText('The list has changed. Showing the first page.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(staleCount).toBeGreaterThanOrEqual(2);
     expect(fake.requests.filter((request) => request.path === `${base}/items`).length).toBeGreaterThanOrEqual(2);
@@ -872,7 +872,7 @@ describe('All items', () => {
     expect(await screen.findByRole('heading', { name: 'All items' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('All items — Tendo'));
     expect(fake.requests.length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole('link', { name: 'Your account' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Account settings' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Čeština' }));
     await screen.findByRole('heading', { name: 'Váš účet' });
     await userEvent.click(screen.getByRole('link', { name: 'Všechny položky' }));
@@ -880,7 +880,7 @@ describe('All items', () => {
     await waitFor(() => expect(document.title).toBe('Všechny položky — Tendo'));
     await userEvent.click(screen.getByRole('link', { name: 'Váš účet' }));
     await userEvent.click(await screen.findByRole('button', { name: 'English' }));
-    await screen.findByRole('heading', { name: 'Your account' });
+    await screen.findByRole('heading', { name: 'Account settings' });
     await userEvent.click(screen.getByRole('link', { name: 'All items' }));
     await screen.findByRole('heading', { name: 'All items' });
     await waitFor(() => expect(document.title).toBe('All items — Tendo'));
@@ -890,7 +890,7 @@ describe('All items', () => {
     await openAllItems([makeItem(1)]);
     window.history.pushState(null, '', '/');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    await screen.findByRole('heading', { name: 'Overview' });
+    await screen.findByRole('heading', { name: 'Home' });
     expect(window.location.pathname).toBe('/');
     expect(screen.queryByRole('heading', { name: 'All items' })).not.toBeInTheDocument();
   });
@@ -905,7 +905,7 @@ describe('All items', () => {
     await userEvent.clear(input);
     await userEvent.type(input, 'x'.repeat(201));
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByText('Search needs to be 200 characters or fewer.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a search term of up to 200 characters.')).toBeInTheDocument();
     expect(reqs(fake.requests, `${base}/items`).length).toBe(before);
   });
 
@@ -979,7 +979,7 @@ describe('All items', () => {
     await act(async () => { release!(json(400, { parameter: 'cursor' })); });
     expect(window.location.pathname + window.location.search).toBe(changedUrl);
     expect(changedUrl).toContain('recurring=true');
-    expect(screen.queryByText('The list changed, so we started from the top.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The list has changed. Showing the first page.')).not.toBeInTheDocument();
     expect(screen.queryByText('Item 1')).not.toBeInTheDocument();
   });
 
@@ -1057,7 +1057,7 @@ describe('All items', () => {
     window.history.replaceState(null, '', '/items?status=archived&cursor=garbage');
     const fake = installFakeServer({ ...bootRoutes, ...itemRoutes(base, [makeItem(1, { archived: true })]) });
     app();
-    expect(await screen.findByText('The list changed, so we started from the top.')).toBeInTheDocument();
+    expect(await screen.findByText('The list has changed. Showing the first page.')).toBeInTheDocument();
     expect(await screen.findByText('Item 1')).toBeInTheDocument();
     expect(new URLSearchParams(window.location.search).has('cursor')).toBe(false);
     expect(reqs(fake.requests, `${base}/items`).some((request) => request.query.get('cursor') === 'garbage')).toBe(false);
@@ -1074,7 +1074,7 @@ describe('All items', () => {
     await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading items…' })).not.toBeInTheDocument());
     await userEvent.type(screen.getByRole('searchbox'), 'rejected');
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByText('Search needs to be 200 characters or fewer.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a search term of up to 200 characters.')).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Item 1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
@@ -1154,7 +1154,7 @@ describe('All items', () => {
     window.history.replaceState(null, '', '/items?status=archived&cursor=garbage');
     installFakeServer({ ...bootRoutes, ...itemRoutes(base, [makeItem(1, { archived: true })]) });
     app();
-    expect(await screen.findByText('The list changed, so we started from the top.')).toBeInTheDocument();
+    expect(await screen.findByText('The list has changed. Showing the first page.')).toBeInTheDocument();
     await act(async () => {
       window.history.pushState(null, '', '/items?status=done&q=restored&subject=s-1&responsible=unassigned&recurring=false');
       window.dispatchEvent(new PopStateEvent('popstate'));
@@ -1167,9 +1167,9 @@ describe('All items', () => {
     expect(disclosure).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(disclosure.getAttribute('aria-controls')!)).not.toHaveClass('hidden');
     expect(screen.getByLabelText('For')).toHaveValue('s-1');
-    expect(screen.getByLabelText("Who's looking after it")).toHaveValue('unassigned');
+    expect(screen.getByLabelText("Assigned to")).toHaveValue('unassigned');
     expect(screen.getByLabelText('Repeat')).toHaveValue('false');
-    expect(screen.queryByText('The list changed, so we started from the top.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The list has changed. Showing the first page.')).not.toBeInTheDocument();
   });
 
   it('restarts stale cursor with one restarted summary/list pair and a clean URL stack', async () => {

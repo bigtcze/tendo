@@ -93,8 +93,8 @@ describe('reset-password screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
 
     expect(await screen.findByText('The two passwords don’t match. Type them again.')).toBeVisible();
-    expect(screen.getByLabelText('Type the new password again')).toHaveFocus();
-    expect(screen.getByLabelText('Type the new password again')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Confirm new password')).toHaveFocus();
+    expect(screen.getByLabelText('Confirm new password')).toHaveAttribute('aria-invalid', 'true');
     expect(fake.requests.some((request) => `${request.method} ${request.path}` === resetPath)).toBe(false);
   });
 
@@ -108,7 +108,7 @@ describe('reset-password screen', () => {
 
     await fill('😀'.repeat(14));
     await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
-    expect(await screen.findByText('Passwords need to be 15 to 128 characters long.')).toBeVisible();
+    expect(await screen.findByText('Passwords must be 15 to 128 characters long.')).toBeVisible();
     expect(fake.requests.some((request) => `${request.method} ${request.path}` === resetPath)).toBe(false);
 
     await fill('😀'.repeat(15));
@@ -130,7 +130,7 @@ describe('reset-password screen', () => {
     await fill('a long enough password');
     await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
 
-    expect(await screen.findByText('Passwords need to be 15 to 128 characters long.')).toBeVisible();
+    expect(await screen.findByText('Passwords must be 15 to 128 characters long.')).toBeVisible();
     expect(screen.getByLabelText('New password')).toHaveAttribute('aria-invalid', 'true');
     expect(submitted()).toBeVisible();
   });
@@ -192,7 +192,7 @@ describe('reset-password screen', () => {
     expect(await screen.findByText(message)).toBeVisible();
     if (status === 404) {
       expect(screen.queryByRole('button', { name: 'Save new password' })).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Go to sign-in' })).toHaveAttribute('href', '/login');
+      expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/login');
     } else {
       expect(screen.getByRole('button', { name: 'Save new password' })).toBeEnabled();
     }
@@ -206,7 +206,7 @@ describe('reset-password screen', () => {
     open(path);
     expect(await screen.findByRole('heading', { level: 1, name: 'This reset link can’t be used' })).toBeVisible();
     expect(screen.getByText('This reset link is no longer valid. Ask a household administrator for a new one.')).toBeVisible();
-    const signIn = screen.getByRole('link', { name: 'Go to sign-in' });
+    const signIn = screen.getByRole('link', { name: 'Back to sign in' });
     expect(signIn).toHaveAttribute('href', '/login');
     // The way out is the screen's one primary action, drawn like the not-found sign-in, not a quiet link in an
     // otherwise empty panel.

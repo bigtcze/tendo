@@ -6,7 +6,7 @@ import { ownedHouseholdTest, required } from './appPage';
 
 // n33d: the MCP consent screen shows only what the account's own settings allow. A dedicated runner-seeded account
 // (scripts/e2e_db_fixtures.py) starts with its own settings at the shipped defaults; nothing else reads those settings
-// or the grant this test leaves, so it leaves both in place. What apps may do also depends on the installation policy,
+// or the grant this test leaves, so it leaves both in place. Maximum permissions also depends on the installation policy,
 // which every step that changes it puts back. The test gets a fresh browser context and an exact page ledger
 // (ownedHouseholdTest).
 const baseURL = required('E2E_BASE_URL');

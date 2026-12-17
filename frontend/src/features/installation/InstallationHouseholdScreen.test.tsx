@@ -125,7 +125,7 @@ describe('installation household detail', () => {
     expect(second).toHaveTextContent('Single sign-on');
     expect(screen.getByRole('heading', { level: 2, name: 'Accounts' })).toBeVisible();
     const main = screen.getByRole('main');
-    expect(main).toHaveTextContent('Everyone who belongs to this household, their role and how they sign in.');
+    expect(main).toHaveTextContent('View household members, their roles and sign-in methods.');
     expect(within(main).getByRole('link', { name: 'Back to households' })).toHaveAttribute('href', '/admin/households');
     // The viewer's own row offers leaving instead of removal; the other row offers both membership actions.
     expect(within(first!).getByRole('button', { name: 'Make member: anna' })).toBeVisible();
@@ -663,7 +663,7 @@ describe('installation household detail', () => {
 
     await confirm('Make member: anna', 'Make member');
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(accountRows()).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
   });
@@ -742,7 +742,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
     await confirm('Make administrator: petr', 'Make administrator');
-    expect(await screen.findByText('This account changed elsewhere. The list has been refreshed; check the current role and try again.')).toBeVisible();
+    expect(await screen.findByText('This account was changed elsewhere. The list has been refreshed. Check the current role and try again.')).toBeVisible();
     await waitFor(() => expect(within(rowOf('petr')).getByText('Administrator')).toBeVisible());
     expect(listCalls).toBe(2);
     expectNoHouseholdReads(fake);
@@ -763,7 +763,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
     await confirm('Make administrator: petr', 'Make administrator');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(accountRows()).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
   });
@@ -802,7 +802,7 @@ describe('installation household detail', () => {
       [`GET ${base}`]: json(200, memberHousehold),
       [accountsPath]: problem(403, 'instance_admin_required'),
     });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(accountRows()).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
     await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Household navigation' }))

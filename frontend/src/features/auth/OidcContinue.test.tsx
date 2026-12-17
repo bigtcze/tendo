@@ -94,7 +94,7 @@ describe('OIDC continue interstitial', () => {
     });
     renderApp();
     await userEvent.click(await screen.findByRole('button', { name: en['oidc.continue.create.action'] }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' })).toBeVisible();
     expect(await screen.findByRole('button', { name: en['home.noHousehold.discard.action'] })).toBeVisible();
     expect(window.location.pathname).toBe('/');
     expect(fake.requests.filter((request) => request.path === '/api/v1/auth/oidc/pending/account')).toHaveLength(1);
@@ -110,7 +110,7 @@ describe('OIDC continue interstitial', () => {
     expect(await screen.findByText(en['oidc.continue.invitation'], { exact: true })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: en['oidc.continue.create.action'] }));
     expect(await screen.findByText(en['home.notice.invitationInvalid'], { exact: true })).toBeVisible();
-    expect(screen.getByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Join a household by invitation' })).toBeVisible();
   });
 
   it('creating an account with an accepted invitation opens the household and confirms the join', async () => {
@@ -121,7 +121,7 @@ describe('OIDC continue interstitial', () => {
     });
     renderApp();
     await userEvent.click(await screen.findByRole('button', { name: en['oidc.continue.create.action'] }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(await screen.findByText(en['home.notice.invitationAccepted'], { exact: true })).toBeVisible();
   });
 
@@ -136,7 +136,7 @@ describe('OIDC continue interstitial', () => {
     await userEvent.type(screen.getByLabelText(en['oidc.continue.link.login']), 'anna');
     await userEvent.type(screen.getByLabelText(en['oidc.continue.link.password']), 'correct horse battery');
     await userEvent.click(screen.getByRole('button', { name: en['oidc.continue.link.submit'] }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(await screen.findByText(en['oidc.continue.emailNotSaved'], { exact: true })).toBeVisible();
     const link = fake.requests.find((request) => request.path === '/api/v1/auth/oidc/pending/link');
     expect(JSON.parse(link!.body)).toEqual({ login: 'anna', password: 'correct horse battery' });
@@ -278,7 +278,7 @@ describe('signed-in OIDC notices', () => {
     window.history.replaceState(null, '', '/#oidcNotice=something_else');
     installFakeServer({ ...signedInHome, ...provider });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(screen.queryByText(en['home.notice.invitationAccepted'], { exact: true })).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#oidcNotice=something_else');
   });
@@ -290,7 +290,7 @@ describe('discarding a first-login account', () => {
     ...provider,
   };
   const openDiscardDialog = async () => {
-    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: en['home.noHousehold.discard.action'] }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(en['home.noHousehold.discard.confirmBody'], { exact: true })).toBeVisible();
@@ -320,7 +320,7 @@ describe('discarding a first-login account', () => {
     const dialog = await openDiscardDialog();
     await userEvent.click(within(dialog).getByRole('button', { name: en['home.noHousehold.discard.confirm'] }));
     expect(await screen.findByText(en['home.noHousehold.discard.notPossible'], { exact: true })).toBeVisible();
-    expect(screen.getByRole('heading', { level: 1, name: 'Join your household by invitation' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Join a household by invitation' })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 

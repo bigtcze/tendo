@@ -65,12 +65,12 @@ describe('deleting an installation account', () => {
     const { dialog, confirm } = await openFor('petr');
 
     expect(dialog).toHaveTextContent('Delete petr’s account?');
-    expect(within(dialog).getByText('This deletes the whole account, everywhere in Tendo:')).toBeVisible();
+    expect(within(dialog).getByText('This permanently deletes the account from Tendo:')).toBeVisible();
     for (const sentence of [
-      'They can no longer sign in, with a password or with single sign-on, and every device they’re signed in on is signed out now.',
-      'They leave every household they belong to. Items they were responsible for stay, but no one is responsible for them.',
+      'They can no longer sign in using a password or single sign-on. All active sessions are ended.',
+      'They are removed from every household. Their assigned items remain but become unassigned.',
       'Household history stays, without their account.',
-      'Their person entry stays in each household, so a household administrator can rename or archive it.',
+      'Their entry in People and things remains in each household. A household administrator can rename or archive it.',
       'This can’t be undone.',
     ]) {
       expect(within(dialog).getByText(sentence)).toBeVisible();
@@ -324,7 +324,7 @@ describe('deleting an installation account', () => {
     await waitFor(() => expect(confirm).toHaveAttribute('aria-invalid', 'true'));
     const describedBy = confirm.getAttribute('aria-describedby');
     expect(document.getElementById(describedBy!)).toHaveTextContent(
-      'That doesn’t match the login. Type it exactly as shown.',
+      'The username doesn’t match. Enter it exactly as shown.',
     );
     // The field the reader has to fix takes the focus, and the dialog stays over the list.
     await waitFor(() => expect(confirm).toHaveFocus());
@@ -390,7 +390,7 @@ describe('deleting an installation account', () => {
     await userEvent.click(submitButton(dialog));
     // A dialog cannot stay over a screen that has nothing left to administer, and its heading takes the focus the
     // trigger can no longer receive.
-    const refused = await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' });
+    const refused = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
     expect(refused).toBeVisible();
     await waitFor(() => expect(refused).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

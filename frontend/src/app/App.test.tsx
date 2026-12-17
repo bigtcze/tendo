@@ -77,7 +77,7 @@ describe('signed out', () => {
     await userEvent.type(username, 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'wrong-password{Enter}');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('That username or password isn’t right. Check both and try again. Forgot your password? Ask the person who runs Tendo for your household.');
+    expect(alert).toHaveTextContent('Incorrect username or password. Try again. If you forgot your password, ask your household administrator for a reset link.');
     expect(screen.getByLabelText('Password')).toHaveValue('');
     expect(screen.getByLabelText('Password')).toHaveAttribute('aria-describedby', alert.id);
     expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid', 'true');
@@ -95,7 +95,7 @@ describe('signed out', () => {
     await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'pw');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('There have been too many sign-in attempts. Wait a little, then try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many sign-in attempts. Wait a moment, then try again.');
   });
 
   it('other failures show the unreachable message', async () => {
@@ -107,7 +107,7 @@ describe('signed out', () => {
     renderApp();
     await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'pw{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Tendo can’t be reached right now. Try again in a moment; your account is safe.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tendo can’t be reached right now. Try again in a moment.');
   });
 
   it('disables submit while the request is in flight', async () => {
@@ -143,7 +143,7 @@ describe('signed in', () => {
     await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery{Enter}');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(await screen.findByText('Nothing needs attention right now.')).toBeVisible();
 
     const post = fake.requests.find((r) => r.method === 'POST')!;
@@ -151,7 +151,7 @@ describe('signed in', () => {
     expect(JSON.parse(post.body)).toEqual({ login: 'anna', password: 'correct horse battery' });
     expect(fake.requests.some((r) => r.path === `/api/v1/households/${HOUSEHOLD_ID}`)).toBe(true);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toHaveFocus();
     expect(within(await openAccountMenu()).getByText('Signed in as anna')).toBeVisible();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -182,8 +182,8 @@ describe('signed in', () => {
       ['Archive', '/items?status=archived', 'All items'],
       ['People and things', '/people', 'People and things'],
       ['Household members', '/members', 'Household members'],
-      ['Your account', '/account', 'Your account'],
-      ['Home', '/', 'Overview'],
+      ['Account settings', '/account', 'Account settings'],
+      ['Home', '/', 'Home'],
     ] as const) {
       await userEvent.click(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: new RegExp(`^${name}$`) }));
       expect(await screen.findByRole('heading', { level: 1, name: heading })).toHaveFocus();
@@ -229,9 +229,9 @@ describe('signed in', () => {
       ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
     });
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     expect(screen.queryByRole('contentinfo'), 'a signed-in shell has no footer language switch').not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('link', { name: 'Your account' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Account settings' }));
     const main = await screen.findByRole('main');
     const language = within(main).getByRole('group', { name: 'Language' });
     expect(within(language).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
@@ -264,7 +264,7 @@ describe('signed in', () => {
     const account = within(banner).getByRole('link', { name: 'Account settings' });
     expect(account).toHaveAttribute('href', '/account');
     await userEvent.click(account);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toHaveFocus();
   });
 
   it('the top bar holds one account menu: no identity sentence and no icon-only sign out until it is opened', async () => {
@@ -274,7 +274,7 @@ describe('signed in', () => {
       ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
     });
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     const banner = screen.getByRole('banner');
     // Closed, the bar is brand, household and account access: the identity sentence and the sign out wait in the
     // hidden menu, so neither is visible nor in the accessibility tree.
@@ -492,7 +492,7 @@ describe('signed in', () => {
     const main = screen.getByRole('main');
     const group = within(main).getByRole('heading', { level: 2, name: 'Needs attention 101 items' }).closest('section')!;
     for (const remaining of [76, 51, 26]) await userEvent.click(within(group).getByRole('button', { name: `Show more (${remaining} remaining)` }));
-    await userEvent.click(within(group).getByRole('link', { name: 'See all 101 in All items' }));
+    await userEvent.click(within(group).getByRole('link', { name: 'View all 101 items' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'All items' })).toHaveFocus();
     expect(window.location.pathname + window.location.search).toBe('/items?status=needs');
     const allMain = screen.getByRole('main');
@@ -512,7 +512,7 @@ describe('signed in', () => {
       [householdPath]: json(200, household),
     });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(document.body).toHaveFocus();
     expect(screen.getByRole('banner')).toHaveTextContent('Tendo');
     expect(screen.getByRole('main')).toBeInTheDocument();
@@ -522,7 +522,7 @@ describe('signed in', () => {
     const fake = installFakeServer({ 'GET /api/v1/session': json(200, session(false)) });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Join your household by invitation',
+      'Join a household by invitation',
     );
     expect(await findSignOut()).toBeVisible();
     const navigation = screen.getByRole('navigation', { name: 'Household navigation' });
@@ -530,12 +530,12 @@ describe('signed in', () => {
     expect(within(navigation).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     expect(within(navigation).queryAllByText('Home', { exact: true })).toHaveLength(1);
     const currentHrefs = () => within(screen.getByRole('navigation', { name: 'Household navigation' })).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.getAttribute('href'));
-    await userEvent.click(within(navigation).getByRole('link', { name: 'Your account' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toHaveFocus();
+    await userEvent.click(within(navigation).getByRole('link', { name: 'Account settings' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toHaveFocus();
     expect(window.location.pathname).toBe('/account');
     expect(currentHrefs()).toEqual(['/account']);
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: 'Home' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' })).toHaveFocus();
     expect(window.location.pathname).toBe('/');
     expect(currentHrefs()).toEqual(['/']);
     expect(fake.requests.every((r) => !r.path.startsWith('/api/v1/households'))).toBe(true);
@@ -546,7 +546,7 @@ describe('signed in', () => {
       ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []), [householdPath]: problem(404) });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Join your household by invitation',
+      'Join a household by invitation',
     );
   });
 
@@ -558,12 +558,12 @@ describe('signed in', () => {
         ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
         [householdPath]: json(200, household),
       }),
-      ready: () => screen.findByRole('heading', { level: 1, name: 'Overview' }),
+      ready: () => screen.findByRole('heading', { level: 1, name: 'Home' }),
     },
     {
       shell: 'household without a membership',
       routes: () => ({ 'GET /api/v1/session': json(200, session(false)) }),
-      ready: () => screen.findByRole('heading', { level: 1, name: 'Join your household by invitation' }),
+      ready: () => screen.findByRole('heading', { level: 1, name: 'Join a household by invitation' }),
     },
     {
       shell: 'signed out',
@@ -615,7 +615,7 @@ describe('signed in', () => {
     renderApp();
     await userEvent.click(await findSignOut());
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t sign you out. Try again.');
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   });
 
   it('sign out in flight stays focusable, sends once, and a failure after the menu closed reopens it', async () => {
@@ -667,11 +667,11 @@ describe('signed in', () => {
     expect(await screen.findByLabelText('Password')).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent('You were signed out. Sign in again to continue. Saved changes are kept.');
-    expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery{Enter}');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     await userEvent.click(await findSignOut());
     expect(await screen.findByLabelText('Password')).toBeVisible();
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
@@ -713,7 +713,7 @@ describe('signed in', () => {
     });
     renderApp();
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   });
 
   it('a failed quiet household re-read keeps the last household name on screen', async () => {
@@ -731,7 +731,7 @@ describe('signed in', () => {
       'GET /api/v1/auth/oidc': json(200, { enabled: false }),
     });
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     // Members re-reads the household it opens over, which is the quiet refresh that is refused here.
     await userEvent.click(screen.getByRole('link', { name: 'Household members' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Household members' })).toBeVisible();
@@ -762,7 +762,7 @@ describe('signed in', () => {
     expect(read.signal.aborted, 'the household read is aborted when its scope ends').toBe(true);
     release(json(200, household));
 
-    expect(screen.queryByRole('heading', { level: 1, name: 'Overview' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Home' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: `Household: ${household.name}` })).not.toBeInTheDocument();
   });
 });

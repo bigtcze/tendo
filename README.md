@@ -23,9 +23,9 @@
 
 Tendo is a self-hosted shared list for the things a household needs to remember, without forcing everything into a calendar.
 
-![Tendo Home on a computer for a sample household: a top bar with the Tendo name, the household name with a menu to switch households, and the signed-in account; a sidebar with Home, All items, Archive, People and things, Members, Account, and Admin center; the Overview heading with an Add item button; and items grouped under Needs attention, In progress, Waiting, and Coming up, each group with its item count and each row with a Done button, the title, who or what it is for, its date, who is looking after it, and how it repeats](docs/images/v5-overview.png)
+![Tendo Home on a computer for a sample household: a top bar with the Tendo name, the household name with a menu to switch households, and the signed-in account; a sidebar with Home, All items, Archive, People and things, Members, Account, and Admin center; the Home heading with an Add item button; and items grouped under Needs attention, In progress, Waiting, and Coming up, each group with its item count and each row with a Done button, the title, who or what it is for, its date, who it is assigned to, and how it repeats](docs/images/v5-overview.png)
 
-<img src="docs/images/v5-overview-phone.png" width="260" alt="The same Home on a phone: the household name in the top bar, the Overview heading with an Add item button, items under Needs attention and In progress with a check button to mark each done, and Home, Items, People, Account, and More in a bar at the bottom of the screen">
+<img src="docs/images/v5-overview-phone.png" width="260" alt="The same Home on a phone: the household name in the top bar, the Home heading with an Add item button, items under Needs attention and In progress with a check button to mark each done, and Home, Items, People, Account, and More in a bar at the bottom of the screen">
 
 ## What Tendo does
 

@@ -32,7 +32,7 @@ A restore returns the installation to the moment of the backup and undoes everyt
 - an account deleted later exists again, with the personal details that the deletion removed, and so do its sessions, sign-in methods and connected apps. Older backups keep those details until you delete the backups themselves;
 - password changes, password resets and AI app settings changed later are back at their earlier values.
 
-After a restore, repeat each of these changes that you still want: disconnect the apps again, remove the members again, delete the accounts again and change the passwords again. Ask everyone to check their **Connected apps** in **Your account**; installation administrators can also disconnect an account's apps in the Admin center under **Accounts**, **AI apps**.
+After a restore, repeat each of these changes that you still want: disconnect the apps again, remove the members again, delete the accounts again and change the passwords again. Ask everyone to check their **Connected apps** in **Account settings**; installation administrators can also disconnect an account's apps in the Admin center under **Accounts**, **AI apps**.
 
 ## Back up
 

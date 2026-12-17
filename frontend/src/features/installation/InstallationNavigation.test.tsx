@@ -86,7 +86,7 @@ describe('Admin center entry', () => {
       [listPath]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'instance_admin_required' }),
     }));
     app('/admin/households');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Only an installation administrator can see this.' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
     expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });
@@ -94,7 +94,7 @@ describe('Admin center entry', () => {
   it('offers no entry to a plain member', async () => {
     installFakeServer(routesFor({ role: 'member' }));
     app('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(6));
     expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
   });
@@ -156,7 +156,7 @@ describe('Account entry to the Admin center', () => {
   it('offers no Admin center link on Account to a household administrator without the grant', async () => {
     installFakeServer(routesFor({ role: 'admin' }, { [listPath]: json(200, { items: households, nextCursor: null }) }));
     app('/account');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     const main = screen.getByRole('main');
     expect(within(main).queryByRole('link', { name: 'Open Admin center' })).not.toBeInTheDocument();
     expect(within(main).queryByRole('link', { name: 'Open households' })).not.toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('Account entry to the Admin center', () => {
   it('offers nothing to a plain member', async () => {
     installFakeServer(routesFor({ role: 'member' }));
     app('/account');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     const main = screen.getByRole('main');
     expect(within(main).queryByRole('link', { name: 'Open Admin center' })).not.toBeInTheDocument();
     expect(within(main).queryByRole('link', { name: 'Open households' })).not.toBeInTheDocument();
@@ -174,7 +174,7 @@ describe('Account entry to the Admin center', () => {
   it('offers nothing to a household-less member', async () => {
     installFakeServer(routesFor({ role: 'member', withHousehold: false }));
     app('/account');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Open households' })).not.toBeInTheDocument();
   });
 });
@@ -195,7 +195,7 @@ describe('household-less /admin address', () => {
   it('is corrected to Home for every other household-less account', async () => {
     installFakeServer(routesFor({ role: 'member', withHousehold: false }));
     app('/admin');
-    expect(await screen.findByText('Join your household by invitation')).toBeVisible();
+    expect(await screen.findByText('Join a household by invitation')).toBeVisible();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 });

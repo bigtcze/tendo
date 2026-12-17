@@ -124,7 +124,7 @@ describe('navigation', () => {
   it('opens from home, focuses the heading, and goes back home with the Back button too', async () => {
     const fake = installFakeServer({ ...signedIn, [listKey]: page([anna]) });
     renderApp();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'People and things' })).toHaveAttribute('href', '/people');
 
     const heading = await openPeople();
@@ -135,14 +135,14 @@ describe('navigation', () => {
     expect(fake.requests.find((r) => r.path === `${base}/subjects`)!.query.get('archived')).toBe('false');
 
     await userEvent.click(screen.getByRole('link', { name: /^Home$/ }));
-    const home = await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    const home = await screen.findByRole('heading', { level: 1, name: 'Home' });
     expect(home).toHaveFocus();
     expect(window.location.pathname).toBe('/');
 
     window.history.back();
     expect(await screen.findByRole('heading', { level: 1, name: 'People and things' })).toBeVisible();
     window.history.back();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   });
 
   it('opens straight on /people', async () => {
@@ -156,7 +156,7 @@ describe('navigation', () => {
   it('keeps Home calm with one obvious Add item action and one People and things link', async () => {
     installFakeServer(signedIn);
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Add item' })).toHaveLength(1));
     expect(screen.getByRole('link', { name: 'People and things' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /^add$/i })).not.toBeInTheDocument();
@@ -315,7 +315,7 @@ describe('list', () => {
     await waitFor(() => expect(fake.requests.some((r) => r.path === `${base}/subjects/s-1`)).toBe(true));
     const editorRead = fake.requests.find((r) => r.path === `${base}/subjects/s-1`)!;
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(editorRead.signal.aborted, 'the editor read is aborted when the People screen is left').toBe(true);
     await act(async () => { release(json(200, anna, { ETag: '"4"' })); await pending; });
   });
@@ -327,9 +327,9 @@ describe('list', () => {
     renderApp(); await openPeople();
     await userEvent.click(await within(screen.getByRole('main')).findByRole('button', { name: 'Next page' }));
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     await act(async () => { release(problem(401)); await pending; });
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: /sign in/i })).not.toBeInTheDocument();
   });
 
@@ -351,7 +351,7 @@ describe('list', () => {
     await userEvent.click(main.getByRole('button', { name: 'Next page' }));
     await main.findByText('Octavia');
     await archiveSubject(main, 'Octavia');
-    expect(await main.findByText('That changed just now. The list is up to date.')).toBeVisible();
+    expect(await main.findByText('This person or thing changed. The list has been refreshed.')).toBeVisible();
     expect(await main.findByText('Anna')).toBeVisible();
     expect(main.getByText('Page 1')).toBeVisible();
     expect(main.getByRole('button', { name: 'Next page' })).toBeVisible();
@@ -582,7 +582,7 @@ describe('add', () => {
     const post = sent(fake.requests, 'POST')[0]!;
 
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(post.signal.aborted, 'a pending create is not aborted by leaving the screen').toBe(false);
 
     await act(async () => { releaseCreate(json(201, subject('s-lena', 'Leaving Lena'), { ETag: '"1"' })); await pendingCreate; });
@@ -935,7 +935,7 @@ describe('edit', () => {
     expect(within(form).queryByRole('radiogroup')).not.toBeInTheDocument();
     expect(within(form).queryByRole('combobox')).not.toBeInTheDocument();
     expect(within(form).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
-    expect(within(form).getByText(/household member’s person/)).toBeVisible();
+    expect(within(form).getByText(/linked to a household member’s account/)).toBeVisible();
 
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
@@ -979,7 +979,7 @@ describe('edit', () => {
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent(/belongs to a household member/);
+    expect(await within(form).findByRole('alert')).toHaveTextContent(/is linked to a household member/);
     expect(within(form).getByLabelText('Name')).toHaveValue('Anna Marie');
   });
 
@@ -996,7 +996,7 @@ describe('edit', () => {
     const form = await screen.findByRole('form', { name: 'Edit Anna' });
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent(/already has a person/);
+    expect(await within(form).findByRole('alert')).toHaveTextContent(/already has an entry/);
   });
 
   it('loads every member page for row markers and stops at the page cap', async () => {
@@ -1097,7 +1097,7 @@ describe('edit', () => {
       [itemKey('s-3')]: etagged(bea, '"1"'),
     });
     renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await openPeople();
     deferFirstEditor = true;
     await openRowEdit(screen, 'Anna');
@@ -1132,12 +1132,12 @@ describe('edit', () => {
     // Anchor the release to the People screen's own in-flight member read, not to a later Home read.
     await waitFor(() => expect(memberRequests()).toHaveLength(1));
     await userEvent.click(await screen.findByRole('link', { name: /^Home$/ }));
-    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
     await waitFor(() => expect(memberRequests()).toHaveLength(2));
     await act(async () => { release(problem(401)); await delayed; });
     // The release really settled, and the unmounted People read must not sign the user out.
     expect(calls).toBe(2);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
     app.unmount();
   });
@@ -1193,7 +1193,7 @@ describe('edit', () => {
     await userEvent.type(name, 'Mine');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText(/Someone else changed this just now/)).toBeVisible();
+    expect(await screen.findByText(/Someone else changed this record/)).toBeVisible();
     expect(screen.getByLabelText('Name')).toHaveValue('Octavia RS');
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 
@@ -1224,7 +1224,7 @@ describe('edit', () => {
     let form = await screen.findByRole('form', { name: 'Edit Anna' });
     await userEvent.type(within(form).getByLabelText('Name'), ' Marie');
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('You had: Anna Marie (Person)')).toBeVisible();
+    expect(await screen.findByText('Your previous entry: Anna Marie (Person)')).toBeVisible();
     form = await screen.findByRole('form', { name: 'Edit Anna Nová' });
     expect(within(form).queryByRole('radiogroup')).not.toBeInTheDocument();
     expect(within(form).getByLabelText('Name')).toHaveValue('Anna Nová');
@@ -1331,7 +1331,7 @@ describe('member person reassociation', () => {
     const dialog = within(element);
     await userEvent.click(dialog.getByRole('button', { name: 'This is a household member…' }));
     await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Household member' }), memberId);
-    await dialog.findByText(/This is not a merge/);
+    await dialog.findByText(/This links /);
     return element;
   }
 
@@ -1348,7 +1348,7 @@ describe('member person reassociation', () => {
     await waitFor(() => expect(fake.requests.some((r) => r.path === memberPersonPath(memberId))).toBe(true));
     const previewRead = fake.requests.find((r) => r.path === memberPersonPath(memberId))!;
     await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(previewRead.signal.aborted, 'the transfer preview read is aborted when the People screen is left').toBe(true);
     await act(async () => { release(json(200, { person: anna, previous: anna })); await pending; });
   });
@@ -1403,10 +1403,10 @@ describe('member person reassociation', () => {
     }), (body) => { putBody = body; }));
     renderApp();
     const form = await startTransfer();
-    expect(within(form).getByText(/This is not a merge/)).toHaveTextContent('“anna”');
+    expect(within(form).getByText(/This links /)).toHaveTextContent('“anna”');
     await userEvent.click(within(form).getByRole('button', { name: 'Connect' }));
 
-    expect(await screen.findByText('“Anna” is now member_one’s person. “anna” stays as an ordinary person with its items.')).toBeVisible();
+    expect(await screen.findByText('“Anna” is now linked to member_one’s account. “anna” remains a separate person with its items.')).toBeVisible();
     expect(JSON.parse(putBody)).toEqual({
       subjectId: 's-1', subjectVersion: 4, currentSubjectId: 's-m', currentSubjectVersion: 7,
     });
@@ -1420,9 +1420,9 @@ describe('member person reassociation', () => {
   });
 
   it.each([
-    ['member_person_changed', problem(409, { code: 'member_person_changed' }), /member’s person changed just now/],
-    ['precondition_failed', problem(412), /This record changed just now/],
-    ['not_eligible', problem(422, { field: 'subjectId', code: 'not_eligible' }), /can no longer become a member’s person/],
+    ['member_person_changed', problem(409, { code: 'member_person_changed' }), /linked profile changed/],
+    ['precondition_failed', problem(412), /This record changed/],
+    ['not_eligible', problem(422, { field: 'subjectId', code: 'not_eligible' }), /can no longer be linked to a member/],
     ['not_found', problem(404), /person or member no longer exists/],
   ])('explains %s, closes the editor and refreshes the list', async (_name, response, message) => {
     let lists = 0;
@@ -1682,7 +1682,7 @@ describe('archive and restore', () => {
     expect(within(form).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
     expect(main.getByRole('button', { name: 'First page' })).toBeDisabled();
     await act(async () => { releasePatch(problem(412)); await pendingPatch; });
-    expect(await main.findByText(/Someone else changed this just now/)).toBeVisible();
+    expect(await main.findByText(/Someone else changed this record/)).toBeVisible();
     expect(main.getByLabelText('Name')).toHaveValue('Octavia');
   });
 
@@ -1768,7 +1768,7 @@ describe('archive and restore', () => {
     renderApp();
     await openPeople();
     await archiveSubject(within(screen.getByRole('main')), 'Octavia');
-    const notice = await screen.findByText('That changed just now. The list is up to date.');
+    const notice = await screen.findByText('This person or thing changed. The list has been refreshed.');
     expect(notice).toBeVisible();
     expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
     await waitFor(() => expect(lists).toBe(2));
@@ -1786,7 +1786,7 @@ describe('archive and restore', () => {
     renderApp();
     await openPeople();
     await archiveSubject(within(screen.getByRole('main')), 'Octavia');
-    expect(await screen.findByRole('alert')).toHaveTextContent('That didn’t work.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t complete the action.');
     expect(screen.getByText('Octavia')).toBeVisible();
   });
 
@@ -2225,12 +2225,12 @@ describe('conflict', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Pet' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    const message = await screen.findByText(/Someone else changed this just now/);
+    const message = await screen.findByText(/Someone else changed this record/);
     const notice = message.closest('[role="status"]')!;
     await waitFor(() => expect(notice).toHaveFocus());
     expect(screen.getByLabelText('Name')).toHaveValue('Octavia RS');
     expect(screen.getByRole('radio', { name: 'Vehicle' })).toBeChecked();
-    expect(within(notice as HTMLElement).getByText('You had: Mine (Pet)')).toBeVisible();
+    expect(within(notice as HTMLElement).getByText('Your previous entry: Mine (Pet)')).toBeVisible();
   });
 });
 
@@ -2245,7 +2245,7 @@ describe('other failures and edge cases', () => {
     renderApp();
     await openPeople();
     await openRowEdit(screen, 'Octavia');
-    expect(await screen.findByText('That one no longer exists. The list is up to date now.')).toBeVisible();
+    expect(await screen.findByText('This person or thing no longer exists. The list has been refreshed.')).toBeVisible();
     await waitFor(() => expect(screen.queryByText('Octavia')).not.toBeInTheDocument());
     expect(lists).toBe(2);
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
@@ -2272,7 +2272,7 @@ describe('other failures and edge cases', () => {
     renderApp();
     await openPeople();
     await userEvent.click(await screen.findByRole('button', { name: 'Next page' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('That didn’t work.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t complete the action.');
     expect(screen.getByText('Anna')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
   });
@@ -2311,7 +2311,7 @@ describe('other failures and edge cases', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'x');
     await userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add' }));
     const alert = await screen.findByRole('alert');
-    await waitFor(() => expect(alert).toHaveTextContent('That name won’t work.'));
+    await waitFor(() => expect(alert).toHaveTextContent('Enter a valid name using plain text.'));
     expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Name')).toHaveFocus();
   });
@@ -2320,7 +2320,7 @@ describe('other failures and edge cases', () => {
     const fake = installFakeServer({ ...signedIn, [listKey]: problem(404) });
     renderApp();
     await openPeople();
-    expect(await screen.findByText('Join your household by invitation')).toBeVisible();
+    expect(await screen.findByText('Join a household by invitation')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     expect(fake.requests.filter((r) => r.method === 'GET' && r.path === `${base}/subjects` && r.query.get('limit') === '50')).toHaveLength(1);
   });
@@ -2352,7 +2352,7 @@ describe('other failures and edge cases', () => {
     renderApp();
     await userEvent.type(await screen.findByLabelText('Username'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery{Enter}');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
     expect(window.location.pathname).toBe('/');
   });
 });
@@ -2368,7 +2368,7 @@ describe('changed meanwhile', () => {
     renderApp();
     await openPeople();
     await openRowEdit(screen, 'Octavia');
-    expect(await screen.findByText('That changed just now. The list is up to date.')).toBeVisible();
+    expect(await screen.findByText('This person or thing changed. The list has been refreshed.')).toBeVisible();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Octavia')).not.toBeInTheDocument());
     expect(lists).toBe(2);
@@ -2388,7 +2388,7 @@ describe('changed meanwhile', () => {
     await openRowEdit(screen, 'Octavia');
     await userEvent.type(await screen.findByLabelText('Name'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('That changed just now. The list is up to date.')).toBeVisible();
+    expect(await screen.findByText('This person or thing changed. The list has been refreshed.')).toBeVisible();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     await waitFor(() => expect(lists).toBe(2));
   });
@@ -2411,7 +2411,7 @@ describe('failed undo', () => {
     await screen.findByText('Octavia was archived.');
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('That didn’t work.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t complete the action.');
     expect(screen.getByText('Octavia was archived.')).toBeVisible();
     const undo = screen.getByRole('button', { name: 'Undo' });
     expect(undo).toBeEnabled();
@@ -2443,7 +2443,7 @@ describe('no household on /people', () => {
     installFakeServer({ 'GET /api/v1/session': json(200, session(false)) });
     renderApp();
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Join your household by invitation',
+      'Join a household by invitation',
     );
     await waitFor(() => expect(window.location.pathname).toBe('/'));
   });

@@ -25,7 +25,7 @@ function defaults() {
 async function openMembers() {
   render(<I18nProvider><App /></I18nProvider>);
   await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Create invite link' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeEnabled());
 }
 
 beforeEach(() => { window.history.replaceState(null, '', '/'); vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']); });
