@@ -49,10 +49,10 @@ class ReleaseNotes(unittest.TestCase):
     def annotate(self, tag, message):
         path = self.repo / 'message.txt'
         path.write_text(message, encoding='utf-8')
-        git(self.repo, 'tag', '-a', '--cleanup=verbatim', '-F', str(path), tag)
+        git(self.repo, 'tag', '-a', '-f', '--cleanup=verbatim', '-F', str(path), tag)
 
     def run_script(self, tag, sha=None):
-        outfile = self.repo / 'notes.md'
+        outfile = Path(tempfile.mkdtemp(dir=self.repo)) / 'notes.md'
         env = {**os.environ, 'GITHUB_SHA': self.sha if sha is None else sha}
         result = subprocess.run([sys.executable, str(SCRIPT), tag, str(outfile)], cwd=self.repo, env=env,
                                 capture_output=True, text=True)
@@ -84,7 +84,7 @@ class ReleaseNotes(unittest.TestCase):
             ('empty message', ''),
             ('heading only', '# v9.9.9\n'),
             ('version title and links only',
-             'Tendo v9.9.9\n\n<!-- generated -->\nFull Changelog: https://github.com/bigtcze/tendo/compare/v9.9.8...v9.9.9\n'),
+             'Tendo v9.9.9\n\n<!-- generated -->\n**Full Changelog**: https://github.com/bigtcze/tendo/compare/v9.9.8...v9.9.9\n'),
             ('TBD placeholder', '# v9.9.9\n\nTBD\n'),
             ('release notes placeholder', 'Release notes\n'),
         ]
@@ -92,14 +92,12 @@ class ReleaseNotes(unittest.TestCase):
             with self.subTest(name):
                 self.annotate('v9.9.9', message)
                 self.assertRefused('v9.9.9', 'no meaningful release notes')
-                git(self.repo, 'tag', '-d', 'v9.9.9')
 
     def test_non_stable_tag_names_are_refused(self):
         for tag in ('v9.9.9-rc.1', 'v09.9.9', '9.9.9'):
             with self.subTest(tag):
                 self.annotate(tag, VALID)
                 self.assertRefused(tag, 'not a stable vX.Y.Z tag')
-                git(self.repo, 'tag', '-d', tag)
 
     def test_lightweight_tag_is_refused(self):
         git(self.repo, 'tag', 'v9.9.9')

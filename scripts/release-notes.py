@@ -22,8 +22,8 @@ BOILERPLATE_RES = [re.compile(pattern, re.IGNORECASE) for pattern in (
     r'#{1,6}(?:\s.*)?',
     r'<!--.*-->',
     r'(?:tendo\s+|release\s+)?v?\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.+-]*)?',
-    r'full changelog:.*',
-    r'https://\S+/compare/\S+',
+    r'[*_]*full changelog[*_]*:.*',
+    r'https?://\S+/compare/\S+',
 )]
 PLACEHOLDER_RE = re.compile(r'[\W_]*(?:todo|tbd|wip|placeholder|release notes|changelog|n/a|none)[\W_]*',
                             re.IGNORECASE)
