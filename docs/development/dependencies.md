@@ -61,7 +61,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 | `api`: `openapi-typescript` | 7.13.0 | Generated TypeScript is type-identical to 7.6.1; only JSDoc/comments changed |
 | `api`: `ajv` / `ajv-formats` / `yaml` | 8.20.0 / 3.0.1 / 2.9.1 | |
 | `frontend`: `@playwright/test` | 1.65.2 | Browser revision installed via `npx --no-install playwright install chromium` |
-| `frontend`: `vite` / `vitest` | 8.4.2 / 5.1.2 | |
+| `frontend`: `vite` / `vitest` | 8.4.3 / 5.1.2 | |
 | `frontend`: `@vitest/coverage-v8` | 5.1.2 | MIT; test-only, must match the `vitest` version exactly (peer dependency; Renovate's `config:recommended` monorepo grouping updates them in one PR); measures statement coverage on demand via `mise run coverage-frontend` |
 | `frontend`: `react` / `react-dom` | 19.3.1 | |
 | `frontend`: `i18next` | 27.2.13 | MIT; bundled catalogs only (no HTTP backend, no language detector, no Locize or `saveMissing`); used through `src/i18n` |
