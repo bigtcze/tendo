@@ -347,7 +347,7 @@ describe('Account password section', () => {
     localStorage.setItem('tendo.locale', 'cs');
     installFakeServer(accountRoutes());
     openAccount();
-    await screen.findByRole('heading', { level: 1, name: 'Váš účet' });
+    await screen.findByRole('heading', { level: 1, name: 'Nastavení účtu' });
 
     expect(within(main()).getByRole('heading', { level: 3, name: 'Heslo' })).toBeVisible();
     expect(within(main()).getByRole('button', { name: 'Změnit heslo' })).toHaveAttribute('aria-expanded', 'false');
@@ -366,7 +366,7 @@ describe('Account password section', () => {
     localStorage.setItem('tendo.locale', 'cs');
     installFakeServer(accountRoutes({ 'GET /api/v1/session': json(200, { ...session(), signInMethod: 'oidc' }) }));
     openAccount();
-    await screen.findByRole('heading', { level: 1, name: 'Váš účet' });
+    await screen.findByRole('heading', { level: 1, name: 'Nastavení účtu' });
 
     expect(main().querySelector('[data-account-identity]')).toHaveTextContent('Jste přihlášeni přes jednotné přihlášení (SSO)');
   });

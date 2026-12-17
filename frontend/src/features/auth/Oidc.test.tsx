@@ -331,13 +331,13 @@ describe('account screen', () => {
   it('offers an in-page language switch in English and Czech', async () => {
     for (const [locale, title, body, activeLabel, nextLabel] of [
         ['en', 'Language', 'Choose the language you’d like to use in Tendo.', 'English', 'Čeština'],
-      ['cs', 'Jazyk', 'Jazyk uživatelského rozhraní.', 'Čeština', 'English'],
+      ['cs', 'Jazyk', 'Vyberte jazyk, ve kterém chcete Tendo používat.', 'Čeština', 'English'],
     ]) {
       localStorage.setItem('tendo.locale', locale);
       window.history.replaceState(null, '', '/account');
       installFakeServer({ ...signedIn, 'GET /api/v1/auth/oidc': json(200, { enabled: false }) });
       renderApp();
-      await waitFor(() => expect(screen.getByRole('main').querySelector('h1')?.textContent).toBe(locale === 'cs' ? 'Váš účet' : 'Account settings'));
+      await waitFor(() => expect(screen.getByRole('main').querySelector('h1')?.textContent).toBe(locale === 'cs' ? 'Nastavení účtu' : 'Account settings'));
       const main = screen.getByRole('main');
       expect(await within(main).findByRole('heading', { name: title })).toBeVisible();
       expect(within(main).getByText(body)).toBeVisible();

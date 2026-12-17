@@ -892,7 +892,7 @@ describe('item details', () => {
     expect(await main.findByRole('button', { name: 'Předchozí stránka' })).toBeEnabled();
     expect(main.queryByRole('button', { name: 'První stránka' })).not.toBeInTheDocument();
     expect(main.getByRole('button', { name: 'Další stránka' })).toBeDisabled();
-    expect(within(main.getByRole('navigation', { name: 'Stránky historie' })).getByRole('status')).toHaveTextContent('Strana 2');
+    expect(within(main.getByRole('navigation', { name: 'Stránkování historie' })).getByRole('status')).toHaveTextContent('Strana 2');
   });
 
   it('loads details via deep link, shows gone for 404/malformed ids and Home returns home', async () => {
@@ -1557,7 +1557,7 @@ describe('item details', () => {
     await userEvent.clear(screen.getByLabelText('What needs doing?')); await userEvent.type(screen.getByLabelText('What needs doing?'), 'Draft title');
     await act(async () => { setterRef.current?.('cs'); });
     expect(await screen.findByRole('form', { name: 'Upravit položku' })).toBeVisible();
-    expect(screen.getByLabelText('Název položky')).toHaveValue('Draft title');
+    expect(screen.getByLabelText('Co je potřeba udělat?')).toHaveValue('Draft title');
     await userEvent.click(screen.getByRole('button', { name: 'Uložit změny' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(1));
     await act(async () => release(json(200, item({ title: 'Draft title' }))));
@@ -1565,7 +1565,7 @@ describe('item details', () => {
     expect(screen.getByText('Změny byly uloženy.')).toHaveFocus();
     await chooseMore('Upravit', 'Další akce');
     const secondForm = await screen.findByRole('form', { name: 'Upravit položku' });
-    await userEvent.clear(screen.getByLabelText('Název položky')); await userEvent.type(screen.getByLabelText('Název položky'), 'Second changed title');
+    await userEvent.clear(screen.getByLabelText('Co je potřeba udělat?')); await userEvent.type(screen.getByLabelText('Co je potřeba udělat?'), 'Second changed title');
     await userEvent.click(within(secondForm).getByRole('button', { name: 'Uložit změny' }));
     await waitFor(() => expect(requestsOf(fake.requests, 'PATCH', path)).toHaveLength(2));
     expect(JSON.parse(requestsOf(fake.requests, 'PATCH', path)[1]!.body)).toEqual({ title: 'Second changed title' });

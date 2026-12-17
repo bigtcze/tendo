@@ -52,7 +52,7 @@ const title = () => screen.getByLabelText('What needs doing?');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: locale === 'cs' ? 'Jednotka opakování' : 'Repeat interval' }), unit);
     const completion = screen.getByRole('switch', { name: locale === 'cs' ? 'Počítat další termín od dokončení' : 'Count the next repeat from when I complete this' });
     await userEvent.click(completion);
-    const example = locale === 'cs' ? `Od dokončení: další kontrola kotle bude za ${expected} ode dne, kdy ji dokončíte.` : `The next boiler check is scheduled ${expected} after you complete this one.`;
+    const example = locale === 'cs' ? `Další kontrola kotle bude za ${expected} od dokončení té předchozí.` : `The next boiler check is scheduled ${expected} after you complete this one.`;
     expect(screen.getByText(example)).toBeVisible();
   });
 

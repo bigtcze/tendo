@@ -2007,7 +2007,7 @@ describe('Czech', () => {
     expect(within(editDialog).queryByRole('button', { name: 'Archivovat' })).not.toBeInTheDocument();
     await userEvent.click(within(within(editDialog).getByRole('form', { name: 'Upravit: Anna' })).getByRole('button', { name: 'Zrušit' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upravit: Anna' })).not.toBeInTheDocument());
-    expect(screen.getByRole('link', { name: 'Domů' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Přehled' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Přidat' }));
     const form = screen.getByRole('form', { name: 'Přidat osobu nebo věc' });
     for (const label of ['Osoba', 'Domov', 'Vozidlo', 'Zvíře', 'Jiné']) {

@@ -874,11 +874,11 @@ describe('All items', () => {
     expect(fake.requests.length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole('link', { name: 'Account settings' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Čeština' }));
-    await screen.findByRole('heading', { name: 'Váš účet' });
+    await screen.findByRole('heading', { name: 'Nastavení účtu' });
     await userEvent.click(screen.getByRole('link', { name: 'Všechny položky' }));
     expect(await screen.findByRole('heading', { name: 'Všechny položky' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Všechny položky — Tendo'));
-    await userEvent.click(screen.getByRole('link', { name: 'Váš účet' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Účet a nastavení' }));
     await userEvent.click(await screen.findByRole('button', { name: 'English' }));
     await screen.findByRole('heading', { name: 'Account settings' });
     await userEvent.click(screen.getByRole('link', { name: 'All items' }));
