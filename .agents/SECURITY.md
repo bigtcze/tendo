@@ -109,6 +109,7 @@
 - Two-service Compose only (see ARCHITECTURE "Deployment and startup"). The opt-in secret-file overlay keeps two services; root `secrets:` is permitted only in that overlay; root `configs:` stays prohibited.
 - Database passwords and the setup code may come from separate mounted files through the opt-in overlay, and the OIDC client secret from its own `TENDO_OIDC_CLIENT_SECRET_FILE` mount; conflicting sources fail closed without revealing values, and rotation is documented, data-preserving and never automatic (ARCHITECTURE "Deployment and startup").
 - Runtime DB role is restricted; never a superuser. See ARCHITECTURE "App startup privilege tradeoff".
+- Optional HTTPS between the proxy and the app: the operator-supplied certificate and key are mounted read-only from `TENDO_TLS_DIR`; invalid or unreadable TLS settings fail startup without revealing values (ARCHITECTURE "Reverse proxy / networking").
 - Host bind defaults to localhost (ARCHITECTURE "Secure host IP").
 - Trusted-proxy rules: forged `X-Forwarded-*` from untrusted clients are ignored; trusted proxy CIDRs/hops only (ARCHITECTURE "Reverse proxy / networking").
 - Config validation fails clearly on unsafe production settings.

@@ -131,7 +131,7 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 
 ## Deployment
 - Docker Compose with exactly two services (ARCHITECTURE "Deployment and startup").
-- Reverse-proxy-first. Tendo serves HTTP; the reverse proxy handles HTTPS.
+- Reverse-proxy-first. Tendo serves HTTP by default; the reverse proxy handles HTTPS.
 - Backup and restore are documented and smoke-tested (DOCUMENTATION).
 
 ## Explicitly deferred or excluded

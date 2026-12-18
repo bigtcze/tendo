@@ -398,6 +398,35 @@ if grep -Fq -- "$malformed_setup" "$temp_dir/failure-file-setup-malformed.log"; 
 chmod 644 "$secrets_dir/setup_token" && : >"$secrets_dir/setup_token" && chmod 444 "$secrets_dir/setup_token"
 [[ "$(psql_at "SELECT setup_required FROM installation_state")" == f ]] || { printf 'Secret-file conflicts lost database data\n' >&2; exit 1; }
 
+# Optional HTTPS listener (deploy/compose.tls.yaml): an invalid TLS setting stops startup before any listener
+# opens, and the refusal names the variable only. The overlay is selected in a subshell so the rest of this
+# script keeps the two-file Compose project. The key is 0600 on the host, so the container user (65532)
+# cannot read it; expect_failure asserts the exact refusal, and the checks below assert no key or path leaks.
+tls_dir=$temp_dir/tls
+mkdir -m 700 "$tls_dir"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$tls_dir/tls.key" -out "$tls_dir/tls.crt" -subj '/CN=tendo.test' -addext 'subjectAltName=DNS:tendo.test' >/dev/null 2>&1
+chmod 444 "$tls_dir/tls.crt"
+chmod 600 "$tls_dir/tls.key"
+tls_failure() {
+  local label=$1 expected=$2 log saved_compose=()
+  shift 2
+  log="$temp_dir/failure-$label.log"
+  saved_compose=("${compose[@]}")
+  export TENDO_TLS_DIR=$tls_dir
+  compose=(docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$root/deploy/compose.tls.yaml")
+  expect_failure "$label" "$expected" "$@"
+  compose=("${saved_compose[@]}")
+  unset TENDO_TLS_DIR
+  if grep -Eq -- 'PRIVATE KEY|BEGIN CERTIFICATE|'"$tls_dir" "$log"; then
+    printf '%s startup log contains key material or a host path\n' "$label" >&2
+    exit 1
+  fi
+}
+tls_failure tls-cert-only 'set both TENDO_TLS_CERT_FILE and TENDO_TLS_KEY_FILE or neither' -e TENDO_TLS_KEY_FILE=
+tls_failure tls-key-unreadable 'TENDO_TLS_KEY_FILE must be readable'
+tls_failure tls-key-missing 'TENDO_TLS_KEY_FILE must be readable' -e TENDO_TLS_KEY_FILE=/run/tendo-tls/absent.key
+printf 'TLS refusals (cert-only, unreadable key, missing key) stopped startup with value-free messages.\n'
+
 # Concurrent starts on a fresh volume: the advisory lock serializes the ledger; both serve.
 "${compose[@]}" down --volumes --remove-orphans >/dev/null
 "${compose[@]}" up -d --build --wait --wait-timeout 120 postgres

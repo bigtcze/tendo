@@ -1,6 +1,6 @@
 # Reverse proxy boundary
 
-Tendo serves plain HTTP. A reverse proxy terminates TLS and forwards one sanitized hop to the app. These examples use the canonical root origin `https://tendo.test`; replace that hostname consistently with the public host. Tendo supports a domain/subdomain at `/`, not a path prefix. PostgreSQL must stay on a private network and must not publish a host port. The maintained examples run the proxy on the app's Docker network (`app:8080`), which needs no published port; keep `TENDO_HOST_IP=127.0.0.1` so other devices cannot bypass the proxy (see [configuration](configuration.md#make-the-app-port-reachable-from-other-devices)).
+By default Tendo serves plain HTTP. A reverse proxy terminates TLS and forwards one sanitized hop to the app. These examples use the canonical root origin `https://tendo.test`; replace that hostname consistently with the public host. Tendo supports a domain/subdomain at `/`, not a path prefix. PostgreSQL must stay on a private network and must not publish a host port. The maintained examples run the proxy on the app's Docker network (`app:8080`), which needs no published port; keep `TENDO_HOST_IP=127.0.0.1` so other devices cannot bypass the proxy (see [configuration](configuration.md#make-the-app-port-reachable-from-other-devices)).
 
 Set `TENDO_PUBLIC_URL` to the exact external origin, including a non-default port when used, with no path other than `/`, query, or fragment. OIDC uses this canonical value to construct its registered callback `<TENDO_PUBLIC_URL>/api/v1/auth/oidc/callback`; never derive the callback from request Host or forwarded headers. The app rejects incorrect scheme/authority with 421 and mismatched `Origin` or unsafe requests without canonical `Origin` with 403. Health endpoints are exempt for HTTP and IP-based probes. A non-health request with the correct public origin proceeds to normal routing (currently an unknown path returns 404).
 
@@ -34,6 +34,31 @@ Use `deploy/reverse-proxy/nginx.conf` as a full `nginx.conf`; it includes the re
 ## Traefik
 
 Use `deploy/reverse-proxy/traefik.yml` and `deploy/reverse-proxy/traefik-dynamic.yml` with the file provider. Mount the certificate and configure the Traefik TLS certificate in your deployment; the dynamic example defines the HTTPS router and service. Attach Traefik to the dedicated app network and set its actual peer CIDR in the app configuration. `customRequestHeaders` clears `Forwarded` and replaces the forwarded proto/host values. This example deliberately omits optional client-IP forwarding; Tendo does not need it for the documented origin checks.
+
+## Verify the app over HTTPS (upstream TLS)
+
+When Tendo serves HTTPS ([configuration](configuration.md#serve-https-between-the-proxy-and-tendo-optional)), the proxy must connect to `https://app:8080` and verify the app certificate. Use the drop-in variants instead of the plain-HTTP files; the originals stay unchanged:
+
+- Caddy: `deploy/reverse-proxy/Caddyfile.upstream-tls`
+- Nginx: `deploy/reverse-proxy/nginx.upstream-tls.conf`
+- Traefik: `deploy/reverse-proxy/traefik-dynamic.upstream-tls.yml` (with the same `traefik.yml`)
+
+Releases before the first one that includes these files do not have them. Download them from the same release tag as your `compose.yaml` (use `main` only for a development checkout):
+
+```text
+https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/Caddyfile.upstream-tls
+https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/nginx.upstream-tls.conf
+https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/traefik-dynamic.upstream-tls.yml
+```
+
+Each variant keeps the same header sanitization and logging as its plain-HTTP file, and differs only in the upstream transport:
+
+- **Trust file.** Mount the CA that signed the app certificate at `/certs/tendo-app-ca.crt` (read-only). Caddy uses `tls_trust_pool file`, Nginx `proxy_ssl_trusted_certificate`, and Traefik a `serversTransport` with `rootCAs`.
+- **Server name.** The proxy verifies the app certificate under the name `app` (`tls_server_name`, `proxy_ssl_name`, `serverName`), so the leaf needs `DNS:app`.
+- **Verification stays on.** None of the variants disable verification (no `tls_insecure_skip_verify`, `proxy_ssl_verify off`, or `insecureSkipVerify`).
+- **Failure is closed.** An app certificate that is untrusted or names another host fails the request at the proxy: Caddy and Nginx answer 502 and Traefik answers 500 (its log shows `x509: certificate signed by unknown authority`). The app itself stays healthy, because its own probe trusts its own certificate.
+
+`bash scripts/proxy-smoke.sh` runs an upstream-TLS phase for each proxy. It generates an app leaf signed by the smoke CA, starts the variant, and checks through the proxy: `/health/ready` returns 200 with the usual headers and body, a login made through the verified hop is accepted by `/api/v1/session`, and `Origin` mismatches are refused with 403. It then checks the published app port: plain HTTP gets only Go's TLS refusal, and HTTPS with the smoke CA succeeds. Finally it replaces the app certificate with one from an untrusted CA and confirms the proxy refuses it while the app stays healthy. Log scanning covers this phase. The phase does not check certificate rotation or a server name other than `app`.
 
 ## Verification
 

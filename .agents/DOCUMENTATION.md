@@ -58,7 +58,7 @@ Provide maintained examples for:
 
 Clearly state:
 - reverse proxy terminates HTTPS
-- Tendo backend is HTTP
+- Tendo backend is HTTP by default
 - public URL setting
 - trusted proxy configuration
 - forwarded headers

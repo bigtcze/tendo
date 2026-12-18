@@ -1,0 +1,27 @@
+# Opt-in HTTPS between the reverse proxy and Tendo. Enable in .env with
+# COMPOSE_FILE=compose.yaml:compose.tls.yaml and TENDO_TLS_DIR=./tls, a directory holding
+# tls.crt (PEM chain, leaf first) and tls.key (PEM private key). Relative paths resolve against
+# the project directory, next to compose.yaml. See docs/admin/configuration.md
+# "Serve HTTPS between the proxy and Tendo (optional)". Keeps exactly two services.
+# Each file is mounted on its own, read-only, so the rest of the directory stays out of the container.
+# The app then serves HTTPS on the same published port, and its healthcheck probes HTTPS automatically.
+services:
+  app:
+    environment:
+      TENDO_TLS_CERT_FILE: /run/tendo-tls/tls.crt
+      TENDO_TLS_KEY_FILE: /run/tendo-tls/tls.key
+    # Long syntax with create_host_path: false: a missing host file stops Compose before the app starts,
+    # instead of Docker creating an empty root-owned directory at that path.
+    volumes:
+      - type: bind
+        source: "${TENDO_TLS_DIR:?Set TENDO_TLS_DIR to the directory holding tls.crt and tls.key}/tls.crt"
+        target: /run/tendo-tls/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${TENDO_TLS_DIR}/tls.key"
+        target: /run/tendo-tls/tls.key
+        read_only: true
+        bind:
+          create_host_path: false

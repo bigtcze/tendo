@@ -386,8 +386,8 @@ probe_oidc_round_trip() {
 }
 
 scan_logs_for_secrets() {
-  "${compose[@]}" logs --no-color proxy app >"$temp_dir/oidc-logs"
-  python3 - "$temp_dir/oidc-logs" "$secret_inventory" <<'PY'
+  "${compose[@]}" logs --no-color proxy app >"$temp_dir/proxy-app-logs"
+  python3 - "$temp_dir/proxy-app-logs" "$secret_inventory" <<'PY'
 import pathlib, sys
 log_path, inventory_path = map(pathlib.Path, sys.argv[1:])
 log_text = log_path.read_text(errors='replace')
@@ -468,6 +468,122 @@ PY
   poll_status 200 /health/ready
 }
 
+# Upstream TLS phase (deploy/compose.tls.yaml plus deploy/reverse-proxy/*.upstream-tls*): the app serves HTTPS
+# with a leaf signed by the smoke CA (SAN DNS:app), and each proxy verifies it against the trust file mounted at
+# /certs/tendo-app-ca.crt under the name app. Proves proxy readiness, session reuse and origin rejection through
+# the verified hop; plain HTTP to the app port gets only Go's TLS-listener refusal, never a handler response;
+# HTTPS with --cacert succeeds directly; an app leaf from an untrusted CA keeps the app healthy while the proxy
+# returns 502. Private key material must never reach the proxy or app logs.
+probe_upstream_tls() {
+  local tls_dir proxy_config proxy_target upstream_overlay actual
+  tls_dir=$(mktemp -d "$temp_dir/tls.XXXXXX")
+  chmod 700 "$tls_dir"
+  case "$proxy" in
+    caddy) proxy_config=Caddyfile.upstream-tls; proxy_target=/etc/caddy/Caddyfile ;;
+    nginx) proxy_config=nginx.upstream-tls.conf; proxy_target=/etc/nginx/nginx.conf ;;
+    traefik) proxy_config=traefik-dynamic.upstream-tls.yml; proxy_target=/etc/traefik/dynamic.yml ;;
+  esac
+  sign_app_leaf() {
+    local ca_key=$1 ca_crt=$2
+    # Remove the previous pair first: the 0444 files cannot be reopened for writing by openssl.
+    rm -f "$tls_dir/tls.key" "$tls_dir/tls.crt"
+    openssl req -newkey rsa:2048 -nodes -keyout "$tls_dir/tls.key" -out "$tls_dir/app.csr" -subj '/CN=app' >/dev/null 2>&1
+    printf 'subjectAltName=DNS:app\nextendedKeyUsage=serverAuth\n' >"$tls_dir/app-ext.cnf"
+    openssl x509 -req -in "$tls_dir/app.csr" -CA "$ca_crt" -CAkey "$ca_key" -CAcreateserial -out "$tls_dir/tls.crt" -days 1 -extfile "$tls_dir/app-ext.cnf" >/dev/null 2>&1
+    chmod 444 "$tls_dir/tls.key" "$tls_dir/tls.crt"
+  }
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$temp_dir/bad-ca.key" -out "$temp_dir/bad-ca.crt" -subj '/CN=Tendo untrusted smoke CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' >/dev/null 2>&1
+  sign_app_leaf "$temp_dir/ca.key" "$cert_dir/ca.crt"
+  cp "$cert_dir/ca.crt" "$cert_dir/tendo-app-ca.crt"
+  # Same mount target as the plain config, so Compose replaces the proxy's config file rather than adding one.
+  upstream_overlay="$temp_dir/compose-upstream-tls.yaml"
+  cat >"$upstream_overlay" <<EOF
+services:
+  proxy:
+    volumes:
+      - $root/deploy/reverse-proxy/$proxy_config:$proxy_target:ro
+EOF
+  export TENDO_TLS_DIR=$tls_dir
+  compose=(docker compose --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$temp_dir/compose.yaml" -f "$root/deploy/compose.tls.yaml" -f "$upstream_overlay")
+  "${compose[@]}" up -d --force-recreate --wait --wait-timeout 120 app proxy >/dev/null
+  poll_status 200 /health/ready
+  curl "${curl_args[@]}" -D "$temp_dir/upstream-headers" -o "$temp_dir/upstream-body" -H 'X-Request-ID: upstream_tls-01' "https://tendo.test:$TENDO_HOST_PORT/health/ready"
+  python3 - "$temp_dir/upstream-headers" "$temp_dir/upstream-body" <<'PY'
+import json, re, sys
+headers = open(sys.argv[1], encoding="utf-8").read().lower()
+body = json.load(open(sys.argv[2], encoding="utf-8"))
+assert body == {"status": "ok"}, body
+assert re.search(r"^content-type: application/json(?:;[^\r\n]*)?\r?$", headers, re.M), headers
+assert re.search(r"^x-request-id: upstream_tls-01\r?$", headers, re.M), headers
+assert re.search(r"^cache-control: no-store\r?$", headers, re.M), headers
+PY
+  # Log in again through the verified hop. The OIDC probe revokes the earlier session cookie when it links an
+  # identity, so reusing that cookie here would test a dead session. The new token joins the secret inventory.
+  local upstream_login_status
+  upstream_login_status=$(curl "${curl_args[@]}" -D "$temp_dir/upstream-login-headers" --output "$temp_dir/upstream-login-body" --write-out '%{http_code}' -X POST -H "Origin: https://tendo.test" -H 'Content-Type: application/json' --data '{"login":"proxy_owner","password":"correct horse battery"}' "https://tendo.test:$TENDO_HOST_PORT/api/v1/session")
+  [[ "$upstream_login_status" == 201 ]] || { printf 'Login through the verified upstream hop expected HTTP 201, got %s\n' "$upstream_login_status" >&2; return 1; }
+  upstream_cookie=$(python3 - "$temp_dir/upstream-login-headers" "$secret_inventory" <<'PY'
+import re, sys
+headers = open(sys.argv[1], encoding="utf-8").read()
+match = re.search(r"^set-cookie: __Host-tendo_session=([A-Za-z0-9_-]{43});", headers, re.M | re.I)
+assert match, "no session cookie in login response"
+open(sys.argv[2], "a", encoding="utf-8").write(match.group(1) + "\n")
+print(f"__Host-tendo_session={match.group(1)}")
+PY
+)
+  expect_status 200 /api/v1/session -H "Cookie: $upstream_cookie"
+  expect_status 403 /api/not-a-route -H 'Origin: https://attacker.test'
+  expect_status 403 /api/not-a-route -X POST -H 'Origin:'
+
+  # Plain HTTP to the published app port: Go's net/http answers a TLS listener with a fixed 400 refusal line
+  # and never reaches the handler, so the body must be that refusal, not a 200 or a Tendo response.
+  actual=$(curl --silent --noproxy '*' --max-time 5 -o "$smoke_dir/plain-body" -w '%{http_code}' "http://$TENDO_HOST_IP:$TENDO_HOST_PORT/health/ready" || true)
+  if [[ "$actual" != 400 ]] || ! grep -Fq 'Client sent an HTTP request to an HTTPS server' "$smoke_dir/plain-body"; then
+    printf 'Plain HTTP to the HTTPS app port expected the TLS refusal, got %s\n' "$actual" >&2
+    return 1
+  fi
+  actual=$(curl --silent --show-error --noproxy '*' --max-time 5 --cacert "$cert_dir/ca.crt" --resolve "app:$TENDO_HOST_PORT:$TENDO_HOST_IP" --output "$smoke_dir/direct-tls-body" --write-out '%{http_code}' "https://app:$TENDO_HOST_PORT/health/ready")
+  [[ "$actual" == 200 ]] || { printf 'Direct HTTPS app readiness expected HTTP 200, got %s\n' "$actual" >&2; return 1; }
+  # A direct client on the published port over HTTPS is untrusted. Socket TLS is transport only, so the canonical
+  # Host and Origin with forged X-Forwarded-Proto/Host still get 421 here, as in plain mode, and never reach a route.
+  actual=$(curl --silent --show-error --noproxy '*' --max-time 5 --cacert "$cert_dir/ca.crt" --resolve "app:$TENDO_HOST_PORT:$TENDO_HOST_IP" --output "$smoke_dir/direct-tls-421-body" --write-out '%{http_code}' \
+    -H 'Host: tendo.test' -H 'Origin: https://tendo.test' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: tendo.test' -H 'Forwarded: for=192.0.2.1;proto=https;host=tendo.test' \
+    "https://app:$TENDO_HOST_PORT/api/not-a-route")
+  [[ "$actual" == 421 ]] || { printf 'Direct HTTPS client with the canonical origin expected HTTP 421, got %s\n' "$actual" >&2; return 1; }
+  python3 - "$smoke_dir/direct-tls-421-body" <<'PY'
+import json, sys
+body = json.load(open(sys.argv[1], encoding="utf-8"))
+assert body == {"type": "about:blank", "title": "Misdirected Request", "status": 421}, body
+PY
+
+  # An app leaf from an untrusted CA: the app's own healthcheck still trusts its certificate, so the app stays
+  # healthy, while the proxy's verification fails and it answers 502 for every proxy under test.
+  sign_app_leaf "$temp_dir/bad-ca.key" "$temp_dir/bad-ca.crt"
+  # --wait returns only once the app's own healthcheck (which trusts its leaf) reports healthy.
+  "${compose[@]}" up -d --force-recreate --wait --wait-timeout 120 app >/dev/null
+  # Caddy and Nginx answer 502 for a failed upstream TLS handshake. Traefik answers 500 for the same failure; its
+  # log names the verification error, which is the proof that the untrusted leaf was refused, not a mis-route.
+  local refused_status=502
+  [[ "$proxy" == traefik ]] && refused_status=500
+  expect_status "$refused_status" /health/ready
+  if [[ "$proxy" == traefik ]]; then
+    "${compose[@]}" logs --no-color proxy >"$temp_dir/traefik-upstream-logs"
+    grep -Fq 'x509: certificate signed by unknown authority' "$temp_dir/traefik-upstream-logs" \
+      || { printf 'Traefik did not log the upstream certificate verification failure\n' >&2; return 1; }
+  fi
+  scan_logs_for_secrets
+  if grep -Fq 'PRIVATE KEY' "$temp_dir/proxy-app-logs" || grep -Fq -- "$tls_dir" "$temp_dir/proxy-app-logs"; then
+    printf 'Upstream TLS logs contain key material or the private directory\n' >&2
+    return 1
+  fi
+  # Restore the plain-HTTP app and proxy so the phases after this one run against the original configuration.
+  unset TENDO_TLS_DIR
+  compose=(docker compose --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$temp_dir/compose.yaml")
+  "${compose[@]}" up -d --force-recreate --wait --wait-timeout 120 app proxy >/dev/null
+  poll_status 200 /health/ready
+  printf 'Upstream TLS for %s: verified HTTPS hop, session and origin checks, untrusted app leaf refused by the proxy.\n' "$proxy"
+}
+
 # Shared phase state: setup_environment provides project/temp_dir/cert_dir/smoke_dir,
 # compose, ports and secret_inventory; bring_up_proxy_variant provides curl_args.
 # probe_cookie_and_local_session provides base and session_cookie for later session/OIDC probes.
@@ -483,3 +599,4 @@ probe_oidc_round_trip
 scan_logs_for_secrets
 probe_trusted_peer_headers
 probe_readiness_outage
+probe_upstream_tls

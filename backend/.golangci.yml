@@ -66,11 +66,12 @@ linters:
       # Reviewed gosec exceptions in production code. Each names why the finding is not exploitable; matching is
       # exact (rule ID plus source line), so a new finding of the same kind elsewhere still fails the check.
       # G704: the container healthcheck dials its own readiness endpoint on loopback or the operator-configured
-      # TENDO_LISTEN_ADDR; no request input reaches the URL. Owner: backend-platform.
+      # TENDO_LISTEN_ADDR, over HTTP or HTTPS with full certificate verification; no request input reaches the URL.
+      # Owner: backend-platform.
       - path: ^cmd/tendo/startup\.go$
         linters: [gosec]
         text: G704
-        source: 'client\.Get\("http://" \+ net\.JoinHostPort\(probeHost, port\) \+ "/health/ready"\)'
+        source: 'client\.Get\(scheme \+ "://" \+ net\.JoinHostPort\(probeHost, port\) \+ "/health/ready"\)'
       # G705: the bytes written are files embedded in the binary at build time (the frontend build), never request
       # input; HTML responses carry the strict Content-Security-Policy set above. Owner: backend-platform.
       - path: ^internal/platform/webui/webui\.go$

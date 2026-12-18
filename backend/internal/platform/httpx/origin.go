@@ -16,6 +16,12 @@ type OriginPolicy struct {
 	PublicURL         string
 	TrustedProxyCIDRs []string
 	CrossOrigin       []CrossOriginRoute
+	// ListenerTLS is set when the app listener itself serves TLS for the
+	// reverse-proxy hop. Socket TLS is then transport protection only: it never
+	// makes a request match an https public origin. The public origin comes only
+	// from a trusted proxy's forwarded headers. When unset, the socket scheme
+	// follows r.TLS as before.
+	ListenerTLS bool
 }
 
 // CrossOriginMode decides how the browser Origin check treats one listed
@@ -57,8 +63,9 @@ type parsedOrigin struct {
 }
 
 type originConfig struct {
-	public  parsedOrigin
-	trusted []*net.IPNet
+	public      parsedOrigin
+	trusted     []*net.IPNet
+	listenerTLS bool
 	// crossOrigin is keyed by exact method+path. A CrossOriginAny entry also
 	// stores an OPTIONS key for the same path (see newCrossOriginPolicy).
 	crossOrigin map[crossOriginKey]CrossOriginMode
@@ -82,7 +89,7 @@ func newOriginConfig(policy OriginPolicy) (originConfig, error) {
 	if !ok {
 		return originConfig{}, http.ErrNotSupported
 	}
-	config := originConfig{public: public}
+	config := originConfig{public: public, listenerTLS: policy.ListenerTLS}
 	for _, cidr := range policy.TrustedProxyCIDRs {
 		_, network, err := net.ParseCIDR(cidr)
 		if err != nil {
@@ -192,7 +199,7 @@ func originMiddlewareConfig(config originConfig, err error) func(http.Handler) h
 }
 
 func requestOrigin(r *http.Request, config originConfig) (RequestMetadata, int) {
-	metadata, peer := socketMetadata(r)
+	metadata, peer := socketMetadata(r, config.listenerTLS)
 	if trustedPeer(peer, config.trusted) {
 		if status := trustedForwardedMetadata(r, &metadata); status != 0 {
 			return RequestMetadata{}, status
@@ -207,14 +214,16 @@ func requestOrigin(r *http.Request, config originConfig) (RequestMetadata, int) 
 	return metadata, 0
 }
 
-func socketMetadata(r *http.Request) (RequestMetadata, net.IP) {
+func socketMetadata(r *http.Request, listenerTLS bool) (RequestMetadata, net.IP) {
 	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		remoteHost = r.RemoteAddr
 	}
 	peer := net.ParseIP(remoteHost)
 	metadata := RequestMetadata{Scheme: "http", Host: r.Host}
-	if r.TLS != nil {
+	// With ListenerTLS the socket is transport protection only, so it never
+	// supplies the public scheme. Otherwise a TLS request reports https.
+	if r.TLS != nil && !listenerTLS {
 		metadata.Scheme = "https"
 	}
 	if peer != nil {

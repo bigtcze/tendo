@@ -94,6 +94,7 @@ docker compose up -d --force-recreate --wait app
 - Set up regular [backups](backup-restore.md).
 - Optional: let people sign in through an identity provider such as Pocket ID; see [OIDC](oidc.md).
 - Learn how to [update Tendo](update.md).
+- Optional: serve HTTPS between the reverse proxy and Tendo; see [configuration](configuration.md#serve-https-between-the-proxy-and-tendo-optional).
 
 ## Remove Tendo
 

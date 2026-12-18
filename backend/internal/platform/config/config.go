@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -30,6 +31,9 @@ type Config struct {
 	OIDCDisplayName   string
 	// MCPEnabled is the TENDO_MCP_ENABLED kill switch for the MCP endpoint.
 	MCPEnabled bool
+	// TLSConfig is set only when TENDO_TLS_CERT_FILE and TENDO_TLS_KEY_FILE are
+	// both configured; the listener then serves HTTPS only.
+	TLSConfig *tls.Config
 }
 
 type envLookup func(string) (string, bool)
@@ -54,6 +58,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		loadListenAddr,
 		loadTimeouts,
 		loadSetupToken,
+		loadTLS,
 	}
 	for _, stage := range stages {
 		if err := stage(&c, lookup); err != nil {

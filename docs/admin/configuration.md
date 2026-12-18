@@ -33,8 +33,11 @@ The output is 44-character standard base64 ending in `=`. Set it as the existing
 | `TENDO_DATABASE_ADMIN_PASSWORD_FILE` | Set by `compose.yaml` when `TENDO_SECRETS_DIR` is set; not an `.env` setting | Path of the PostgreSQL administrator password inside the app container (`/run/secrets/postgres_password`). Requires `TENDO_DATABASE_ADMIN_URL`; conflicts with a password in that URL. |
 | `TENDO_SETUP_TOKEN_FILE` | Set by `compose.yaml` when `TENDO_SECRETS_DIR` is set; not an `.env` setting | Path of the setup code file inside the app container. An empty file disables setup, like an empty `TENDO_SETUP_TOKEN`. Setting both `TENDO_SETUP_TOKEN` and this file fails startup. |
 | `TENDO_SETUP_TOKEN` | Empty; first-run setup disabled (the onboarding screen says so) | Standard base64 of exactly 32 random bytes; generate using `openssl rand -base64 32`. Never place it in URLs or logs. |
-| `TENDO_HOST_IP` | `127.0.0.1`; this machine only | Host address on which Compose publishes the app's plain-HTTP port. Empty or unset also means `127.0.0.1`. `0.0.0.0` (all interfaces) or one interface address is an explicit opt-in; see [below](#make-the-app-port-reachable-from-other-devices). |
-| `TENDO_HOST_PORT` | `8080` | Host port for the app's HTTP port, on `TENDO_HOST_IP`. Match `TENDO_PUBLIC_URL`. |
+| `TENDO_TLS_DIR` | Empty; inline plain-HTTP mode | Opt-in HTTPS directory holding `tls.crt` (PEM chain, leaf first) and `tls.key`, used with `COMPOSE_FILE=compose.yaml:compose.tls.yaml`. Relative paths resolve against the directory with `compose.yaml`. Required by that overlay: unset fails with a clear message. See [HTTPS between the proxy and Tendo](#serve-https-between-the-proxy-and-tendo-optional). |
+| `TENDO_TLS_CERT_FILE` | Set by `compose.tls.yaml`; not an `.env` setting | Path of the certificate chain inside the app container (`/run/tendo-tls/tls.crt`). Set together with `TENDO_TLS_KEY_FILE` or not at all; setting only one fails startup. |
+| `TENDO_TLS_KEY_FILE` | Set by `compose.tls.yaml`; not an `.env` setting | Path of the private key inside the app container (`/run/tendo-tls/tls.key`). Must be readable by the container user (65532) and match the certificate. |
+| `TENDO_HOST_IP` | `127.0.0.1`; this machine only | Host address on which Compose publishes the app's plain-HTTP port (HTTPS instead when `compose.tls.yaml` is enabled). Empty or unset also means `127.0.0.1`. `0.0.0.0` (all interfaces) or one interface address is an explicit opt-in; see [below](#make-the-app-port-reachable-from-other-devices). |
+| `TENDO_HOST_PORT` | `8080` | Host port for the app's HTTP port (HTTPS instead when `compose.tls.yaml` is enabled), on `TENDO_HOST_IP`. Match `TENDO_PUBLIC_URL`. |
 | `TENDO_PUBLIC_URL` | Required; example `http://localhost:8080` | Canonical external origin with scheme, host, optional port, and no path except `/`, query, or fragment. Use HTTPS for internet-facing deployments. |
 | `TENDO_TRUSTED_PROXY_CIDRS` | Empty; trusts no proxy | CIDRs for the immediate, controlled proxy peer only. |
 | `TENDO_DB_TIMEOUT` | `2` seconds | PostgreSQL readiness ping bound, 1–10 seconds. |
@@ -115,6 +118,33 @@ The setup code only matters before the first administrator exists; after setup, 
 ### Rotate the OIDC client secret
 
 Create a new client secret at the identity provider, then update `TENDO_OIDC_CLIENT_SECRET` in `.env` (or the secret file from the [OIDC guide](oidc.md)) and run `docker compose up -d --force-recreate --wait app`. Revoke the old secret at the provider once Tendo is healthy again.
+
+## Serve HTTPS between the proxy and Tendo (optional)
+
+By default Tendo serves plain HTTP, and the reverse proxy terminates TLS for clients. This optional mode also encrypts the hop from the proxy to Tendo. It is off unless you enable it; the base `compose.yaml` is unchanged.
+
+1. Put a certificate chain and its private key in one directory, for example `./tls`: `tls.crt` (PEM chain, leaf first) and `tls.key` (PEM private key matching the leaf).
+2. The leaf must be valid now, allow server authentication (its extended key usage, if present, must include `serverAuth` or `anyExtendedKeyUsage`), and carry a DNS or IP subject alternative name; the health probe verifies by its first DNS name, or its first IP when it has no DNS name. The shipped upstream-TLS proxy configs verify the leaf against the name `app`, so use `DNS:app` for them.
+3. Download the overlay from the same release tag as your `compose.yaml`, next to it, then set it in `.env`. Releases before the first one that includes it do not have it (use `main` only for a development checkout):
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/compose.tls.yaml
+   ```
+
+   Then set `COMPOSE_FILE=compose.yaml:compose.tls.yaml` and `TENDO_TLS_DIR=./tls` in `.env`.
+4. Make the key readable by the container user (UID 65532) and no broader: for example `chmod 0444 tls/tls.key` on a directory only you can read, or a key owned by that UID with mode `0400`. Keep the directory itself private.
+5. Recreate the app: `docker compose up -d --wait app`. Compose mounts `tls.crt` and `tls.key` read-only, one file each, so the rest of the directory stays out of the container.
+
+Behavior:
+
+- **Fail closed.** Setting only one of `TENDO_TLS_CERT_FILE` and `TENDO_TLS_KEY_FILE`, an unreadable or missing file, a mismatched pair, an expired leaf, or a leaf without a DNS or IP name stops startup before any listener opens. Error messages name the variables, never paths, PEM content or key material.
+- **Missing files.** The overlay mounts each file with `create_host_path: false`, so Compose refuses to start when `tls.crt` or `tls.key` is missing from `TENDO_TLS_DIR` (`bind source path does not exist`) instead of creating an empty root-owned directory there. Compose stops before the app starts.
+- **Published port speaks HTTPS.** The app's published port (`TENDO_HOST_IP` and `TENDO_HOST_PORT`) serves only TLS once enabled, so the proxy must connect with HTTPS. Plain HTTP to that port gets Go's fixed "Client sent an HTTP request to an HTTPS server" refusal, never a Tendo response.
+- **Healthcheck.** The Compose healthcheck probes `/health/ready` over HTTPS and verifies the certificate chain against the configured certificate itself, under the leaf's name. An untrusted or mismatched certificate fails the probe.
+- **Unchanged settings.** `TENDO_PUBLIC_URL` stays the external origin the browser uses, and `TENDO_TRUSTED_PROXY_CIDRS` stays the proxy peer list. Enabling HTTPS changes neither. With an https `TENDO_PUBLIC_URL`, a direct client on the app port gets 421 for the canonical origin, over HTTPS too: TLS on that port only protects the transport, and the public origin comes only from a trusted proxy's forwarded headers.
+- **Rotation.** Overwrite `tls.crt` and `tls.key` in `TENDO_TLS_DIR` together, then recreate the app (`docker compose up -d --wait --force-recreate app`). The app reads both files only at startup, and each is a single bind mount, so recreating the container is the step that reloads the new pair. Rotation has not been exercised by a smoke check yet.
+
+Proxy configuration for this mode is in [reverse proxy](reverse-proxy.md#verify-the-app-over-https-upstream-tls).
 
 ## Make the app port reachable from other devices
 
