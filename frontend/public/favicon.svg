@@ -4,11 +4,11 @@
        The light tile is the default (also what rsvg-convert exports), the dark rule overrides it. -->
   <style>
     @media (prefers-color-scheme: dark) {
-      .tile { fill: #7ad3b6; }
-      .glyph { stroke: #0b211a; }
+      .tile { fill: #83b1f5; }
+      .glyph { stroke: #101827; }
     }
   </style>
-  <rect class="tile" width="32" height="32" rx="7" fill="#1a6a55" />
+  <rect class="tile" width="32" height="32" rx="7" fill="#245bb5" />
   <g class="glyph" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4.5)">
     <path d="M3.5 10.2 12 3.5l8.5 6.7" />
     <path d="M5.5 9v10.5h13V9" />

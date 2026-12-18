@@ -15,7 +15,7 @@ const TRIGGER = 'flex min-h-11 min-w-[6.5rem] max-w-[min(14rem,100%)] items-cent
 // Phones pin the panel to the header's own width (16 px insets); from sm it hangs under its trigger. Either way it
 // can never reach past the viewport, even at 320 px with a long household name. Long lists scroll inside the panel
 // instead of growing past the viewport, so the last household stays reachable.
-const PANEL = 'absolute left-0 top-[calc(100%+0.375rem)] z-30 max-h-[min(26rem,calc(100dvh-6rem))] w-[min(19rem,calc(100vw-4rem))] overflow-y-auto overscroll-contain max-sm:inset-x-4 max-sm:w-auto rounded-xl border border-line bg-raised p-1.5 shadow-[0_20px_50px_-32px_rgb(20_18_14/0.5)]';
+const PANEL = 'absolute left-0 top-[calc(100%+0.375rem)] z-30 max-h-[min(26rem,calc(100dvh-6rem))] w-[min(19rem,calc(100vw-4rem))] overflow-y-auto overscroll-contain max-sm:inset-x-4 max-sm:w-auto rounded-xl border border-line bg-raised p-1.5 shadow-[0_20px_50px_-32px_rgb(15_23_33/0.5)]';
 const ROW = `flex min-h-11 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-small text-ink transition-colors ${FOCUS}`;
 const SHOW_MORE = `mt-1 flex min-h-11 w-full items-center rounded-lg border-t border-line px-2.5 text-meta font-medium text-muted transition-colors hover:bg-sand hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-60 ${FOCUS}`;
 const FAULT_ROW = `flex min-h-11 w-full items-center rounded-lg px-2.5 text-left text-meta font-medium text-ink transition-colors hover:bg-sand ${FOCUS}`;

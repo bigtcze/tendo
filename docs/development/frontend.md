@@ -94,9 +94,9 @@ The client in `src/lib/api.ts` is typed from `api/generated/api.d.ts`. Do not wr
 The PNG icons are exported from that SVG with `rsvg-convert`; regenerate them from `frontend/` after changing the SVG or the tokens. `rsvg-convert` (librsvg) is a host tool, not pinned by `mise`, so it is only needed when the PNGs are regenerated:
 
 ```sh
-rsvg-convert -w 180 -h 180 -b '#1a6a55' -o public/apple-touch-icon.png public/favicon.svg
-rsvg-convert -w 192 -h 192 -b '#1a6a55' -o public/icon-192.png public/favicon.svg
-rsvg-convert -w 512 -h 512 -b '#1a6a55' -o public/icon-512.png public/favicon.svg
+rsvg-convert -w 180 -h 180 -b '#245BB5' -o public/apple-touch-icon.png public/favicon.svg
+rsvg-convert -w 192 -h 192 -b '#245BB5' -o public/icon-192.png public/favicon.svg
+rsvg-convert -w 512 -h 512 -b '#245BB5' -o public/icon-512.png public/favicon.svg
 ```
 
 `-b` paints the light tile colour behind the rounded corners, because Apple touch icons and the manifest icons must be opaque (`rsvg-convert` ignores the dark media rule and always exports the light variant). The manifest declares `display: browser`: Tendo is an ordinary web app, not an installable standalone app, and it registers no service worker.
@@ -104,11 +104,13 @@ rsvg-convert -w 512 -h 512 -b '#1a6a55' -o public/icon-512.png public/favicon.sv
 `public/favicon.ico` is the raster fallback for browsers without SVG favicon support and for the browser's own `/favicon.ico` request. It holds 16, 32 and 48 px PNG exports of the same SVG (transparent corners, light variant). `index.html` links it first with `sizes="32x32"` and the typed SVG last, so browsers that support SVG favicons choose the SVG. Regenerate it with the PNGs:
 
 ```sh
-for n in 16 32 48; do rsvg-convert -w $n -h $n -o /tmp/favicon-$n.png public/favicon.svg; done
-python3 - <<'PY'
-import struct
+tmp=$(mktemp -d)
+for n in 16 32 48; do rsvg-convert -w $n -h $n -o "$tmp/favicon-$n.png" public/favicon.svg; done
+TMP_DIR="$tmp" python3 - <<'PY'
+import os, struct
+tmp = os.environ['TMP_DIR']
 sizes = [16, 32, 48]
-images = [open(f'/tmp/favicon-{n}.png', 'rb').read() for n in sizes]
+images = [open(os.path.join(tmp, f'favicon-{n}.png'), 'rb').read() for n in sizes]
 out, offset = struct.pack('<HHH', 0, 1, len(images)), 6 + 16 * len(images)
 for n, data in zip(sizes, images):
     out += struct.pack('<BBBBHHII', n, n, 0, 0, 1, 32, len(data), offset)

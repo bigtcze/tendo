@@ -1111,7 +1111,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         resolvedBackground: await darkPage.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
         dataTheme: await darkPage.locator('html').getAttribute('data-theme'),
       };
-      expect(metrics.stages.darkMode.resolvedBackground, 'System follows the emulated dark device').toBe('rgb(23, 22, 20)');
+      expect(metrics.stages.darkMode.resolvedBackground, 'System follows the emulated dark device').toBe('rgb(21, 24, 29)');
       expect(metrics.stages.darkMode.dataTheme, 'System leaves the explicit preference unset').toBeNull();
       for (const width of [390, 1440]) {
         await darkPage.setViewportSize({ width, height: 900 });

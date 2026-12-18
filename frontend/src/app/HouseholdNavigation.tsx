@@ -209,7 +209,7 @@ const NAV_RAIL = [
 const NAV_BAR = 'fixed inset-x-0 bottom-0 z-20 border-t border-line bg-raised pb-[env(safe-area-inset-bottom)] short:static short:pb-0';
 const SHEET = [
   'absolute inset-x-0 bottom-full rounded-t-2xl border-t border-line bg-raised px-3 pb-2 pt-2.5',
-  'shadow-[0_-24px_48px_-24px_rgb(20_18_14/0.5)] lg:hidden',
+  'shadow-[0_-24px_48px_-24px_rgb(15_23_33/0.5)] lg:hidden',
 ].join(' ');
 const LIST_PRIMARY = 'mx-auto flex max-w-xl gap-1 px-2 py-1 lg:mx-0 lg:max-w-none lg:flex-col lg:gap-0.5 lg:px-0 lg:py-0';
 const LIST_SECONDARY = 'hidden lg:mt-4 lg:flex lg:flex-col lg:gap-0.5 lg:border-t lg:border-line lg:pt-4';

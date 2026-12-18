@@ -84,33 +84,34 @@
  * Theme tokens. Each token is written once as light-dark(light, dark); the browser picks the side that matches the
  * element's color-scheme. Default (no data-theme) follows the device; data-theme="light|dark" (set before first paint
  * by public/theme-boot.js from the saved choice) pins the scheme. Values mirror src/designTokens.ts (tested).
- * A warm neutral paper keeps long lists quiet; the single pine accent marks the one primary action per screen.
+ * A restrained steel-blue palette: cool neutral paper and raised surfaces keep long lists quiet, and the single steel-blue
+ * accent marks the one primary action per screen. Status keeps its semantic hues (green done, amber waiting, red danger).
  * Plain light values below are the fallback for browsers without light-dark() (before Safari 17.5 / Chrome and Edge 123 / Firefox 120).
  */
 :root {
   color-scheme: light;
-  --surface-paper: #f8f7f3;
-  --surface-raised: #fffefc;
-  --surface-sunken: #eeece4;
-  --text-ink: #1c1b17;
-  --text-muted: #5f5c53;
-  --border-line: #e3dfd4;
-  --border-field: #857f72;
-  --accent: #1a6a55;
-  --accent-strong: #12513f;
+  --surface-paper: #f5f6f8;
+  --surface-raised: #ffffff;
+  --surface-sunken: #ebeef2;
+  --text-ink: #202833;
+  --text-muted: #556170;
+  --border-line: #dce1e7;
+  --border-field: #7a8594;
+  --accent: #245bb5;
+  --accent-strong: #17468d;
   --on-accent: #ffffff;
-  --focus-ring: #1a6a55;
-  --nav-selected: #e7e3d7;
+  --focus-ring: #245bb5;
+  --nav-selected: #e8eef7;
   --state-needs-attention: #a63f2d;
   --state-needs-attention-bg: #fbeae4;
-  --state-in-progress: #1a6a55;
-  --state-in-progress-bg: #e4f1ec;
+  --state-in-progress: #245bb5;
+  --state-in-progress-bg: #e6eefa;
   --state-waiting: #8a5a10;
   --state-waiting-bg: #fbf0d9;
   --state-upcoming: #4b6472;
   --state-upcoming-bg: #e9eef2;
-  --state-paused: #636057;
-  --state-paused-bg: #efede8;
+  --state-paused: #5d6570;
+  --state-paused-bg: #eef0f3;
   --state-done: #3f6b4e;
   --state-done-bg: #e8f1e9;
   --state-danger: #a32b3f;
@@ -122,28 +123,28 @@
 @supports (color: light-dark(#000, #fff)) {
   :root {
     color-scheme: light dark;
-    --surface-paper: light-dark(#f8f7f3, #171614);
-    --surface-raised: light-dark(#fffefc, #1f1e1b);
-    --surface-sunken: light-dark(#eeece4, #262420);
-    --text-ink: light-dark(#1c1b17, #f2efe8);
-    --text-muted: light-dark(#5f5c53, #aaa599);
-    --border-line: light-dark(#e3dfd4, #33312b);
-    --border-field: light-dark(#857f72, #8b8578);
-    --accent: light-dark(#1a6a55, #7ad3b6);
-    --accent-strong: light-dark(#12513f, #a5e4cf);
-    --on-accent: light-dark(#ffffff, #0b211a);
-    --focus-ring: light-dark(#1a6a55, #8fe0c6);
-    --nav-selected: light-dark(#e7e3d7, #2b2823);
+    --surface-paper: light-dark(#f5f6f8, #15181d);
+    --surface-raised: light-dark(#ffffff, #20242b);
+    --surface-sunken: light-dark(#ebeef2, #282d35);
+    --text-ink: light-dark(#202833, #f1f4f8);
+    --text-muted: light-dark(#556170, #aab3c0);
+    --border-line: light-dark(#dce1e7, #343b45);
+    --border-field: light-dark(#7a8594, #7d8796);
+    --accent: light-dark(#245bb5, #83b1f5);
+    --accent-strong: light-dark(#17468d, #a8c9fa);
+    --on-accent: light-dark(#ffffff, #101827);
+    --focus-ring: light-dark(#245bb5, #83b1f5);
+    --nav-selected: light-dark(#e8eef7, #293a52);
     --state-needs-attention: light-dark(#a63f2d, #ffa48c);
     --state-needs-attention-bg: light-dark(#fbeae4, #3a231d);
-    --state-in-progress: light-dark(#1a6a55, #7ad3b6);
-    --state-in-progress-bg: light-dark(#e4f1ec, #12332a);
+    --state-in-progress: light-dark(#245bb5, #83b1f5);
+    --state-in-progress-bg: light-dark(#e6eefa, #172a45);
     --state-waiting: light-dark(#8a5a10, #e8bf72);
     --state-waiting-bg: light-dark(#fbf0d9, #33280f);
     --state-upcoming: light-dark(#4b6472, #a9c3d3);
     --state-upcoming-bg: light-dark(#e9eef2, #1e2a33);
-    --state-paused: light-dark(#636057, #b3aea3);
-    --state-paused-bg: light-dark(#efede8, #2a2823);
+    --state-paused: light-dark(#5d6570, #b0b6bf);
+    --state-paused-bg: light-dark(#eef0f3, #272b31);
     --state-done: light-dark(#3f6b4e, #93d8b0);
     --state-done-bg: light-dark(#e8f1e9, #163026);
     --state-danger: light-dark(#a32b3f, #ff9aa8);
@@ -167,7 +168,7 @@
   h2 { letter-spacing: -0.008em; }
 }
 
-dialog::backdrop { background: rgb(20 18 14 / 55%); }
+dialog::backdrop { background: rgb(15 23 33 / 55%); }
 html { background: var(--surface-paper); }
 body { margin: 0; min-height: 100dvh; font-family: var(--font-sans); color: var(--text-ink); background: var(--surface-paper); -webkit-font-smoothing: antialiased; }
 
