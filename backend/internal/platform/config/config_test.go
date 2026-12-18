@@ -1,9 +1,13 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCanonicalPublicURL(t *testing.T) {
@@ -264,6 +268,131 @@ func TestLoadFrom(t *testing.T) {
 			}
 			if tc.name == "timeout plain seconds" && cfg.DBTimeout != 5*time.Second {
 				t.Fatalf("timeout=%s", cfg.DBTimeout)
+			}
+		})
+	}
+}
+
+// TestResolveRuntimeDatabaseURL pins the operator CLI path: the runtime URL gets
+// the file password injected, and a missing or empty DATABASE_URL is refused.
+func TestResolveRuntimeDatabaseURL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db-password")
+	if err := os.WriteFile(path, []byte("cli-file-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ResolveRuntimeDatabaseURL(lookupFrom(map[string]string{
+		"DATABASE_URL":                 "postgres://tendo@db.internal:5432/tendo?sslmode=verify-full",
+		"TENDO_DATABASE_PASSWORD_FILE": path,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgxpool.ParseConfig(got)
+	if err != nil || cfg.ConnConfig.Password != "cli-file-secret" {
+		t.Fatalf("resolved URL password not injected: err=%v", err)
+	}
+	if _, err := ResolveRuntimeDatabaseURL(lookupFrom(map[string]string{"DATABASE_URL": ""})); err == nil || err.Error() != "DATABASE_URL is required" {
+		t.Fatalf("empty DATABASE_URL err=%v", err)
+	}
+}
+
+// TestLoadFromCredentialFiles covers the *_FILE sources for the runtime and
+// admin database passwords and the setup token. Each file content is written to
+// a temporary file whose path is the variable value. Error cases must never
+// echo the sentinel secrets, and every resolved database URL must be accepted by
+// pgx with its password and sslmode intact.
+func TestLoadFromCredentialFiles(t *testing.T) {
+	const (
+		runtimeBase = "postgres://tendo@db.internal:5432/tendo?sslmode=verify-full"
+		adminBase   = "postgres://tendo_admin@db.internal:5432/tendo?sslmode=verify-full"
+		setupToken  = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+		dbPwErr     = "TENDO_DATABASE_PASSWORD_FILE must be readable, nonempty and at most 4096 bytes"
+		adminPwErr  = "TENDO_DATABASE_ADMIN_PASSWORD_FILE must be readable, nonempty and at most 4096 bytes"
+		setupErr    = "TENDO_SETUP_TOKEN_FILE must be readable and at most 4096 bytes"
+		canonical   = "TENDO_SETUP_TOKEN must be canonical standard base64 encoding of 32 bytes"
+		sameTarget  = "TENDO_DATABASE_ADMIN_URL must target the same host, port and database as DATABASE_URL"
+		sameUser    = "TENDO_DATABASE_ADMIN_URL must use a different user than DATABASE_URL"
+		adminFile   = "TENDO_DATABASE_ADMIN_PASSWORD_FILE"
+		dbFile      = "TENDO_DATABASE_PASSWORD_FILE"
+		setupFile   = "TENDO_SETUP_TOKEN_FILE"
+	)
+	for _, tc := range []struct {
+		name                                                   string
+		set                                                    map[string]string
+		files                                                  map[string]string
+		wantErr                                                string
+		wantRuntimePassword, wantAdminPassword, wantSetupToken string
+	}{
+		{name: "database password file", files: map[string]string{dbFile: "p@ss:w/rd%41\n"}, wantRuntimePassword: "p@ss:w/rd%41"},
+		{name: "database password file keeps carriage return", files: map[string]string{dbFile: "pass\r\n"}, wantRuntimePassword: "pass\r"},
+		{name: "database password file at size bound", files: map[string]string{dbFile: strings.Repeat("a", 4096)}, wantRuntimePassword: strings.Repeat("a", 4096)},
+		{name: "database password file over size bound", files: map[string]string{dbFile: strings.Repeat("file-secret", 410)}, wantErr: dbPwErr},
+		{name: "database password file empty after stripping", files: map[string]string{dbFile: "\n\n"}, wantErr: dbPwErr},
+		{name: "database password file unreadable", set: map[string]string{dbFile: "/nonexistent/db-password"}, wantErr: dbPwErr},
+		{name: "database password file conflicts with inline password", set: map[string]string{"DATABASE_URL": "postgres://tendo:inline-secret@db.internal:5432/tendo?sslmode=verify-full"}, files: map[string]string{dbFile: "file-secret\n"}, wantErr: "DATABASE_URL must not contain a password when TENDO_DATABASE_PASSWORD_FILE is set"},
+		{name: "empty database password file path keeps inline password", set: map[string]string{"DATABASE_URL": "postgres://tendo:inline-secret@db.internal:5432/tendo?sslmode=verify-full", dbFile: ""}, wantRuntimePassword: "inline-secret"},
+		{name: "admin password file", set: map[string]string{"TENDO_DATABASE_ADMIN_URL": adminBase}, files: map[string]string{adminFile: "admin@p:w/d\n"}, wantAdminPassword: "admin@p:w/d"},
+		{name: "admin password file without admin URL", files: map[string]string{adminFile: "file-secret\n"}, wantErr: "TENDO_DATABASE_ADMIN_PASSWORD_FILE requires TENDO_DATABASE_ADMIN_URL"},
+		{name: "admin password file conflicts with inline password", set: map[string]string{"TENDO_DATABASE_ADMIN_URL": "postgres://tendo_admin:inline-secret@db.internal:5432/tendo?sslmode=verify-full"}, files: map[string]string{adminFile: "file-secret\n"}, wantErr: "TENDO_DATABASE_ADMIN_URL must not contain a password when TENDO_DATABASE_ADMIN_PASSWORD_FILE is set"},
+		{name: "admin password file same user", set: map[string]string{"TENDO_DATABASE_ADMIN_URL": runtimeBase}, files: map[string]string{adminFile: "file-secret\n"}, wantErr: sameUser},
+		{name: "admin password file different database", set: map[string]string{"TENDO_DATABASE_ADMIN_URL": "postgres://tendo_admin@db.internal:5432/other?sslmode=verify-full"}, files: map[string]string{adminFile: "file-secret\n"}, wantErr: sameTarget},
+		{name: "admin password file empty after stripping", set: map[string]string{"TENDO_DATABASE_ADMIN_URL": adminBase}, files: map[string]string{adminFile: "\n"}, wantErr: adminPwErr},
+		{name: "admin password file unreadable", set: map[string]string{"TENDO_DATABASE_ADMIN_URL": adminBase, adminFile: "/nonexistent/admin-password"}, wantErr: adminPwErr},
+		{name: "setup token file", files: map[string]string{setupFile: setupToken + "\n"}, wantSetupToken: setupToken},
+		{name: "setup token file empty after stripping disables setup", files: map[string]string{setupFile: "\n"}},
+		{name: "empty setup token file path keeps inline token", set: map[string]string{"TENDO_SETUP_TOKEN": setupToken, setupFile: ""}, wantSetupToken: setupToken},
+		{name: "setup token file conflicts with inline token", set: map[string]string{"TENDO_SETUP_TOKEN": setupToken}, files: map[string]string{setupFile: setupToken + "\n"}, wantErr: "set only one of TENDO_SETUP_TOKEN and TENDO_SETUP_TOKEN_FILE"},
+		{name: "setup token file invalid content", files: map[string]string{setupFile: "not-base64-file-secret\n"}, wantErr: canonical},
+		{name: "setup token file keeps carriage return", files: map[string]string{setupFile: setupToken + "\r\n"}, wantErr: canonical},
+		{name: "setup token file over size bound", files: map[string]string{setupFile: strings.Repeat("file-secret", 410)}, wantErr: setupErr},
+		{name: "setup token file unreadable", set: map[string]string{setupFile: "/nonexistent/setup-token"}, wantErr: setupErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := map[string]string{"DATABASE_URL": runtimeBase, "TENDO_PUBLIC_URL": "https://tendo.test"}
+			for k, v := range tc.set {
+				values[k] = v
+			}
+			dir := t.TempDir()
+			for k, content := range tc.files {
+				path := filepath.Join(dir, strings.ToLower(k))
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				values[k] = path
+			}
+			cfg, err := LoadFrom(lookupFrom(values))
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("err=%v want %q", err, tc.wantErr)
+				}
+				for _, secret := range []string{"file-secret", "inline-secret"} {
+					if strings.Contains(err.Error(), secret) {
+						t.Fatalf("error leaked a secret value: %v", err)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			runtime, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+			if err != nil {
+				t.Fatalf("pgx rejected the resolved DATABASE_URL: %v", err)
+			}
+			if runtime.ConnConfig.Password != tc.wantRuntimePassword || runtime.ConnConfig.TLSConfig == nil {
+				t.Fatalf("runtime password=%q tls=%v want password %q with sslmode preserved", runtime.ConnConfig.Password, runtime.ConnConfig.TLSConfig != nil, tc.wantRuntimePassword)
+			}
+			if cfg.DatabaseAdminURL != "" {
+				admin, err := pgxpool.ParseConfig(cfg.DatabaseAdminURL)
+				if err != nil {
+					t.Fatalf("pgx rejected the resolved TENDO_DATABASE_ADMIN_URL: %v", err)
+				}
+				if admin.ConnConfig.Password != tc.wantAdminPassword || admin.ConnConfig.TLSConfig == nil {
+					t.Fatalf("admin password=%q want %q with sslmode preserved", admin.ConnConfig.Password, tc.wantAdminPassword)
+				}
+			}
+			if cfg.SetupToken != tc.wantSetupToken {
+				t.Fatalf("setup token=%q want %q", cfg.SetupToken, tc.wantSetupToken)
 			}
 		})
 	}

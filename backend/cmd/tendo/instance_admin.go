@@ -11,6 +11,7 @@ import (
 
 	"github.com/bigtcze/tendo/backend/internal/household"
 	householdpostgres "github.com/bigtcze/tendo/backend/internal/household/postgres"
+	"github.com/bigtcze/tendo/backend/internal/platform/config"
 	"github.com/bigtcze/tendo/backend/internal/platform/database"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -53,9 +54,12 @@ func runInstanceAdmin(args []string, getenv func(string) string) int {
 		fmt.Fprintln(os.Stderr, instanceAdminUsage)
 		return 2
 	}
-	url := getenv("DATABASE_URL")
-	if url == "" {
-		slog.Error("instance administrator grant failed", "error", "DATABASE_URL is required")
+	url, err := config.ResolveRuntimeDatabaseURL(func(key string) (string, bool) {
+		v := getenv(key)
+		return v, v != ""
+	})
+	if err != nil {
+		slog.Error("instance administrator grant failed", "error", err)
 		return 1
 	}
 	if err := grantInstanceAdmin(url, login); err != nil {

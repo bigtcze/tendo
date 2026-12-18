@@ -13,6 +13,7 @@ import (
 
 	identityapp "github.com/bigtcze/tendo/backend/internal/identity"
 	identitypostgres "github.com/bigtcze/tendo/backend/internal/identity/postgres"
+	"github.com/bigtcze/tendo/backend/internal/platform/config"
 	"github.com/bigtcze/tendo/backend/internal/platform/database"
 	"github.com/bigtcze/tendo/backend/internal/platform/security"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -130,9 +131,12 @@ func runUsers(args []string, getenv func(string) string, prompt passwordPrompt, 
 		operatorLine(stderr, "password reset failed: the password must be 15-128 characters")
 		return 1
 	}
-	url := getenv("DATABASE_URL")
-	if url == "" {
-		slog.Error("password reset failed", "error", "DATABASE_URL is required")
+	url, err := config.ResolveRuntimeDatabaseURL(func(key string) (string, bool) {
+		v := getenv(key)
+		return v, v != ""
+	})
+	if err != nil {
+		slog.Error("password reset failed", "error", err)
 		return 1
 	}
 	if err = setUserPassword(url, login, password, stdout); err != nil {

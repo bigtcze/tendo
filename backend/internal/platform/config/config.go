@@ -68,11 +68,49 @@ func loadDatabaseURL(c *Config, lookup envLookup) error {
 	if !ok || strings.TrimSpace(raw) == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	if _, err := postgresURL(raw, "DATABASE_URL"); err != nil {
+	resolved, _, err := resolveDatabaseURL(raw, lookup, "DATABASE_URL", "TENDO_DATABASE_PASSWORD_FILE")
+	if err != nil {
 		return err
 	}
-	c.DatabaseURL = raw
+	c.DatabaseURL = resolved
 	return nil
+}
+
+// ResolveRuntimeDatabaseURL returns DATABASE_URL with the password from
+// TENDO_DATABASE_PASSWORD_FILE injected when that file is configured, so
+// operator commands that connect as the runtime role use the same credential
+// resolution as the server. It validates the URL the same way LoadFrom does.
+func ResolveRuntimeDatabaseURL(lookup func(string) (string, bool)) (string, error) {
+	raw, ok := lookup("DATABASE_URL")
+	if !ok || strings.TrimSpace(raw) == "" {
+		return "", errors.New("DATABASE_URL is required")
+	}
+	resolved, _, err := resolveDatabaseURL(raw, lookup, "DATABASE_URL", "TENDO_DATABASE_PASSWORD_FILE")
+	return resolved, err
+}
+
+// resolveDatabaseURL validates a PostgreSQL URL and, when a password file is
+// configured, injects its content as the URL password. A URL that already
+// carries a password conflicts with the file, so the password has one source.
+// It returns the URL to serve with and its parsed form for endpoint checks.
+func resolveDatabaseURL(raw string, lookup envLookup, name, fileVar string) (string, *url.URL, error) {
+	u, err := postgresURL(raw, name)
+	if err != nil {
+		return "", nil, err
+	}
+	path, _ := lookup(fileVar)
+	if path == "" {
+		return raw, u, nil
+	}
+	if _, hasPassword := u.User.Password(); hasPassword {
+		return "", nil, fmt.Errorf("%s must not contain a password when %s is set", name, fileVar)
+	}
+	password, ok := readSecretFile(path)
+	if !ok || password == "" {
+		return "", nil, fmt.Errorf("%s must be readable, nonempty and at most 4096 bytes", fileVar)
+	}
+	u.User = url.UserPassword(u.User.Username(), password)
+	return u.String(), u, nil
 }
 
 // loadDatabaseAdminURL loads the optional privileged connection used once at
@@ -83,9 +121,12 @@ func loadDatabaseURL(c *Config, lookup envLookup) error {
 func loadDatabaseAdminURL(c *Config, lookup envLookup) error {
 	raw, ok := lookup("TENDO_DATABASE_ADMIN_URL")
 	if !ok || strings.TrimSpace(raw) == "" {
+		if passwordFile, _ := lookup("TENDO_DATABASE_ADMIN_PASSWORD_FILE"); passwordFile != "" {
+			return errors.New("TENDO_DATABASE_ADMIN_PASSWORD_FILE requires TENDO_DATABASE_ADMIN_URL")
+		}
 		return nil
 	}
-	admin, err := postgresURL(raw, "TENDO_DATABASE_ADMIN_URL")
+	resolved, admin, err := resolveDatabaseURL(raw, lookup, "TENDO_DATABASE_ADMIN_URL", "TENDO_DATABASE_ADMIN_PASSWORD_FILE")
 	if err != nil {
 		return err
 	}
@@ -99,7 +140,7 @@ func loadDatabaseAdminURL(c *Config, lookup envLookup) error {
 	if runtime.User.Username() == admin.User.Username() {
 		return errors.New("TENDO_DATABASE_ADMIN_URL must use a different user than DATABASE_URL")
 	}
-	c.DatabaseAdminURL = raw
+	c.DatabaseAdminURL = resolved
 	return nil
 }
 
@@ -266,6 +307,17 @@ func loadTimeouts(c *Config, lookup envLookup) error {
 
 func loadSetupToken(c *Config, lookup envLookup) error {
 	token, _ := lookup("TENDO_SETUP_TOKEN")
+	if tokenFile, _ := lookup("TENDO_SETUP_TOKEN_FILE"); tokenFile != "" {
+		if token != "" {
+			return errors.New("set only one of TENDO_SETUP_TOKEN and TENDO_SETUP_TOKEN_FILE")
+		}
+		content, ok := readSecretFile(tokenFile)
+		if !ok {
+			return errors.New("TENDO_SETUP_TOKEN_FILE must be readable and at most 4096 bytes")
+		}
+		// An empty file disables setup, the same as an empty TENDO_SETUP_TOKEN.
+		token = content
+	}
 	if token != "" {
 		decoded, err := base64.StdEncoding.DecodeString(token)
 		if err != nil || len(decoded) != 32 || base64.StdEncoding.EncodeToString(decoded) != token {
