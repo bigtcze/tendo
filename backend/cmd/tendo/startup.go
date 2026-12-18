@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -115,6 +117,7 @@ func (s startupSteps) serve(ctx context.Context, cfg config.Config, pool *pgxpoo
 		pool.Close()
 		return err
 	}
+	listener = serveListener(listener, cfg.TLSConfig)
 	sweep := s.mcpSweep
 	if sweep == nil {
 		sweep = defaultMCPSweep(cfg, pool)
@@ -238,8 +241,11 @@ func healthcheck() error {
 	if probeHost == "" || unspecifiedHost(probeHost) {
 		probeHost = "127.0.0.1"
 	}
-	client := &http.Client{Timeout: 3 * time.Second}
-	response, err := client.Get("http://" + net.JoinHostPort(probeHost, port) + "/health/ready")
+	client, scheme, err := readinessClient()
+	if err != nil {
+		return err
+	}
+	response, err := client.Get(scheme + "://" + net.JoinHostPort(probeHost, port) + "/health/ready")
 	if err != nil {
 		return errors.New("health endpoint unavailable")
 	}
@@ -248,6 +254,45 @@ func healthcheck() error {
 		return fmt.Errorf("health endpoint returned status %d", response.StatusCode)
 	}
 	return nil
+}
+
+// serveListener wraps the listener for HTTPS only when a TLS configuration is
+// set, on the same address. A plain-HTTP client fails the handshake and never
+// reaches the handler, so there is no fallback listener or redirect port.
+func serveListener(listener net.Listener, tlsConfig *tls.Config) net.Listener {
+	if tlsConfig == nil {
+		return listener
+	}
+	return tls.NewListener(listener, tlsConfig)
+}
+
+// readinessClient returns the probe client and scheme. With TENDO_TLS_CERT_FILE
+// configured, the probe verifies the served certificate chain against the
+// configured certificates only, under the leaf's own name. It never skips
+// verification, so a different or untrusted certificate fails the probe.
+func readinessClient() (*http.Client, string, error) {
+	client := &http.Client{Timeout: 3 * time.Second}
+	pair, err := config.LoadTLSCertificate(os.LookupEnv)
+	if err != nil {
+		return nil, "", err
+	}
+	if pair == nil {
+		return client, "http", nil
+	}
+	roots := x509.NewCertPool()
+	for _, der := range pair.Certificate {
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			return nil, "", errors.New("TENDO_TLS_CERT_FILE and TENDO_TLS_KEY_FILE must hold a PEM certificate chain and its matching private key")
+		}
+		roots.AddCert(cert)
+	}
+	client.Transport = &http.Transport{TLSClientConfig: &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		RootCAs:    roots,
+		ServerName: config.TLSServerName(pair.Leaf),
+	}}
+	return client, "https", nil
 }
 
 // unspecifiedHost reports whether a listen host is an unspecified IP such as

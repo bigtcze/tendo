@@ -17,8 +17,8 @@ ui=Tailwind+shadcn_ui_or_equivalent_consumer_starter, extended not replaced
 production_frontend=embedded_into_Go_binary
 deployment=Docker_Compose
 runtime_containers=app+postgres (exactly two required services)
-transport_to_app=HTTP
-tls_termination=reverse_proxy
+transport_to_app=HTTP (optional HTTPS via compose.tls.yaml; see "Reverse proxy / networking")
+tls_termination=reverse_proxy (optional app TLS listener for the proxy hop only, opt-in)
 telemetry_default=none
 mcp_transport=Streamable_HTTP, hosted inside app (or a deliberately justified component; see SECURITY.md "MCP")
 
@@ -118,8 +118,9 @@ Rules:
 - Localization is required; Czech and English strings live in locale resources (UX.md "Language").
 
 ## Reverse proxy / networking
-- Tendo serves plain HTTP only. No certificate issuance, ACME, TLS key handling or HTTPS listener in app.
-- Production topology: client HTTPS -> reverse proxy -> Tendo HTTP.
+- Default: Tendo serves plain HTTP only. No certificate issuance or ACME in app.
+- Opt-in: `deploy/compose.tls.yaml` (with `TENDO_TLS_DIR`) serves HTTPS from the app on its published port, using Go standard `crypto/tls` with a TLS 1.2 minimum. Constraints: the operator supplies the certificate chain and key, mounted read-only (no ACME, no certificate issuance or auto-generated certificates, no additional services); startup fails closed with no HTTP fallback; documented proxies verify the app certificate and never bypass verification. PostgreSQL transport is unchanged.
+- Production topology: client HTTPS -> reverse proxy -> Tendo HTTP, or client HTTPS -> reverse proxy -> Tendo HTTPS when the opt-in is enabled and the proxy verifies the app certificate.
 - `TENDO_PUBLIC_URL` is the canonical external origin for links, OIDC callbacks and origin policy. HTTP is allowed only for trusted local development; HTTPS is expected for internet-facing deployments.
 - Trust `Forwarded` and `X-Forwarded-*` only from explicitly configured trusted proxy CIDRs or hops. Never trust forwarded client IP or proto from direct clients.
 - Secure-cookie behavior follows the canonical public URL and proxy-aware policy, not the raw socket.

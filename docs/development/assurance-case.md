@@ -215,6 +215,9 @@ Enforcement: `internal/platform/httpx/origin.go` reads `Forwarded` or `X-Forward
 | Forged headers from an untrusted peer are ignored; conflicting or repeated headers from a trusted peer are refused | `internal/platform/httpx/origin_test.go` `TestOriginMiddleware` | unit |
 | `TENDO_PUBLIC_URL` and proxy CIDRs are validated | `internal/platform/config/config_test.go` `TestCanonicalPublicURL`, `TestLoadFromProxyCIDRs` | unit |
 | Caddy, Nginx and Traefik strip client forwarding and reject a host mismatch; a direct client with forged headers gets 421 | `scripts/proxy-smoke.sh` | smoke |
+| With the opt-in HTTPS hop, each proxy verifies the app certificate under the name `app` against the smoke CA, serves `/health/ready` and an origin-checked login through that hop, and refuses an app certificate from an untrusted CA (502 for Caddy and Nginx, 500 for Traefik, with its verification error logged); plain HTTP to the app port gets only Go's TLS refusal | `scripts/proxy-smoke.sh` (upstream-TLS phase) | smoke |
+| An invalid TLS setting (cert without key, unreadable key, missing key) stops startup before any listener opens, with value-free messages | `scripts/compose-startup-smoke.sh` | smoke |
+| The app's HTTPS listener serves a client that verifies its leaf (TLS 1.2 or later), and startup refuses a mismatched key, an expired or not-yet-valid leaf, and a leaf without a DNS or IP name | `backend/cmd/tendo/tls_listener_test.go` `TestTLSListenerServesOnlyVerifiedHTTPS`; `backend/internal/platform/config/tls_test.go` `TestLoadTLSConfigurationRefusals` | unit |
 | The published port binds to `127.0.0.1` unless `TENDO_HOST_IP` opts in | `scripts/compose-startup-smoke.sh` | smoke |
 
 ### Database role and startup

@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -274,5 +276,53 @@ func TestHealthcheckReportsUnavailableEndpoint(t *testing.T) {
 	t.Setenv("TENDO_LISTEN_ADDR", "127.0.0.1:1")
 	if err := healthcheck(); err == nil || err.Error() != "health endpoint unavailable" {
 		t.Fatalf("err=%v want unavailable endpoint", err)
+	}
+}
+
+// TestHealthcheckVerifiesConfiguredCertificate pins the HTTPS probe: it
+// succeeds against the configured certificate and fails when the served
+// certificate is a different one, which proves verification is not bypassed.
+func TestHealthcheckVerifiesConfiguredCertificate(t *testing.T) {
+	configuredCert, configuredKey := newListenerTestCert(t)
+	servedCert, servedKey := newListenerTestCert(t)
+	for _, tc := range []struct {
+		name    string
+		served  [2][]byte
+		wantErr bool
+	}{
+		{name: "served certificate is the configured one", served: [2][]byte{configuredCert, configuredKey}},
+		{name: "served certificate differs", served: [2][]byte{servedCert, servedKey}, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pair, err := tls.X509KeyPair(tc.served[0], tc.served[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			server.TLS = &tls.Config{Certificates: []tls.Certificate{pair}}
+			server.StartTLS()
+			defer server.Close()
+			dir := t.TempDir()
+			certFile := filepath.Join(dir, "cert.pem")
+			keyFile := filepath.Join(dir, "key.pem")
+			if err := os.WriteFile(certFile, configuredCert, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(keyFile, configuredKey, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TENDO_LISTEN_ADDR", server.Listener.Addr().String())
+			t.Setenv("TENDO_TLS_CERT_FILE", certFile)
+			t.Setenv("TENDO_TLS_KEY_FILE", keyFile)
+			err = healthcheck()
+			if tc.wantErr && err == nil {
+				t.Fatal("healthcheck accepted a certificate that is not the configured one")
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("healthcheck rejected the configured certificate: %v", err)
+			}
+		})
 	}
 }

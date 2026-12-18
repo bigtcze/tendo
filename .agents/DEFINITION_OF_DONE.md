@@ -19,7 +19,7 @@ These are enduring baseline requirements. Preserve them in every change; verify 
 - [ ] Fresh clone, documented config and `docker compose up -d` start Tendo and PostgreSQL with exactly two services (ARCHITECTURE "Deployment and startup").
 - [ ] The production image contains the built frontend. There is no separate frontend runtime container.
 - [ ] Core app works with no mandatory SaaS or external IdP.
-- [ ] App serves HTTP; the reverse proxy handles HTTPS. Caddy, Nginx and Traefik docs match tested configs.
+- [ ] App serves HTTP by default; the reverse proxy handles HTTPS. With the opt-in TLS overlay the app serves HTTPS to the proxy only. Caddy, Nginx and Traefik docs match tested configs.
 - [ ] Trusted-proxy behavior and `TENDO_PUBLIC_URL` are implemented and documented.
 - [ ] `TENDO_HOST_IP` defaults to `127.0.0.1`; all-interface bind is an explicit documented opt-in (ARCHITECTURE "Secure host IP").
 - [ ] Health, readiness and graceful shutdown work.
