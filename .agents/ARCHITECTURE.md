@@ -151,7 +151,7 @@ backend/
 frontend/
 api/openapi.yaml, api/paths/, api/components/
 deploy/
-docs/ (user/, admin/, development/, adr/, design/, releases/)
+docs/ (user/, admin/, development/, adr/, images/)
 .agents/
 scripts/
 

@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-V1 had two household roles, `owner` and `member`, where `owner` meant "may manage invitations" rather than property ownership. V4 introduces administration of member accounts, so the role needs a name that describes household management, and the first mutable role operation needs a rule that keeps every reachable household manageable. Section 2 of the [V4 baseline audit](../design/v4-baseline-audit.md#2-roles-ownermember--adminmember-v4-06-v4-07) records the shipped V3 model and the proposals this decision implements. Account management UI is V4-07; password reset is V4-08.
+V1 had two household roles, `owner` and `member`, where `owner` meant "may manage invitations" rather than property ownership. V4 introduces administration of member accounts, so the role needs a name that describes household management, and the first mutable role operation needs a rule that keeps every reachable household manageable. Section 2 of the [V4 baseline audit](https://github.com/bigtcze/tendo/blob/09e36b809c5c6727f419b9ad84d1a33b07c19bfe/docs/design/v4-baseline-audit.md#2-roles-ownermember--adminmember-v4-06-v4-07) records the shipped V3 model and the proposals this decision implements. Account management UI is V4-07; password reset is V4-08.
 
 ## Decision
 

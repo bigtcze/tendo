@@ -88,7 +88,7 @@ Default path: 1 title, 2 subject, 3 optional attention date, 4 Repeat toggle, 5 
 - Screenshots are evidence of the IMPLEMENTED production build only, using synthetic fixture data. Never concept art, AI mockups or generated UI.
 - Before the broad design implementation, audit the real current production UI at 320/390/768/1024/1440/1920px, in Czech and English, light and dark.
 - Build at least two distinct, FUNCTIONAL, interactive directions in the real frontend covering Home, create/edit/detail, navigation, the admin screen and a phone width.
-- Evaluate each direction independently for usefulness, accessible density, professional polish and responsive behavior. Record the comparison and the reasoned choice in a committed review.
+- Evaluate each direction independently for usefulness, accessible density, professional polish and responsive behavior. Record the comparison and the reasoned choice in the relevant GitHub issue or pull request, not a committed file.
 - AI-only critique is not human approval. Do not claim human approval, real household testing or aesthetic certainty without a human action.
 - Each shipped slice takes real before and after browser screenshots and fixes the problems found before the next slice.
 - Screenshot similarity is never the sole approval. Visual regression tests protect layout; they do not approve design.

@@ -59,7 +59,7 @@ func (f ServingRoleFacts) RestrictionViolation() string {
 const servingRoleFactsQuery = `
 -- Membership in roles is allowed deliberately, but only when every role in the
 -- transitive closure is attribute-free and non-predefined. That is narrower
--- than the "member of no role" rule in docs/design/v4-baseline-audit.md §7
+-- than the "member of no role" rule in docs/adr/0013-app-startup-database-initialization.md
 -- because native tests connect as a member of a NOLOGIN attribute-free group
 -- role. Ownership inherited through such membership is caught by the owner
 -- checks below, which cover any non-system schema or relation.

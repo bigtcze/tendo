@@ -4,7 +4,7 @@ Status: accepted (amends [ADR 0008](0008-oidc-account-linking.md))
 
 ## Context
 
-ADR 0008 allowed OIDC sign-in only for identities already connected from the Account screen; an unknown identity was refused with `identity_not_linked`. V4 makes "Sign in with …" work on first use without letting a provider claim take over an existing account. The approved design, decision table, threat model and rejected alternatives are in section 5 of the [V4 baseline audit](../design/v4-baseline-audit.md#5-oidc-identity-and-email-v4-10-v4-11); this ADR records the decision only.
+ADR 0008 allowed OIDC sign-in only for identities already connected from the Account screen; an unknown identity was refused with `identity_not_linked`. V4 makes "Sign in with …" work on first use without letting a provider claim take over an existing account. The approved design, decision table, threat model and rejected alternatives are in section 5 of the [V4 baseline audit](https://github.com/bigtcze/tendo/blob/09e36b809c5c6727f419b9ad84d1a33b07c19bfe/docs/design/v4-baseline-audit.md#5-oidc-identity-and-email-v4-10-v4-11); this ADR records the decision only.
 
 ## Decision
 
