@@ -278,6 +278,6 @@ To go back, set `TENDO_VERSION` to the earlier release, download that release's 
 
 ## Things an update does not change
 
-- **Database passwords.** PostgreSQL stores the role passwords when its data volume is first created (or when the app first creates the restricted runtime role). Changing `POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` in `.env` later does not change them, and the app then cannot connect. The app never rewrites an existing role's password. Keep the original values.
+- **Database passwords.** PostgreSQL stores the role passwords when its data volume is first created (or when the app first creates the restricted runtime role). An update never changes them, and the app never rewrites an existing role's password. Changing `POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` in `.env` or a secret file does not change the stored password either, so the app cannot connect until you rotate it inside PostgreSQL as described in [rotate database passwords](configuration.md#rotate-database-passwords). Keep the current values in a private copy until then.
 - **Your data volume.** `docker compose down` keeps it. Never add `--volumes` unless you mean to delete every household record.
 - **Settings in `.env`.** Changed values apply when the app container is recreated, which `docker compose up -d` does when its configuration changed.

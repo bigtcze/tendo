@@ -100,9 +100,12 @@ Rules:
 - Migration failure, a dirty schema or a newer-than-binary schema fails closed. The app must never report ready on a broken schema.
 - Repeated and concurrent startups are safe through the migration lock.
 - Ordinary serving uses the restricted runtime role. Never a superuser; never the privileged credential.
+- Operator credentials (database passwords, setup code, OIDC client secret) are accepted inline from `.env` or from separate mounted files through an optional overlay (`deploy/compose.secrets.yaml`) that still keeps exactly two services. Its root `secrets:` block is the one opt-in exception to the no-root-blocks rule; `configs:` stays prohibited.
+- Conflicting credential sources (inline value with a file, or a URL password with a `*_FILE`) fail closed at startup without revealing any value.
+- Credentials are replaceable without recompiling and with a documented rotation procedure (docs/admin/configuration.md) that preserves data and least privilege. The app never rewrites role passwords automatically; a role password changes only through PostgreSQL itself.
 
 ### App startup privilege tradeoff (disclosed; see also "Deployment and startup")
-- The privileged bootstrap connection is short-lived, but the privileged DB credential remains in the long-lived app container environment, because the app itself performs bootstrap and migrations.
+- The privileged bootstrap connection is short-lived, but the privileged DB credential remains in the long-lived app container, because the app itself performs bootstrap and migrations. In inline `.env` mode it is in the container environment (visible to `docker inspect`); in secret-file mode it is a mounted file, which is still readable inside the container for the container's lifetime.
 - This is an accepted REDUCTION in isolation versus the former one-shot `migrate`/`postgres-init` containers, which were separate from the serving process. It is NOT equal isolation to the V3 install. Docs and release notes must say so; they must never present the two-service deployment as equally isolated.
 - Reviewed in isolation: the privileged connection closes before serving; the restricted runtime role never receives extra privileges; no new sidecar, bootstrap job, manual SQL step or extra required secret is introduced.
 

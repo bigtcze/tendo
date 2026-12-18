@@ -14,6 +14,8 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 suffix="${GITHUB_RUN_ID:-local}-$$-${RANDOM}"
 project="tendo-upgrade-${suffix}"
 temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/tendo-upgrade.XXXXXX")
+secrets_dir="$temp_dir/secrets"
+secrets_overlay="$root/deploy/compose.secrets.yaml"
 export OIDC_SMOKE_BACKEND="$root/backend" TENDO_OIDC_HOST_PORT POSTGRES_PASSWORD TENDO_DATABASE_PASSWORD TENDO_HOST_PORT TENDO_RESTART_POLICY TENDO_DB_TIMEOUT TENDO_SHUTDOWN_TIMEOUT TENDO_PUBLIC_URL TENDO_TRUSTED_PROXY_CIDRS TENDO_SETUP_TOKEN TENDO_OIDC_ISSUER TENDO_OIDC_CLIENT_ID TENDO_OIDC_CLIENT_SECRET TENDO_OIDC_CLIENT_SECRET_FILE TENDO_OIDC_DISPLAY_NAME TENDO_VERSION
 TENDO_OIDC_ISSUER= TENDO_OIDC_CLIENT_ID= TENDO_OIDC_CLIENT_SECRET= TENDO_OIDC_CLIENT_SECRET_FILE= TENDO_OIDC_DISPLAY_NAME= TENDO_TRUSTED_PROXY_CIDRS=
 TENDO_RESTART_POLICY=no TENDO_DB_TIMEOUT=2 TENDO_SHUTDOWN_TIMEOUT=10
@@ -28,6 +30,8 @@ oidc_overlay="$root/deploy/compose.oidc-test.yaml"
 origin=$TENDO_PUBLIC_URL
 # --env-file /dev/null: a developer's $root/.env must not mask the unset-TENDO_HOST_IP upgrade.
 compose_build=(docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$oidc_overlay")
+# After the in-place upgrade the installation moves to secret-file mode (see compose_secrets below).
+compose_secrets=(env TENDO_SECRETS_DIR="$secrets_dir" docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$oidc_overlay" -f "$secrets_overlay")
 
 cleanup() {
   local result=$?
@@ -43,6 +47,17 @@ cleanup() {
   exit "$result"
 }
 trap cleanup EXIT
+
+# Replaces every database password this run has used (current, pre-rotation and rotated) with [REDACTED].
+# Captured command output and failure messages pass through it, so a failure never prints a password.
+redact_secrets() {
+  local text=$1 value
+  for value in "${POSTGRES_PASSWORD:-}" "${TENDO_DATABASE_PASSWORD:-}" "${upgraded_postgres_password:-}" \
+    "${upgraded_tendo_password:-}" "${rotated_postgres_password:-}" "${rotated_tendo_password:-}"; do
+    [[ -n $value ]] && text=${text//"$value"/[REDACTED]}
+  done
+  printf '%s' "$text"
+}
 
 wait_ready() {
   local _
@@ -528,7 +543,7 @@ refuse_untouched_18() {
     exit 1
   fi
   (( rc != 0 )) || { printf 'PostgreSQL 19 started on untouched PostgreSQL 18 data\n' >&2; exit 1; }
-  grep -q 'there appears to be PostgreSQL data in' <<<"$refusal" || { printf 'PostgreSQL 19 refused the 18 data with an unexpected error: %s\n' "$refusal" >&2; exit 1; }
+  grep -q 'there appears to be PostgreSQL data in' <<<"$refusal" || { printf 'PostgreSQL 19 refused the 18 data with an unexpected error: %s\n' "$(redact_secrets "$refusal")" >&2; exit 1; }
   "${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'test -s /var/lib/postgresql/18/docker/PG_VERSION'
 }
 
@@ -576,15 +591,41 @@ published=$("${compose_build[@]}" port app 8080)
 ledger=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT max(version)::text || ':' || bool_or(dirty)::text FROM tendo_schema_migrations")
 [[ "$ledger" == "$((10#$expected_current)):false" ]] || { printf 'Upgrade ledger unexpected: %s (expected %s)\n' "$ledger" "$((10#$expected_current)):false" >&2; exit 1; }
 # The stored role password was not changed by the upgrade: the restricted login still works.
-role_user=$("${compose_build[@]}" exec -T -e "TENDO_DATABASE_PASSWORD=$TENDO_DATABASE_PASSWORD" postgres sh -c 'PGPASSWORD=$TENDO_DATABASE_PASSWORD psql -h 127.0.0.1 -U tendo -d tendo -At -c "SELECT current_user"')
+role_user=$("${compose_build[@]}" exec -T -e "TENDO_DATABASE_PASSWORD=$TENDO_DATABASE_PASSWORD" postgres sh -c 'PGPASSWORD=$TENDO_DATABASE_PASSWORD psql -h postgres -U tendo -d tendo -At -c "SELECT current_user"')
 [[ "$role_user" == tendo ]] || { printf 'Upgraded restricted role login returned %s\n' "$role_user" >&2; exit 1; }
+# Move the upgraded installation to secret-file mode with NEW passwords (docs/admin/configuration.md):
+# stop the app, \password both roles inside PostgreSQL, write the files, then start with the overlay.
+# The counts, ledger and API checks below then prove data and authentication survived the rotation.
+upgraded_tendo_password=$TENDO_DATABASE_PASSWORD upgraded_postgres_password=$POSTGRES_PASSWORD
+rotated_tendo_password=$(openssl rand -hex 32) rotated_postgres_password=$(openssl rand -hex 32)
+"${compose_build[@]}" stop app >/dev/null
+printf '%s\n%s\n' "$rotated_tendo_password" "$rotated_tendo_password" | "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -c '\password tendo' >/dev/null
+printf '%s\n%s\n' "$rotated_postgres_password" "$rotated_postgres_password" | "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -c '\password postgres' >/dev/null
+mkdir -m 700 "$secrets_dir"
+printf '%s' "$rotated_postgres_password" >"$secrets_dir/postgres_password"
+printf '%s' "$rotated_tendo_password" >"$secrets_dir/tendo_database_password"
+printf '%s' "$TENDO_SETUP_TOKEN" >"$secrets_dir/setup_token"
+chmod 444 "$secrets_dir/postgres_password" "$secrets_dir/tendo_database_password" "$secrets_dir/setup_token"
+# Inline values are cleared, as in a migrated file-mode .env; the overlay reads the files.
+POSTGRES_PASSWORD='' TENDO_DATABASE_PASSWORD='' TENDO_SETUP_TOKEN='' TENDO_SECRETS_DIR="$secrets_dir" "${compose_secrets[@]}" up -d --wait --wait-timeout 240
+wait_ready
+rotated_secret_container=$("${compose_secrets[@]}" ps -q app)
+[[ -z $(docker inspect "$rotated_secret_container" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -F -e "$rotated_tendo_password" -e "$rotated_postgres_password" || true) ]] \
+  || { printf 'Rotated passwords appear in the app container environment\n' >&2; exit 1; }
+rotated_login() { "${compose_secrets[@]}" exec -T -e "PGPASSWORD=$2" postgres psql -X -h postgres -U "$1" -d tendo -At -c 'SELECT current_user' 2>/dev/null; }
+[[ "$(rotated_login tendo "$rotated_tendo_password")" == tendo ]] || { printf 'Restricted role does not authenticate with the rotated password\n' >&2; exit 1; }
+[[ "$(rotated_login postgres "$rotated_postgres_password")" == postgres ]] || { printf 'Superuser does not authenticate with the rotated password\n' >&2; exit 1; }
+if rotated_login tendo "$upgraded_tendo_password" >/dev/null; then printf 'Restricted role still accepts the pre-rotation password\n' >&2; exit 1; fi
+TENDO_DATABASE_PASSWORD=$rotated_tendo_password POSTGRES_PASSWORD=$rotated_postgres_password
+export TENDO_DATABASE_PASSWORD POSTGRES_PASSWORD
+printf 'Upgraded installation rotated both database passwords into secret files; data is verified below.\n'
 [[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=migrate") ]] \
   || { printf 'Source release migrate container survived the upgrade\n' >&2; exit 1; }
-snapshot_counts "${compose_build[@]}" >"$temp_dir/counts-after.txt"
+snapshot_counts "${compose_secrets[@]}" >"$temp_dir/counts-after.txt"
 # Migration 021 adds the anchor next to the stored date; it must never rewrite an
 # attention date, a completion receipt or an item version. Compare the whole schedule
 # state, then assert the recovered anchor per fixture item.
-snapshot_recurrence "${compose_build[@]}" >"$temp_dir/recurrence-after.txt"
+snapshot_recurrence "${compose_secrets[@]}" >"$temp_dir/recurrence-after.txt"
 if ! cmp -s "$temp_dir/recurrence-before.txt" "$temp_dir/recurrence-after.txt"; then
   diff -u "$temp_dir/recurrence-before.txt" "$temp_dir/recurrence-after.txt" >&2 || true
   printf 'Migration 021 rewrote item attention dates, versions or completion receipts\n' >&2
@@ -601,13 +642,13 @@ for entry in anchor_exact:31:2025-02-28:2 "anchor_ambiguous:${ambiguous_anchor}:
   [[ "$actual_attention" == "$expected_attention" ]] || { printf 'Item %s attention_on is %s, expected %s (migration must not rewrite dates)\n' "$recurrence_name" "$actual_attention" "$expected_attention" >&2; exit 1; }
   [[ "$actual_version" == "$expected_version" ]] || { printf 'Item %s version is %s, expected %s (migration must not bump versions)\n' "$recurrence_name" "$actual_version" "$expected_version" >&2; exit 1; }
 done
-receipt_anchors=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM item_completions WHERE cycle_anchor_day IS NOT NULL OR next_anchor_day IS NOT NULL")
+receipt_anchors=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM item_completions WHERE cycle_anchor_day IS NOT NULL OR next_anchor_day IS NOT NULL")
 if [[ $pre_v5 == true ]]; then
   [[ "$receipt_anchors" == 0 ]] || { printf 'Migration 021 invented anchors on %s legacy receipts\n' "$receipt_anchors" >&2; exit 1; }
 else
   # Receipts written by the source carry their own anchors: every item and receipt anchor
   # must be unchanged, and the fixture must actually have anchored receipts to compare.
-  snapshot_anchors "${compose_build[@]}" >"$temp_dir/anchors-after.txt"
+  snapshot_anchors "${compose_secrets[@]}" >"$temp_dir/anchors-after.txt"
   if ! cmp -s "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt"; then
     diff -u "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt" >&2 || true
     printf 'The upgrade changed item or receipt schedule anchors written by %s\n' "$source_version" >&2
@@ -616,10 +657,10 @@ else
   (( receipt_anchors > 0 )) || { printf 'Source %s fixture has no anchored receipts to compare\n' "$source_version" >&2; exit 1; }
   printf 'All %s anchored receipts and every item anchor written by %s are unchanged.\n' "$receipt_anchors" "$source_version"
 fi
-anchor_invariant=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM items WHERE (attention_on IS NULL) <> (attention_anchor_day IS NULL) OR attention_anchor_day < extract(day FROM attention_on)")
+anchor_invariant=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM items WHERE (attention_on IS NULL) <> (attention_anchor_day IS NULL) OR attention_anchor_day < extract(day FROM attention_on)")
 [[ "$anchor_invariant" == 0 ]] || { printf 'Migration 021 left %s items with an inconsistent anchor\n' "$anchor_invariant" >&2; exit 1; }
 printf 'Schedule anchors 31, %s and 29 hold after the upgrade, which rewrote no attention date, receipt or version.\n' "$ambiguous_anchor"
-instance_admins=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(u.login || ':' || a.grant_source, ',' ORDER BY u.login) FROM instance_admins a JOIN user_accounts u ON u.id = a.user_id")
+instance_admins=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(u.login || ':' || a.grant_source, ',' ORDER BY u.login) FROM instance_admins a JOIN user_accounts u ON u.id = a.user_id")
 # Migration 022 converts the setup account of an older source; a v5.0.0 source granted it at setup.
 expected_admins=owner_upgrade:v4_bootstrap_migration
 [[ $pre_v5 == true ]] || expected_admins=owner_upgrade:setup
@@ -630,7 +671,7 @@ printf 'The setup account is the only instance administrator (%s).\n' "$instance
 # the accepted and revoked digests; the expired one is cleared by migration 031 or by the
 # startup retention sweep, which this end state cannot tell apart (031's expiry clause has
 # its own migration test).
-invitation_digests=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(creation_key || ':' || (token_hash IS NOT NULL)::text, ',' ORDER BY creation_key) FROM household_invitations")
+invitation_digests=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(creation_key || ':' || (token_hash IS NOT NULL)::text, ',' ORDER BY creation_key) FROM household_invitations")
 expected_digests="upgrade-expired:false,upgrade-member:false,upgrade-pending:true,upgrade-revoked:false"
 [[ $pre_v4 == true ]] || expected_digests="upgrade-coadmin:false,$expected_digests"
 [[ "$invitation_digests" == "$expected_digests" ]] || { printf 'Invitation digests after upgrade unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
@@ -638,23 +679,23 @@ printf 'Accepted, revoked and expired invitations hold no token digest after the
 # Migration 032 (ADR 0023 "Slice B1a"): the installation policy row holds the
 # permissive defaults and every account has exactly one default account row, so the
 # upgrade changes no account's effective MCP scopes.
-mcp_policy=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT (SELECT count(*) FROM mcp_installation_policy WHERE enabled AND default_account_enabled AND default_max_scopes @> ARRAY['tendo:read','tendo:write'])::text || ':' || (SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1)::text || ':' || (SELECT count(*) FROM mcp_policy_events)::text")
+mcp_policy=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT (SELECT count(*) FROM mcp_installation_policy WHERE enabled AND default_account_enabled AND default_max_scopes @> ARRAY['tendo:read','tendo:write'])::text || ':' || (SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1)::text || ':' || (SELECT count(*) FROM mcp_policy_events)::text")
 [[ "$mcp_policy" == "1:0:0" ]] || { printf 'Migration 032 MCP policy unexpected (installation:accounts-without-default-row:events): %s\n' "$mcp_policy" >&2; exit 1; }
 printf 'Migration 032 inserted the default installation policy and one default account policy per account.\n'
 # Migration 033 (#458 A1): the upgraded restricted role cannot delete a household,
 # whose ON DELETE CASCADE would otherwise remove its history and audit rows. The
 # refused statement runs as the role itself and must leave every household in place.
-households_before_delete=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
-household_delete=$("${compose_build[@]}" exec -T -e "TENDO_DATABASE_PASSWORD=$TENDO_DATABASE_PASSWORD" postgres sh -c 'PGPASSWORD=$TENDO_DATABASE_PASSWORD psql -X -h 127.0.0.1 -U tendo -d tendo -At -c "DELETE FROM households" 2>&1' || true)
-[[ "$household_delete" == *"permission denied for table households"* ]] || { printf 'Upgraded restricted role was not refused DELETE on households: %s\n' "$household_delete" >&2; exit 1; }
-households_after_delete=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
+households_before_delete=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
+household_delete=$("${compose_secrets[@]}" exec -T -e "TENDO_DATABASE_PASSWORD=$TENDO_DATABASE_PASSWORD" postgres sh -c 'PGPASSWORD=$TENDO_DATABASE_PASSWORD psql -X -h postgres -U tendo -d tendo -At -c "DELETE FROM households" 2>&1' || true)
+[[ "$household_delete" == *"permission denied for table households"* ]] || { printf 'Upgraded restricted role was not refused DELETE on households: %s\n' "$(redact_secrets "$household_delete")" >&2; exit 1; }
+households_after_delete=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
 [[ "$households_after_delete" == "$households_before_delete" && "$households_after_delete" -gt 0 ]] || { printf 'Households changed by the refused delete: %s -> %s\n' "$households_before_delete" "$households_after_delete" >&2; exit 1; }
 printf 'Migration 033 removed the restricted role DELETE on households; the refused delete left all %s households.\n' "$households_after_delete"
-subjects_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM subjects")
-unlinks_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM member_person_migration_unlinks")
-memberships_without_single=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships m WHERE (SELECT count(*) FROM subjects s WHERE s.household_id=m.household_id AND s.linked_user_id=m.user_id AND s.type='person') <> 1")
-"${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT id::text FROM subjects ORDER BY id" >"$temp_dir/subject-ids-after.txt"
-accounts_with_email=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts WHERE email IS NOT NULL OR email_verified_at IS NOT NULL")
+subjects_after=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM subjects")
+unlinks_after=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM member_person_migration_unlinks")
+memberships_without_single=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships m WHERE (SELECT count(*) FROM subjects s WHERE s.household_id=m.household_id AND s.linked_user_id=m.user_id AND s.type='person') <> 1")
+"${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT id::text FROM subjects ORDER BY id" >"$temp_dir/subject-ids-after.txt"
+accounts_with_email=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts WHERE email IS NOT NULL OR email_verified_at IS NOT NULL")
 PRE_V5="$pre_v5" ACCOUNTS_WITH_EMAIL="$accounts_with_email" EXPECTED_BACKFILL="$expected_backfill" EXPECTED_UNLINKS="$expected_unlinks" SUBJECTS_AFTER="$subjects_after" UNLINKS_AFTER="$unlinks_after" MEMBERSHIPS_WITHOUT_SINGLE="$memberships_without_single" \
   python3 - "$temp_dir/counts-before.txt" "$temp_dir/counts-after.txt" "$temp_dir/subject-ids-before.txt" "$temp_dir/subject-ids-after.txt" <<'PY'
 import os
@@ -703,7 +744,7 @@ missing = sorted(before_ids - after_ids)
 assert not missing, ('pre-existing subject ids disappeared during upgrade', missing[:10])
 print(f'{len(before)} pre-existing table row counts preserved; subjects +{expected_backfill} canonical member persons; {expected_unlinks} duplicate links logged; migration tables present and newly created ones empty.')
 PY
-snapshot_ledger "${compose_build[@]}" >"$temp_dir/ledger-after.txt"
+snapshot_ledger "${compose_secrets[@]}" >"$temp_dir/ledger-after.txt"
 python3 - "$temp_dir/ledger-before.txt" "$temp_dir/ledger-after.txt" <<'PY'
 import sys
 before = open(sys.argv[1], encoding='utf-8').read().splitlines()
@@ -715,7 +756,7 @@ PY
 api verify
 api exercise
 # Accounts created after the upgrade (exercise) get their default policy row from the trigger.
-mcp_policy_after=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1")
+mcp_policy_after=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1")
 [[ "$mcp_policy_after" == "0" ]] || { printf 'Migration 032: %s accounts lack exactly one default MCP policy row after exercise\n' "$mcp_policy_after" >&2; exit 1; }
 if [[ $source_postgres_major == 18 ]]; then
 # Documented way back (docs/admin/update.md): stop the checkout stack, keep the volume, move the PostgreSQL 18
@@ -723,7 +764,9 @@ if [[ $source_postgres_major == 18 ]]; then
 "${compose_build[@]}" down
 # One command, same as docs/admin/update.md: the 19 cluster is moved out of the */docker pattern before the 18 files return.
 "${compose_build[@]}" run --rm --no-deps -T --entrypoint sh postgres -ec 'if [ -e /var/lib/postgresql/19/docker ]; then mv -T /var/lib/postgresql/19/docker /var/lib/postgresql/19/docker-rolled-back; fi && mv -T /var/lib/postgresql/18/docker-before-19 /var/lib/postgresql/18/docker'
-TENDO_VERSION=$source_version "${compose_source[@]}" up -d --wait --wait-timeout 240
+# The PostgreSQL 18 cluster still stores the passwords from before the rotation: the way back must use them.
+POSTGRES_PASSWORD=$upgraded_postgres_password TENDO_DATABASE_PASSWORD=$upgraded_tendo_password \
+  TENDO_VERSION=$source_version "${compose_source[@]}" up -d --wait --wait-timeout 240
 wait_ready
 snapshot_counts "${compose_source[@]}" >"$temp_dir/counts-rolled-back.txt"
 if ! cmp -s "$temp_dir/counts-before.txt" "$temp_dir/counts-rolled-back.txt"; then

@@ -21,13 +21,17 @@ Never commit `.env` or reuse development credentials elsewhere. Generate an inde
 openssl rand -base64 32
 ```
 
-The output is 44-character standard base64 ending in `=`. Set it as the existing `TENDO_SETUP_TOKEN` key in `.env` (replace its value; do not add duplicate keys), ensure `.env` is mode `0600` (`chmod 600 .env`), and recreate the app with `docker compose up -d --force-recreate app`; restarting an existing container does not load changed Compose environment. Empty configuration disables setup; `.env.example` intentionally leaves setup disabled. Malformed nonempty tokens fail startup. The token is a bootstrap secret, not a visitor-registration credential; only perform setup over the canonical origin, with the token kept private. Never export it to logs or commit it. The onboarding screen calls this code the "setup code"; paste it there together with the household name, administrator login, password, and time zone (see [install](install.md#4-create-your-household)). Clear it after setup.
+The output is 44-character standard base64 ending in `=`. Set it as the existing `TENDO_SETUP_TOKEN` key in `.env` (replace its value; do not add duplicate keys), ensure `.env` is mode `0600` (`chmod 600 .env`), and recreate the app with `docker compose up -d --force-recreate app`; restarting an existing container does not load changed Compose environment. Empty configuration disables setup; `.env.example` intentionally leaves setup disabled. Malformed nonempty tokens fail startup. The token is a bootstrap secret, not a visitor-registration credential; only perform setup over the canonical origin, with the token kept private. Never export it to logs or commit it. The onboarding screen calls this code the "setup code"; paste it there together with the household name, administrator login, password, and time zone (see [install](install.md#4-create-your-household)). Clear it after setup. In secret-file mode, the setup code lives in `secrets/setup_token` instead of `.env`; see [setup code in a file](#rotate-the-setup-code).
 
 | Variable | Required/default | Meaning and security |
 | --- | --- | --- |
 | `TENDO_VERSION` | `latest` | Tag of `ghcr.io/bigtcze/tendo` to run: `latest`, a major version such as `v2`, or an exact release such as `v5.0.0`. See the [update tag table](update.md#update). An exact release may be pinned to a checked image digest, such as `v5.0.0@sha256:...`; see [check that a release is genuine](update.md#check-that-a-release-is-genuine). |
-| `POSTGRES_PASSWORD` | Required; no default | PostgreSQL bootstrap superuser password; independent random hexadecimal value. |
-| `TENDO_DATABASE_PASSWORD` | Required; no default | Restricted web-role password; independent random hexadecimal value. |
+| `POSTGRES_PASSWORD` | Required unless `TENDO_SECRETS_DIR` is set; no default | PostgreSQL bootstrap superuser password; independent random hexadecimal value. Read by PostgreSQL only when the data volume is first created; changing it later does not change the stored password (see [rotation](#rotate-database-passwords)). Keep `.env` mode `0600`. |
+| `TENDO_DATABASE_PASSWORD` | Required unless `TENDO_SECRETS_DIR` is set; no default | Restricted web-role password; independent random hexadecimal value. Stored in PostgreSQL when the role is created; rotate it with the [rotation procedure](#rotate-database-passwords). |
+| `TENDO_SECRETS_DIR` | Empty; inline `.env` mode | Opt-in secret-file mode. Directory holding `postgres_password`, `tendo_database_password` and `setup_token`, used with `COMPOSE_FILE=compose.yaml:compose.secrets.yaml`. Relative paths resolve against the directory with `compose.yaml`. Files are mounted read-only into the containers; passwords then never appear in the container environment or `docker inspect`. See [separate credential files](#keep-credentials-in-separate-files). |
+| `TENDO_DATABASE_PASSWORD_FILE` | Set by the secret-file overlay; not an `.env` setting | Path of the restricted role's password inside the app container (`/run/secrets/tendo_database_password`). Conflicts with a password in `DATABASE_URL`, which fails startup without revealing either value. |
+| `TENDO_DATABASE_ADMIN_PASSWORD_FILE` | Set by the secret-file overlay; not an `.env` setting | Path of the PostgreSQL administrator password inside the app container (`/run/secrets/postgres_password`). Requires `TENDO_DATABASE_ADMIN_URL`; conflicts with a password in that URL. |
+| `TENDO_SETUP_TOKEN_FILE` | Set by the secret-file overlay; not an `.env` setting | Path of the setup code file inside the app container. An empty file disables setup, like an empty `TENDO_SETUP_TOKEN`. Setting both `TENDO_SETUP_TOKEN` and this file fails startup. |
 | `TENDO_SETUP_TOKEN` | Empty; first-run setup disabled (the onboarding screen says so) | Standard base64 of exactly 32 random bytes; generate using `openssl rand -base64 32`. Never place it in URLs or logs. |
 | `TENDO_HOST_IP` | `127.0.0.1`; this machine only | Host address on which Compose publishes the app's plain-HTTP port. Empty or unset also means `127.0.0.1`. `0.0.0.0` (all interfaces) or one interface address is an explicit opt-in; see [below](#make-the-app-port-reachable-from-other-devices). |
 | `TENDO_HOST_PORT` | `8080` | Host port for the app's HTTP port, on `TENDO_HOST_IP`. Match `TENDO_PUBLIC_URL`. |
@@ -43,8 +47,74 @@ The output is 44-character standard base64 ending in `=`. Set it as the existing
 | `TENDO_OIDC_DISPLAY_NAME` | `OpenID Connect` | Optional printable status label; max 80 bytes. |
 | `TENDO_MCP_ENABLED` | `false`; MCP off | Exactly `true` or `false`; empty means `false`, any other value stops startup. `true` serves the MCP endpoint `/mcp` and its OAuth routes, and requires an HTTPS `TENDO_PUBLIC_URL` or a loopback HTTP origin. See [AI apps (MCP)](#ai-apps-mcp) below. Setting it back to `false` hides the MCP endpoint and its OAuth and consent routes at once (404) without deleting grants; unexpired grants work again if it is re-enabled. Users can still see and disconnect their apps under **Connected apps** in **Account settings** while it is `false`. |
 | `DATABASE_URL` | Compose constructs it | Restricted runtime connection as role `tendo`; used for normal requests. Compose uses `sslmode=disable` on its private bridge. |
-| `TENDO_DATABASE_ADMIN_URL` | Compose constructs it from `POSTGRES_PASSWORD`; not an `.env` setting | Privileged connection used only during startup to create or validate the restricted role and apply migrations. Compose sets it automatically; do not add it to `.env`. It must name the same host, port and database as `DATABASE_URL` with a different user, so an override pointing Tendo at another PostgreSQL server must change both URLs. The app closes this connection before serving, but the password stays in the container environment for its lifetime (see the security note below). |
+| `TENDO_DATABASE_ADMIN_URL` | Compose constructs it from `POSTGRES_PASSWORD`; not an `.env` setting | Privileged connection used only during startup to create or validate the restricted role and apply migrations. Compose sets it automatically; do not add it to `.env`. It must name the same host, port and database as `DATABASE_URL` with a different user, so an override pointing Tendo at another PostgreSQL server must change both URLs. The app closes this connection before serving; in inline `.env` mode the password stays in the container environment for its lifetime, and in secret-file mode it stays in the mounted admin password file (see the security note below). |
 | `TENDO_LISTEN_ADDR` | Compose sets `0.0.0.0:8080` | Container HTTP bind address; process defaults to `:8080` outside Compose. |
+
+## Keep credentials in separate files
+
+Compose can read the database passwords and the setup code from files instead of `.env`. Use this when `.env` should not hold live secrets, for example when it is copied around or shown on screen. The overlay `deploy/compose.secrets.yaml` keeps exactly two services. Download it from the same release tag as your `compose.yaml`, next to it:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/compose.secrets.yaml
+```
+
+Replace `vX.Y.Z` with your `TENDO_VERSION` tag (use `main` only for a development checkout). Create the secrets directory with mode `0700` and the files:
+
+```sh
+mkdir -m 700 secrets
+openssl rand -hex 32 > secrets/postgres_password
+openssl rand -hex 32 > secrets/tendo_database_password
+: > secrets/setup_token
+chmod 444 secrets/postgres_password secrets/tendo_database_password secrets/setup_token
+```
+
+The app runs as a non-root user inside its container, so the files are mode `0444` and the directory `0700` keeps them private on the host. The setup code file may be empty (setup disabled) and each file must exist. Each password file's content is used without its final newline.
+
+Files stay `0444`, so the owner cannot write to them directly. To change any file, use this pattern: `chmod 644 FILE && printf '%s' "$VALUE" > FILE && chmod 444 FILE`. The same pattern sets the setup code, and emptying it afterwards is `chmod 644 secrets/setup_token && : > secrets/setup_token && chmod 444 secrets/setup_token`.
+
+Then point `.env` at the files and clear the inline values:
+
+```text
+COMPOSE_FILE=compose.yaml:compose.secrets.yaml
+TENDO_SECRETS_DIR=./secrets
+POSTGRES_PASSWORD=
+TENDO_DATABASE_PASSWORD=
+TENDO_SETUP_TOKEN=
+```
+
+Compose reads `COMPOSE_FILE` from `.env`, so every later `docker compose` command in that directory uses the overlay. Apply it with `docker compose up -d --wait`. The data volume is unchanged: this only changes where the same passwords come from. To migrate an installation that already runs, first copy the current values of `POSTGRES_PASSWORD` and `TENDO_DATABASE_PASSWORD` into the files unchanged, then clear them in `.env` as above. Do not rotate a password while moving it.
+
+Keep both inline values empty. If one is still set together with its file, Tendo refuses to start and names the variable, never the value; the PostgreSQL image refuses the same conflict for `POSTGRES_PASSWORD`. To go back to inline `.env` mode, remove the `COMPOSE_FILE` line, write the values back into `.env`, and run `docker compose up -d --wait`.
+
+## Rotate credentials
+
+A password is changed in two places: inside PostgreSQL, where the role's stored password lives, and in `.env` or its secret file, where the next start reads it. Tendo never rewrites a role password, and PostgreSQL reads `POSTGRES_PASSWORD` only when the data volume is first created. Changing the value alone therefore locks the app out with `database serving connection failed` or `database administrator connection failed`. Rotation keeps all data, leaves the roles' privileges unchanged, and is done by an operator in this order.
+
+### Rotate database passwords
+
+Rotate `TENDO_DATABASE_PASSWORD` (the restricted `tendo` role) and `POSTGRES_PASSWORD` (the `postgres` superuser) separately or together. Run every command from the directory with `compose.yaml` and `.env`. The commands below print nothing secret, and the new password passes to PostgreSQL through stdin, never through a process argument or the server log.
+
+1. Create the new values, for example `NEW_TENDO=$(openssl rand -hex 32)` and `NEW_POSTGRES=$(openssl rand -hex 32)`, and keep them in a private place until the last step.
+2. Stop the app so nothing connects during the change: `docker compose stop app`.
+3. Change the role password inside PostgreSQL over the container's local socket. For the restricted role:
+
+   ```sh
+   printf '%s\n%s\n' "$NEW_TENDO" "$NEW_TENDO" | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -c '\password tendo'
+   ```
+
+   For the superuser, use `\password postgres` and `NEW_POSTGRES` instead. `\password` asks for the password twice on standard input and sends only its hash, so the plaintext never reaches the server log.
+4. Write the new values where Compose reads them: in `.env` (`TENDO_DATABASE_PASSWORD=` and `POSTGRES_PASSWORD=`), or in the secret files with the [file-change pattern](#keep-credentials-in-separate-files): `chmod 644 secrets/tendo_database_password && printf '%s' "$NEW_TENDO" > secrets/tendo_database_password && chmod 444 secrets/tendo_database_password`, and the same for `secrets/postgres_password` with `$NEW_POSTGRES`.
+5. Start again: `docker compose up -d --wait`. Compose recreates the app, and the postgres container too if its environment changed. Then check `curl --fail --show-error http://localhost:8080/health/ready`.
+
+The data, the role's privileges and the migration ledger do not change. If a step fails after step 3, the database already has the new password and `.env` still has the old one: write the new value to `.env` or the file, then run step 5. If you stop before step 3, nothing has changed. Keep the old values until the app is healthy again, then discard them.
+
+### Rotate the setup code
+
+The setup code only matters before the first administrator exists; after setup, leave it empty. To replace a code that has not been used, change `TENDO_SETUP_TOKEN` in `.env` (for example `sed -i "s|^TENDO_SETUP_TOKEN=.*|TENDO_SETUP_TOKEN=$(openssl rand -base64 32)|" .env`) or, in secret-file mode, write a new value to `secrets/setup_token` with the [file-change pattern](#keep-credentials-in-separate-files) (`chmod 644 secrets/setup_token && printf '%s' "$NEW" > secrets/setup_token && chmod 444 secrets/setup_token`). Then recreate the app with `docker compose up -d --force-recreate --wait app`. A restart alone does not read changed `.env` or file content. Do not rotate database passwords for this.
+
+### Rotate the OIDC client secret
+
+Create a new client secret at the identity provider, then update `TENDO_OIDC_CLIENT_SECRET` in `.env` (or the secret file from the [OIDC guide](oidc.md)) and run `docker compose up -d --force-recreate --wait app`. Revoke the old secret at the provider once Tendo is healthy again.
 
 ## Make the app port reachable from other devices
 
@@ -84,7 +154,7 @@ What has been tested: a scripted MCP client runs the whole connection against th
 
 `TENDO_TEST_CLOCK_NOW` and `TENDO_TEST_CLOCK_ACK` are reserved for isolated automated tests. Leave both unset for real time; the normal `compose.yaml` does not pass them to the app. Setting only one, or setting either to an empty value, stops startup. Set both together; the instant must be whole-second UTC RFC3339 ending in `Z`, and the acknowledgement must be exactly `isolated-e2e-only`. When enabled, `TENDO_PUBLIC_URL` must use HTTP with `localhost` or a literal loopback IP, and `TENDO_TRUSTED_PROXY_CIDRS` must be empty. The clock affects item business dates only; sessions and runtime timeouts remain real-time. A changed value takes effect only when the app container is recreated, not restarted. Never set these variables in a real install.
 
-On startup the app connects once with the PostgreSQL administrator password in `TENDO_DATABASE_ADMIN_URL`, creates the restricted `tendo` role if it is absent (or validates it and refuses to run if it has elevated attributes or role memberships), applies pending migrations, and closes that privileged connection before opening HTTP. The role is created with a SCRAM-SHA-256 verifier computed by the app, so the `tendo` password itself is never sent to PostgreSQL and cannot appear in its server log; creating the role therefore needs an ASCII password, which the documented hexadecimal value is. Normal requests use the restricted `DATABASE_URL` role only. **Security tradeoff:** because the same long-lived app container performs this startup work, it holds the PostgreSQL administrator password in its environment even after the privileged connection closes. The value is visible through `docker inspect` and to any code running in the container. This is a deliberate reduction in isolation compared with the separate, short-lived `migrate` container used before 4.0; never treat it as equivalent. Protect access to the Docker daemon and the app container accordingly. Changing `POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` after the data volume exists does not rotate either database password. On upgrades with an existing volume, migrations do not reset data or automatically repair old grants: follow the documented upgrade path and grant migration deliberately with administrator access if needed. See [reverse proxy deployment](reverse-proxy.md) before exposing HTTP behind TLS and [back up and restore](backup-restore.md) for data recovery. Setup creates the first administrator and household only. OIDC sign-in and account linking are optional; see the [OIDC guide](oidc.md). Household editing is not implemented.
+On startup the app connects once with the PostgreSQL administrator password in `TENDO_DATABASE_ADMIN_URL`, creates the restricted `tendo` role if it is absent (or validates it and refuses to run if it has elevated attributes or role memberships), applies pending migrations, and closes that privileged connection before opening HTTP. The role is created with a SCRAM-SHA-256 verifier computed by the app, so the `tendo` password itself is never sent to PostgreSQL and cannot appear in its server log; creating the role therefore needs an ASCII password, which the documented hexadecimal value is. Normal requests use the restricted `DATABASE_URL` role only. **Security tradeoff:** because the same long-lived app container performs this startup work, it holds the PostgreSQL administrator password even after the privileged connection closes. In inline `.env` mode the value is in the container environment and visible through `docker inspect`. In [secret-file mode](#keep-credentials-in-separate-files) it is no longer in the environment or `docker inspect`, but the admin password file stays mounted in the app container for its whole lifetime, and any code running in that container can read it. Both modes are a disclosed reduction in isolation; secret-file mode removes only the `docker inspect` exposure. This is a deliberate reduction in isolation compared with the separate, short-lived `migrate` container used before 4.0; never treat it as equivalent. Protect access to the Docker daemon and the app container accordingly. Changing `POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` in `.env` or in a secret file does not by itself change the password PostgreSQL stores; follow [rotate database passwords](#rotate-database-passwords). On upgrades with an existing volume, migrations do not reset data or automatically repair old grants: follow the documented upgrade path and grant migration deliberately with administrator access if needed. See [reverse proxy deployment](reverse-proxy.md) before exposing HTTP behind TLS and [back up and restore](backup-restore.md) for data recovery. Setup creates the first administrator and household only. OIDC sign-in and account linking are optional; see the [OIDC guide](oidc.md). Household editing is not implemented.
 
 ## Login sessions
 

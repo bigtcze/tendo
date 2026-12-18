@@ -11,7 +11,7 @@ The deployment has exactly two services, `postgres` and `app`; there is no `migr
 
 ## Compose cannot start Tendo
 
-- **An error asks you to set `POSTGRES_PASSWORD`, `TENDO_DATABASE_PASSWORD`, or `TENDO_PUBLIC_URL`:** check that `.env` exists next to `compose.yaml` and that the named value is not empty. On an existing installation, restore the original database passwords instead of generating new ones.
+- **An error asks you to set `POSTGRES_PASSWORD`, `TENDO_DATABASE_PASSWORD`, or `TENDO_PUBLIC_URL`:** check that `.env` exists next to `compose.yaml` and that the named value is not empty, or, in secret-file mode, that `TENDO_SECRETS_DIR` is set and its files exist. On an existing installation, restore the original database passwords instead of generating new ones; to change a password on purpose, follow [rotate database passwords](configuration.md#rotate-database-passwords).
 - **The port is already allocated:** choose a free `TENDO_HOST_PORT` in `.env`. If you use the local `http://localhost:…` address, change the port in `TENDO_PUBLIC_URL` too. Then run `docker compose up -d --wait`.
 - **PostgreSQL is unhealthy or exits:** read `docker compose logs --tail 50 postgres`. Keep the data volume while you investigate; never use `docker compose down --volumes` as a repair step.
 
@@ -41,7 +41,7 @@ Do not run `docker compose down --volumes`, and do not delete or move files by h
 | `database administrator connection failed` | The app could not connect as the PostgreSQL administrator during startup. Check that `postgres` is healthy and that `POSTGRES_PASSWORD` still matches the value the data volume was created with. |
 | `database runtime role tendo has elevated privileges or role memberships` | The restricted role was changed outside Tendo. Remove the elevated attributes or role memberships, or restore a backup. |
 | `DATABASE_URL role tendo password must be ASCII without NUL characters to create the role` | A custom `DATABASE_URL` carries a non-ASCII password. Set `TENDO_DATABASE_PASSWORD` to a hexadecimal value, for example from `openssl rand -hex 32`, before the role is first created. |
-| `database serving connection failed` | The app could not sign in as the restricted `tendo` role. `TENDO_DATABASE_PASSWORD` in `.env` most likely no longer matches the password stored when the data volume was created; Tendo never rewrites it. Restore the original value from your private copy of `.env`. |
+| `database serving connection failed` | The app could not sign in as the restricted `tendo` role. `TENDO_DATABASE_PASSWORD` in `.env` or its secret file most likely no longer matches the password stored in PostgreSQL; Tendo never rewrites it. Restore the original value from your private copy, or if you changed it deliberately, follow [rotate database passwords](configuration.md#rotate-database-passwords). |
 | `database serving role has elevated privileges or role memberships` | `DATABASE_URL` does not name the restricted `tendo` role, for example because a custom Compose override points it at the administrator. Restore the published `compose.yaml` environment. |
 
 After fixing `.env`, apply it with `docker compose up -d --wait`.
@@ -51,7 +51,7 @@ After fixing `.env`, apply it with `docker compose up -d --wait`.
 The app logs `database schema validation failed` when it cannot use the database. The app prepares the database during startup, before it opens HTTP, so read `docker compose logs app`; there is no separate migration container. Check, in order:
 
 1. **Did startup finish?** `docker compose ps` shows the app with `(health: starting)` while it bootstraps, then `(healthy)`. If it exits or keeps restarting, read `docker compose logs --tail 50 app`.
-2. **Did the database passwords change?** PostgreSQL keeps the passwords from when its data volume was first created. If `POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` in `.env` no longer match, the app cannot sign in to the database. Restore the original values from your private copy of `.env`.
+2. **Did the database passwords change?** PostgreSQL keeps the passwords from when its data volume was first created. If `POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` in `.env` or the secret files no longer match, the app cannot sign in to the database. Restore the original values from your private copy, or rotate them as described in [rotate database passwords](configuration.md#rotate-database-passwords).
 3. **Did the administrator connection fail?** `database administrator connection failed` means the app could not connect as the PostgreSQL administrator to create the runtime role or migrate. Check `docker compose ps postgres` and `POSTGRES_PASSWORD`.
 4. **Is the database schema newer than the app supports?** After going back to an older Tendo across a schema change, startup logs `database schema is newer than this application`. Return to the newer Tendo, or restore a backup that matches the older version; see [update](update.md#go-back-to-an-earlier-version).
 5. **Does startup report `database has a dirty migration`?** Tendo refuses to use this database and never repairs it silently. Do not clear migration flags or edit the schema by hand. Restore your latest backup into a fresh installation; see [back up and restore](backup-restore.md).

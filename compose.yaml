@@ -1,10 +1,17 @@
+# Required credentials: either the values in .env, or (deploy/compose.secrets.yaml, opt-in)
+# TENDO_SECRETS_DIR set to a directory of secret files. The requirement is enforced here once,
+# because interpolation errors are evaluated per file before overlays are merged.
+x-tendo-credentials:
+  postgres: ${TENDO_SECRETS_DIR:-${POSTGRES_PASSWORD:?Set hexadecimal POSTGRES_PASSWORD in .env}}
+  runtime: ${TENDO_SECRETS_DIR:-${TENDO_DATABASE_PASSWORD:?Set hexadecimal TENDO_DATABASE_PASSWORD in .env}}
+
 services:
   postgres:
     image: postgres:19.0-bookworm
     environment:
       POSTGRES_DB: tendo
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set hexadecimal POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -22,8 +29,8 @@ services:
     environment:
       # The app provisions the restricted role and applies embedded migrations over this
       # privileged connection, closes it, then serves only through DATABASE_URL.
-      TENDO_DATABASE_ADMIN_URL: postgres://postgres:${POSTGRES_PASSWORD:?Set hexadecimal POSTGRES_PASSWORD in .env}@postgres:5432/tendo?sslmode=disable
-      DATABASE_URL: postgres://tendo:${TENDO_DATABASE_PASSWORD:?Set hexadecimal TENDO_DATABASE_PASSWORD in .env}@postgres:5432/tendo?sslmode=disable
+      TENDO_DATABASE_ADMIN_URL: postgres://postgres:${POSTGRES_PASSWORD:-}@postgres:5432/tendo?sslmode=disable
+      DATABASE_URL: postgres://tendo:${TENDO_DATABASE_PASSWORD:-}@postgres:5432/tendo?sslmode=disable
       TENDO_LISTEN_ADDR: 0.0.0.0:8080
       TENDO_PUBLIC_URL: ${TENDO_PUBLIC_URL:?Set TENDO_PUBLIC_URL to the canonical origin}
       TENDO_TRUSTED_PROXY_CIDRS: ${TENDO_TRUSTED_PROXY_CIDRS:-}
