@@ -1,6 +1,6 @@
 # Install Tendo
 
-This guide installs Tendo with Docker Compose on one server. Compose runs two containers: PostgreSQL and the Tendo app. On startup the app creates or validates its restricted database role, applies any pending database migrations, and only then serves the web interface. Because of this, the long-running app container keeps the PostgreSQL administrator password in its environment; read the [security tradeoff](configuration.md) before you expose the Docker daemon or the container to anyone else. The app image is published at `ghcr.io/bigtcze/tendo` for `linux/amd64` and `linux/arm64`; you do not need to build anything.
+This guide installs Tendo with Docker Compose on one server. Compose runs two containers: PostgreSQL and the Tendo app. On startup the app creates or validates its restricted database role, applies any pending database migrations, and only then serves the web interface. Because of this, the long-running app container keeps the PostgreSQL administrator password: in its environment with the default `.env` setup, or as a mounted file if you [keep credentials in separate files](configuration.md#keep-credentials-in-separate-files). Read the [security tradeoff](configuration.md) before you expose the Docker daemon or the container to anyone else. The app image is published at `ghcr.io/bigtcze/tendo` for `linux/amd64` and `linux/arm64`; you do not need to build anything.
 
 ## Before you start
 
