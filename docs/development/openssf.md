@@ -46,7 +46,6 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | Plain HTTP by default on loopback; PostgreSQL on the private Compose network without TLS | `crypto_used_network` (SHOULD, partly met) | Design choice for local installations |
 | Knowledge of secure design and common errors, and whether any vulnerability report arrived by email | `know_secure_design`, `know_common_errors` (MUST, owner attestation), `vulnerability_report_response` (MUST, N/A pending owner attestation) | Maintainer statement |
 | Token digests fixed to SHA-256 | `crypto_algorithm_agility` (SHOULD, partly met) | Design choice |
-| The image build strips debug information | `build_preserve_debug` (SHOULD, not met) | Build change, not part of this assessment |
 | A personal-account repository has one collaborator permission level | Baseline OSPS-AC-02.01 (partly met) | GitHub account type |
 
 [Maintainer-only steps](#maintainer-only-steps) lists what the maintainer would do to close the external gaps. None of them is required by the project.
@@ -178,7 +177,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `coding_standards` | MUST | Met | [CONTRIBUTING](../../CONTRIBUTING.md#requirements-for-an-acceptable-contribution) item 3 |
 | `coding_standards_enforced` | MUST | Met | `gofmt`, golangci-lint, ESLint and `tsc` in required CI |
 | `build_standard_variables` | MUST | N/A | No native C or C++ build; Go builds with `CGO_ENABLED=0` |
-| `build_preserve_debug` | SHOULD | Not met | The image build strips the binary (`-ldflags='-s -w'`) and takes no flags to keep debug information; a local `go build` keeps it |
+| `build_preserve_debug` | SHOULD | Met | The root `Dockerfile` takes `KEEP_DEBUG_SYMBOLS`. Checked 2026-12-18 with `linux/amd64`: `KEEP_DEBUG_SYMBOLS=true` gives a non-stripped `/tendo` with `.symtab` and `.debug_info` (27 section headers); the default build has no symbol or debug sections (17 section headers) and is byte-identical to a build of the previous `Dockerfile` (SHA-256 `abef9da5…fb184a`). Any other value fails the build. The debug image is for local diagnostics only and is never published ([build an image with debug symbols](runtime.md#build-an-image-with-debug-symbols)) |
 | `build_non_recursive` | MUST | Met | One Go module and one frontend build, each built by its own tool |
 | `build_repeatable` | MUST | Met | Rebuilding `v4.0.0` from its tag (`linux/amd64`) gave a binary byte-identical to the one in the published image (SHA-256 `a47efdb4…1e583602`); the build uses `-trimpath` and pinned toolchains |
 | `installation_common` | MUST | Met | Container image plus Docker Compose; [install](../admin/install.md) and [remove](../admin/install.md#remove-tendo) |

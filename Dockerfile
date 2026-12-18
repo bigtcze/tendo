@@ -12,13 +12,15 @@ RUN npm run build && test -f /src/backend/internal/platform/webui/dist/index.htm
 FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 ARG TARGETOS
 ARG TARGETARCH
+# Stripped by default for a reproducible production binary; KEEP_DEBUG_SYMBOLS=true keeps debug information for local diagnostics.
+ARG KEEP_DEBUG_SYMBOLS=false
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 # Retry: the Go module proxy can drop streams with transient INTERNAL_ERROR, and go mod download does not retry them.
 RUN for i in 1 2 3; do go mod download && exit 0; echo "go mod download failed (attempt $i/3)" >&2; [ "$i" -lt 3 ] && sleep $((i * 5)); done; exit 1
 COPY backend/ ./
 COPY --from=web /src/backend/internal/platform/webui/dist/ ./internal/platform/webui/dist/
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/tendo ./cmd/tendo
+RUN case "$KEEP_DEBUG_SYMBOLS" in false) ldflags='-s -w' ;; true) ldflags='' ;; *) echo "KEEP_DEBUG_SYMBOLS must be true or false, got '$KEEP_DEBUG_SYMBOLS'" >&2; exit 1 ;; esac && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="$ldflags" -o /out/tendo ./cmd/tendo
 
 # The binary is static (CGO_ENABLED=0), so the runtime needs no C library or OpenSSL: static-debian13 carries base files,
 # CA certificates, /etc/passwd for the nonroot user and tzdata, which keeps OS-package vulnerabilities out of the image.

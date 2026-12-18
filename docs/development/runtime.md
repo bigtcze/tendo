@@ -36,6 +36,23 @@ curl -i http://127.0.0.1:8080/health/ready
 
 Both health endpoints return JSON `{"status":"ok"}` with `Cache-Control: no-store` and `X-Request-ID`. Readiness returns HTTP 503 with an RFC 9457 `application/problem+json` response if PostgreSQL cannot be pinged or shutdown is draining; it contains no internal error details. Liveness checks only the HTTP process. `docker compose up -d --wait` waits for the app's own healthcheck, which calls `/health/ready` inside the container and therefore proves role bootstrap and migrations finished. Stop with `docker compose down`. Add `--volumes` only when you intend to delete the development database.
 
+### Build an image with debug symbols
+
+The root `Dockerfile` strips the Go binary by default (`-ldflags='-s -w'`), so the default image is the reproducible production build. For a local diagnostic build, pass `KEEP_DEBUG_SYMBOLS=true` to keep the symbol and DWARF sections (`-trimpath` still applies):
+
+```sh
+docker build --build-arg KEEP_DEBUG_SYMBOLS=true -t tendo:debug .
+```
+
+Any value other than `true` or `false` fails the build. The image is never published: the release workflow passes no build arguments. To inspect the binary, extract it and list its sections:
+
+```sh
+id=$(docker create tendo:debug) && docker cp "$id:/tendo" ./tendo-debug && docker rm "$id"
+readelf -S -W ./tendo-debug | grep -E '\.symtab|\.debug_info'
+```
+
+A debug build lists `.symtab` and `.debug_info`; a default build lists neither. Remove `./tendo-debug` when finished.
+
 For settings and their constraints, see [runtime configuration](../admin/configuration.md). `TENDO_PUBLIC_URL` must match the selected host port; the setup smoke sets it to `http://localhost:<dynamic-port>`. See [reverse proxy deployment](../admin/reverse-proxy.md) for the separately tested proxy boundary, which also covers the HTTPS session cookie behavior. Set `TENDO_HOST_PORT` in `.env` to an available port if 8080 is occupied. For backup and restore steps, see [back up and restore](../admin/backup-restore.md). From the repository root, `bash scripts/household-backup-smoke.sh` runs a full household backup and restore into a fresh installation, then checks that restore refuses an existing target and rejects a truncated archive.
 
 ## Contract and checks
