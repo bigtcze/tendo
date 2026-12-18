@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,12 +84,20 @@ func TestTLSListenerServesOnlyVerifiedHTTPS(t *testing.T) {
 		t.Fatal("handler not reached over verified HTTPS")
 	}
 
+	// MinVersion must be set explicitly: a client left at the TLS 1.2 default
+	// with MaxVersion 1.1 fails locally and never sends a ClientHello.
 	legacy := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{ //nolint:gosec // G402: deliberately capped below TLS 1.2 to prove the server refuses it
-		MaxVersion: tls.VersionTLS11, RootCAs: roots, ServerName: "tendo.test",
+		MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11, RootCAs: roots, ServerName: "tendo.test",
 	}}}
-	if response, err := legacy.Get(base); err == nil {
-		_ = response.Body.Close()
+	legacyResponse, err := legacy.Get(base)
+	if err == nil {
+		_ = legacyResponse.Body.Close()
 		t.Fatal("TLS 1.1 client was served")
+	}
+	// Only a server protocol-version alert proves the refusal; a client-local
+	// failure is also an error and must not pass.
+	if !strings.Contains(err.Error(), "remote error") || !strings.Contains(err.Error(), "protocol version") {
+		t.Fatalf("TLS 1.1 client not refused by the server's protocol version: %v", err)
 	}
 
 	plain := &http.Client{Timeout: 2 * time.Second}

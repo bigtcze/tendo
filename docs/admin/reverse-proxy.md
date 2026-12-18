@@ -1,6 +1,6 @@
 # Reverse proxy boundary
 
-Tendo serves plain HTTP. A reverse proxy terminates TLS and forwards one sanitized hop to the app. These examples use the canonical root origin `https://tendo.test`; replace that hostname consistently with the public host. Tendo supports a domain/subdomain at `/`, not a path prefix. PostgreSQL must stay on a private network and must not publish a host port. The maintained examples run the proxy on the app's Docker network (`app:8080`), which needs no published port; keep `TENDO_HOST_IP=127.0.0.1` so other devices cannot bypass the proxy (see [configuration](configuration.md#make-the-app-port-reachable-from-other-devices)).
+By default Tendo serves plain HTTP. A reverse proxy terminates TLS and forwards one sanitized hop to the app. These examples use the canonical root origin `https://tendo.test`; replace that hostname consistently with the public host. Tendo supports a domain/subdomain at `/`, not a path prefix. PostgreSQL must stay on a private network and must not publish a host port. The maintained examples run the proxy on the app's Docker network (`app:8080`), which needs no published port; keep `TENDO_HOST_IP=127.0.0.1` so other devices cannot bypass the proxy (see [configuration](configuration.md#make-the-app-port-reachable-from-other-devices)).
 
 Set `TENDO_PUBLIC_URL` to the exact external origin, including a non-default port when used, with no path other than `/`, query, or fragment. OIDC uses this canonical value to construct its registered callback `<TENDO_PUBLIC_URL>/api/v1/auth/oidc/callback`; never derive the callback from request Host or forwarded headers. The app rejects incorrect scheme/authority with 421 and mismatched `Origin` or unsafe requests without canonical `Origin` with 403. Health endpoints are exempt for HTTP and IP-based probes. A non-health request with the correct public origin proceeds to normal routing (currently an unknown path returns 404).
 
@@ -42,6 +42,14 @@ When Tendo serves HTTPS ([configuration](configuration.md#serve-https-between-th
 - Caddy: `deploy/reverse-proxy/Caddyfile.upstream-tls`
 - Nginx: `deploy/reverse-proxy/nginx.upstream-tls.conf`
 - Traefik: `deploy/reverse-proxy/traefik-dynamic.upstream-tls.yml` (with the same `traefik.yml`)
+
+These files exist only in the first release that includes them. Replace `vX.Y.Z` with that release's tag (use `main` only for a development checkout):
+
+```text
+https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/Caddyfile.upstream-tls
+https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/nginx.upstream-tls.conf
+https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/traefik-dynamic.upstream-tls.yml
+```
 
 Each variant keeps the same header sanitization and logging as its plain-HTTP file, and differs only in the upstream transport:
 

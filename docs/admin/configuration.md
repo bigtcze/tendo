@@ -124,14 +124,21 @@ Create a new client secret at the identity provider, then update `TENDO_OIDC_CLI
 By default Tendo serves plain HTTP, and the reverse proxy terminates TLS for clients. This optional mode also encrypts the hop from the proxy to Tendo. It is off unless you enable it; the base `compose.yaml` is unchanged.
 
 1. Put a certificate chain and its private key in one directory, for example `./tls`: `tls.crt` (PEM chain, leaf first) and `tls.key` (PEM private key matching the leaf).
-2. The leaf must be valid now and carry a DNS subject alternative name. The shipped upstream-TLS proxy configs verify the leaf against the name `app`, so use `DNS:app`; the health probe also verifies by the leaf's first DNS name.
-3. In `.env` set `COMPOSE_FILE=compose.yaml:compose.tls.yaml` and `TENDO_TLS_DIR=./tls`.
+2. The leaf must be valid now and carry a DNS or IP subject alternative name; the health probe verifies by its first DNS name, or its first IP when it has no DNS name. The shipped upstream-TLS proxy configs verify the leaf against the name `app`, so use `DNS:app` for them.
+3. Download the overlay from the release that contains it (it is not in releases before that), then set it in `.env`. Replace `vX.Y.Z` with your `TENDO_VERSION` tag (use `main` only for a development checkout):
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/compose.tls.yaml
+   ```
+
+   Then set `COMPOSE_FILE=compose.yaml:compose.tls.yaml` and `TENDO_TLS_DIR=./tls` in `.env`.
 4. Make the key readable by the container user (UID 65532) and no broader: for example `chmod 0444 tls/tls.key` on a directory only you can read, or a key owned by that UID with mode `0400`. Keep the directory itself private.
 5. Recreate the app: `docker compose up -d --wait app`. Compose mounts `tls.crt` and `tls.key` read-only, one file each, so the rest of the directory stays out of the container.
 
 Behavior:
 
 - **Fail closed.** Setting only one of `TENDO_TLS_CERT_FILE` and `TENDO_TLS_KEY_FILE`, an unreadable or missing file, a mismatched pair, an expired leaf, or a leaf without a DNS or IP name stops startup before any listener opens. Error messages name the variables, never paths, PEM content or key material.
+- **Missing files.** The overlay mounts each file with `create_host_path: false`, so Compose refuses to start when `tls.crt` or `tls.key` is missing from `TENDO_TLS_DIR` (`bind source path does not exist`) instead of creating an empty root-owned directory there. Compose stops before the app starts.
 - **Published port speaks HTTPS.** The app's published port (`TENDO_HOST_IP` and `TENDO_HOST_PORT`) serves only TLS once enabled, so the proxy must connect with HTTPS. Plain HTTP to that port gets Go's fixed "Client sent an HTTP request to an HTTPS server" refusal, never a Tendo response.
 - **Healthcheck.** The Compose healthcheck probes `/health/ready` over HTTPS and verifies the certificate chain against the configured certificate itself, under the leaf's name. An untrusted or mismatched certificate fails the probe.
 - **Unchanged settings.** `TENDO_PUBLIC_URL` stays the external origin the browser uses, and `TENDO_TRUSTED_PROXY_CIDRS` stays the proxy peer list. Enabling HTTPS changes neither.

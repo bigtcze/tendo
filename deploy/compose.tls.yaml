@@ -10,6 +10,18 @@ services:
     environment:
       TENDO_TLS_CERT_FILE: /run/tendo-tls/tls.crt
       TENDO_TLS_KEY_FILE: /run/tendo-tls/tls.key
+    # Long syntax with create_host_path: false: a missing host file stops Compose before the app starts,
+    # instead of Docker creating an empty root-owned directory at that path.
     volumes:
-      - "${TENDO_TLS_DIR:?Set TENDO_TLS_DIR to the directory holding tls.crt and tls.key}/tls.crt:/run/tendo-tls/tls.crt:ro"
-      - "${TENDO_TLS_DIR}/tls.key:/run/tendo-tls/tls.key:ro"
+      - type: bind
+        source: "${TENDO_TLS_DIR:?Set TENDO_TLS_DIR to the directory holding tls.crt and tls.key}/tls.crt"
+        target: /run/tendo-tls/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${TENDO_TLS_DIR}/tls.key"
+        target: /run/tendo-tls/tls.key
+        read_only: true
+        bind:
+          create_host_path: false

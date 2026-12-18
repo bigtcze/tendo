@@ -326,3 +326,20 @@ func TestHealthcheckVerifiesConfiguredCertificate(t *testing.T) {
 		})
 	}
 }
+
+// TestHealthcheckRejectsUnreadableCertificateWithoutValues pins that an
+// unreadable configured certificate fails the probe before any dial, with a
+// message that names only the variable.
+func TestHealthcheckRejectsUnreadableCertificateWithoutValues(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent.pem")
+	t.Setenv("TENDO_LISTEN_ADDR", "127.0.0.1:1")
+	t.Setenv("TENDO_TLS_CERT_FILE", missing)
+	t.Setenv("TENDO_TLS_KEY_FILE", missing)
+	err := healthcheck()
+	if err == nil || err.Error() != "TENDO_TLS_CERT_FILE must be readable" {
+		t.Fatalf("err=%v want unreadable certificate refusal", err)
+	}
+	if strings.Contains(err.Error(), missing) {
+		t.Fatalf("error leaked a path: %v", err)
+	}
+}
