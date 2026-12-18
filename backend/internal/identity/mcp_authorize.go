@@ -10,8 +10,9 @@ import (
 // Slice A3a (ADR 0023, "A3a: authorization, consent decision, token and
 // revocation"). This file is the shared contract between the service core and
 // its HTTP adapter. The browser-facing authorization request is stored as a
-// pending consent: only the SHA-256 digests of its handle and of its browser
-// binding are kept, it is single use, and it lives MCPAuthorizationRequestLifetime.
+// pending consent: only the configured digests (TENDO_TOKEN_DIGEST) of its
+// handle and of its browser binding are kept, it is single use, and it lives
+// MCPAuthorizationRequestLifetime.
 
 const (
 	// MCPAuthorizationRequestLifetime bounds a pending consent. The database
@@ -133,11 +134,11 @@ func (s *MCPService) BeginAuthorization(ctx context.Context, in MCPAuthorization
 	if err != nil {
 		return MCPPendingAuthorization{}, err
 	}
-	handle, requestHash, err := newMCPSecret()
+	handle, requestHash, err := s.newMCPSecret()
 	if err != nil {
 		return MCPPendingAuthorization{}, err
 	}
-	binding, bindingHash, err := newMCPSecret()
+	binding, bindingHash, err := s.newMCPSecret()
 	if err != nil {
 		return MCPPendingAuthorization{}, err
 	}
@@ -249,7 +250,7 @@ func (s *MCPService) GetAuthorizationRequest(ctx context.Context, userID, handle
 	}
 	var view MCPAuthorizationRequestView
 	err := s.repository.WithMCPTransaction(ctx, func(tx MCPTransaction) error {
-		rec, e := tx.FindAuthorizationRequest(ctx, tokenDigest(handle), tokenDigest(browserBinding), s.now())
+		rec, e := tx.FindAuthorizationRequest(ctx, s.tokenDigest(handle), s.tokenDigest(browserBinding), s.now())
 		if errors.Is(e, ErrNotFound) {
 			return ErrMCPAuthorizationRequestNotFound
 		} else if e != nil {
@@ -292,7 +293,7 @@ func (s *MCPService) DecideAuthorization(ctx context.Context, in MCPDecision) (M
 	var result MCPDecisionResult
 	err := s.repository.WithMCPTransaction(ctx, func(tx MCPTransaction) error {
 		var e error
-		result, e = decideLocked(ctx, tx, in, now)
+		result, e = s.decideLocked(ctx, tx, in, now)
 		return e
 	})
 	if err != nil {
@@ -305,11 +306,11 @@ func (s *MCPService) DecideAuthorization(ctx context.Context, in MCPDecision) (M
 // account, then the session that approves, then the client, then the pending
 // consent. A refusal returns an error, so nothing commits unless the decision
 // itself succeeds.
-func decideLocked(ctx context.Context, tx MCPTransaction, in MCPDecision, now time.Time) (MCPDecisionResult, error) {
-	if err := lockApprovingSession(ctx, tx, in, now); err != nil {
+func (s *MCPService) decideLocked(ctx context.Context, tx MCPTransaction, in MCPDecision, now time.Time) (MCPDecisionResult, error) {
+	if err := s.lockApprovingSession(ctx, tx, in, now); err != nil {
 		return MCPDecisionResult{}, err
 	}
-	requestHash, bindingHash := tokenDigest(in.Handle), tokenDigest(in.BrowserBinding)
+	requestHash, bindingHash := s.tokenDigest(in.Handle), s.tokenDigest(in.BrowserBinding)
 	// The unlocked pre-read only names the client to lock; the consume below
 	// is the authoritative single-use step.
 	pending, err := tx.FindAuthorizationRequest(ctx, requestHash, bindingHash, now)
@@ -338,18 +339,18 @@ func decideLocked(ctx context.Context, tx MCPTransaction, in MCPDecision, now ti
 	if in.ShownScopes != nil {
 		rec.Scopes = intersectMCPScopes(rec.Scopes, in.ShownScopes)
 	}
-	return approveLocked(ctx, tx, in.Principal.UserID, client, rec, now)
+	return s.approveLocked(ctx, tx, in.Principal.UserID, client, rec, now)
 }
 
 // lockApprovingSession locks the signed-in account and proves the approving
 // session still exists under it. Either failure is ErrUnauthenticated.
-func lockApprovingSession(ctx context.Context, tx MCPTransaction, in MCPDecision, now time.Time) error {
+func (s *MCPService) lockApprovingSession(ctx context.Context, tx MCPTransaction, in MCPDecision, now time.Time) error {
 	if err := tx.LockLiveAccount(ctx, in.Principal.UserID); errors.Is(err, ErrNotFound) {
 		return ErrUnauthenticated
 	} else if err != nil {
 		return err
 	}
-	active, err := tx.ActiveSessionExists(ctx, in.Principal.UserID, tokenDigest(in.SessionToken), now)
+	active, err := tx.ActiveSessionExists(ctx, in.Principal.UserID, s.tokenDigest(in.SessionToken), now)
 	if err != nil {
 		return err
 	}
@@ -362,7 +363,7 @@ func lockApprovingSession(ctx context.Context, tx MCPTransaction, in MCPDecision
 // approveLocked issues the code for a consumed consent. The client may have
 // dropped the registration after the consent began; the match is repeated
 // here, and a mismatch rolls back the consumption.
-func approveLocked(ctx context.Context, tx MCPTransaction, userID string, client MCPClient, rec MCPAuthorizationRequestRecord, now time.Time) (MCPDecisionResult, error) {
+func (s *MCPService) approveLocked(ctx context.Context, tx MCPTransaction, userID string, client MCPClient, rec MCPAuthorizationRequestRecord, now time.Time) (MCPDecisionResult, error) {
 	if !MCPRedirectURIMatches(client.RedirectURIs, rec.RedirectURI) {
 		return MCPDecisionResult{}, ErrMCPAuthorizationRequestNotFound
 	}
@@ -377,7 +378,7 @@ func approveLocked(ctx context.Context, tx MCPTransaction, userID string, client
 	if len(scopes) == 0 {
 		return MCPDecisionResult{RedirectURI: rec.RedirectURI, State: rec.State}, nil
 	}
-	code, record, err := newAuthorizationCode(userID, rec.ClientID, rec.RedirectURI,
+	code, record, err := s.newAuthorizationCode(userID, rec.ClientID, rec.RedirectURI,
 		rec.CodeChallenge, rec.Resource, scopes, now)
 	if err != nil {
 		return MCPDecisionResult{}, err
@@ -401,7 +402,7 @@ func (s *MCPService) RevokeToken(ctx context.Context, in MCPTokenRevocation) err
 		return nil
 	}
 	return s.repository.WithMCPTransaction(ctx, func(tx MCPTransaction) error {
-		owner, grantID, e := tx.FindTokenGrantOwner(ctx, tokenDigest(in.Token))
+		owner, grantID, e := tx.FindTokenGrantOwner(ctx, s.tokenDigest(in.Token))
 		if errors.Is(e, ErrNotFound) {
 			return nil
 		} else if e != nil {

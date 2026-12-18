@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -141,6 +140,8 @@ type SessionService struct {
 	clock          func() time.Time
 	dummyHash      string
 	verifyPassword func(string, string) (bool, error)
+	// algorithm digests the stored session token (TENDO_TOKEN_DIGEST).
+	algorithm security.TokenDigest
 }
 
 // NewSessionService builds the service. A nil clock means time.Now.
@@ -168,9 +169,13 @@ func (s *SessionService) SetPasswordVerifier(verifier func(string, string) (bool
 // the value later read back and serialized are identical.
 func (s *SessionService) now() time.Time { return s.clock().UTC().Truncate(time.Second) }
 
-func tokenDigest(token string) []byte {
-	sum := sha256.Sum256([]byte(token))
-	return sum[:]
+// SetTokenDigest selects the algorithm that digests session tokens at rest.
+// The zero value is SHA-256. Every service that digests a credential must be
+// given the same value, or a token issued by one cannot be found by another.
+func (s *SessionService) SetTokenDigest(algorithm security.TokenDigest) { s.algorithm = algorithm }
+
+func (s *SessionService) tokenDigest(token string) []byte {
+	return s.algorithm.Sum([]byte(token))
 }
 
 // VerifyCurrentPassword verifies a known local credential without performing login or creating a session.
@@ -234,7 +239,7 @@ func (s *SessionService) Login(ctx context.Context, login, password string) (Ses
 		return Session{}, errors.New("session persistence failed")
 	}
 	id, err := s.repository.CreateVerifiedSession(ctx, VerifiedSession{
-		Session:           NewSession{UserID: record.Principal.UserID, Method: SignInPassword, TokenHash: tokenDigest(token), CreatedAt: now, ExpiresAt: expires},
+		Session:           NewSession{UserID: record.Principal.UserID, Method: SignInPassword, TokenHash: s.tokenDigest(token), CreatedAt: now, ExpiresAt: expires},
 		PasswordHash:      record.PasswordHash,
 		CredentialVersion: record.CredentialVersion,
 	})
@@ -256,7 +261,7 @@ func (s *SessionService) Lookup(ctx context.Context, token string) (SessionInfo,
 	}
 	ctx, cancel := context.WithTimeout(ctx, repositoryBudget)
 	defer cancel()
-	info, err := s.repository.FindActive(ctx, tokenDigest(token), s.now())
+	info, err := s.repository.FindActive(ctx, s.tokenDigest(token), s.now())
 	if errors.Is(err, ErrNotFound) {
 		return SessionInfo{}, ErrUnauthenticated
 	}
@@ -304,7 +309,7 @@ func (s *SessionService) Logout(ctx context.Context, token string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, repositoryBudget)
 	defer cancel()
-	if err := s.repository.DeleteByTokenHash(ctx, tokenDigest(token)); err != nil {
+	if err := s.repository.DeleteByTokenHash(ctx, s.tokenDigest(token)); err != nil {
 		return errors.New("session persistence failed")
 	}
 	return nil

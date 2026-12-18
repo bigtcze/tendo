@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"net/url"
 	"time"
@@ -110,7 +109,14 @@ type OIDCService struct {
 	issuer, clientID, displayName, publicURL string
 	verifyPassword                           func(string, string) error
 	dummyPasswordHash                        string
+	// algorithm digests every OIDC application token (TENDO_TOKEN_DIGEST).
+	algorithm security.TokenDigest
 }
+
+// SetTokenDigest selects the application-token digest for OIDC flows, pending
+// handles and the sessions they create (TENDO_TOKEN_DIGEST).
+func (s *OIDCService) SetTokenDigest(algorithm security.TokenDigest) { s.algorithm = algorithm }
+
 type OIDCStartResult struct{ AuthorizationURL, BrowserToken string }
 type OIDCCallbackResult struct {
 	Destination  string
@@ -182,7 +188,7 @@ func (s *OIDCService) Callback(ctx context.Context, params url.Values, browserTo
 	if !ok {
 		return invalidCallback(), nil
 	}
-	flow, err := s.repo.ConsumeFlow(ctx, digest(parsed.state), digest(parsed.browser), s.clock().UTC(), s.issuer, s.clientID)
+	flow, err := s.repo.ConsumeFlow(ctx, s.digest(parsed.state), s.digest(parsed.browser), s.clock().UTC(), s.issuer, s.clientID)
 	if errors.Is(err, ErrNotFound) {
 		return invalidCallback(), nil
 	}
@@ -214,4 +220,8 @@ func failure(p OIDCPurpose, c OIDCCode) OIDCCallbackResult {
 	}
 	return OIDCCallbackResult{Destination: dest + "#oidcError=" + string(c), Code: c}
 }
-func digest(v []byte) []byte { h := sha256.Sum256(v); return h[:] }
+
+// digest is the application-token digest: the operator-selected TENDO_TOKEN_DIGEST
+// algorithm. Every OIDC credential (state, browser, session, invitation, pending
+// handle) is digested here, so one switch covers the whole flow.
+func (s *OIDCService) digest(v []byte) []byte { return s.algorithm.Sum(v) }

@@ -40,7 +40,7 @@ func (s *InvitationService) CreateInvitation(ctx context.Context, actor, househo
 		token := base64.RawURLEncoding.EncodeToString(raw)
 		input := CreateInvitationInput{
 			HouseholdID: householdID, ActorID: actor, CreationKey: key,
-			TokenHash: digestInvitationToken(token), CreatedAt: now,
+			TokenHash: s.digestInvitationToken(token), CreatedAt: now,
 			ExpiresAt: now.Add(InvitationLifetime),
 		}
 		inv, created, e := tx.CreateInvitation(ctx, input)

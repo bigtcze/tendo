@@ -113,7 +113,7 @@ func TestOIDCCallbackLinkSessionGatesPrecedeExchange(t *testing.T) {
 				f.repo.sessionErr = tc.sessionErr
 			}
 			if tc.activeID != "" {
-				f.repo.sessions[string(digest([]byte(tc.token)))] = SessionInfo{ID: tc.activeID, Principal: Principal{UserID: "user-1"}, ExpiresAt: f.clock.Add(1)}
+				f.repo.sessions[string(sha256Digest([]byte(tc.token)))] = SessionInfo{ID: tc.activeID, Principal: Principal{UserID: "user-1"}, ExpiresAt: f.clock.Add(1)}
 			}
 			got := invoke(t, f.service, start, callbackParams(startState(t, start), "code"), tc.token)
 			if got.Destination != tc.want || got.SessionToken != "" || f.provider.calls != 0 {

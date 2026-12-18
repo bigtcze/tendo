@@ -100,6 +100,12 @@
 - Required negative tests: rate limits, token audience/issuer, cross-household exfiltration, unauthorized tool calls, CSRF on browser flows, disabled-MCP endpoint refusal.
 - OAuth login is validated locally with a deterministic test IdP plus protocol conformance checks.
 
+## Cryptographic agility
+- The operator chooses the digest algorithm for stored application tokens (sessions, invitations, password-reset links, OIDC flow and pending handles, MCP codes, tokens and consent requests) with `TENDO_TOKEN_DIGEST`: `sha256` (default when unset or empty) or `sha3-256`. No other value is accepted, and startup stops without echoing it.
+- Only the two named, standard algorithms are offered. No weak, truncated or legacy option exists, and the digest is never negotiated per request.
+- The switch is fail closed while it is in effect: a token stored under one algorithm is not accepted under the other. It deletes no data, changes no schema and never runs automatically. Rows written under the old algorithm that are not removed first stay until they expire, and they become usable again if the installation switches back or rolls back to a release that uses SHA-256. While the new algorithm is active, sign-out with an old cookie and RFC 7009 revocation of an old MCP token do not remove the old row. A password change, admin reset or app disconnect does remove the affected rows. The operator steps are documented in the admin guide.
+- Protocol-defined algorithms are not configurable: PKCE S256, SCRAM-SHA-256 for the PostgreSQL role, password hashing (Argon2id) and OIDC signature algorithms keep their standard definitions. Non-secret fingerprints, ETags, idempotency and cursor keys are not credentials and are out of the setting's scope.
+
 ## Logging, audit and secrets
 - No secrets, passwords, OAuth tokens, session tokens, invitation tokens, password hashes or OIDC secrets in logs, audit records or API responses.
 - Audit records for security-sensitive mutations (role changes, deletes, MCP grants, resets) hold minimal facts, not unnecessary household content.

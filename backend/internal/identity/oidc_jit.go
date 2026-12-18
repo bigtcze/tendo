@@ -119,17 +119,17 @@ type OIDCPendingLinkResult struct {
 	EmailSaved bool
 }
 
-func pendingHandleDigest(token string) ([]byte, bool) {
+func (s *OIDCService) pendingHandleDigest(token string) ([]byte, bool) {
 	raw, ok := decodeToken(token)
 	if !ok {
 		return nil, false
 	}
-	return digest(raw), true
+	return s.digest(raw), true
 }
 
 // Pending returns the continuation status without consuming it.
 func (s *OIDCService) Pending(ctx context.Context, token string) (OIDCPendingStatus, error) {
-	handleHash, ok := pendingHandleDigest(token)
+	handleHash, ok := s.pendingHandleDigest(token)
 	if !ok {
 		return OIDCPendingStatus{}, ErrOIDCPendingNotFound
 	}
@@ -141,7 +141,7 @@ func (s *OIDCService) Pending(ctx context.Context, token string) (OIDCPendingSta
 // CreatePendingAccount implements row 6: a JIT account with a generated login,
 // no local credential and no household unless the carried invitation is valid.
 func (s *OIDCService) CreatePendingAccount(ctx context.Context, token string) (OIDCPendingAccountResult, error) {
-	handleHash, ok := pendingHandleDigest(token)
+	handleHash, ok := s.pendingHandleDigest(token)
 	if !ok {
 		return OIDCPendingAccountResult{}, ErrOIDCPendingNotFound
 	}
@@ -182,7 +182,7 @@ func (s *OIDCService) CreatePendingAccount(ctx context.Context, token string) (O
 // LinkPendingAccount implements row 7: prove ownership of an existing local
 // account with its password, then bind the pending subject in one transaction.
 func (s *OIDCService) LinkPendingAccount(ctx context.Context, token, login, password string) (OIDCPendingLinkResult, error) {
-	handleHash, ok := pendingHandleDigest(token)
+	handleHash, ok := s.pendingHandleDigest(token)
 	if !ok {
 		return OIDCPendingLinkResult{}, ErrOIDCPendingNotFound
 	}
@@ -265,7 +265,7 @@ func (s *OIDCService) pendingFailureOutcome(ctx context.Context, handleHash []by
 
 // CancelPending deletes the continuation if it exists; it is idempotent.
 func (s *OIDCService) CancelPending(ctx context.Context, token string) error {
-	handleHash, ok := pendingHandleDigest(token)
+	handleHash, ok := s.pendingHandleDigest(token)
 	if !ok {
 		return nil
 	}
@@ -286,7 +286,7 @@ func (s *OIDCService) DiscardAccount(ctx context.Context, userID string) (string
 	}
 	raw, _ := base64.RawURLEncoding.DecodeString(handle)
 	status, err := s.repo.DiscardOIDCAccount(ctx, OIDCDiscardParams{
-		HandleHash: digest(raw), UserID: userID, Issuer: s.issuer, ClientID: s.clientID,
+		HandleHash: s.digest(raw), UserID: userID, Issuer: s.issuer, ClientID: s.clientID,
 		Now: now, ExpiresAt: now.Add(OIDCPendingLifetime),
 	})
 	if err != nil {
@@ -311,7 +311,7 @@ func (s *OIDCService) newSession(now time.Time) (string, NewSession, error) {
 	if err != nil {
 		return "", NewSession{}, err
 	}
-	return token, NewSession{Method: SignInOIDC, TokenHash: digest([]byte(token)), CreatedAt: now, ExpiresAt: now.Add(SessionLifetime)}, nil
+	return token, NewSession{Method: SignInOIDC, TokenHash: s.digest([]byte(token)), CreatedAt: now, ExpiresAt: now.Add(SessionLifetime)}, nil
 }
 
 func (s *OIDCService) randomToken() (string, []byte, error) {

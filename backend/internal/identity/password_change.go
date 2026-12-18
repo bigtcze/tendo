@@ -127,6 +127,13 @@ type PasswordChangeService struct {
 	clock          func() time.Time
 	hashPassword   PasswordHasher
 	verifyPassword func(string, string) (bool, error)
+	algorithm      security.TokenDigest
+}
+
+// SetTokenDigest selects the session-token digest for the replacement session
+// and the revocation of the caller's session (TENDO_TOKEN_DIGEST).
+func (s *PasswordChangeService) SetTokenDigest(algorithm security.TokenDigest) {
+	s.algorithm = algorithm
 }
 
 func NewPasswordChangeService(repository PasswordChangeRepository, clock func() time.Time) (*PasswordChangeService, error) {
@@ -246,7 +253,7 @@ func hashNewPassword(ctx context.Context, hasher PasswordHasher, password string
 // longer belongs to anyone signed in with that session.
 func (s *PasswordChangeService) replace(ctx context.Context, in ChangePasswordInput, verified LocalCredential, hash string) (Session, error) {
 	now := s.now()
-	tokenHash := tokenDigest(in.SessionToken)
+	tokenHash := s.algorithm.Sum([]byte(in.SessionToken))
 	var session Session
 	err := s.repository.WithPasswordChangeTransaction(ctx, func(tx PasswordChangeTransaction) error {
 		// Revoke outstanding reset links before locking the credential. Admin
@@ -281,7 +288,7 @@ func (s *PasswordChangeService) replace(ctx context.Context, in ChangePasswordIn
 			return err
 		}
 		id, err := tx.CreateSession(ctx, NewSession{
-			UserID: in.Principal.UserID, Method: SignInPassword, TokenHash: tokenDigest(token), CreatedAt: now, ExpiresAt: expires,
+			UserID: in.Principal.UserID, Method: SignInPassword, TokenHash: s.algorithm.Sum([]byte(token)), CreatedAt: now, ExpiresAt: expires,
 		})
 		if err != nil {
 			return err

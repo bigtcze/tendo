@@ -98,6 +98,12 @@ func migrate() error {
 	return database.Migrate(ctx, pool)
 }
 
+// principalID reads the authenticated user id from the request context.
+func principalID(ctx context.Context) (string, bool) {
+	principal, ok := identityhttp.PrincipalFromContext(ctx)
+	return principal.UserID, ok
+}
+
 // registerAPI composes every /api/v1 route with its authentication middleware.
 // It performs no database I/O, so tests can verify the composed security
 // boundary against the OpenAPI contract without PostgreSQL.
@@ -120,6 +126,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return err
 	}
 	sessions.SetPasswordVerifier(passwordGate.VerifyPassword)
+	sessions.SetTokenDigest(cfg.TokenDigest)
 	sessionHandler := identityhttp.NewSession(sessions, cfg.PublicURL)
 	sessionHandler.Register(routes)
 	oidcService, err := newOIDCService(cfg, identityRepository, sessions, time.Now)
@@ -127,10 +134,6 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return err
 	}
 	newOIDCHandler(oidcService, sessionHandler, cfg.PublicURL).Register(routes)
-	principalID := func(ctx context.Context) (string, bool) {
-		principal, ok := identityhttp.PrincipalFromContext(ctx)
-		return principal.UserID, ok
-	}
 	householdService := household.NewService(householdpostgres.NewRepository(pool))
 	lifecycleService := household.NewLifecycleService(householdpostgres.NewHouseholdLifecycleRepository(pool), time.Now)
 	householdhttp.New(householdService, lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
@@ -151,12 +154,14 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return err
 	}
 	invitationService.SetPasswordHasher(passwordGate.HashPassword)
+	invitationService.SetTokenDigest(cfg.TokenDigest)
 	identityhttp.NewInvitations(invitationService, sessionHandler.RequireSession, principalID).Register(routes)
 	passwordResetService, err := identityapp.NewPasswordResetService(passwordResetRepository, time.Now)
 	if err != nil {
 		return err
 	}
 	passwordResetService.SetPasswordHasher(passwordGate.HashPassword)
+	passwordResetService.SetTokenDigest(cfg.TokenDigest)
 	identityhttp.NewPasswordReset(passwordResetService, sessionHandler.RequireSession, principalID).Register(routes)
 	passwordChangeService, err := identityapp.NewPasswordChangeService(identitypostgres.NewPasswordChangeRepository(pool), time.Now)
 	if err != nil {
@@ -164,6 +169,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	}
 	passwordChangeService.SetPasswordHasher(passwordGate.HashPassword)
 	passwordChangeService.SetPasswordVerifier(passwordGate.VerifyPassword)
+	passwordChangeService.SetTokenDigest(cfg.TokenDigest)
 	identityhttp.NewPasswordChange(passwordChangeService, sessionHandler).Register(routes)
 	// Subjects authorize through household membership, never through cross-module SQL.
 	subjectService := subjectapp.NewService(subjectpostgres.NewRepository(pool), subjectMembership(householdService.Get), subjectMembers(membershipService.GetMembership))
@@ -245,12 +251,17 @@ type mcpSubjects interface {
 // newMCPService builds the installation's MCP service. The TENDO_MCP_ENABLED
 // kill switch decides whether issuance and verification are on.
 func newMCPService(cfg config.Config, pool *pgxpool.Pool, overrides compositionOverrides) (*identityapp.MCPService, error) {
-	return identityapp.NewMCPService(identitypostgres.NewMCPRepository(pool), identityapp.MCPOptions{
+	service, err := identityapp.NewMCPService(identitypostgres.NewMCPRepository(pool), identityapp.MCPOptions{
 		Enabled:            cfg.MCPEnabled,
 		Resource:           cfg.PublicURL + "/mcp",
 		DBTimeout:          cfg.DBTimeout,
 		InstallationSwitch: overrides.installationSwitch,
 	}, time.Now)
+	if err != nil {
+		return nil, err
+	}
+	service.SetTokenDigest(cfg.TokenDigest)
+	return service, nil
 }
 
 // newOIDCHandler keeps disabled OIDC as an untyped nil service; passing a nil
@@ -268,7 +279,12 @@ func newOIDCService(cfg config.Config, repo identityapp.OIDCRepository, sessions
 	}
 	publicOrigin, _ := httporigin.Parse(cfg.PublicURL, true)
 	provider := oidcprovider.New(cfg.OIDCIssuer, cfg.OIDCClientID, cfg.OIDCClientSecret, nil, clock, publicOrigin.Scheme == "http")
-	return identityapp.NewOIDCService(repo, provider, cfg.OIDCIssuer, cfg.OIDCClientID, cfg.OIDCDisplayName, cfg.PublicURL, clock, nil, sessions.VerifyCurrentPassword)
+	service, err := identityapp.NewOIDCService(repo, provider, cfg.OIDCIssuer, cfg.OIDCClientID, cfg.OIDCDisplayName, cfg.PublicURL, clock, nil, sessions.VerifyCurrentPassword)
+	if err != nil {
+		return nil, err
+	}
+	service.SetTokenDigest(cfg.TokenDigest)
+	return service, nil
 }
 
 func newRuntimeServer(addr string, handler http.Handler, serviceTimeout time.Duration) *http.Server {

@@ -228,7 +228,7 @@ func TestChangePasswordRotatesTheCallersSession(t *testing.T) {
 		credential: credential,
 		tx: &passwordChangeTxStub{
 			credential: credential,
-			revocation: NewRevocation([][]byte{tokenDigest(testSessionA)}),
+			revocation: NewRevocation([][]byte{sha256Digest(testSessionA)}),
 			events:     &events,
 		},
 	}
@@ -251,7 +251,7 @@ func TestChangePasswordRotatesTheCallersSession(t *testing.T) {
 		t.Fatalf("created sessions=%d", len(repo.tx.created))
 	}
 	created := repo.tx.created[0]
-	if created.Method != SignInPassword || created.UserID != testPrincipal().UserID || string(created.TokenHash) != string(tokenDigest(session.Token)) {
+	if created.Method != SignInPassword || created.UserID != testPrincipal().UserID || string(created.TokenHash) != string(sha256Digest(session.Token)) {
 		t.Fatalf("created session=%+v", created)
 	}
 	if created.ExpiresAt != session.ExpiresAt || created.ExpiresAt.Sub(created.CreatedAt) != SessionLifetime {
@@ -280,7 +280,7 @@ func TestChangePasswordStaleCredentialAnswers(t *testing.T) {
 				tx: &passwordChangeTxStub{
 					credential:   LocalCredential{PasswordHash: "hash:someone-else", Version: 5},
 					selectActive: tc.active,
-					revocation:   NewRevocation([][]byte{tokenDigest(testSessionA)}),
+					revocation:   NewRevocation([][]byte{sha256Digest(testSessionA)}),
 				},
 			}
 			service := newTestPasswordChange(t, repo, nil)

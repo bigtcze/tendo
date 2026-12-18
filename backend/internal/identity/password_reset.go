@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"strings"
@@ -99,6 +98,13 @@ type PasswordResetService struct {
 	repository   PasswordResetRepository
 	clock        func() time.Time
 	hashPassword PasswordHasher
+	algorithm    security.TokenDigest
+}
+
+// SetTokenDigest selects the algorithm that digests reset tokens at rest
+// (TENDO_TOKEN_DIGEST).
+func (s *PasswordResetService) SetTokenDigest(algorithm security.TokenDigest) {
+	s.algorithm = algorithm
 }
 
 func NewPasswordResetService(repository PasswordResetRepository, clock func() time.Time) (*PasswordResetService, error) {
@@ -121,9 +127,8 @@ func passwordResetNow(clock func() time.Time) time.Time {
 	return clock().UTC().Truncate(time.Second)
 }
 
-func digestPasswordResetToken(token string) []byte {
-	digest := sha256.Sum256([]byte(token))
-	return digest[:]
+func (s *PasswordResetService) digestPasswordResetToken(token string) []byte {
+	return s.algorithm.Sum([]byte(token))
 }
 
 func validPasswordResetToken(token string) bool {
@@ -178,7 +183,7 @@ func (s *PasswordResetService) IssuePasswordResetAdmitted(ctx context.Context, a
 		}
 		record, e := tx.CreatePasswordReset(ctx, CreatePasswordResetInput{
 			HouseholdID: householdID, TargetUserID: targetUserID, ActorID: actorID,
-			TokenHash: digestPasswordResetToken(token), CreatedAt: now, ExpiresAt: now.Add(PasswordResetLifetime),
+			TokenHash: s.digestPasswordResetToken(token), CreatedAt: now, ExpiresAt: now.Add(PasswordResetLifetime),
 		})
 		if e != nil {
 			return e
@@ -278,7 +283,7 @@ func (s *PasswordResetService) RedeemPasswordReset(ctx context.Context, token, n
 	if !validPasswordResetToken(token) {
 		return "", ErrInvalidPasswordReset
 	}
-	digest := digestPasswordResetToken(token)
+	digest := s.digestPasswordResetToken(token)
 	// Early prefetch keeps the expensive hash out of obviously unusable links.
 	now := passwordResetNow(s.clock)
 	prefetched, err := s.repository.FindPasswordReset(ctx, digest)

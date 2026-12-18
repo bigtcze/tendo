@@ -76,7 +76,7 @@ func TestOIDCCallbackInvitationCarryOver(t *testing.T) {
 	t.Run("valid invitation accepted after first-login", func(t *testing.T) {
 		f := newOIDCFixture(t)
 		token := seededInvitationToken(7)
-		f.repo.pendingInvitations[string(digestInvitationToken(token))] = true
+		f.repo.pendingInvitations[string(sha256Digest(token))] = true
 		start, err := f.service.Start(context.Background(), OIDCStartParams{Purpose: OIDCPurposeLogin, InvitationToken: token})
 		if err != nil {
 			t.Fatal(err)
@@ -89,13 +89,13 @@ func TestOIDCCallbackInvitationCarryOver(t *testing.T) {
 	t.Run("expired invitation degrades after sign-in", func(t *testing.T) {
 		f := newOIDCFixture(t)
 		token := seededInvitationToken(8)
-		f.repo.pendingInvitations[string(digestInvitationToken(token))] = true
+		f.repo.pendingInvitations[string(sha256Digest(token))] = true
 		addIdentity(f.repo, "user-1", "subject-1")
 		start, err := f.service.Start(context.Background(), OIDCStartParams{Purpose: OIDCPurposeLogin, InvitationToken: token})
 		if err != nil {
 			t.Fatal(err)
 		}
-		delete(f.repo.pendingInvitations, string(digestInvitationToken(token)))
+		delete(f.repo.pendingInvitations, string(sha256Digest(token)))
 		res := invoke(t, f.service, start, callbackParams(startState(t, start), "code"), "")
 		if res.Destination != "/#oidcNotice=invitation_invalid" {
 			t.Fatalf("%+v", res)

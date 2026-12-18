@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/httporigin"
+	"github.com/bigtcze/tendo/backend/internal/platform/security"
 )
 
 type Config struct {
@@ -34,6 +35,9 @@ type Config struct {
 	// TLSConfig is set only when TENDO_TLS_CERT_FILE and TENDO_TLS_KEY_FILE are
 	// both configured; the listener then serves HTTPS only.
 	TLSConfig *tls.Config
+	// TokenDigest is the TENDO_TOKEN_DIGEST algorithm for stored application
+	// tokens. Its zero value, SHA-256, is the default.
+	TokenDigest security.TokenDigest
 }
 
 type envLookup func(string) (string, bool)
@@ -59,6 +63,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		loadTimeouts,
 		loadSetupToken,
 		loadTLS,
+		loadTokenDigest,
 	}
 	for _, stage := range stages {
 		if err := stage(&c, lookup); err != nil {
@@ -238,6 +243,22 @@ func loadMCPEnabled(c *Config, lookup envLookup) error {
 		return errors.New("TENDO_MCP_ENABLED requires an HTTPS TENDO_PUBLIC_URL or a loopback HTTP origin")
 	}
 	c.MCPEnabled = true
+	return nil
+}
+
+// loadTokenDigest reads TENDO_TOKEN_DIGEST. Unset or empty selects SHA-256.
+// The error names only the setting, never the value.
+func loadTokenDigest(c *Config, lookup envLookup) error {
+	raw, _ := lookup("TENDO_TOKEN_DIGEST")
+	if raw == "" {
+		c.TokenDigest = security.DigestSHA256
+		return nil
+	}
+	digest, err := security.ParseTokenDigest(raw)
+	if err != nil {
+		return errors.New("TENDO_TOKEN_DIGEST must be sha256 or sha3-256")
+	}
+	c.TokenDigest = digest
 	return nil
 }
 

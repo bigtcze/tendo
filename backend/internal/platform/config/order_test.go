@@ -30,6 +30,7 @@ func TestLoadFromErrorMessagesInValidationOrder(t *testing.T) {
 		"TENDO_DB_TIMEOUT":          "bad",
 		"TENDO_SHUTDOWN_TIMEOUT":    "bad",
 		"TENDO_SETUP_TOKEN":         "bad",
+		"TENDO_TOKEN_DIGEST":        "bad",
 	}
 	stages := []struct {
 		name  string
@@ -60,6 +61,7 @@ func TestLoadFromErrorMessagesInValidationOrder(t *testing.T) {
 		{"shutdown timeout", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s"}, nil, "invalid TENDO_SHUTDOWN_TIMEOUT"},
 		{"setup token", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20"}, nil, "TENDO_SETUP_TOKEN must be canonical standard base64 encoding of 32 bytes"},
 		{"tls half pair", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20", "TENDO_SETUP_TOKEN": ""}, map[string]string{"TENDO_TLS_CERT_FILE": "/nonexistent"}, "set both TENDO_TLS_CERT_FILE and TENDO_TLS_KEY_FILE or neither"},
+		{"token digest last", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20", "TENDO_SETUP_TOKEN": ""}, nil, "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
 	}
 	for _, tc := range stages {
 		t.Run(tc.name, func(t *testing.T) {

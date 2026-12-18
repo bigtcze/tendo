@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/bigtcze/tendo/backend/internal/platform/security"
 )
 
 // MCP OAuth lifetimes (ADR 0023). The grant lifetime is absolute; a refresh
@@ -171,6 +173,17 @@ type MCPService struct {
 	installation MCPInstallationStore
 	// dbTimeout bounds the unlocked installation read; zero means no extra bound.
 	dbTimeout time.Duration
+	// algorithm digests every MCP secret at rest: codes, access and refresh
+	// tokens, consent handles and browser bindings (TENDO_TOKEN_DIGEST).
+	algorithm security.TokenDigest
+}
+
+// SetTokenDigest selects the MCP secret digest (TENDO_TOKEN_DIGEST). The PKCE
+// S256 challenge is an RFC 7636 protocol value and keeps SHA-256.
+func (s *MCPService) SetTokenDigest(algorithm security.TokenDigest) { s.algorithm = algorithm }
+
+func (s *MCPService) tokenDigest(secret string) []byte {
+	return s.algorithm.Sum([]byte(secret))
 }
 
 // MCPClientStore is the registration persistence (RFC 7591). It is outside the
@@ -251,7 +264,7 @@ func (s *MCPService) IssueAuthorizationCode(ctx context.Context, in MCPAuthoriza
 		return MCPIssuedCode{}, err
 	}
 	now := s.now()
-	code, record, err := newAuthorizationCode(in.Principal.UserID, in.ClientID, in.RedirectURI,
+	code, record, err := s.newAuthorizationCode(in.Principal.UserID, in.ClientID, in.RedirectURI,
 		in.CodeChallenge, s.resource, scopes, now)
 	if err != nil {
 		return MCPIssuedCode{}, err
@@ -262,7 +275,7 @@ func (s *MCPService) IssueAuthorizationCode(ctx context.Context, in MCPAuthoriza
 		} else if e != nil {
 			return e
 		}
-		active, e := tx.ActiveSessionExists(ctx, in.Principal.UserID, tokenDigest(in.SessionToken), now)
+		active, e := tx.ActiveSessionExists(ctx, in.Principal.UserID, s.tokenDigest(in.SessionToken), now)
 		if e != nil {
 			return e
 		}
@@ -296,8 +309,8 @@ func (s *MCPService) IssueAuthorizationCode(ctx context.Context, in MCPAuthoriza
 // newAuthorizationCode mints the plaintext code and the record that stores only
 // its digest. IssueAuthorizationCode and DecideAuthorization share it, so an
 // approved consent yields the same code record as a direct issuance.
-func newAuthorizationCode(userID, clientID, redirectURI, codeChallenge, resource string, scopes []string, now time.Time) (string, MCPCodeRecord, error) {
-	code, codeHash, err := newMCPSecret()
+func (s *MCPService) newAuthorizationCode(userID, clientID, redirectURI, codeChallenge, resource string, scopes []string, now time.Time) (string, MCPCodeRecord, error) {
+	code, codeHash, err := s.newMCPSecret()
 	if err != nil {
 		return "", MCPCodeRecord{}, err
 	}
@@ -364,7 +377,7 @@ func (s *MCPService) VerifyAccessToken(ctx context.Context, token string) (MCPAc
 	if !mcpSecretPattern.MatchString(token) {
 		return MCPAccess{}, ErrMCPInvalidToken
 	}
-	active, err := s.repository.FindActiveAccessToken(ctx, tokenDigest(token), s.now())
+	active, err := s.repository.FindActiveAccessToken(ctx, s.tokenDigest(token), s.now())
 	if errors.Is(err, ErrNotFound) {
 		return MCPAccess{}, ErrMCPInvalidToken
 	}
@@ -401,13 +414,13 @@ func readAllowedScopes(ctx context.Context, tx MCPTransaction, userID string) ([
 	return policy.Allowed(), nil
 }
 
-// newMCPSecret mints a 32-byte base64url secret and its SHA-256 digest. The
+// newMCPSecret mints a 32-byte base64url secret and its configured digest. The
 // plaintext never leaves the caller's response.
-func newMCPSecret() (string, []byte, error) {
+func (s *MCPService) newMCPSecret() (string, []byte, error) {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return "", nil, errors.New("mcp secret generation failed")
 	}
 	secret := base64.RawURLEncoding.EncodeToString(raw[:])
-	return secret, tokenDigest(secret), nil
+	return secret, s.tokenDigest(secret), nil
 }

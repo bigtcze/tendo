@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"time"
@@ -65,12 +64,19 @@ type InvitationService struct {
 	repository   InvitationRepository
 	clock        func() time.Time
 	hashPassword PasswordHasher
+	algorithm    security.TokenDigest
 }
 
 func (s *InvitationService) SetPasswordHasher(hasher PasswordHasher) {
 	if hasher != nil {
 		s.hashPassword = hasher
 	}
+}
+
+// SetTokenDigest selects the algorithm that digests invitation tokens at rest
+// (TENDO_TOKEN_DIGEST).
+func (s *InvitationService) SetTokenDigest(algorithm security.TokenDigest) {
+	s.algorithm = algorithm
 }
 
 func NewInvitationService(repository InvitationRepository, clock func() time.Time) (*InvitationService, error) {
@@ -91,9 +97,8 @@ func invitationNow(clock func() time.Time) time.Time {
 	return clock().UTC().Truncate(time.Second)
 }
 
-func digestInvitationToken(token string) []byte {
-	digest := sha256.Sum256([]byte(token))
-	return digest[:]
+func (s *InvitationService) digestInvitationToken(token string) []byte {
+	return s.algorithm.Sum([]byte(token))
 }
 
 func validInvitationToken(token string) bool {
