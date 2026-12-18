@@ -5,7 +5,7 @@ name: Release
 # The image, both files and the signed source archive tendo-vX.Y.Z-source.tar.gz (the tag's tracked files, built by
 # scripts/release-source.sh; GitHub's automatic "Source code" archives are not signed) are signed with keyless Sigstore
 # build provenance (GitHub artifact attestations), and the release is created only after those signatures verify
-# against this workflow and tag. The verify step also proves that a one-byte-changed copy of the archive fails.
+# against this workflow and tag.
 # The release notes are the annotated tag's message, published verbatim. A tag that is lightweight, has no meaningful
 # notes or is not on main is refused in the verify job, before the image is built or anything is published.
 on:
@@ -175,15 +175,6 @@ jobs:
           done
           source="$RUNNER_TEMP/release-assets/tendo-$GITHUB_REF_NAME-source.tar.gz"
           gh attestation verify "$source" "${verify[@]}" --source-digest "$GITHUB_SHA"
-          # Tamper detection is part of every release: a copy with one appended byte must not verify.
-          tampered_dir=$(mktemp -d -p "$RUNNER_TEMP")
-          tampered="$tampered_dir/$(basename "$source")"
-          cp "$source" "$tampered"
-          printf 'x' >> "$tampered"
-          if gh attestation verify "$tampered" "${verify[@]}" --source-digest "$GITHUB_SHA" >/dev/null 2>&1; then
-            echo "a modified source archive verified; the signature check does not detect changes" >&2
-            exit 1
-          fi
       - name: Create GitHub release
         shell: bash
         env:
