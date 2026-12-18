@@ -6,7 +6,7 @@ Status: accepted
 
 Before 4.0 the published deployment ran three Compose services. PostgreSQL created the restricted `tendo` role through an inline `postgres-init` config script, which PostgreSQL runs only when the data volume is empty. A one-shot `migrate` container then applied the embedded migrations as the administrator, and only after it completed successfully did the app start and serve through the restricted role. That layout made `docker compose up --wait` depend on a completed job, kept administrator credentials out of the long-lived app container, and required a separate service in every override, smoke and document. It also could not provision the role on an existing pre-4.0 volume, and a failed initialization left operators reading three services.
 
-The 4.0 design simplifies the deployment to exactly two services, PostgreSQL and the app, without adding a sidecar, bootstrap job, manual SQL step or a new required secret. The detailed audit, ordering and failure requirements are in section 7 of the [V4 baseline audit](../design/v4-baseline-audit.md#7-deployment-three-compose-services--two-v4-16).
+The 4.0 design simplifies the deployment to exactly two services, PostgreSQL and the app, without adding a sidecar, bootstrap job, manual SQL step or a new required secret. The detailed audit, ordering and failure requirements are in section 7 of the [V4 baseline audit](https://github.com/bigtcze/tendo/blob/09e36b809c5c6727f419b9ad84d1a33b07c19bfe/docs/design/v4-baseline-audit.md#7-deployment-three-compose-services--two-v4-16).
 
 ## Decision
 

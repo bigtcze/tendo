@@ -81,7 +81,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `version_unique` | MUST | Met | `vX.Y.Z` tags; the [release workflow](../../.github/workflows/release.yml) refuses an existing release or a lower version |
 | `version_semver` | SUGGESTED | Met | [Release process](release.md#cut-a-release) |
 | `version_tags` | SUGGESTED | Met | Annotated tags v1.0.0 to v4.0.0 |
-| `release_notes` | MUST | Met | Each release's notes are the message of its annotated tag and are published verbatim as the GitHub release body; the release workflow refuses a tag without meaningful notes. Past notes are kept in [`docs/releases/`](../releases/). |
+| `release_notes` | MUST | Met | Each release's notes are the message of its annotated tag and are published verbatim as the GitHub release body; the release workflow refuses a tag without meaningful notes. Past notes are the [GitHub Releases](https://github.com/bigtcze/tendo/releases) and their annotated tags. |
 | `release_notes_vulns` | MUST | Not met for past releases | v2.0.0 moved the Go toolchain from 1.27.2 to 1.27.3, which fixed GO-2026-6809 (CVE-2026-111943, public 2026-10-21), but its notes do not name it. From now on, the [release process](release.md#cut-a-release) requires a **Security** section that lists every fixed CVE in what the release ships. |
 
 ### Reporting
