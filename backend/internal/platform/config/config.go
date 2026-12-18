@@ -68,9 +68,19 @@ func loadDatabaseURL(c *Config, lookup envLookup) error {
 	if !ok || strings.TrimSpace(raw) == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	resolved, _, err := resolveDatabaseURL(raw, lookup, "DATABASE_URL", "TENDO_DATABASE_PASSWORD_FILE")
+	resolved, u, err := resolveDatabaseURL(raw, lookup, "DATABASE_URL", "TENDO_DATABASE_PASSWORD_FILE")
 	if err != nil {
 		return err
+	}
+	// With an administrator URL the app bootstraps the runtime role over this URL, so it needs
+	// a password from one source. Without one, the failure would only show later as a generic
+	// bootstrap error. Only the variable names are reported, never a value.
+	if adminURL, _ := lookup("TENDO_DATABASE_ADMIN_URL"); strings.TrimSpace(adminURL) != "" {
+		if _, hasPassword := u.User.Password(); !hasPassword {
+			if path, _ := lookup("TENDO_DATABASE_PASSWORD_FILE"); path == "" {
+				return errors.New("DATABASE_URL has no password: set TENDO_DATABASE_PASSWORD in .env or use secret-file mode (TENDO_SECRETS_DIR)")
+			}
+		}
 	}
 	c.DatabaseURL = resolved
 	return nil
@@ -129,6 +139,11 @@ func loadDatabaseAdminURL(c *Config, lookup envLookup) error {
 	resolved, admin, err := resolveDatabaseURL(raw, lookup, "TENDO_DATABASE_ADMIN_URL", "TENDO_DATABASE_ADMIN_PASSWORD_FILE")
 	if err != nil {
 		return err
+	}
+	if _, hasPassword := admin.User.Password(); !hasPassword {
+		if path, _ := lookup("TENDO_DATABASE_ADMIN_PASSWORD_FILE"); path == "" {
+			return errors.New("TENDO_DATABASE_ADMIN_URL has no password: set POSTGRES_PASSWORD in .env or use secret-file mode (TENDO_SECRETS_DIR)")
+		}
 	}
 	runtime, err := url.Parse(c.DatabaseURL)
 	if err != nil || runtime.User == nil {

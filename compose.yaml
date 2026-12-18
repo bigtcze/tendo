@@ -1,10 +1,3 @@
-# Required credentials: either the values in .env, or (deploy/compose.secrets.yaml, opt-in)
-# TENDO_SECRETS_DIR set to a directory of secret files. The requirement is enforced here once,
-# because interpolation errors are evaluated per file before overlays are merged.
-x-tendo-credentials:
-  postgres: ${TENDO_SECRETS_DIR:-${POSTGRES_PASSWORD:?Set hexadecimal POSTGRES_PASSWORD in .env}}
-  runtime: ${TENDO_SECRETS_DIR:-${TENDO_DATABASE_PASSWORD:?Set hexadecimal TENDO_DATABASE_PASSWORD in .env}}
-
 services:
   postgres:
     image: postgres:19.0-bookworm

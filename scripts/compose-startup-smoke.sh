@@ -337,6 +337,17 @@ printf 'Existing role membership refusal and recovery passed.\n'
 # validation rejects it, and without the admin URL the serving-role check refuses the superuser.
 expect_failure admin-same-user 'TENDO_DATABASE_ADMIN_URL must use a different user than DATABASE_URL' -e "DATABASE_URL=$admin_url"
 expect_failure admin-serving-role 'database serving role has elevated privileges or role memberships' -e "DATABASE_URL=$admin_url" -e TENDO_DATABASE_ADMIN_URL=
+
+# A missing TENDO_DATABASE_PASSWORD on the existing volume is refused by the app, naming the variable and never the value.
+# Compose interpolates DATABASE_URL from the calling environment, so the empty value is set for this one run only.
+saved_runtime_password=$TENDO_DATABASE_PASSWORD
+TENDO_DATABASE_PASSWORD=
+expect_failure missing-runtime-password 'DATABASE_URL has no password: set TENDO_DATABASE_PASSWORD'
+TENDO_DATABASE_PASSWORD=$saved_runtime_password
+if grep -Fq -- "$saved_runtime_password" "$temp_dir/failure-missing-runtime-password.log"; then
+  printf 'Runtime password appeared in the missing-password refusal log\n' >&2
+  exit 1
+fi
 [[ "$(psql_at "SELECT setup_required FROM installation_state")" == f ]] || { printf 'Failure cases lost database data\n' >&2; exit 1; }
 
 # Secret-file mode with a leftover inline value is refused, and the value never reaches the logs.

@@ -324,6 +324,9 @@ func TestLoadFromCredentialFiles(t *testing.T) {
 		wantRuntimePassword, wantAdminPassword, wantSetupToken string
 	}{
 		{name: "database password file", files: map[string]string{dbFile: "p@ss:w/rd%41\n"}, wantRuntimePassword: "p@ss:w/rd%41"},
+		{name: "passwordless runtime URL beside admin URL without password source", set: map[string]string{"DATABASE_URL": "postgres://tendo@db.internal:5432/tendo?sslmode=verify-full", "TENDO_DATABASE_ADMIN_URL": "postgres://tendo_admin:admin-secret@db.internal:5432/tendo?sslmode=verify-full"}, wantErr: "DATABASE_URL has no password: set TENDO_DATABASE_PASSWORD in .env or use secret-file mode (TENDO_SECRETS_DIR)"},
+		{name: "passwordless admin URL without password file", set: map[string]string{"TENDO_DATABASE_ADMIN_URL": adminBase}, wantErr: "TENDO_DATABASE_ADMIN_URL has no password: set POSTGRES_PASSWORD in .env or use secret-file mode (TENDO_SECRETS_DIR)"},
+		{name: "passwordless runtime URL with file and passwordless admin file", set: map[string]string{"DATABASE_URL": runtimeBase, "TENDO_DATABASE_ADMIN_URL": adminBase}, files: map[string]string{dbFile: "runtime-file-pw\n", adminFile: "admin-file-pw\n"}, wantRuntimePassword: "runtime-file-pw", wantAdminPassword: "admin-file-pw"},
 		{name: "database password file keeps carriage return", files: map[string]string{dbFile: "pass\r\n"}, wantRuntimePassword: "pass\r"},
 		{name: "database password file at size bound", files: map[string]string{dbFile: strings.Repeat("a", 4096)}, wantRuntimePassword: strings.Repeat("a", 4096)},
 		{name: "database password file over size bound", files: map[string]string{dbFile: strings.Repeat("file-secret", 410)}, wantErr: dbPwErr},
@@ -352,8 +355,26 @@ func TestLoadFromCredentialFiles(t *testing.T) {
 			for k, v := range tc.set {
 				values[k] = v
 			}
+			files, wantRuntimePassword := tc.files, tc.wantRuntimePassword
+			// An admin URL requires a runtime password source. Rows that exercise only the admin
+			// side get a runtime password file injected here; rows that set DATABASE_URL or a
+			// runtime password source themselves keep exactly their own inputs.
+			_, adminFromSet := tc.set["TENDO_DATABASE_ADMIN_URL"]
+			_, adminFromFile := tc.files[adminFile]
+			_, setsDatabaseURL := tc.set["DATABASE_URL"]
+			_, setsDatabaseFile := tc.set[dbFile]
+			_, fileDatabaseFile := tc.files[dbFile]
+			if (adminFromSet || adminFromFile) && !setsDatabaseURL && !setsDatabaseFile && !fileDatabaseFile {
+				files = map[string]string{dbFile: "injected-runtime-pw\n"}
+				for k, v := range tc.files {
+					files[k] = v
+				}
+				if wantRuntimePassword == "" {
+					wantRuntimePassword = "injected-runtime-pw"
+				}
+			}
 			dir := t.TempDir()
-			for k, content := range tc.files {
+			for k, content := range files {
 				path := filepath.Join(dir, strings.ToLower(k))
 				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 					t.Fatal(err)
@@ -379,8 +400,8 @@ func TestLoadFromCredentialFiles(t *testing.T) {
 			if err != nil {
 				t.Fatalf("pgx rejected the resolved DATABASE_URL: %v", err)
 			}
-			if runtime.ConnConfig.Password != tc.wantRuntimePassword || runtime.ConnConfig.TLSConfig == nil {
-				t.Fatalf("runtime password=%q tls=%v want password %q with sslmode preserved", runtime.ConnConfig.Password, runtime.ConnConfig.TLSConfig != nil, tc.wantRuntimePassword)
+			if runtime.ConnConfig.Password != wantRuntimePassword || runtime.ConnConfig.TLSConfig == nil {
+				t.Fatalf("runtime password=%q tls=%v want password %q with sslmode preserved", runtime.ConnConfig.Password, runtime.ConnConfig.TLSConfig != nil, wantRuntimePassword)
 			}
 			if cfg.DatabaseAdminURL != "" {
 				admin, err := pgxpool.ParseConfig(cfg.DatabaseAdminURL)

@@ -11,13 +11,19 @@ The deployment has exactly two services, `postgres` and `app`; there is no `migr
 
 ## Compose cannot start Tendo
 
-- **An error asks you to set `POSTGRES_PASSWORD`, `TENDO_DATABASE_PASSWORD`, or `TENDO_PUBLIC_URL`:** check that `.env` exists next to `compose.yaml` and that the named value is not empty, or, in secret-file mode, that `TENDO_SECRETS_DIR` is set and its files exist. On an existing installation, restore the original database passwords instead of generating new ones; to change a password on purpose, follow [rotate database passwords](configuration.md#rotate-database-passwords).
+- **An error asks you to set `TENDO_PUBLIC_URL`:** check that `.env` exists next to `compose.yaml` and that the value is not empty.
+- **`POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` is missing:** Compose no longer stops on these, so the failure comes from the containers. The symptoms, checks and fixes are listed in the entries below. On an existing installation, restore the original database passwords instead of generating new ones; to change a password on purpose, follow [rotate database passwords](configuration.md#rotate-database-passwords).
 - **The port is already allocated:** choose a free `TENDO_HOST_PORT` in `.env`. If you use the local `http://localhost:…` address, change the port in `TENDO_PUBLIC_URL` too. Then run `docker compose up -d --wait`.
 - **PostgreSQL is unhealthy or exits:** read `docker compose logs --tail 50 postgres`. Keep the data volume while you investigate; never use `docker compose down --volumes` as a repair step.
 - **`TENDO_SECRETS_DIR` is set but the secret-file overlay is not used:**
   - Symptom: on an existing installation the app exits and `docker compose logs --tail 20 app` shows `TENDO_DATABASE_PASSWORD_FILE must be readable, nonempty and at most 4096 bytes`. On a new installation `postgres` keeps restarting with `Database is uninitialized and superuser password is not specified`, and the app never starts because it waits for PostgreSQL to become healthy.
   - Check: `COMPOSE_FILE` in `.env` must be `compose.yaml:compose.secrets.yaml`. Without it, nothing is mounted at `/run/secrets`.
   - Fix: remove `TENDO_SECRETS_DIR` from `.env` to return to inline mode and set the passwords there, or add `compose.secrets.yaml` to `COMPOSE_FILE`. Then run `docker compose up -d --wait`. Keep the data volume.
+- **A password is missing from `.env` (inline mode), and the containers fail instead of Compose:**
+  - Symptom, new volume: `docker compose logs --tail 20 postgres` shows `Database is uninitialized and superuser password is not specified`. `app` stays `created`, because it waits for PostgreSQL to become healthy. This means `POSTGRES_PASSWORD` is empty.
+  - Symptom, existing volume: `docker compose logs --tail 20 app` shows `ERROR runtime failed error="DATABASE_URL has no password: set TENDO_DATABASE_PASSWORD in .env or use secret-file mode (TENDO_SECRETS_DIR)"`, or the same text for `TENDO_DATABASE_ADMIN_URL` and `POSTGRES_PASSWORD`. The message names the variable, never its value.
+  - Check: open `.env` and confirm the named variable has a value (`grep -c '^POSTGRES_PASSWORD=.\+' .env`, and the same for `TENDO_DATABASE_PASSWORD`, should print `1`). Do not print the values in a shared terminal.
+  - Fix: set the missing value to the password the volume was created with, then run `docker compose up -d --wait`. Do not generate a new one on an existing installation. If the password is lost, follow [rotate database passwords](configuration.md#rotate-database-passwords) after the stack is running with a value you set.
 
 ## PostgreSQL refuses to start after the update
 
