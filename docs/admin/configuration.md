@@ -48,7 +48,7 @@ The output is 44-character standard base64 ending in `=`. Set it as the existing
 | `TENDO_OIDC_CLIENT_SECRET` | Required when OIDC enabled unless file is configured | Confidential secret; protect `.env` and never log or commit it. |
 | `TENDO_OIDC_CLIENT_SECRET_FILE` | Optional alternative to client secret | Secret-file path, normally supplied through a user Compose override mounting a read-only secret; also set `TENDO_OIDC_CLIENT_SECRET` empty when using the override. |
 | `TENDO_OIDC_DISPLAY_NAME` | `OpenID Connect` | Optional printable status label; max 80 bytes. |
-| `TENDO_TOKEN_DIGEST` | Empty; `sha256` | Digest algorithm for stored application tokens: empty or `sha256`, or `sha3-256`. Any other value stops startup without echoing it. Changing it invalidates existing tokens; see [Switch the token digest algorithm](#switch-the-token-digest-algorithm). |
+| `TENDO_TOKEN_DIGEST` | Empty; `sha256` | Digest algorithm for stored application tokens: empty or `sha256`, or `sha3-256`. Any other value stops startup without echoing it. While it is changed, tokens stored under the other algorithm do not work; see [Switch the token digest algorithm](#switch-the-token-digest-algorithm). |
 | `TENDO_MCP_ENABLED` | `false`; MCP off | Exactly `true` or `false`; empty means `false`, any other value stops startup. `true` serves the MCP endpoint `/mcp` and its OAuth routes, and requires an HTTPS `TENDO_PUBLIC_URL` or a loopback HTTP origin. See [AI apps (MCP)](#ai-apps-mcp) below. Setting it back to `false` hides the MCP endpoint and its OAuth and consent routes at once (404) without deleting grants; unexpired grants work again if it is re-enabled. Users can still see and disconnect their apps under **Connected apps** in **Account settings** while it is `false`. |
 | `DATABASE_URL` | Compose constructs it | Restricted runtime connection as role `tendo`; used for normal requests. Compose uses `sslmode=disable` on its private bridge. |
 | `TENDO_DATABASE_ADMIN_URL` | Compose constructs it from `POSTGRES_PASSWORD`; not an `.env` setting | Privileged connection used only during startup to create or validate the restricted role and apply migrations. Compose sets it automatically; do not add it to `.env`. It must name the same host, port and database as `DATABASE_URL` with a different user, so an override pointing Tendo at another PostgreSQL server must change both URLs. The app closes this connection before serving; in inline `.env` mode the password stays in the container environment for its lifetime, and in secret-file mode it stays in the mounted admin password file (see the security note below). |
@@ -195,7 +195,7 @@ On startup the app connects once with the PostgreSQL administrator password in `
 
 Tendo stores only a digest of each application token: sign-in sessions, invitations, password-reset links, OIDC sign-in state, MCP codes, tokens and consent requests. `TENDO_TOKEN_DIGEST` chooses the algorithm: `sha256` (the default, used when the setting is unset or empty) or `sha3-256` (SHA3-256 from FIPS 202). No other value is accepted; an unknown value stops startup without printing it. The setting does not change passwords (Argon2id), PKCE (S256), the PostgreSQL role's SCRAM verifier, or identity-provider signature algorithms.
 
-The switch is fail closed. A token stored under one algorithm is not accepted under the other, so no old digest keeps working after a switch. Nothing is deleted, no schema changes, and nothing runs automatically.
+While the setting is in effect, a token stored under the other algorithm is not accepted. Nothing is deleted, no schema changes, and nothing runs automatically. The rows written under the old algorithm are not removed, though. They stay until they expire, and they become usable again if you switch back or roll back before then.
 
 To switch to `sha3-256`:
 
@@ -205,11 +205,12 @@ To switch to `sha3-256`:
 
 Consequences:
 
-- Every signed-in session ends. Each person signs in again with their password or OIDC, and their next sign-in stores a SHA3-256 digest.
-- Pending invitations and password-reset links stop working. Create new ones after the switch.
+- Sign-in sessions made before the switch stop working. Each person signs in again, and the next sign-in stores a SHA3-256 digest. Old session rows expire within 30 days of sign-in.
+- Pending invitations and password-reset links made before the switch stop working, but they still appear as pending. Revoke them by hand and create new ones.
 - OIDC sign-ins that were in progress when the switch happened must be started again.
-- MCP apps must reconnect: their authorizations and refresh tokens stop working, and each app asks the person to approve it again.
+- MCP apps authorized before the switch stop working, but their grants still appear under **Connected apps**. Ask each person to disconnect the old apps and reconnect them.
+- A password change or an admin password reset ends all of that person's sessions and MCP grants, whatever the algorithm.
 
-To switch back to `sha256`, unset `TENDO_TOKEN_DIGEST` or set it to `sha256`, recreate the app container, and expect the same consequences.
+To switch back to `sha256`, unset `TENDO_TOKEN_DIGEST` or set it to `sha256`, and recreate the app container. The SHA-256 rows that have not expired work again, and the SHA3-256 rows stop working. Either wait 90 days, the longest MCP grant lifetime, so that no old credential can revive, or accept that the earlier credentials come back.
 
-**Downgrade warning.** An older Tendo release ignores `TENDO_TOKEN_DIGEST` and always uses SHA-256. If you roll back to an older release while the setting is `sha3-256`, every session and token issued under SHA3-256 stops working, and people must sign in again. Roll back only if you accept that. The setting cannot protect that rollback, so keep a backup from before the switch if you may need to return to it.
+**Downgrade warning.** An older Tendo release ignores `TENDO_TOKEN_DIGEST` and always uses SHA-256. If you roll back to such a release while the setting is `sha3-256`, the SHA3-256 credentials stop working and the SHA-256 credentials that have not expired work again. Roll back only if you accept that. Keep a backup from before the switch if you may need to return to it.

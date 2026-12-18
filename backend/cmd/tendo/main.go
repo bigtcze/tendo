@@ -98,6 +98,12 @@ func migrate() error {
 	return database.Migrate(ctx, pool)
 }
 
+// principalID reads the authenticated user id from the request context.
+func principalID(ctx context.Context) (string, bool) {
+	principal, ok := identityhttp.PrincipalFromContext(ctx)
+	return principal.UserID, ok
+}
+
 // registerAPI composes every /api/v1 route with its authentication middleware.
 // It performs no database I/O, so tests can verify the composed security
 // boundary against the OpenAPI contract without PostgreSQL.
@@ -120,6 +126,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return err
 	}
 	sessions.SetPasswordVerifier(passwordGate.VerifyPassword)
+	sessions.SetTokenDigest(cfg.TokenDigest)
 	sessionHandler := identityhttp.NewSession(sessions, cfg.PublicURL)
 	sessionHandler.Register(routes)
 	oidcService, err := newOIDCService(cfg, identityRepository, sessions, time.Now)
@@ -127,10 +134,6 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return err
 	}
 	newOIDCHandler(oidcService, sessionHandler, cfg.PublicURL).Register(routes)
-	principalID := func(ctx context.Context) (string, bool) {
-		principal, ok := identityhttp.PrincipalFromContext(ctx)
-		return principal.UserID, ok
-	}
 	householdService := household.NewService(householdpostgres.NewRepository(pool))
 	lifecycleService := household.NewLifecycleService(householdpostgres.NewHouseholdLifecycleRepository(pool), time.Now)
 	householdhttp.New(householdService, lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
@@ -151,12 +154,14 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return err
 	}
 	invitationService.SetPasswordHasher(passwordGate.HashPassword)
+	invitationService.SetTokenDigest(cfg.TokenDigest)
 	identityhttp.NewInvitations(invitationService, sessionHandler.RequireSession, principalID).Register(routes)
 	passwordResetService, err := identityapp.NewPasswordResetService(passwordResetRepository, time.Now)
 	if err != nil {
 		return err
 	}
 	passwordResetService.SetPasswordHasher(passwordGate.HashPassword)
+	passwordResetService.SetTokenDigest(cfg.TokenDigest)
 	identityhttp.NewPasswordReset(passwordResetService, sessionHandler.RequireSession, principalID).Register(routes)
 	passwordChangeService, err := identityapp.NewPasswordChangeService(identitypostgres.NewPasswordChangeRepository(pool), time.Now)
 	if err != nil {
@@ -164,7 +169,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	}
 	passwordChangeService.SetPasswordHasher(passwordGate.HashPassword)
 	passwordChangeService.SetPasswordVerifier(passwordGate.VerifyPassword)
-	tokenDigestServices{sessions: sessions, invitations: invitationService, passwordReset: passwordResetService, passwordChg: passwordChangeService}.apply(cfg.TokenDigest)
+	passwordChangeService.SetTokenDigest(cfg.TokenDigest)
 	identityhttp.NewPasswordChange(passwordChangeService, sessionHandler).Register(routes)
 	// Subjects authorize through household membership, never through cross-module SQL.
 	subjectService := subjectapp.NewService(subjectpostgres.NewRepository(pool), subjectMembership(householdService.Get), subjectMembers(membershipService.GetMembership))
@@ -189,23 +194,6 @@ type compositionOverrides struct {
 	// installationSwitch, when set, answers the MCP installation switch in place
 	// of the database read.
 	installationSwitch identityapp.MCPInstallationStore
-}
-
-// tokenDigestServices is the set of credential-digesting services that must
-// share TENDO_TOKEN_DIGEST. Setting them in one place keeps the switch whole:
-// a service left on SHA-256 would keep storing digests the others cannot find.
-type tokenDigestServices struct {
-	sessions      *identityapp.SessionService
-	invitations   *identityapp.InvitationService
-	passwordReset *identityapp.PasswordResetService
-	passwordChg   *identityapp.PasswordChangeService
-}
-
-func (s tokenDigestServices) apply(digest security.TokenDigest) {
-	s.sessions.SetTokenDigest(digest)
-	s.invitations.SetTokenDigest(digest)
-	s.passwordReset.SetTokenDigest(digest)
-	s.passwordChg.SetTokenDigest(digest)
 }
 
 // registerMCP mounts the MCP OAuth endpoints and the Streamable HTTP endpoint.

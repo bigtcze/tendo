@@ -30,15 +30,16 @@ point of a switch.
   application token. Each credential service receives it from the composition
   root, so the flows cannot disagree. A token minted under one algorithm is
   looked up only under that algorithm.
-- **Fail closed, no dual acceptance.** A switch refuses old digests. It deletes
-  no data and changes no schema. Operators re-issue pending invitations and
-  reset links and sign in again; the documented consequences are in
+- **Fail closed, no dual acceptance.** While a switch is in effect it refuses
+  old digests. It deletes no data and changes no schema, so old-algorithm rows
+  stay until they expire and become usable again if the installation switches
+  back before then. The operator steps are in
   [configuration](../admin/configuration.md#switch-the-token-digest-algorithm).
 - **Symmetric.** Switching back to `sha256` refuses `sha3-256` digests in the
-  same way.
+  same way, and revives the old rows that have not yet expired.
 - **Older releases ignore the setting.** A rollback always uses SHA-256, so it
-  invalidates tokens issued under SHA3-256. This is documented as a consequence,
-  not hidden.
+  invalidates tokens issued under SHA3-256 and revives SHA-256 rows that have
+  not yet expired. This is documented as a consequence, not hidden.
 - **Out of scope.** Protocol-defined algorithms are not configurable: PKCE S256,
   SCRAM-SHA-256 for the database role, Argon2id password hashing, and OIDC
   signature algorithms. Non-secret fingerprints, ETags, idempotency and cursor
@@ -46,9 +47,13 @@ point of a switch.
 
 ## Consequences
 
-- Operators can respond to a broken digest without a code change, at the cost of
-  a forced sign-in for every person and a reissue of pending invitations and
-  reset links.
+- Operators can respond to a broken digest without a code change. Each person
+  signs in again, and pending invitations and reset links are revoked by hand.
+  Old-algorithm rows remain listed where the UI lists them by identifier (for
+  example pending invitations and connected apps) but do not work.
+- Purging old-algorithm rows on a switch would need a persisted algorithm marker
+  or an operator command. Neither is part of this change, so rows wait for
+  expiry.
 - The digest choice is part of the deployment's configuration. It is documented
   as a fail-closed setting and is covered by an end-to-end test against
   PostgreSQL that switches the same database in both directions.

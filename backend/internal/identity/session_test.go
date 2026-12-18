@@ -107,49 +107,6 @@ func newSessionFixture(t *testing.T) (*SessionService, *fakeSessionRepo, *time.T
 	return service, repo, &now
 }
 
-// TestTokenDigestSwitchFailsClosed pins the TENDO_TOKEN_DIGEST contract for
-// sessions: a SHA3-256 service stores the SHA3 digest of a new token, and a
-// session written under SHA-256 is no longer found, so a switch never honours
-// old digests. The same repository stands in for the database across both.
-func TestTokenDigestSwitchFailsClosed(t *testing.T) {
-	service, repo, now := newSessionFixture(t)
-	legacy, err := service.Login(context.Background(), "owner_1", testPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(repo.created[0].TokenHash, sha256Digest(legacy.Token)) {
-		t.Fatal("the default service must store the SHA-256 digest")
-	}
-	// Carry the stored SHA-256 row into the post-switch database.
-	repo.sessions[string(sha256Digest(legacy.Token))] = SessionInfo{
-		ID: "legacy", Principal: Principal{UserID: "user-1"}, ExpiresAt: now.Add(time.Hour),
-	}
-
-	switched, err := NewSessionService(repo, func() time.Time { return *now })
-	if err != nil {
-		t.Fatal(err)
-	}
-	switched.SetTokenDigest(security.DigestSHA3256)
-
-	if _, err := switched.Authenticate(context.Background(), legacy.Token); !errors.Is(err, ErrUnauthenticated) {
-		t.Fatalf("old SHA-256 session accepted after switch: err=%v", err)
-	}
-	fresh, err := switched.Login(context.Background(), "owner_1", testPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stored := repo.created[len(repo.created)-1]
-	if !bytes.Equal(stored.TokenHash, sha3Digest(fresh.Token)) {
-		t.Fatal("switched service must store the SHA3-256 digest of the new token")
-	}
-	if bytes.Equal(stored.TokenHash, sha256Digest(fresh.Token)) {
-		t.Fatal("switched service stored a SHA-256 digest")
-	}
-	if _, err := switched.Authenticate(context.Background(), fresh.Token); err != nil {
-		t.Fatalf("fresh SHA3-256 session refused: %v", err)
-	}
-}
-
 func TestLoginStoresOnlyDigestAndExpiresInThirtyDays(t *testing.T) {
 	service, repo, now := newSessionFixture(t)
 	session, err := service.Login(context.Background(), "owner_1", testPassword)

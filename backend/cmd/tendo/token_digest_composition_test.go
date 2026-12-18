@@ -24,8 +24,10 @@ import (
 // TENDO_TOKEN_DIGEST=sha3-256. The production composition is built twice from
 // config.Config, so the test proves the setting reaches the session service.
 // Pass criteria: a session issued before the switch is refused after it; a fresh
-// login stores the SHA3-256 digest of its token and no SHA-256 row; and a
-// downgrade back to SHA-256 refuses the SHA3-256 session (the symmetric case).
+// login stores the SHA3-256 digest of its token and no SHA-256 row; a password
+// change under SHA3-256 succeeds, so the password service shares the session
+// digest; and a downgrade back to SHA-256 refuses the SHA3-256 session (the
+// symmetric case).
 func TestTokenDigestSwitchAgainstPostgres(t *testing.T) {
 	appURL, adminURL := os.Getenv("TEST_DATABASE_URL"), os.Getenv("TEST_DATABASE_ADMIN_URL")
 	if appURL == "" && adminURL == "" {
@@ -95,10 +97,43 @@ func TestTokenDigestSwitchAgainstPostgres(t *testing.T) {
 		t.Fatal("fresh login did not store the SHA3-256 digest of its token")
 	}
 
+	// The password-change service shares the session digest: under SHA3-256 a
+	// change made with the fresh session succeeds and returns a SHA3 session.
+	changed := digestChangePassword(t, sha3App, fresh)
+	if status := sessionStatus(sha3App, changed); status != http.StatusOK {
+		t.Fatalf("SHA3-256 session after password change: status %d", status)
+	}
+
 	// Symmetric case: switching back to the default refuses the SHA3 session.
-	if status := sessionStatus(sha256App, fresh); status != http.StatusUnauthorized {
+	if status := sessionStatus(sha256App, changed); status != http.StatusUnauthorized {
 		t.Fatalf("SHA3-256 session after switching back to sha256: status %d, want 401", status)
 	}
+}
+
+// digestChangePassword changes the password through the public route with the
+// cookie token and returns the replacement session token.
+func digestChangePassword(t *testing.T, app http.Handler, token string) string {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"currentPassword": "correct horse battery", "newPassword": "battery staple correct"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, foreignPublicURL+"/api/v1/auth/password", strings.NewReader(string(body)))
+	req.Header.Set("Origin", foreignPublicURL)
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: "tendo_session", Value: token})
+	w := httptest.NewRecorder()
+	app.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("password change status %d body=%s", w.Code, w.Body)
+	}
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "tendo_session" {
+			return c.Value
+		}
+	}
+	t.Fatal("password change response carries no tendo_session cookie")
+	return ""
 }
 
 // newDigestApp builds the production composition on the real pool. The

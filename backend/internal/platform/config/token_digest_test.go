@@ -23,6 +23,10 @@ func TestLoadFromTokenDigest(t *testing.T) {
 		{name: "uppercase refused", set: map[string]string{"TENDO_TOKEN_DIGEST": "SHA3-256"}, wantErr: "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
 		{name: "whitespace refused", set: map[string]string{"TENDO_TOKEN_DIGEST": " sha256"}, wantErr: "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
 		{name: "unknown refused", set: map[string]string{"TENDO_TOKEN_DIGEST": "md5"}, wantErr: "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
+		{name: "uppercase sha256 refused", set: map[string]string{"TENDO_TOKEN_DIGEST": "SHA256"}, wantErr: "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
+		{name: "underscore sha3 refused", set: map[string]string{"TENDO_TOKEN_DIGEST": "sha3_256"}, wantErr: "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
+		{name: "hyphenated sha-256 refused", set: map[string]string{"TENDO_TOKEN_DIGEST": "sha-256"}, wantErr: "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
+		{name: "trailing space refused", set: map[string]string{"TENDO_TOKEN_DIGEST": "sha256 "}, wantErr: "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := LoadFrom(lookupFrom(merge(base, tc.set)))

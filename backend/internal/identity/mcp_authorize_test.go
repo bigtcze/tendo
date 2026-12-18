@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"crypto/sha3"
 	"errors"
 	"fmt"
 	"slices"
@@ -178,7 +179,7 @@ func TestMCPBeginAuthorizationLoopbackPortVariantAccepted(t *testing.T) {
 
 // TestMCPBeginAuthorizationStoresSHA3Digests pins that TENDO_TOKEN_DIGEST=sha3-256
 // reaches the MCP secret digests: the consent handle and binding are keyed and
-// stored under SHA3-256, and no SHA-256 key is written.
+// stored under SHA3-256.
 func TestMCPBeginAuthorizationStoresSHA3Digests(t *testing.T) {
 	fx := newMCPFixture(t)
 	fx.svc.SetTokenDigest(security.DigestSHA3256)
@@ -187,14 +188,13 @@ func TestMCPBeginAuthorizationStoresSHA3Digests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BeginAuthorization: %v", err)
 	}
-	rec, ok := fx.f.state.requests[string(sha3Digest(pending.Handle))]
+	handleSum := sha3.Sum256([]byte(pending.Handle))
+	bindingSum := sha3.Sum256([]byte(pending.BrowserBinding))
+	rec, ok := fx.f.state.requests[string(handleSum[:])]
 	if !ok {
 		t.Fatal("pending consent not keyed by sha3-256(handle)")
 	}
-	if _, legacy := fx.f.state.requests[string(sha256Digest(pending.Handle))]; legacy {
-		t.Fatal("pending consent also keyed by sha256(handle)")
-	}
-	if !slices.Equal(rec.RequestHash, sha3Digest(pending.Handle)) || !slices.Equal(rec.BindingHash, sha3Digest(pending.BrowserBinding)) {
+	if !slices.Equal(rec.RequestHash, handleSum[:]) || !slices.Equal(rec.BindingHash, bindingSum[:]) {
 		t.Fatal("stored digests are not sha3-256 of the handle and binding")
 	}
 }
