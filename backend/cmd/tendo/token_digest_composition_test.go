@@ -96,6 +96,11 @@ func TestTokenDigestSwitchAgainstPostgres(t *testing.T) {
 	if !sawSHA3 {
 		t.Fatal("fresh login did not store the SHA3-256 digest of its token")
 	}
+	for _, row := range rows {
+		if bytes.Equal(row, sha256Of(fresh)) {
+			t.Fatal("fresh login stored a SHA-256 digest of its token")
+		}
+	}
 
 	// The password-change service shares the session digest: under SHA3-256 a
 	// change made with the fresh session succeeds and returns a SHA3 session.

@@ -195,7 +195,7 @@ On startup the app connects once with the PostgreSQL administrator password in `
 
 Tendo stores only a digest of each application token: sign-in sessions, invitations, password-reset links, OIDC sign-in state, MCP codes, tokens and consent requests. `TENDO_TOKEN_DIGEST` chooses the algorithm: `sha256` (the default, used when the setting is unset or empty) or `sha3-256` (SHA3-256 from FIPS 202). No other value is accepted; an unknown value stops startup without printing it. The setting does not change passwords (Argon2id), PKCE (S256), the PostgreSQL role's SCRAM verifier, or identity-provider signature algorithms.
 
-While the setting is in effect, a token stored under the other algorithm is not accepted. Nothing is deleted, no schema changes, and nothing runs automatically. The rows written under the old algorithm are not removed, though. They stay until they expire, and they become usable again if you switch back or roll back before then.
+While the setting is in effect, a token stored under the other algorithm is not accepted. Nothing is deleted, no schema changes, and nothing runs automatically. Old-algorithm rows are not removed by the switch itself. They stay until they expire or are removed by one of the actions below, and they become usable again if you switch back or roll back while they still exist.
 
 To switch to `sha3-256`:
 
@@ -205,12 +205,13 @@ To switch to `sha3-256`:
 
 Consequences:
 
-- Sign-in sessions made before the switch stop working. Each person signs in again, and the next sign-in stores a SHA3-256 digest. Old session rows expire within 30 days of sign-in.
-- Pending invitations and password-reset links made before the switch stop working, but they still appear as pending. Revoke them by hand and create new ones.
+- Sign-in sessions made before the switch stop working. Each person signs in again, and the next sign-in stores a SHA3-256 digest. A session row lasts at most 30 days from sign-in.
+- Pending invitations made before the switch stop working, but they still appear as pending. Select **Revoke** on each one in the **Invitations** list, and create new ones. A new password-reset link revokes the outstanding one, so reset links need no manual step.
 - OIDC sign-ins that were in progress when the switch happened must be started again.
 - MCP apps authorized before the switch stop working, but their grants still appear under **Connected apps**. Ask each person to disconnect the old apps and reconnect them.
-- A password change or an admin password reset ends all of that person's sessions and MCP grants, whatever the algorithm.
+- A password change or an admin password reset ends all of that person's sessions and MCP grants, whatever the algorithm. Disconnecting an app under **Connected apps** removes that app's old rows.
+- Signing out with an old cookie, and revoking an old MCP token through RFC 7009, do not remove the old row while the new algorithm is active. Those rows stay until expiry or one of the removals above.
 
-To switch back to `sha256`, unset `TENDO_TOKEN_DIGEST` or set it to `sha256`, and recreate the app container. The SHA-256 rows that have not expired work again, and the SHA3-256 rows stop working. Either wait 90 days, the longest MCP grant lifetime, so that no old credential can revive, or accept that the earlier credentials come back.
+To switch back to `sha256`, unset `TENDO_TOKEN_DIGEST` or set it to `sha256`, and recreate the app container. Old SHA-256 rows that still exist work again, and SHA3-256 rows stop working. To avoid reviving any SHA-256 row, wait 90 days after you switch to `sha3-256`: that is the longest MCP grant lifetime, and no row written before the switch can outlive it. Otherwise, accept that the earlier credentials return.
 
-**Downgrade warning.** An older Tendo release ignores `TENDO_TOKEN_DIGEST` and always uses SHA-256. If you roll back to such a release while the setting is `sha3-256`, the SHA3-256 credentials stop working and the SHA-256 credentials that have not expired work again. Roll back only if you accept that. Keep a backup from before the switch if you may need to return to it.
+**Downgrade warning.** An older Tendo release ignores `TENDO_TOKEN_DIGEST` and always uses SHA-256. If you roll back to such a release while the setting is `sha3-256`, the SHA3-256 credentials stop working and the SHA-256 rows that still exist work again. Roll back only if you accept that. Keep a backup from before the switch if you may need to return to it.
