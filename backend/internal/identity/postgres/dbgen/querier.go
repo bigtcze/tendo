@@ -34,8 +34,8 @@ type Querier interface {
 	CreateMCPAccessToken(ctx context.Context, arg CreateMCPAccessTokenParams) error
 	CreateMCPAuthorizationCode(ctx context.Context, arg CreateMCPAuthorizationCodeParams) error
 	// MCP authorization code flow, slice A3a (ADR 0023). Pending consents are keyed
-	// by the SHA-256 digests of the handle and of the browser binding; a consent is
-	// single use and never visible past expires_at. The lock order is the one in
+	// by the digests (TENDO_TOKEN_DIGEST) of the handle and of the browser binding;
+	// a consent is single use and never visible past expires_at. The lock order is the one in
 	// mcp_grants.sql: the client is held FOR KEY SHARE before a consent row, and a
 	// consent row is held before the code it issues.
 	// An empty state is stored as NULL: the CHECK refuses a zero-length state.

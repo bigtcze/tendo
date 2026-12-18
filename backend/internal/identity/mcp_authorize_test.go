@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/bigtcze/tendo/backend/internal/platform/security"
 )
 
 const mcpTestLoopbackRedirect = "http://127.0.0.1:8787/callback"
@@ -171,6 +173,29 @@ func TestMCPBeginAuthorizationLoopbackPortVariantAccepted(t *testing.T) {
 	rec := fx.f.state.requests[string(mcpDigest(pending.Handle))]
 	if rec.RedirectURI != "http://127.0.0.1:54123/callback" {
 		t.Fatalf("stored redirect %q, want the requested string verbatim", rec.RedirectURI)
+	}
+}
+
+// TestMCPBeginAuthorizationStoresSHA3Digests pins that TENDO_TOKEN_DIGEST=sha3-256
+// reaches the MCP secret digests: the consent handle and binding are keyed and
+// stored under SHA3-256, and no SHA-256 key is written.
+func TestMCPBeginAuthorizationStoresSHA3Digests(t *testing.T) {
+	fx := newMCPFixture(t)
+	fx.svc.SetTokenDigest(security.DigestSHA3256)
+	fx.f.now = mcpTestStart
+	pending, err := fx.svc.BeginAuthorization(context.Background(), mcpValidParams())
+	if err != nil {
+		t.Fatalf("BeginAuthorization: %v", err)
+	}
+	rec, ok := fx.f.state.requests[string(sha3Digest(pending.Handle))]
+	if !ok {
+		t.Fatal("pending consent not keyed by sha3-256(handle)")
+	}
+	if _, legacy := fx.f.state.requests[string(sha256Digest(pending.Handle))]; legacy {
+		t.Fatal("pending consent also keyed by sha256(handle)")
+	}
+	if !slices.Equal(rec.RequestHash, sha3Digest(pending.Handle)) || !slices.Equal(rec.BindingHash, sha3Digest(pending.BrowserBinding)) {
+		t.Fatal("stored digests are not sha3-256 of the handle and binding")
 	}
 }
 

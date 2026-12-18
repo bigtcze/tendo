@@ -15,7 +15,7 @@ func (s *InvitationService) AcceptInvitationNewAccount(ctx context.Context, toke
 	if !validInvitationToken(token) {
 		return InvitationUser{}, ErrInvalidInvitation
 	}
-	digest := digestInvitationToken(token)
+	digest := s.digestInvitationToken(token)
 	now := invitationNow(s.clock)
 	inv, e := s.repository.FindInvitation(ctx, digest)
 	if errors.Is(e, ErrNotFound) {
@@ -78,7 +78,7 @@ func (s *InvitationService) AcceptInvitationExistingAccount(ctx context.Context,
 	if !ids.IsCanonicalUUID(userID) || !validInvitationToken(token) {
 		return InvitationUser{}, ErrInvalidInvitation
 	}
-	digest := digestInvitationToken(token)
+	digest := s.digestInvitationToken(token)
 	now := invitationNow(s.clock)
 	var result InvitationUser
 	e := s.repository.WithInvitationTransaction(ctx, func(tx InvitationTransaction) error {

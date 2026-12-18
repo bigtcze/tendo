@@ -41,6 +41,7 @@ services:
       TENDO_OIDC_CLIENT_SECRET_FILE: ${TENDO_OIDC_CLIENT_SECRET_FILE:-}
       TENDO_OIDC_DISPLAY_NAME: ${TENDO_OIDC_DISPLAY_NAME:-}
       TENDO_MCP_ENABLED: ${TENDO_MCP_ENABLED:-false}
+      TENDO_TOKEN_DIGEST: ${TENDO_TOKEN_DIGEST:-}
     ports:
       # Local-only by default. TENDO_HOST_IP=0.0.0.0 (or one interface address) is an
       # explicit opt-in to publish the app's plain-HTTP port to the network.

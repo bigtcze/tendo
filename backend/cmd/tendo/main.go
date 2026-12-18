@@ -164,6 +164,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	}
 	passwordChangeService.SetPasswordHasher(passwordGate.HashPassword)
 	passwordChangeService.SetPasswordVerifier(passwordGate.VerifyPassword)
+	tokenDigestServices{sessions: sessions, invitations: invitationService, passwordReset: passwordResetService, passwordChg: passwordChangeService}.apply(cfg.TokenDigest)
 	identityhttp.NewPasswordChange(passwordChangeService, sessionHandler).Register(routes)
 	// Subjects authorize through household membership, never through cross-module SQL.
 	subjectService := subjectapp.NewService(subjectpostgres.NewRepository(pool), subjectMembership(householdService.Get), subjectMembers(membershipService.GetMembership))
@@ -188,6 +189,23 @@ type compositionOverrides struct {
 	// installationSwitch, when set, answers the MCP installation switch in place
 	// of the database read.
 	installationSwitch identityapp.MCPInstallationStore
+}
+
+// tokenDigestServices is the set of credential-digesting services that must
+// share TENDO_TOKEN_DIGEST. Setting them in one place keeps the switch whole:
+// a service left on SHA-256 would keep storing digests the others cannot find.
+type tokenDigestServices struct {
+	sessions      *identityapp.SessionService
+	invitations   *identityapp.InvitationService
+	passwordReset *identityapp.PasswordResetService
+	passwordChg   *identityapp.PasswordChangeService
+}
+
+func (s tokenDigestServices) apply(digest security.TokenDigest) {
+	s.sessions.SetTokenDigest(digest)
+	s.invitations.SetTokenDigest(digest)
+	s.passwordReset.SetTokenDigest(digest)
+	s.passwordChg.SetTokenDigest(digest)
 }
 
 // registerMCP mounts the MCP OAuth endpoints and the Streamable HTTP endpoint.
@@ -245,12 +263,17 @@ type mcpSubjects interface {
 // newMCPService builds the installation's MCP service. The TENDO_MCP_ENABLED
 // kill switch decides whether issuance and verification are on.
 func newMCPService(cfg config.Config, pool *pgxpool.Pool, overrides compositionOverrides) (*identityapp.MCPService, error) {
-	return identityapp.NewMCPService(identitypostgres.NewMCPRepository(pool), identityapp.MCPOptions{
+	service, err := identityapp.NewMCPService(identitypostgres.NewMCPRepository(pool), identityapp.MCPOptions{
 		Enabled:            cfg.MCPEnabled,
 		Resource:           cfg.PublicURL + "/mcp",
 		DBTimeout:          cfg.DBTimeout,
 		InstallationSwitch: overrides.installationSwitch,
 	}, time.Now)
+	if err != nil {
+		return nil, err
+	}
+	service.SetTokenDigest(cfg.TokenDigest)
+	return service, nil
 }
 
 // newOIDCHandler keeps disabled OIDC as an untyped nil service; passing a nil
@@ -268,7 +291,12 @@ func newOIDCService(cfg config.Config, repo identityapp.OIDCRepository, sessions
 	}
 	publicOrigin, _ := httporigin.Parse(cfg.PublicURL, true)
 	provider := oidcprovider.New(cfg.OIDCIssuer, cfg.OIDCClientID, cfg.OIDCClientSecret, nil, clock, publicOrigin.Scheme == "http")
-	return identityapp.NewOIDCService(repo, provider, cfg.OIDCIssuer, cfg.OIDCClientID, cfg.OIDCDisplayName, cfg.PublicURL, clock, nil, sessions.VerifyCurrentPassword)
+	service, err := identityapp.NewOIDCService(repo, provider, cfg.OIDCIssuer, cfg.OIDCClientID, cfg.OIDCDisplayName, cfg.PublicURL, clock, nil, sessions.VerifyCurrentPassword)
+	if err != nil {
+		return nil, err
+	}
+	service.SetTokenDigest(cfg.TokenDigest)
+	return service, nil
 }
 
 func newRuntimeServer(addr string, handler http.Handler, serviceTimeout time.Duration) *http.Server {

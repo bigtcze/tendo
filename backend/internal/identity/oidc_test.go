@@ -220,7 +220,7 @@ func (f *oidcFixture) startWithPrevious(purpose OIDCPurpose, user, sessionID, to
 		pr = Principal{UserID: user}
 		si = SessionInfo{ID: sessionID, Principal: Principal{UserID: user}, ExpiresAt: f.clock.Add(time.Hour)}
 		if token != "" {
-			f.repo.sessions[string(digest([]byte(token)))] = si
+			f.repo.sessions[string(sha256Digest([]byte(token)))] = si
 		}
 	}
 	r, e := f.service.Start(context.Background(), OIDCStartParams{Purpose: purpose, Principal: pr, Session: si, CurrentPassword: password, PreviousBrowserToken: previous})
@@ -269,7 +269,7 @@ func assertNoSessionIdentity(t *testing.T, r *oidcFakeRepo) {
 func TestOIDCLoginPresentedActiveSessionRejectedBeforeExchange(t *testing.T) {
 	f := newOIDCFixture(t)
 	token := "active-ordinary-session"
-	f.repo.sessions[string(digest([]byte(token)))] = SessionInfo{ID: "active", Principal: Principal{UserID: "u"}, ExpiresAt: f.clock.Add(time.Hour)}
+	f.repo.sessions[string(sha256Digest([]byte(token)))] = SessionInfo{ID: "active", Principal: Principal{UserID: "u"}, ExpiresAt: f.clock.Add(time.Hour)}
 	start := f.start(OIDCPurposeLogin, "", "", "", "")
 	result := invoke(t, f.service, start, callbackParams(startState(t, start), "code"), token)
 	if result.Destination != "/login#oidcError=session_changed" || f.provider.calls != 0 || len(f.repo.sessions) != 1 || len(f.repo.identities) != 0 {
@@ -331,7 +331,7 @@ func TestOIDCLinkSuccessIdempotentAndConflict(t *testing.T) {
 		if res.Destination != "/account#oidc=connected" || res.SessionToken == "" {
 			t.Fatalf("%+v", res)
 		}
-		if _, ok := f.repo.sessions[string(digest([]byte(old)))]; ok {
+		if _, ok := f.repo.sessions[string(sha256Digest([]byte(old)))]; ok {
 			t.Fatal("initiating session kept")
 		}
 		if f.repo.identities[identityKey(oidcIssuer, "subject-1")] != "user-1" || len(f.repo.sessions) != 1 {
@@ -353,7 +353,7 @@ func TestOIDCLinkSuccessIdempotentAndConflict(t *testing.T) {
 		if res.Destination != "/account#oidcError=identity_conflict" {
 			t.Fatalf("%+v", res)
 		}
-		if _, ok := f.repo.sessions[string(digest([]byte(old)))]; !ok || f.repo.created != 0 || f.repo.identities[identityKey(oidcIssuer, "subject-1")] != "user-2" {
+		if _, ok := f.repo.sessions[string(sha256Digest([]byte(old)))]; !ok || f.repo.created != 0 || f.repo.identities[identityKey(oidcIssuer, "subject-1")] != "user-2" {
 			t.Fatalf("state sessions=%v identities=%v", f.repo.sessions, f.repo.identities)
 		}
 	})
@@ -372,9 +372,9 @@ func TestOIDCLinkSessionChangedPrecheckAndConflict(t *testing.T) {
 	f := newOIDCFixture(t)
 	old := "revoked"
 	st := f.start(OIDCPurposeLink, "user-1", "s1", old, oidcTestPassword)
-	delete(f.repo.sessions, string(digest([]byte(old))))
+	delete(f.repo.sessions, string(sha256Digest([]byte(old))))
 	other := "other-user-cookie"
-	f.repo.sessions[string(digest([]byte(other)))] = SessionInfo{ID: "s2", Principal: Principal{UserID: "user-2"}, ExpiresAt: f.clock.Add(time.Hour)}
+	f.repo.sessions[string(sha256Digest([]byte(other)))] = SessionInfo{ID: "s2", Principal: Principal{UserID: "user-2"}, ExpiresAt: f.clock.Add(time.Hour)}
 	res := invoke(t, f.service, st, callbackParams(startState(t, st), "code"), other)
 	if res.Destination != "/account#oidcError=session_changed" || f.provider.calls != 0 {
 		t.Fatalf("res=%+v exchanges=%d", res, f.provider.calls)
@@ -398,7 +398,10 @@ func TestOIDCLatestStartWinsForSameBrowser(t *testing.T) {
 	if replay.Destination != "/login#oidcError=invalid_flow" {
 		t.Fatalf("first flow remained: %+v", replay)
 	}
-	if _, ok := f.repo.flows[string(func() []byte { raw, _ := base64.RawURLEncoding.DecodeString(startState(t, second)); return digest(raw) }())]; !ok {
+	if _, ok := f.repo.flows[string(func() []byte {
+		raw, _ := base64.RawURLEncoding.DecodeString(startState(t, second))
+		return sha256Digest(raw)
+	}())]; !ok {
 		t.Fatal("latest flow missing")
 	}
 }

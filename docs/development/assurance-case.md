@@ -75,7 +75,7 @@ This section maps the [OWASP Top 10](https://owasp.org/Top10/) and the most rele
 | Server-side request forgery (CWE-918) | The app makes outbound requests only to the configured OIDC issuer, the endpoints its discovery document names, and its own readiness endpoint, never to a URL from a request. | [static analysis](#static-analysis) (G704 entry) |
 | Open redirect (CWE-601) | MCP redirect URIs must match a registered URI exactly; only loopback URIs may differ in port (RFC 8252). Errors are shown by Tendo instead of redirecting. The OIDC callback redirects only to fixed app paths. | `internal/identity/mcp_redirect_test.go` `TestMCPRedirectURIMatches`; `internal/identity/httpapi/mcp_authorize_test.go` `TestAuthorizeErrorsAlwaysRedirectToConnect` |
 | Weak credential storage and brute force (CWE-916, CWE-307) | Argon2id with a per-hash salt; rate limits on login, reset, password change and invitation acceptance; equal timing for unknown logins. | [local passwords and rate limits](#local-passwords-and-rate-limits) |
-| Insufficient randomness, broken crypto (CWE-330, CWE-327) | Tokens are 32 bytes from `crypto/rand`; bearer tokens are stored and looked up only as SHA-256 digests; the setup code, password hashes and PKCE verifiers are compared in constant time. The production code has no MD5, SHA-1, DES or RC4. ID tokens accept only asymmetric algorithms (RS, PS, ES and EdDSA), never HS or `none`, and RSA signing keys below 2048 bits are refused, including after key rotation. | [sessions and cookies](#sessions-and-cookies); [OIDC](#oidc) |
+| Insufficient randomness, broken crypto (CWE-330, CWE-327) | Tokens are 32 bytes from `crypto/rand`; bearer tokens are stored and looked up only as digests, SHA-256 by default or SHA3-256 when the operator sets `TENDO_TOKEN_DIGEST=sha3-256`, and a switch fails closed; the setup code, password hashes and PKCE verifiers are compared in constant time. The production code has no MD5, SHA-1, DES or RC4. ID tokens accept only asymmetric algorithms (RS, PS, ES and EdDSA), never HS or `none`, and RSA signing keys below 2048 bits are refused, including after key rotation. | [sessions and cookies](#sessions-and-cookies); [OIDC](#oidc) |
 | Session fixation and token replay (CWE-384, CWE-294) | A fresh session token at every sign-in; single-use codes, invitations and reset links; refresh-token rotation with replay revocation. | [sessions and cookies](#sessions-and-cookies); [MCP OAuth](#mcp-oauth); [invitations and password-reset links](#invitations-and-password-reset-links) |
 | Sensitive data in logs (CWE-532) | Route templates without query strings; fixed fault classes; no credentials in startup errors. | [secrets in logs](#secrets-in-logs) |
 | Resource exhaustion (CWE-400, CWE-770) | Header, read, write and idle timeouts; body and header size limits; bounded password hashing; paginated lists capped at 100. | [HTTP hardening](#http-hardening); [local passwords and rate limits](#local-passwords-and-rate-limits) |
@@ -125,7 +125,7 @@ Enforcement: `internal/platform/httpx/origin.go` refuses a wrong scheme or autho
 
 ### Sessions and cookies
 
-Enforcement: `internal/identity/httpapi/session.go`, `oidc.go`, `oidc_pending.go` and `mcp_authorize.go` set every cookie `HttpOnly` and `SameSite=Lax`. When `TENDO_PUBLIC_URL` is https they also set `Secure`, the session and OIDC cookies use the `__Host-` prefix, and the path-scoped MCP consent cookie uses `__Secure-`. The session token is stored only as a SHA-256 digest ([ADR 0001](../adr/0001-local-session-model.md)).
+Enforcement: `internal/identity/httpapi/session.go`, `oidc.go`, `oidc_pending.go` and `mcp_authorize.go` set every cookie `HttpOnly` and `SameSite=Lax`. When `TENDO_PUBLIC_URL` is https they also set `Secure`, the session and OIDC cookies use the `__Host-` prefix, and the path-scoped MCP consent cookie uses `__Secure-`. The session token is stored only as a digest, SHA-256 by default or SHA3-256 under `TENDO_TOKEN_DIGEST` ([ADR 0026](../adr/0026-token-digest-agility.md); [ADR 0001](../adr/0001-local-session-model.md)).
 
 | Claim | Test | Layer |
 |---|---|---|
@@ -134,6 +134,8 @@ Enforcement: `internal/identity/httpapi/session.go`, `oidc.go`, `oidc_pending.go
 | MCP consent cookie | `internal/identity/httpapi/mcp_authorize_test.go` `TestAuthorizeSuccessSetsBindingCookieAndNeverReadsSession`, `TestAuthorizePlainHTTPUsesUnprefixedCookie` | unit |
 | Attributes survive the real proxies, with no `Domain` | `scripts/proxy_smoke_oidc.py` `assert_host_cookie_attrs` | smoke |
 | Only the digest is stored; sessions expire after 30 days | `internal/identity/session_test.go` `TestLoginStoresOnlyDigestAndExpiresInThirtyDays` | unit |
+| A `TENDO_TOKEN_DIGEST` switch refuses old digests and stores SHA3-256 for new ones; the setting is parsed exactly | `internal/identity/session_test.go` `TestTokenDigestSwitchFailsClosed`; `internal/platform/config/token_digest_test.go` `TestLoadFromTokenDigest`; `internal/platform/security/token_digest_test.go` `TestTokenDigestKnownAnswers` | unit |
+| The same PostgreSQL database switches in both directions over HTTP: old sessions 401, fresh SHA3-256 sessions 200, stored digest is SHA3-256 | `cmd/tendo/token_digest_composition_test.go` `TestTokenDigestSwitchAgainstPostgres` | PG |
 | Password reset and password change end the target's other sessions | `internal/identity/postgres/password_reset_test.go` `TestPasswordResetPostgresRedeemSuccessAndFailures`; `internal/identity/postgres/password_change_test.go` `TestPasswordChangePostgresRotatesCallerAndSignsOutEverywhere`; `internal/identity/postgres/session_credential_race_test.go` `TestLoginRacingPasswordResetKeepsNoOldPasswordSession` | PG |
 
 ### Local passwords and rate limits
@@ -186,7 +188,7 @@ The consent handle is a bearer secret for one pending consent. The browser keeps
 
 ### Invitations and password-reset links
 
-Enforcement: invitation and reset tokens are stored as SHA-256 digests, are single use and expire; terminal rows keep no digest ([ADR 0007](../adr/0007-invitation-admission.md), [ADR 0024](../adr/0024-invitation-digest-retention.md), [ADR 0017](../adr/0017-password-reset-account-authority.md)).
+Enforcement: invitation and reset tokens are stored as digests (SHA-256, or SHA3-256 under `TENDO_TOKEN_DIGEST`; [ADR 0026](../adr/0026-token-digest-agility.md)), are single use and expire; terminal rows keep no digest ([ADR 0007](../adr/0007-invitation-admission.md), [ADR 0024](../adr/0024-invitation-digest-retention.md), [ADR 0017](../adr/0017-password-reset-account-authority.md)).
 
 | Claim | Test | Layer |
 |---|---|---|

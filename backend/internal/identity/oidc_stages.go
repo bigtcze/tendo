@@ -36,7 +36,7 @@ func (s *OIDCService) prepareStartFlow(
 		if !validInvitationToken(p.InvitationToken) {
 			return OIDCFlow{}, nil, nil, ErrInvalidInvitation
 		}
-		digest := digestInvitationToken(p.InvitationToken)
+		digest := s.digest([]byte(p.InvitationToken))
 		pending, err := s.repo.FindPendingInvitation(ctx, digest, flow.CreatedAt)
 		if err != nil {
 			return OIDCFlow{}, nil, nil, ErrOIDCUnavailable
@@ -52,11 +52,11 @@ func (s *OIDCService) prepareStartFlow(
 			return OIDCFlow{}, nil, nil, ErrOIDCUnavailable
 		}
 	}
-	flow.StateHash = digest(state[:])
-	flow.BrowserTokenHash = digest(browser[:])
+	flow.StateHash = s.digest(state[:])
+	flow.BrowserTokenHash = s.digest(browser[:])
 	if validToken(p.PreviousBrowserToken) {
 		previous, _ := base64.RawURLEncoding.DecodeString(p.PreviousBrowserToken)
-		flow.PreviousBrowserTokenHash = digest(previous)
+		flow.PreviousBrowserTokenHash = s.digest(previous)
 	}
 	flow.Nonce = base64.RawURLEncoding.EncodeToString(nonce[:])
 	flow.PKCEVerifier = base64.RawURLEncoding.EncodeToString(verifier[:])
@@ -144,7 +144,7 @@ func (s *OIDCService) checkCallbackSession(
 	token string,
 ) (OIDCCallbackResult, bool) {
 	if flow.Purpose == OIDCPurposeLogin && token != "" {
-		_, err := s.repo.FindSession(ctx, digest([]byte(token)), s.clock().UTC())
+		_, err := s.repo.FindSession(ctx, s.digest([]byte(token)), s.clock().UTC())
 		if err == nil {
 			return failure(flow.Purpose, OIDCSessionChanged), true
 		}
@@ -153,7 +153,7 @@ func (s *OIDCService) checkCallbackSession(
 		}
 	}
 	if flow.Purpose == OIDCPurposeLink {
-		active, err := s.repo.FindSession(ctx, digest([]byte(token)), s.clock().UTC())
+		active, err := s.repo.FindSession(ctx, s.digest([]byte(token)), s.clock().UTC())
 		if errors.Is(err, ErrNotFound) {
 			return failure(flow.Purpose, OIDCSessionChanged), true
 		}
@@ -190,8 +190,8 @@ func (s *OIDCService) issueCallbackSession(ctx context.Context, flow OIDCFlow, v
 	}
 	sessionToken := base64.RawURLEncoding.EncodeToString(raw[:])
 	now := s.clock().UTC().Truncate(time.Second)
-	ns := NewSession{UserID: userID, Method: SignInOIDC, TokenHash: digest([]byte(sessionToken)), CreatedAt: now, ExpiresAt: now.Add(SessionLifetime)}
-	if _, err := s.repo.LinkAndCreateSession(ctx, flow, v, ns, digest([]byte(token))); err != nil {
+	ns := NewSession{UserID: userID, Method: SignInOIDC, TokenHash: s.digest([]byte(sessionToken)), CreatedAt: now, ExpiresAt: now.Add(SessionLifetime)}
+	if _, err := s.repo.LinkAndCreateSession(ctx, flow, v, ns, s.digest([]byte(token))); err != nil {
 		code := OIDCUnavailable
 		if errors.Is(err, ErrOIDCConflict) {
 			code = OIDCIdentityConflict
@@ -217,7 +217,7 @@ func (s *OIDCService) loginCallback(ctx context.Context, flow OIDCFlow, v OIDCVe
 		return failure(OIDCPurposeLogin, OIDCUnavailable)
 	}
 	outcome, err := s.repo.ResolveLogin(ctx, OIDCLoginRequest{
-		Verified: v, Session: session, PendingHandleHash: digest(pendingRaw),
+		Verified: v, Session: session, PendingHandleHash: s.digest(pendingRaw),
 		ClientID: flow.ClientID, InviteTokenHash: flow.InviteTokenHash,
 		Now: now, PendingExpiresAt: now.Add(OIDCPendingLifetime),
 	})

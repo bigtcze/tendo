@@ -87,7 +87,7 @@ func TLSServerName(leaf *x509.Certificate) string {
 	return ""
 }
 
-// loadTLS is the last LoadFrom stage. It stores the validated pair as a server
+// loadTLS is a LoadFrom stage. It stores the validated pair as a server
 // TLS configuration, so the listener serves exactly the certificate that was
 // checked here.
 func loadTLS(c *Config, lookup envLookup) error {

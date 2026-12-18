@@ -11,7 +11,7 @@ import (
 func TestOIDCCallbackLinkDifferentSessionIDRejectedBeforeExchange(t *testing.T) {
 	f := newOIDCFixture(t)
 	start := f.start(OIDCPurposeLink, "user-1", "original-id", "initiating", oidcTestPassword)
-	f.repo.sessions[string(digest([]byte("current")))] = SessionInfo{ID: "different-id", Principal: Principal{UserID: "user-1"}, ExpiresAt: f.clock.Add(time.Hour)}
+	f.repo.sessions[string(sha256Digest([]byte("current")))] = SessionInfo{ID: "different-id", Principal: Principal{UserID: "user-1"}, ExpiresAt: f.clock.Add(time.Hour)}
 	got := invoke(t, f.service, start, callbackParams(startState(t, start), "code"), "current")
 	if got.Destination != "/account#oidcError=session_changed" || f.provider.calls != 0 {
 		t.Fatalf("result=%+v exchange calls=%d", got, f.provider.calls)

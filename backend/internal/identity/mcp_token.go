@@ -45,7 +45,7 @@ func (s *MCPService) ExchangeCode(ctx context.Context, in MCPCodeExchange) (MCPT
 		return MCPTokens{}, ErrMCPInvalidGrant
 	}
 	now := s.now()
-	codeHash := tokenDigest(in.Code)
+	codeHash := s.tokenDigest(in.Code)
 	var tokens MCPTokens
 	var outcome error
 	err := s.repository.WithMCPTransaction(ctx, func(tx MCPTransaction) error {
@@ -112,7 +112,7 @@ func (s *MCPService) exchangeLocked(ctx context.Context, tx MCPTransaction, in M
 	}
 	// The grant keeps the consented scopes; the response names the ones the
 	// policy allows now.
-	tokens, err := issueMCPTokens(ctx, tx, grantID, effective, now, now.Add(MCPGrantLifetime))
+	tokens, err := s.issueMCPTokens(ctx, tx, grantID, effective, now, now.Add(MCPGrantLifetime))
 	return tokens, nil, err
 }
 
@@ -143,7 +143,7 @@ func (s *MCPService) Refresh(ctx context.Context, in MCPRefresh) (MCPTokens, err
 		}
 	}
 	now := s.now()
-	refreshHash := tokenDigest(in.RefreshToken)
+	refreshHash := s.tokenDigest(in.RefreshToken)
 	var tokens MCPTokens
 	var outcome error
 	err := s.repository.WithMCPTransaction(ctx, func(tx MCPTransaction) error {
@@ -234,7 +234,7 @@ func (s *MCPService) refreshLocked(ctx context.Context, tx MCPTransaction, in MC
 	if !refresh.ExpiresAt.After(now) || !grant.refreshableBy(in, now) {
 		return MCPTokens{}, ErrMCPInvalidGrant, nil
 	}
-	return rotateRefreshLocked(ctx, tx, owner, grantID, grant, requested, refreshHash, now)
+	return s.rotateRefreshLocked(ctx, tx, owner, grantID, grant, requested, refreshHash, now)
 }
 
 // rotateRefreshLocked finishes a refresh that passed replay detection: the
@@ -243,7 +243,7 @@ func (s *MCPService) refreshLocked(ctx context.Context, tx MCPTransaction, in MC
 // token is consumed, so a paused grant refreshes again once it is re-enabled.
 // It is also checked before the scope parameter, so an installation switched
 // off answers the disabled 404 whatever scope the client sent.
-func rotateRefreshLocked(ctx context.Context, tx MCPTransaction, owner, grantID string, grant MCPGrantRecord, requested []string, refreshHash []byte, now time.Time) (MCPTokens, error, error) {
+func (s *MCPService) rotateRefreshLocked(ctx context.Context, tx MCPTransaction, owner, grantID string, grant MCPGrantRecord, requested []string, refreshHash []byte, now time.Time) (MCPTokens, error, error) {
 	effective, outcome, err := effectiveScopesLocked(ctx, tx, owner, grant.Scopes)
 	if outcome != nil || err != nil {
 		return MCPTokens{}, outcome, err
@@ -257,7 +257,7 @@ func rotateRefreshLocked(ctx context.Context, tx MCPTransaction, owner, grantID 
 	if err = tx.ConsumeRefreshToken(ctx, refreshHash, now); err != nil {
 		return MCPTokens{}, nil, err
 	}
-	tokens, err := issueMCPTokens(ctx, tx, grantID, effective, now, grant.ExpiresAt)
+	tokens, err := s.issueMCPTokens(ctx, tx, grantID, effective, now, grant.ExpiresAt)
 	return tokens, nil, err
 }
 
@@ -269,12 +269,12 @@ func (g MCPGrantRecord) refreshableBy(in MCPRefresh, now time.Time) bool {
 
 // issueMCPTokens mints and stores a new pair. Neither token outlives the
 // grant's absolute expiry.
-func issueMCPTokens(ctx context.Context, tx MCPTransaction, grantID string, scopes []string, now, grantExpiresAt time.Time) (MCPTokens, error) {
-	access, accessHash, err := newMCPSecret()
+func (s *MCPService) issueMCPTokens(ctx context.Context, tx MCPTransaction, grantID string, scopes []string, now, grantExpiresAt time.Time) (MCPTokens, error) {
+	access, accessHash, err := s.newMCPSecret()
 	if err != nil {
 		return MCPTokens{}, err
 	}
-	refresh, refreshHash, err := newMCPSecret()
+	refresh, refreshHash, err := s.newMCPSecret()
 	if err != nil {
 		return MCPTokens{}, err
 	}
