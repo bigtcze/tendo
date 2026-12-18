@@ -81,7 +81,7 @@ This section maps the [OWASP Top 10](https://owasp.org/Top10/) and the most rele
 | Resource exhaustion (CWE-400, CWE-770) | Header, read, write and idle timeouts; body and header size limits; bounded password hashing; paginated lists capped at 100. | [HTTP hardening](#http-hardening); [local passwords and rate limits](#local-passwords-and-rate-limits) |
 | Race conditions (CWE-362) | Row locks, advisory locks and a global lock order. Concurrency tests prove a single outcome for OIDC account creation, invitation acceptance, refresh, demotion and removal, and the race detector runs on every unit test. | [roles and administration](#roles-and-administration); [invitations and password-reset links](#invitations-and-password-reset-links) |
 | Vulnerable and outdated components | Dependabot alerts, Renovate updates, `npm audit` in the gate, and, from the next release, a static distroless runtime base without a C library or OpenSSL. | [dependencies](dependencies.md); [container](#container) |
-| Software and data integrity failures | Toolchains pinned with checksums, base images pinned by digest, and, from the next release, signed release artifacts. | [release signing](#release-signing) |
+| Software and data integrity failures | Toolchains pinned with checksums, base images pinned by digest, signed release artifacts since v5.0.0, and a signed source archive from the next release. | [release signing](#release-signing) |
 
 ## Properties and evidence
 
@@ -251,7 +251,7 @@ Enforcement: the `Dockerfile` builds a static binary (`CGO_ENABLED=0`) on the di
 
 ### Release signing
 
-Enforcement: `.github/workflows/release.yml` signs the published multi-platform image digest and the `compose.yaml` and `example.env` release files with SLSA build provenance through `actions/attest` (keyless Sigstore; the certificate names the repository, the workflow file and the tag). Before it creates the GitHub release, the workflow runs `gh attestation verify` for the image (from GitHub's attestation API and from the registry) and for both files, pinned to this repository, `.github/workflows/release.yml`, the tag and GitHub-hosted runners. Self-hosters run the same commands ([check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)).
+Enforcement: `.github/workflows/release.yml` signs the published multi-platform image digest, the `compose.yaml` and `example.env` release files and the source archive `tendo-vX.Y.Z-source.tar.gz` with SLSA build provenance through `actions/attest` (keyless Sigstore; the certificate names the repository, the workflow file and the tag). The source archive is built from the tag by `scripts/release-source.sh`, which refuses unless the tag is the commit being released and the archive embeds that commit. Before it creates the GitHub release, the workflow runs `gh attestation verify` for the image (from GitHub's attestation API and from the registry), for both files and for the source archive, pinned to this repository, `.github/workflows/release.yml`, the tag and GitHub-hosted runners; the archive is also pinned to the tagged commit, and a copy with one appended byte must fail verification. GitHub's automatic "Source code" archives are not signed. Self-hosters run the same commands ([check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)).
 
 | Claim | Test | Layer |
 |---|---|---|

@@ -2,8 +2,10 @@ name: Release
 
 # Pushing a vX.Y.Z tag publishes ghcr.io/bigtcze/tendo with the tags vX.Y.Z, vX.Y, vX and latest,
 # then creates the GitHub release with compose.yaml and example.env attached.
-# The image and both files are signed with keyless Sigstore build provenance (GitHub artifact attestations),
-# and the release is created only after those signatures verify against this workflow and tag.
+# The image, both files and the signed source archive tendo-vX.Y.Z-source.tar.gz (the tag's tracked files, built by
+# scripts/release-source.sh; GitHub's automatic "Source code" archives are not signed) are signed with keyless Sigstore
+# build provenance (GitHub artifact attestations), and the release is created only after those signatures verify
+# against this workflow and tag. The verify step also proves that a one-byte-changed copy of the archive fails.
 # The release notes are the annotated tag's message, published verbatim. A tag that is lightweight, has no meaningful
 # notes or is not on main is refused in the verify job, before the image is built or anything is published.
 on:
@@ -145,12 +147,17 @@ jobs:
           python3 scripts/release-notes.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/release-notes.md"
       - name: Stage release files
         run: bash scripts/release-assets.sh "$RUNNER_TEMP/release-assets"
+      # The source of the tag: the tracked files of the commit this job checked out, built from the tag object. The
+      # script refuses unless the tag resolves to GITHUB_SHA and the archive embeds that commit.
+      - name: Build the source archive of the tag
+        run: bash scripts/release-source.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP/release-assets"
       - name: Sign release files build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             ${{ runner.temp }}/release-assets/compose.yaml
             ${{ runner.temp }}/release-assets/example.env
+            ${{ runner.temp }}/release-assets/tendo-${{ github.ref_name }}-source.tar.gz
       # The same checks a self-hoster runs (docs/admin/update.md): signed by this workflow, from this tag, on a
       # GitHub-hosted runner. A missing or mismatched signature stops the release before it is published.
       - name: Verify signatures before publishing
@@ -166,6 +173,17 @@ jobs:
           for file in compose.yaml example.env; do
             gh attestation verify "$RUNNER_TEMP/release-assets/$file" "${verify[@]}"
           done
+          source="$RUNNER_TEMP/release-assets/tendo-$GITHUB_REF_NAME-source.tar.gz"
+          gh attestation verify "$source" "${verify[@]}" --source-digest "$GITHUB_SHA"
+          # Tamper detection is part of every release: a copy with one appended byte must not verify.
+          tampered_dir=$(mktemp -d -p "$RUNNER_TEMP")
+          tampered="$tampered_dir/$(basename "$source")"
+          cp "$source" "$tampered"
+          printf 'x' >> "$tampered"
+          if gh attestation verify "$tampered" "${verify[@]}" --source-digest "$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "a modified source archive verified; the signature check does not detect changes" >&2
+            exit 1
+          fi
       - name: Create GitHub release
         shell: bash
         env:
@@ -177,4 +195,5 @@ jobs:
             --latest \
             --title "Tendo $GITHUB_REF_NAME" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \
-            "$RUNNER_TEMP/release-assets/compose.yaml" "$RUNNER_TEMP/release-assets/example.env"
+            "$RUNNER_TEMP/release-assets/compose.yaml" "$RUNNER_TEMP/release-assets/example.env" \
+            "$RUNNER_TEMP/release-assets/tendo-$GITHUB_REF_NAME-source.tar.gz"

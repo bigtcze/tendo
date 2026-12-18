@@ -223,7 +223,7 @@ Your data stays where it is. Without `TENDO_VERSION` in `.env`, Compose uses `la
 
 ## Check that a release is genuine
 
-Releases after 4.0.0 are signed. The release workflow signs the app image and the release's `compose.yaml` and `example.env` with [Sigstore](https://www.sigstore.dev/) build provenance, using GitHub artifact attestations. No signing key exists: GitHub issues the workflow a short-lived certificate that names the repository, the workflow file and the tag it ran for, and the signature is recorded in Sigstore's public transparency log. There is no public key to download either. A genuine signature is one whose certificate names the repository `bigtcze/tendo` and the workflow `.github/workflows/release.yml` and was issued for GitHub Actions (`https://token.actions.githubusercontent.com`); the GitHub CLI fetches Sigstore's root of trust itself. Releases up to 4.0.0 are not signed.
+Releases after 4.0.0 are signed. The release workflow signs the app image, the release's `compose.yaml` and `example.env`, and the release's source archive `tendo-vX.Y.Z-source.tar.gz` with [Sigstore](https://www.sigstore.dev/) build provenance, using GitHub artifact attestations. No signing key exists: GitHub issues the workflow a short-lived certificate that names the repository, the workflow file and the tag it ran for, and the signature is recorded in Sigstore's public transparency log. There is no public key to download either. A genuine signature is one whose certificate names the repository `bigtcze/tendo` and the workflow `.github/workflows/release.yml` and was issued for GitHub Actions (`https://token.actions.githubusercontent.com`); the GitHub CLI fetches Sigstore's root of trust itself. Releases up to 4.0.0 are not signed.
 
 Checking is optional. You need a current [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`; it fetches the signatures from GitHub. Replace `v5.0.0` with the release you install:
 
@@ -251,6 +251,24 @@ docker buildx imagetools inspect ghcr.io/bigtcze/tendo:v5.0.0 --format '{{.Manif
 Check it with `gh attestation verify oci://ghcr.io/bigtcze/tendo@sha256:...` and the same options as above, then set `TENDO_VERSION=v5.0.0@sha256:...` in `.env` with the full digest. Compose then pulls only that image. To update later, replace the whole value, digest included.
 
 If a check of an older release fails with `expected SourceRepositoryRef to be refs/tags/...` and the file did not change in later releases, add `--limit 100`: identical files share one digest, and the CLI fetches 30 signatures by default.
+
+### Check the source archive
+
+The release also attaches `tendo-vX.Y.Z-source.tar.gz`, the tracked files of the release's commit in a `tendo-vX.Y.Z/` folder. It is the signed source of the release. GitHub's automatic **Source code (zip)** and **Source code (tar.gz)** downloads on the release page are generated from the tag and are **not signed**, so they cannot be checked this way. Use the attached file. The first release that carries it is the next one; earlier releases have no source archive.
+
+Print the commit the archive was built from, then check the signature against that commit. Replace `vX.Y.Z` with the release you have:
+
+```sh
+gzip -dc tendo-vX.Y.Z-source.tar.gz | git get-tar-commit-id
+gh attestation verify tendo-vX.Y.Z-source.tar.gz \
+  --repo bigtcze/tendo \
+  --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
+  --source-ref refs/tags/vX.Y.Z \
+  --source-digest <commit printed above> \
+  --deny-self-hosted-runners
+```
+
+`--source-digest` is optional. It additionally requires that the signing run built the commit you printed, so the signature covers that commit as well as the file. Without it, the check still proves that the file came from this workflow and tag. Changing one byte of the archive makes the check fail. The same rule as above applies: a result other than `Verification succeeded!` means do not use the file.
 
 ## Go back to an earlier version
 

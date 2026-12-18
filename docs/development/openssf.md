@@ -37,7 +37,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 |---|---|---|
 | Project not registered on bestpractices.dev; no badge | `achieve_passing` (MUST, not met) | External, maintainer only |
 | Two-factor authentication on the account that owns the repository cannot be read through the API | Baseline OSPS-AC-01.01 | Unverifiable |
-| No published release is signed yet; release tags are not signed | `signed_releases` (MUST, not met; fixed on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
+| No published release signs its source yet; release tags are not signed | `signed_releases` (MUST, not met; fixed on `main`), `version_tags_signed` (SUGGESTED, not met) | Next release; tag signing is the maintainer's choice |
 | `v4.0.0` image carries operating-system package CVEs older than 60 days | `vulnerabilities_fixed_60_days` (MUST, not met; fixed on `main`) | Next release |
 | Earlier release notes did not name fixed CVEs | `release_notes_vulns` (MUST, not met for v2.0.0) | Process fixed for the next release |
 | No DCO or CLA | `dco` (SHOULD) | Not adopted |
@@ -131,7 +131,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `crypto_pfs` | SHOULD | Met | Outbound TLS uses Go's defaults (ECDHE only). Inbound TLS ends at the operator's reverse proxy; the documented Caddy, Nginx and Traefik setups use their forward-secret defaults |
 | `crypto_password_storage` | MUST | Met | Argon2id, 64 MiB, 3 iterations, per-hash salt ([assurance case](assurance-case.md#local-passwords-and-rate-limits)) |
 | `crypto_random` | MUST | Met | `crypto/rand` for every token |
-| `delivery_mitm` | MUST | Met | HTTPS from GitHub releases and `ghcr.io`. `compose.yaml` pulls by tag; users can pin the image by digest and, from the next release, verify its attestation |
+| `delivery_mitm` | MUST | Met | HTTPS from GitHub releases and `ghcr.io`. `compose.yaml` pulls by tag; users can pin the image by digest and, since v5.0.0, verify its attestation |
 | `delivery_unsigned` | MUST | Met | No hash is fetched over HTTP; signatures are checked with `gh attestation verify` ([check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)) |
 | `vulnerabilities_fixed_60_days` | MUST | Not met (fixed on `main`) | See [Vulnerabilities in the latest release](#vulnerabilities-in-the-latest-release) |
 | `vulnerabilities_critical_fixed` | SHOULD | Met | No critical vulnerability is known in Tendo or what it ships |
@@ -202,7 +202,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | `crypto_tls12` | SHOULD | Met | Go's TLS client (minimum TLS 1.2) for OIDC; inbound TLS is the reverse proxy's |
 | `crypto_certificate_verification` | MUST | Met | Default Go certificate verification; no `InsecureSkipVerify` in production code; proxy smoke checks real TLS to the identity provider |
 | `crypto_verification_private` | MUST | Met | The only outbound TLS is to the identity provider, and certificates are verified before any request is sent |
-| `signed_releases` | MUST | Not met (fixed on `main`) | Keyless Sigstore build provenance for the image, `compose.yaml` and `example.env`, verified before publishing; no long-lived private key exists ([release signing](assurance-case.md#release-signing), [check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)). No release is signed yet: v1.0.0 to v4.0.0 carry no signatures, and their source is identified only by unsigned tags. The next release is the first with signed artifacts |
+| `signed_releases` | MUST | Not met (fixed on `main`) | Keyless Sigstore build provenance for the image, `compose.yaml`, `example.env` and the source archive `tendo-vX.Y.Z-source.tar.gz` (built from the tag, pinned to its commit), verified before publishing; no long-lived private key exists ([release signing](assurance-case.md#release-signing), [check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine)). v1.0.0 to v4.0.0 carry no signatures. v5.0.0 and v5.1.1 sign the image, `compose.yaml` and `example.env`, but their source is identified only by unsigned tags. The next release is the first with a signed source archive; GitHub's automatic source archives are not signed |
 | `version_tags_signed` | SUGGESTED | Not met | Tags are annotated but unsigned |
 | `input_validation` | MUST | Met | [Input validation with allowlists](assurance-case.md#secure-design-principles) |
 | `hardening` | SHOULD | Met | CSP, `X-Frame-Options`, `nosniff`, timeouts and size limits ([HTTP hardening](assurance-case.md#http-hardening)); read-only, non-root container, on distroless static from the next release (`v4.0.0` runs on `base-debian13`) ([container](assurance-case.md#container)) |
@@ -232,7 +232,7 @@ Most criteria are met. The table lists every criterion that is not fully met, wh
 | OSPS-BR-01.01 Sanitize untrusted CI metadata | Met | No workflow puts pull-request titles, branch names or other untrusted event fields into a script; the release tag name reaches scripts only through `GITHUB_REF_NAME` after a `v[0-9]+.[0-9]+.[0-9]+` tag filter. actionlint checks for script injection on every pull request |
 | OSPS-BR-01.03 Untrusted code gets no privileged credentials | Met | Pull requests run under `pull_request` (not `pull_request_target`) with `contents: read`; the repository has 0 Actions secrets; first-time contributors need approval to run workflows; signing permissions exist only in the tag-triggered release jobs |
 | OSPS-BR-03.01 Encrypted official channels | Met | GitHub repository, issues and releases over HTTPS |
-| OSPS-BR-03.02 Authenticated distribution channels | Met | `ghcr.io` and GitHub releases over HTTPS; signed artifacts from the next release on |
+| OSPS-BR-03.02 Authenticated distribution channels | Met | `ghcr.io` and GitHub releases over HTTPS; image and release files signed since v5.0.0, source archive from the next release on |
 | OSPS-BR-07.01 No unencrypted secrets in version control | Met | `.env` is ignored by Git; secret scanning and push protection are on with 0 alerts; gitleaks over the full history found only test fixtures |
 | OSPS-DO-01.01 User guides | Met | [docs/user](../user/), [docs/admin](../admin/) |
 | OSPS-DO-02.01 Defect reporting guide | Met | [Report a problem](../../CONTRIBUTING.md#report-a-problem-or-suggest-a-change) |
@@ -264,4 +264,4 @@ None of these is required by the project ([governance](../../GOVERNANCE.md#conti
 6. **Optionally sign release tags** with a key the maintainer controls (`version_tags_signed`).
 7. **State on bestpractices.dev** that the maintainer knows secure design principles and common errors (`know_secure_design`, `know_common_errors`), and whether any vulnerability report arrived by email in the last six months (`vulnerability_report_response`).
 
-The next release ships the signed artifacts and the static runtime image without any maintainer step, through the normal release process.
+The next release ships the signed source archive and the static runtime image without any maintainer step, through the normal release process.

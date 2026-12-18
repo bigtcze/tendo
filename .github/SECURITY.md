@@ -42,7 +42,7 @@ Please give the maintainer a chance to fix the issue before you disclose it. Ten
 
 ## Scope
 
-In scope: the Tendo application and its API, the published image `ghcr.io/bigtcze/tendo`, and the published `compose.yaml` and `example.env` release assets, including their documented defaults.
+In scope: the Tendo application and its API, the published image `ghcr.io/bigtcze/tendo`, and the published `compose.yaml`, `example.env` and signed source archive `tendo-vX.Y.Z-source.tar.gz` release assets, including their documented defaults.
 
 Out of scope: vulnerabilities in a reverse proxy, identity provider, Docker or host you run yourself, unless Tendo's documentation tells you to configure it unsafely; problems that need an attacker to already control the server, the Docker daemon or the app container; and reports from automated scanners without a demonstrated impact.
 
