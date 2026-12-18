@@ -591,7 +591,7 @@ published=$("${compose_build[@]}" port app 8080)
 ledger=$("${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT max(version)::text || ':' || bool_or(dirty)::text FROM tendo_schema_migrations")
 [[ "$ledger" == "$((10#$expected_current)):false" ]] || { printf 'Upgrade ledger unexpected: %s (expected %s)\n' "$ledger" "$((10#$expected_current)):false" >&2; exit 1; }
 # The stored role password was not changed by the upgrade: the restricted login still works.
-role_user=$("${compose_build[@]}" exec -T -e "TENDO_DATABASE_PASSWORD=$TENDO_DATABASE_PASSWORD" postgres sh -c 'PGPASSWORD=$TENDO_DATABASE_PASSWORD psql -h postgres -U tendo -d tendo -At -c "SELECT current_user"')
+role_user=$(PGPASSWORD=$TENDO_DATABASE_PASSWORD "${compose_build[@]}" exec -T -e PGPASSWORD postgres psql -X -h postgres -U tendo -d tendo -At -c "SELECT current_user")
 [[ "$role_user" == tendo ]] || { printf 'Upgraded restricted role login returned %s\n' "$role_user" >&2; exit 1; }
 # Move the upgraded installation to secret-file mode with NEW passwords (docs/admin/configuration.md):
 # stop the app, \password both roles inside PostgreSQL, write the files, then start with the overlay.
@@ -612,10 +612,12 @@ wait_ready
 rotated_secret_container=$("${compose_secrets[@]}" ps -q app)
 [[ -z $(docker inspect "$rotated_secret_container" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -F -e "$rotated_tendo_password" -e "$rotated_postgres_password" || true) ]] \
   || { printf 'Rotated passwords appear in the app container environment\n' >&2; exit 1; }
-rotated_login() { "${compose_secrets[@]}" exec -T -e "PGPASSWORD=$2" postgres psql -X -h postgres -U "$1" -d tendo -At -c 'SELECT current_user' 2>/dev/null; }
+# The password is forwarded by name (exec -e PGPASSWORD) from this process's environment, not put on argv.
+rotated_login() { PGPASSWORD=$2 "${compose_secrets[@]}" exec -T -e PGPASSWORD postgres psql -X -h postgres -U "$1" -d tendo -At -c 'SELECT current_user' 2>/dev/null; }
 [[ "$(rotated_login tendo "$rotated_tendo_password")" == tendo ]] || { printf 'Restricted role does not authenticate with the rotated password\n' >&2; exit 1; }
 [[ "$(rotated_login postgres "$rotated_postgres_password")" == postgres ]] || { printf 'Superuser does not authenticate with the rotated password\n' >&2; exit 1; }
 if rotated_login tendo "$upgraded_tendo_password" >/dev/null; then printf 'Restricted role still accepts the pre-rotation password\n' >&2; exit 1; fi
+if rotated_login postgres "$upgraded_postgres_password" >/dev/null; then printf 'Superuser still accepts the pre-rotation password\n' >&2; exit 1; fi
 TENDO_DATABASE_PASSWORD=$rotated_tendo_password POSTGRES_PASSWORD=$rotated_postgres_password
 export TENDO_DATABASE_PASSWORD POSTGRES_PASSWORD
 printf 'Upgraded installation rotated both database passwords into secret files; data is verified below.\n'
@@ -686,7 +688,7 @@ printf 'Migration 032 inserted the default installation policy and one default a
 # whose ON DELETE CASCADE would otherwise remove its history and audit rows. The
 # refused statement runs as the role itself and must leave every household in place.
 households_before_delete=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
-household_delete=$("${compose_secrets[@]}" exec -T -e "TENDO_DATABASE_PASSWORD=$TENDO_DATABASE_PASSWORD" postgres sh -c 'PGPASSWORD=$TENDO_DATABASE_PASSWORD psql -X -h postgres -U tendo -d tendo -At -c "DELETE FROM households" 2>&1' || true)
+household_delete=$(PGPASSWORD=$TENDO_DATABASE_PASSWORD "${compose_secrets[@]}" exec -T -e PGPASSWORD postgres psql -X -h postgres -U tendo -d tendo -At -c "DELETE FROM households" 2>&1 || true)
 [[ "$household_delete" == *"permission denied for table households"* ]] || { printf 'Upgraded restricted role was not refused DELETE on households: %s\n' "$(redact_secrets "$household_delete")" >&2; exit 1; }
 households_after_delete=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM households")
 [[ "$households_after_delete" == "$households_before_delete" && "$households_after_delete" -gt 0 ]] || { printf 'Households changed by the refused delete: %s -> %s\n' "$households_before_delete" "$households_after_delete" >&2; exit 1; }

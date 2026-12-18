@@ -93,6 +93,21 @@ for host_ip in '' 127.0.0.1 0.0.0.0 192.0.2.10; do
 done
 printf 'Compose host address: local-only by default, explicit TENDO_HOST_IP opt-in honoured.\n'
 
+# TENDO_SECRETS_DIR without the overlay: nothing is mounted, so the app must name the missing *_FILE
+# path (not a password conflict), and postgres must not require a file it cannot read.
+env -u POSTGRES_PASSWORD -u TENDO_DATABASE_PASSWORD TENDO_SECRETS_DIR=$temp_dir/no-overlay-secrets "${compose[@]}" config --format json | python3 -c '
+import json, sys
+from urllib.parse import urlsplit
+c = json.load(sys.stdin)
+app = c["services"]["app"]["environment"]
+pg = c["services"]["postgres"]["environment"]
+assert urlsplit(app["DATABASE_URL"]).password is None, "DATABASE_URL carries an inline password"
+assert urlsplit(app["TENDO_DATABASE_ADMIN_URL"]).password is None, "TENDO_DATABASE_ADMIN_URL carries an inline password"
+assert app["TENDO_DATABASE_PASSWORD_FILE"] == "/run/secrets/tendo_database_password", app["TENDO_DATABASE_PASSWORD_FILE"]
+assert "POSTGRES_PASSWORD_FILE" not in pg, "postgres would require a file that is not mounted"
+' || { printf 'Missing overlay: base config does not name the unmounted *_FILE path\n' >&2; exit 1; }
+printf 'Secret-file paths without the overlay: passwordless URL and *_FILE path, postgres starts inline.\n'
+
 # Secret-file overlay (deploy/compose.secrets.yaml): still two services, no root configs, and the
 # app environment carries no inline password or setup code: the URLs are passwordless and point at files.
 secrets_dir=$temp_dir/secrets
@@ -249,7 +264,8 @@ wait_app_healthy
 [[ "$(ledger)" == "$ledger_before" && "$(row_counts)" == "$counts_before" ]] || { printf 'Inline rotation changed the ledger or row counts\n' >&2; exit 1; }
 [[ "$(psql_at "SELECT setup_required FROM installation_state")" == f ]] || { printf 'Inline rotation lost the data marker\n' >&2; exit 1; }
 # Both roles authenticate with the new passwords over TCP; the old ones are refused.
-rotated_login() { "${compose[@]}" exec -T -e "PGPASSWORD=$2" postgres psql -X -h postgres -U "$1" -d tendo -At -c 'SELECT current_user' 2>/dev/null; }
+# The password is forwarded by name (exec -e PGPASSWORD) from this process's environment, not put on argv.
+rotated_login() { PGPASSWORD=$2 "${compose[@]}" exec -T -e PGPASSWORD postgres psql -X -h postgres -U "$1" -d tendo -At -c 'SELECT current_user' 2>/dev/null; }
 [[ "$(rotated_login tendo "$new_tendo")" == tendo ]] || { printf 'Restricted role does not authenticate with the rotated password\n' >&2; exit 1; }
 [[ "$(rotated_login postgres "$new_postgres")" == postgres ]] || { printf 'Superuser does not authenticate with the rotated password\n' >&2; exit 1; }
 if rotated_login tendo "$old_tendo" >/dev/null; then printf 'Restricted role still accepts the old password\n' >&2; exit 1; fi

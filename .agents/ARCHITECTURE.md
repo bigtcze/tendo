@@ -100,7 +100,7 @@ Rules:
 - Migration failure, a dirty schema or a newer-than-binary schema fails closed. The app must never report ready on a broken schema.
 - Repeated and concurrent startups are safe through the migration lock.
 - Ordinary serving uses the restricted runtime role. Never a superuser; never the privileged credential.
-- Operator credentials (database passwords, setup code, OIDC client secret) are accepted inline from `.env` or from separate mounted files through an optional overlay (`deploy/compose.secrets.yaml`) that still keeps exactly two services. Its root `secrets:` block is the one opt-in exception to the no-root-blocks rule; `configs:` stays prohibited.
+- Operator credentials are accepted inline from `.env` or, for the database passwords and setup code, from separate mounted files through an optional overlay (`deploy/compose.secrets.yaml`) that still keeps exactly two services. The OIDC client secret is not part of that overlay: it uses its existing `TENDO_OIDC_CLIENT_SECRET_FILE` path with a mount the operator supplies. Its root `secrets:` block is the one opt-in exception to the no-root-blocks rule; `configs:` stays prohibited.
 - Conflicting credential sources (inline value with a file, or a URL password with a `*_FILE`) fail closed at startup without revealing any value.
 - Credentials are replaceable without recompiling and with a documented rotation procedure (docs/admin/configuration.md) that preserves data and least privilege. The app never rewrites role passwords automatically; a role password changes only through PostgreSQL itself.
 
