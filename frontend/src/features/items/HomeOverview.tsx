@@ -82,7 +82,7 @@ export function ItemsNoticeArea({ noticeRef, createNotice, notice, busy, onUndo,
         tabIndex={-1}
         role="status"
         aria-live="polite"
-        className="pointer-events-auto flex w-full max-w-md flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border border-line bg-raised px-4 py-2 shadow-[0_12px_32px_rgb(20_18_14_/_18%)] outline-none"
+        className="pointer-events-auto flex w-full max-w-md flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border border-line bg-raised px-4 py-2 shadow-[0_12px_32px_rgb(15_23_33_/_18%)] outline-none"
       >
         {createNotice === 'reused'
           ? <>
