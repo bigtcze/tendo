@@ -1,7 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
   ],
   "enabledManagers": [
     "npm",
@@ -71,8 +72,8 @@
         "/^scripts/proxy-smoke\\.sh$/"
       ],
       "matchStrings": [
-        "'(?<depName>caddy|nginx|traefik):(?<currentValue>[^']+)'",
-        "(?<depName>curlimages/curl):(?<currentValue>[0-9.]+)"
+        "'(?<depName>caddy|nginx|traefik):(?<currentValue>[^'@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?'",
+        "(?<depName>curlimages/curl):(?<currentValue>[0-9.]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
@@ -286,13 +287,14 @@
       "automerge": false
     },
     {
-      "description": "Track immutable digests for Distroless nonroot tags; Debian image-family migrations remain developer-owned",
+      "description": "Build and test images stay on their tags and immutable digests (Dockerfiles, workflow service images, proxy smoke); compose.yaml and the project's own image stay tag-only",
+      "matchManagers": [
+        "dockerfile",
+        "github-actions",
+        "custom.regex"
+      ],
       "matchDatasources": [
         "docker"
-      ],
-      "matchPackageNames": [
-        "gcr.io/distroless/base-debian13",
-        "gcr.io/distroless/static-debian13"
       ],
       "pinDigests": true,
       "automerge": false

@@ -162,7 +162,7 @@ services:
     networks:
       - proxy-net
   proxy:
-    image: $([[ "$proxy" == caddy ]] && printf 'caddy:2.11.9-alpine' || ([[ "$proxy" == nginx ]] && printf 'nginx:1.30.9-alpine' || printf 'traefik:v3.8.2'))
+    image: $([[ "$proxy" == caddy ]] && printf 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0' || ([[ "$proxy" == nginx ]] && printf 'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce' || printf 'traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968'))
     depends_on:
       app:
         condition: service_started
@@ -402,12 +402,12 @@ PY
 probe_trusted_peer_headers() {
   "${compose[@]}" stop proxy >/dev/null
   "${compose[@]}" rm -sf proxy >/dev/null
-  docker run --rm --network "${project}_proxy-net" --ip 172.29.247.10 curlimages/curl:8.23.0 --silent --show-error --max-time 5 -o /dev/null http://172.29.247.20:8080/health/live
+  docker run --rm --network "${project}_proxy-net" --ip 172.29.247.10 curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 --silent --show-error --max-time 5 -o /dev/null http://172.29.247.20:8080/health/live
   test_trusted_headers() {
     local proto=$1 host=$2 origin=$3 expected=$4
     local -a origin_args=()
     [[ -z "$origin" ]] || origin_args=(-H "Origin: $origin")
-    actual=$(docker run --rm --network "${project}_proxy-net" --ip 172.29.247.10 -v "$smoke_dir:/tmp/smoke" --user 0:0 curlimages/curl:8.23.0 \
+    actual=$(docker run --rm --network "${project}_proxy-net" --ip 172.29.247.10 -v "$smoke_dir:/tmp/smoke" --user 0:0 curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 \
       --silent --show-error --max-time 5 -o /tmp/smoke/trusted-body -w '%{http_code}' \
       -H "X-Forwarded-Proto: $proto" -H "X-Forwarded-Host: $host" "${origin_args[@]}" \
       "http://172.29.247.20:8080/api/not-a-route")
@@ -426,7 +426,7 @@ PY
   test_trusted_headers https tendo.test https://attacker.test 403
   test_trusted_headers https tendo.test '' 404
   test_trusted_headers 'https,https' tendo.test https://tendo.test 400
-  actual=$(docker run --rm --network "${project}_proxy-net" --ip 172.29.247.10 -v "$smoke_dir:/tmp/smoke" --user 0:0 curlimages/curl:8.23.0 --silent --show-error --max-time 5 -o /tmp/smoke/malformed-forwarded-body -w '%{http_code}' \
+  actual=$(docker run --rm --network "${project}_proxy-net" --ip 172.29.247.10 -v "$smoke_dir:/tmp/smoke" --user 0:0 curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 --silent --show-error --max-time 5 -o /tmp/smoke/malformed-forwarded-body -w '%{http_code}' \
     -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: tendo.test' -H 'X-Forwarded-For: not-an-ip, also-not-an-ip' \
     "http://172.29.247.20:8080/api/not-a-route")
   [[ "$actual" == 400 ]] || { printf 'Proxy-stripped malformed X-Forwarded-For expected HTTP 400, got %s\n' "$actual" >&2; exit 1; }
@@ -436,7 +436,7 @@ body = json.load(open(sys.argv[1], encoding="utf-8"))
 assert body == {"type": "about:blank", "title": "Bad Request", "status": 400}, body
 PY
 
-  actual=$(docker run --rm --network "${project}_proxy-net" --ip 172.29.247.30 -v "$smoke_dir:/tmp/smoke" --user 0:0 curlimages/curl:8.23.0 --silent --show-error --max-time 5 -o /tmp/smoke/untrusted-body -w '%{http_code}' \
+  actual=$(docker run --rm --network "${project}_proxy-net" --ip 172.29.247.30 -v "$smoke_dir:/tmp/smoke" --user 0:0 curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 --silent --show-error --max-time 5 -o /tmp/smoke/untrusted-body -w '%{http_code}' \
     -H 'Forwarded: for=192.0.2.1;proto=https;host=tendo.test' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: tendo.test' \
     "http://172.29.247.20:8080/api/not-a-route")
   [[ "$actual" == 421 ]] || { printf 'Untrusted peer expected HTTP 421, got %s\n' "$actual" >&2; exit 1; }

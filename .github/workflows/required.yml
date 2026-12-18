@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Locked engineering contracts
         run: sha256sum -c .agents/LOCKED_SHA256SUMS
       - name: Upgrade source policy
@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Validate, audit, and check generated API artifacts
         shell: bash
@@ -81,7 +81,7 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Frontend install, audit, and check
         shell: bash
@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:19.0-bookworm
+        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:6ce69b5c941d3b4216a299a612b9b823547ac47e947190e5541ea4be9ff9dab7
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -111,7 +111,7 @@ jobs:
     env:
       TENDO_TEST_POSTGRES_ADMIN_URL: postgresql://postgres:ci-postgres-password@127.0.0.1:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Install native PostgreSQL 19 client
         shell: bash
@@ -178,7 +178,7 @@ jobs:
             browsers: chromium firefox webkit
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:19.0-bookworm
+        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:6ce69b5c941d3b4216a299a612b9b823547ac47e947190e5541ea4be9ff9dab7
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -191,7 +191,7 @@ jobs:
     env:
       TENDO_TEST_POSTGRES_ADMIN_URL: postgresql://postgres:ci-postgres-password@127.0.0.1:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Install native PostgreSQL 19 client
         timeout-minutes: 3
@@ -246,7 +246,7 @@ jobs:
         run: bash scripts/e2e-smoke.sh
       - name: Upload E2E failure diagnostics
         if: ${{ (failure() || cancelled()) && steps.e2e.outputs.ci_upload == 'ready' }}
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-failure-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/e2e-ci-upload-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}/
@@ -263,7 +263,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:19.0-bookworm
+        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:6ce69b5c941d3b4216a299a612b9b823547ac47e947190e5541ea4be9ff9dab7
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -277,7 +277,7 @@ jobs:
       TENDO_TEST_POSTGRES_ADMIN_URL: postgresql://postgres:ci-postgres-password@127.0.0.1:5432/postgres?sslmode=disable
       TENDO_VISUAL_MODE: '1'
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Install native PostgreSQL 19 client
         timeout-minutes: 3
@@ -318,7 +318,7 @@ jobs:
         run: bash scripts/e2e-smoke.sh
       - name: Upload visual failure diagnostics
         if: ${{ (failure() || cancelled()) && steps.visual.outputs.ci_upload == 'ready' }}
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: visual-failure-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/visual-ci-upload-${{ github.run_id }}-${{ github.run_attempt }}/
@@ -350,7 +350,7 @@ jobs:
             timeout: 900
           - smoke: quickstart-smoke
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
       - name: Install API Node dependencies for response contract checks
         working-directory: api

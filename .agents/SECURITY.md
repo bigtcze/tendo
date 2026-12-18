@@ -121,6 +121,7 @@
 
 ## Supply chain and vulnerability response
 - Keep dependency and toolchain locks synchronized; review dependency provenance, licenses, maintenance and security advisories. Use the existing pinned and checksum-verified tooling, least-privilege CI and dependency checks; do not bypass security checks or weaken protections to get green CI.
+- Third-party GitHub Actions are pinned to full commit SHAs, and third-party build and test images to their registry index digests, keeping the version visible; Renovate maintains these pins. The deployment `compose.yaml` and the project's own published image stay tag-only.
 - Release artifacts require verified build provenance as specified in RELEASE_QUALITY.md. Never expose signing credentials or grant remote permissions without explicit owner authorization.
 - Report vulnerabilities privately using `.github/SECURITY.md`; never disclose exploitable details in public issues or PRs before coordinated disclosure. Follow the documented maintainer response and release process.
 

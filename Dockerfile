@@ -1,6 +1,6 @@
 # Build stages run on the build host's platform; only the final stage is per target platform.
 # Build the production frontend; vite writes to /src/backend/internal/platform/webui/dist.
-FROM --platform=$BUILDPLATFORM node:26.13.0-bookworm-slim AS web
+FROM --platform=$BUILDPLATFORM node:26.13.0-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68 AS web
 WORKDIR /src/frontend
 COPY api/generated/ /src/api/generated/
 COPY frontend/package.json frontend/package-lock.json ./
@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build && test -f /src/backend/internal/platform/webui/dist/index.html
 
 # Build using the project-pinned Go toolchain; cross-compile a static binary for the target platform.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src/backend
