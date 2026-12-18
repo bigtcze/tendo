@@ -43,7 +43,7 @@ When Tendo serves HTTPS ([configuration](configuration.md#serve-https-between-th
 - Nginx: `deploy/reverse-proxy/nginx.upstream-tls.conf`
 - Traefik: `deploy/reverse-proxy/traefik-dynamic.upstream-tls.yml` (with the same `traefik.yml`)
 
-These files exist only in the first release that includes them. Replace `vX.Y.Z` with that release's tag (use `main` only for a development checkout):
+Releases before the first one that includes these files do not have them. Download them from the same release tag as your `compose.yaml` (use `main` only for a development checkout):
 
 ```text
 https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/Caddyfile.upstream-tls

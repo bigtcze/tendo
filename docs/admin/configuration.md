@@ -125,7 +125,7 @@ By default Tendo serves plain HTTP, and the reverse proxy terminates TLS for cli
 
 1. Put a certificate chain and its private key in one directory, for example `./tls`: `tls.crt` (PEM chain, leaf first) and `tls.key` (PEM private key matching the leaf).
 2. The leaf must be valid now and carry a DNS or IP subject alternative name; the health probe verifies by its first DNS name, or its first IP when it has no DNS name. The shipped upstream-TLS proxy configs verify the leaf against the name `app`, so use `DNS:app` for them.
-3. Download the overlay from the release that contains it (it is not in releases before that), then set it in `.env`. Replace `vX.Y.Z` with your `TENDO_VERSION` tag (use `main` only for a development checkout):
+3. Download the overlay from the same release tag as your `compose.yaml`, next to it, then set it in `.env`. Releases before the first one that includes it do not have it (use `main` only for a development checkout):
 
    ```sh
    curl -fsSLO https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/compose.tls.yaml
