@@ -124,7 +124,7 @@ Create a new client secret at the identity provider, then update `TENDO_OIDC_CLI
 By default Tendo serves plain HTTP, and the reverse proxy terminates TLS for clients. This optional mode also encrypts the hop from the proxy to Tendo. It is off unless you enable it; the base `compose.yaml` is unchanged.
 
 1. Put a certificate chain and its private key in one directory, for example `./tls`: `tls.crt` (PEM chain, leaf first) and `tls.key` (PEM private key matching the leaf).
-2. The leaf must be valid now and carry a DNS or IP subject alternative name; the health probe verifies by its first DNS name, or its first IP when it has no DNS name. The shipped upstream-TLS proxy configs verify the leaf against the name `app`, so use `DNS:app` for them.
+2. The leaf must be valid now, allow server authentication (its extended key usage, if present, must include `serverAuth` or `anyExtendedKeyUsage`), and carry a DNS or IP subject alternative name; the health probe verifies by its first DNS name, or its first IP when it has no DNS name. The shipped upstream-TLS proxy configs verify the leaf against the name `app`, so use `DNS:app` for them.
 3. Download the overlay from the same release tag as your `compose.yaml`, next to it, then set it in `.env`. Releases before the first one that includes it do not have it (use `main` only for a development checkout):
 
    ```sh
@@ -141,7 +141,7 @@ Behavior:
 - **Missing files.** The overlay mounts each file with `create_host_path: false`, so Compose refuses to start when `tls.crt` or `tls.key` is missing from `TENDO_TLS_DIR` (`bind source path does not exist`) instead of creating an empty root-owned directory there. Compose stops before the app starts.
 - **Published port speaks HTTPS.** The app's published port (`TENDO_HOST_IP` and `TENDO_HOST_PORT`) serves only TLS once enabled, so the proxy must connect with HTTPS. Plain HTTP to that port gets Go's fixed "Client sent an HTTP request to an HTTPS server" refusal, never a Tendo response.
 - **Healthcheck.** The Compose healthcheck probes `/health/ready` over HTTPS and verifies the certificate chain against the configured certificate itself, under the leaf's name. An untrusted or mismatched certificate fails the probe.
-- **Unchanged settings.** `TENDO_PUBLIC_URL` stays the external origin the browser uses, and `TENDO_TRUSTED_PROXY_CIDRS` stays the proxy peer list. Enabling HTTPS changes neither.
+- **Unchanged settings.** `TENDO_PUBLIC_URL` stays the external origin the browser uses, and `TENDO_TRUSTED_PROXY_CIDRS` stays the proxy peer list. Enabling HTTPS changes neither. A direct client on the app port gets 421 for the canonical origin, over HTTPS too: TLS on that port only protects the transport, and the public origin comes only from a trusted proxy's forwarded headers.
 - **Rotation.** Overwrite `tls.crt` and `tls.key` in `TENDO_TLS_DIR` together, then recreate the app (`docker compose up -d --wait --force-recreate app`). The app reads both files only at startup, and each is a single bind mount, so recreating the container is the step that reloads the new pair. Rotation has not been exercised by a smoke check yet.
 
 Proxy configuration for this mode is in [reverse proxy](reverse-proxy.md#verify-the-app-over-https-upstream-tls).

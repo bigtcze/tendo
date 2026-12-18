@@ -21,6 +21,12 @@ import (
 // certificate and PKCS#8 private key. Tests never use checked-in key material.
 func newTestCert(t *testing.T, notBefore, notAfter time.Time, dns []string, ips []net.IP) (certPEM, keyPEM []byte) {
 	t.Helper()
+	return newTestCertWithUsage(t, notBefore, notAfter, dns, ips, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth})
+}
+
+// newTestCertWithUsage is newTestCert with an explicit extended key usage list.
+func newTestCertWithUsage(t *testing.T, notBefore, notAfter time.Time, dns []string, ips []net.IP, usages []x509.ExtKeyUsage) (certPEM, keyPEM []byte) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +39,7 @@ func newTestCert(t *testing.T, notBefore, notAfter time.Time, dns []string, ips 
 		DNSNames:     dns,
 		IPAddresses:  ips,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		ExtKeyUsage:  usages,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -63,6 +69,7 @@ func TestLoadTLSConfigurationRefusals(t *testing.T) {
 	expiredCert, expiredKey := newTestCert(t, now.Add(-2*time.Hour), now.Add(-time.Hour), []string{"tendo.test"}, nil)
 	futureCert, futureKey := newTestCert(t, now.Add(time.Hour), now.Add(2*time.Hour), []string{"tendo.test"}, nil)
 	noSANCert, noSANKey := newTestCert(t, now.Add(-time.Hour), now.Add(time.Hour), nil, nil)
+	clientOnlyCert, clientOnlyKey := newTestCertWithUsage(t, now.Add(-time.Hour), now.Add(time.Hour), []string{"tendo.test"}, nil, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth})
 	certFile := write("cert.pem", certPEM)
 	keyFile := write("key.pem", keyPEM)
 	for _, tc := range []struct {
@@ -80,6 +87,7 @@ func TestLoadTLSConfigurationRefusals(t *testing.T) {
 		{"expired", map[string]string{"TENDO_TLS_CERT_FILE": write("expired-cert.pem", expiredCert), "TENDO_TLS_KEY_FILE": write("expired-key.pem", expiredKey)}, "TENDO_TLS_CERT_FILE certificate is outside its validity period"},
 		{"not yet valid", map[string]string{"TENDO_TLS_CERT_FILE": write("future-cert.pem", futureCert), "TENDO_TLS_KEY_FILE": write("future-key.pem", futureKey)}, "TENDO_TLS_CERT_FILE certificate is outside its validity period"},
 		{"no subject alternative name", map[string]string{"TENDO_TLS_CERT_FILE": write("nosan-cert.pem", noSANCert), "TENDO_TLS_KEY_FILE": write("nosan-key.pem", noSANKey)}, "TENDO_TLS_CERT_FILE certificate must have a DNS or IP subject alternative name"},
+		{"client auth only", map[string]string{"TENDO_TLS_CERT_FILE": write("client-cert.pem", clientOnlyCert), "TENDO_TLS_KEY_FILE": write("client-key.pem", clientOnlyKey)}, "TENDO_TLS_CERT_FILE certificate must allow server authentication"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := LoadFrom(lookupFrom(merge(baseTLSValues(), tc.set)))

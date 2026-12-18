@@ -18,7 +18,7 @@ production_frontend=embedded_into_Go_binary
 deployment=Docker_Compose
 runtime_containers=app+postgres (exactly two required services)
 transport_to_app=HTTP (optional HTTPS via compose.tls.yaml; see "Reverse proxy / networking")
-tls_termination=reverse_proxy (optional app TLS listener for the proxy hop only, opt-in)
+tls_termination=reverse_proxy (optional app TLS listener for the proxy hop, opt-in; direct clients get no public-origin access in either mode)
 telemetry_default=none
 mcp_transport=Streamable_HTTP, hosted inside app (or a deliberately justified component; see SECURITY.md "MCP")
 

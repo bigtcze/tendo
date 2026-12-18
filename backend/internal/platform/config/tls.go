@@ -54,7 +54,24 @@ func checkLeaf(leaf *x509.Certificate, now time.Time) error {
 	if len(leaf.DNSNames) == 0 && len(leaf.IPAddresses) == 0 {
 		return errors.New("TENDO_TLS_CERT_FILE certificate must have a DNS or IP subject alternative name")
 	}
+	if !allowsServerAuth(leaf.ExtKeyUsage) {
+		return errors.New("TENDO_TLS_CERT_FILE certificate must allow server authentication")
+	}
 	return nil
+}
+
+// allowsServerAuth reports whether a leaf may serve TLS. An empty usage list is
+// unrestricted by RFC 5280; otherwise it must name serverAuth or anyExtendedKeyUsage.
+func allowsServerAuth(usages []x509.ExtKeyUsage) bool {
+	if len(usages) == 0 {
+		return true
+	}
+	for _, usage := range usages {
+		if usage == x509.ExtKeyUsageServerAuth || usage == x509.ExtKeyUsageAny {
+			return true
+		}
+	}
+	return false
 }
 
 // TLSServerName returns the name a client verifies the leaf against: its first

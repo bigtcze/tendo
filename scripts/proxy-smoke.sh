@@ -544,6 +544,17 @@ PY
   fi
   actual=$(curl --silent --show-error --noproxy '*' --max-time 5 --cacert "$cert_dir/ca.crt" --resolve "app:$TENDO_HOST_PORT:$TENDO_HOST_IP" --output "$smoke_dir/direct-tls-body" --write-out '%{http_code}' "https://app:$TENDO_HOST_PORT/health/ready")
   [[ "$actual" == 200 ]] || { printf 'Direct HTTPS app readiness expected HTTP 200, got %s\n' "$actual" >&2; return 1; }
+  # A direct client on the published port over HTTPS is untrusted. Socket TLS is transport only, so the canonical
+  # Host and Origin with forged X-Forwarded-Proto/Host still get 421 here, as in plain mode, and never reach a route.
+  actual=$(curl --silent --show-error --noproxy '*' --max-time 5 --cacert "$cert_dir/ca.crt" --resolve "app:$TENDO_HOST_PORT:$TENDO_HOST_IP" --output "$smoke_dir/direct-tls-421-body" --write-out '%{http_code}' \
+    -H 'Host: tendo.test' -H 'Origin: https://tendo.test' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: tendo.test' -H 'Forwarded: for=192.0.2.1;proto=https;host=tendo.test' \
+    "https://app:$TENDO_HOST_PORT/api/not-a-route")
+  [[ "$actual" == 421 ]] || { printf 'Direct HTTPS client with the canonical origin expected HTTP 421, got %s\n' "$actual" >&2; return 1; }
+  python3 - "$smoke_dir/direct-tls-421-body" <<'PY'
+import json, sys
+body = json.load(open(sys.argv[1], encoding="utf-8"))
+assert body == {"type": "about:blank", "title": "Misdirected Request", "status": 421}, body
+PY
 
   # An app leaf from an untrusted CA: the app's own healthcheck still trusts its certificate, so the app stays
   # healthy, while the proxy's verification fails and it answers 502 for every proxy under test.

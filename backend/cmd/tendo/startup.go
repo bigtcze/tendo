@@ -100,7 +100,7 @@ func productionAppWith(cfg config.Config, pool *pgxpool.Pool, ui http.Handler, d
 	if err := registerAPI(routes, cfg, pool, overrides); err != nil {
 		return nil, err
 	}
-	policy := httpx.OriginPolicy{PublicURL: cfg.PublicURL, TrustedProxyCIDRs: cfg.TrustedProxyCIDRs, CrossOrigin: identityhttp.MCPCrossOriginRoutes()}
+	policy := httpx.OriginPolicy{PublicURL: cfg.PublicURL, TrustedProxyCIDRs: cfg.TrustedProxyCIDRs, CrossOrigin: identityhttp.MCPCrossOriginRoutes(), ListenerTLS: cfg.TLSConfig != nil}
 	return httpx.NewAppWithUI(pool, cfg.DBTimeout, draining, policy, func(r chi.Router) { r.Mount("/", routes) }, ui), nil
 }
 

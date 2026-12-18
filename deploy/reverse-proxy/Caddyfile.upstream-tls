@@ -17,8 +17,6 @@ tendo.test:443 {
 		header_up X-Forwarded-Proto https
 		header_up X-Forwarded-Host tendo.test
 		header_up X-Forwarded-For {http.request.remote.host}
-		# Caddy 2.11 sends the upstream host to HTTPS upstreams by default; keep the client's Host.
-		header_up Host {hostport}
 		transport http {
 			tls_trust_pool file /certs/tendo-app-ca.crt
 			tls_server_name app
