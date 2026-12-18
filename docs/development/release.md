@@ -33,11 +33,12 @@ Release scheduling, approval and permission to publish are external to the repos
    - refuses the tag unless its commit is on `main`, passed the `required` check, and is an annotated stable tag whose message carries meaningful release notes (`scripts/release-notes.py`), before anything is built or published;
    - builds the image for `linux/amd64` and `linux/arm64` and pushes it as `vX.Y.Z`, `vX.Y`, `vX`, and `latest`;
    - signs the image's multi-platform digest with SLSA build provenance (`actions/attest`, keyless Sigstore through the workflow's OIDC token) and pushes the signature to the registry next to the image;
-   - stages `compose.yaml` and `example.env` (`.env.example` under a name GitHub keeps) with `scripts/release-assets.sh` and signs both files the same way;
-   - verifies every signature with `gh attestation verify`, pinned to this repository, `.github/workflows/release.yml`, the tag, and GitHub-hosted runners, and fails before publishing if any check fails;
-   - creates the GitHub release with the tag's notes, published verbatim, and attaches the two signed files.
+   - stages `compose.yaml` and `example.env` (`.env.example` under a name GitHub keeps) with `scripts/release-assets.sh` and builds the signed source archive `tendo-vX.Y.Z-source.tar.gz` from the tag with `scripts/release-source.sh`, which refuses unless the tag is the commit being released and the archive embeds that commit;
+   - signs the image, both files and the source archive the same way;
+   - verifies every signature with `gh attestation verify`, pinned to this repository, `.github/workflows/release.yml`, the tag, and GitHub-hosted runners; the source archive is also pinned to the tagged commit (`--source-digest`), and the job fails before publishing if any check fails;
+   - creates the GitHub release with the tag's notes, published verbatim, and attaches the three signed files. GitHub's automatic "Source code" archives are not signed and are not the release source.
 
-5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, the release page lists both files, and the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) succeed for the image and both downloaded files.
+5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, the release page lists the three files, and the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) succeed for the image and the downloaded files.
 6. In the next pull request, make the new release the upgrade source that required CI tests ([After publishing a release](release-qualification.md#after-publishing-a-release)). Release qualification refuses to run while a published release is missing from `scripts/upgrade-sources.tsv`.
 
 The first push creates the `tendo` package on GitHub Container Registry as private. Once, in the package settings, change its visibility to public and link it to this repository.
