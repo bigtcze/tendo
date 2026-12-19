@@ -1,6 +1,6 @@
 # Dependency and toolchain inventory
 
-Snapshot date: 2026-12-19 (third-party GitHub Actions and build/test image pins converted to immutable commit SHAs and index digests for #804; i18next, react-i18next, i18next-cli and @tanstack/react-query rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row updated to CI binary 2026.12.9 2026-12-18; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; oauth2 row updated to v0.38.0 2026-12-16; @testing-library/jest-dom 8 migration notes added 2026-12-16; mise-action row updated to v5.6.2 2026-12-19; @redocly/cli row updated to 2.93.0 2026-12-18; typescript-eslint row updated to 8.76.0 2026-12-17; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
+Snapshot date: 2026-12-19 (third-party GitHub Actions and build/test image pins converted to immutable commit SHAs and index digests for #804; i18next, react-i18next, i18next-cli and @tanstack/react-query rows added 2026-12-16; Go module rows re-synchronized 2026-12-10, Go toolchain row checked 2026-12-09; Node package rows, runtime pins and Go module rows re-checked against the manifests 2026-12-12; PostgreSQL row updated to 19.0 on 2026-12-13; mise row updated to CI binary 2026.12.9 2026-12-18; go-oidc row updated to v3.22.0 2026-12-16; pgx row updated to v5.13.0 2026-12-16; Traefik proxy smoke row updated to v3.8.2 2026-12-16; oauth2 row updated to v0.38.0 2026-12-16; @testing-library/jest-dom 8 migration notes added 2026-12-16; mise-action row updated to v5.6.2 2026-12-19; @redocly/cli row updated to 2.94.0 2026-12-19; typescript-eslint row updated to 8.76.0 2026-12-17; see below). Developer and CI tool pins live in [`mise.toml`](../../mise.toml) with download checksums in [`mise.lock`](../../mise.lock); image, workflow and generator pins live where they are used. Renovate discovers each of them natively (see below).
 
 ## Runtimes, images, and native tools
 
@@ -58,7 +58,7 @@ Pins may trail upstream releases; newer versions arrive through Renovate depende
 
 | Package | Pinned | Notes |
 | --- | --- | --- |
-| `api`: `@redocly/cli` | 2.93.0 | Requires Node.js ≥ 22.13.0 (Node 20 support dropped upstream); Tendo uses only `redocly lint` |
+| `api`: `@redocly/cli` | 2.94.0 | Requires Node.js ≥ 22.13.0 (Node 20 support dropped upstream); Tendo uses only `redocly lint` |
 | `api`: `openapi-typescript` | 7.13.0 | Generated TypeScript is type-identical to 7.6.1; only JSDoc/comments changed |
 | `api`: `ajv` / `ajv-formats` / `yaml` | 8.20.0 / 3.0.1 / 2.9.1 | |
 | `frontend`: `@playwright/test` | 1.65.2 | Browser revision installed via `npx --no-install playwright install chromium` |
