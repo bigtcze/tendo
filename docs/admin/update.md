@@ -225,6 +225,8 @@ Your data stays where it is. Without `TENDO_VERSION` in `.env`, Compose uses `la
 
 Releases after 4.0.0 are signed. The release workflow signs the app image, the release's `compose.yaml` and `example.env`, and the release's source archive `tendo-vX.Y.Z-source.tar.gz` with [Sigstore](https://www.sigstore.dev/) build provenance, using GitHub artifact attestations. No signing key exists: GitHub issues the workflow a short-lived certificate that names the repository, the workflow file and the tag it ran for, and the signature is recorded in Sigstore's public transparency log. There is no public key to download either. A genuine signature is one whose certificate names the repository `bigtcze/tendo` and the workflow `.github/workflows/release.yml` and was issued for GitHub Actions (`https://token.actions.githubusercontent.com`); the GitHub CLI fetches Sigstore's root of trust itself. Releases up to 4.0.0 are not signed.
 
+When the release includes `release-provenance.intoto.jsonl`, download it alongside the release files and add `--bundle release-provenance.intoto.jsonl` to the file verification commands below to verify using the published Sigstore bundle instead of retrieving the attestation from GitHub. The image verification is unchanged.
+
 Checking is optional. You need a current [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`; it fetches the signatures from GitHub. Replace `v5.0.0` with the release you install:
 
 ```sh
