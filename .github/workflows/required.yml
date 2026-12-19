@@ -348,7 +348,7 @@ jobs:
           # Only the ci=required row of scripts/upgrade-sources.tsv (the newest published release); release
           # qualification runs every listed source. `upgrade-sources.py check` keeps the two in step.
           - smoke: upgrade-smoke
-            from: v5.1.1
+            from: v5.2.0
             timeout: 900
           - smoke: quickstart-smoke
     steps:
