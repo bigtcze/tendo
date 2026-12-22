@@ -73,7 +73,7 @@ func (f *fakeStore) ListSent(ctx context.Context, hid, uid string) ([]reminder.S
 	return nil, nil
 }
 
-func (f *fakeStore) DeleteExpiredSent(ctx context.Context, cutoff schedule.Date, batch int) (int64, error) {
+func (f *fakeStore) DeleteExpiredSent(ctx context.Context, cutoff schedule.Date, batch int32) (int64, error) {
 	return 0, nil
 }
 
@@ -105,9 +105,6 @@ func (p fakePorts) Send(ctx context.Context, d reminder.Digest, r reminder.Recip
 	return p.send(ctx)
 }
 
-// discardLogger writes nothing; tests that need the output build their own.
-func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)) }
-
 // newWiredService builds the real reminder.Service over the fakes. The database
 // timeout is tiny on purpose: if the scan ran under it, a slow send would be cut.
 func newWiredService(t *testing.T, send func(ctx context.Context) error, dbTimeout time.Duration) *reminder.Service {
@@ -124,7 +121,7 @@ func newWiredService(t *testing.T, send func(ctx context.Context) error, dbTimeo
 // depend on the SMTP classification (that is covered in reminder_adapter_test.go).
 func classifyForWiring(err error) reminder.Outcome { return reminder.Transient }
 
-// TestReminderScanRunsWithoutDBTimeoutOnSends (finding 1, production wiring): the
+// TestReminderScanRunsWithoutDBTimeoutOnSends (production wiring): the
 // real scan runs through the real sweeper. Its send takes longer than the
 // database timeout, and must not be cut off. The send's context must carry no
 // deadline from the database budget.
@@ -160,7 +157,7 @@ func TestReminderScanRunsWithoutDBTimeoutOnSends(t *testing.T) {
 	}
 }
 
-// TestReminderLogsOnlyWhenThereIsActivity (finding 6): an idle scan writes no
+// TestReminderLogsOnlyWhenThereIsActivity: an idle scan writes no
 // line; a scan that did any work writes one Info line; a failed scan writes a
 // Warn line with a fixed class and no error text.
 func TestReminderLogsOnlyWhenThereIsActivity(t *testing.T) {
@@ -222,5 +219,3 @@ func TestReminderLogsOnlyWhenThereIsActivity(t *testing.T) {
 		}
 	})
 }
-
-var _ = discardLogger

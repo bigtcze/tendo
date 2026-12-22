@@ -27,7 +27,7 @@ const (
 	// so a second scanner never re-claims a digest that is still being sent.
 	LeaseDuration = SendBudget + 4*MaxDBCallBudget + LeaseMargin
 	// pruneBatch bounds how many expired sent records one pass deletes.
-	pruneBatch = 500
+	pruneBatch int32 = 500
 )
 
 // retryBackoff is the wait before the next attempt, indexed by the failed attempt (1-based).
@@ -98,7 +98,7 @@ type Store interface {
 	MarkDigestRetry(ctx context.Context, d Digest, nextAttemptAt time.Time) (bool, error)
 	MarkDigestFailed(ctx context.Context, d Digest) (bool, error)
 	ListSent(ctx context.Context, householdID, userID string) ([]Sent, error)
-	DeleteExpiredSent(ctx context.Context, cutoff schedule.Date, batch int) (int64, error)
+	DeleteExpiredSent(ctx context.Context, cutoff schedule.Date, batch int32) (int64, error)
 }
 
 // Ports are the read and send dependencies. The reminder module owns no

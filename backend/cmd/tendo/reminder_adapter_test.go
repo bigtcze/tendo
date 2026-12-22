@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/email"
 	"github.com/bigtcze/tendo/backend/internal/reminder"
+	"github.com/bigtcze/tendo/backend/internal/schedule"
 )
 
 // The production classifier maps the real transport error. A 5xx at recipient
@@ -43,5 +45,17 @@ func TestClassifySMTPUsesRealErrorType(t *testing.T) {
 func TestAttentionTimeKeepsCalendarDay(t *testing.T) {
 	if attentionTime(nil) != nil {
 		t.Fatal("nil attention date must stay nil")
+	}
+	// A leap day checks the calendar day, not just that some time is returned.
+	d, err := schedule.NewDate(2028, time.February, 29)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := attentionTime(&d)
+	if got == nil {
+		t.Fatal("real attention date must not become nil")
+	}
+	if got.Year() != 2028 || got.Month() != time.February || got.Day() != 29 {
+		t.Fatalf("attentionTime kept %s, want 2028-02-29", got.Format("2006-01-02"))
 	}
 }

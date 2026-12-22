@@ -291,8 +291,8 @@ func (s *Store) ListSent(ctx context.Context, householdID, userID string) ([]rem
 }
 
 // DeleteExpiredSent deletes at most batch records whose last send is before cutoff.
-func (s *Store) DeleteExpiredSent(ctx context.Context, cutoff schedule.Date, batch int) (int64, error) {
-	n, err := dbgen.New(s.pool).DeleteExpiredSent(ctx, dbgen.DeleteExpiredSentParams{Cutoff: date(cutoff), Batch: batchOf(batch)})
+func (s *Store) DeleteExpiredSent(ctx context.Context, cutoff schedule.Date, batch int32) (int64, error) {
+	n, err := dbgen.New(s.pool).DeleteExpiredSent(ctx, dbgen.DeleteExpiredSentParams{Cutoff: date(cutoff), Batch: batch})
 	if err != nil {
 		return 0, ErrStore
 	}
@@ -312,17 +312,6 @@ func (s *Store) inTx(ctx context.Context, work func(*dbgen.Queries) error) error
 		return ErrStore
 	}
 	return nil
-}
-
-// batchOf bounds a retention batch to a positive int32.
-func batchOf(n int) int32 {
-	if n < 1 {
-		return 1
-	}
-	if n > 10000 {
-		return 10000
-	}
-	return int32(n)
 }
 
 // attemptOf converts an attempt number to the column type. Attempts are bounded

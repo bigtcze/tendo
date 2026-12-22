@@ -2,7 +2,6 @@ package reminder
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -111,43 +110,9 @@ func TestRetryNeverCrossesLocalDay(t *testing.T) {
 	}
 }
 
-func TestClassifySMTPOnlyPermanentFive(t *testing.T) {
-	cases := []struct {
-		name string
-		err  error
-		want Outcome
-	}{
-		{name: "rcpt 550 is permanent", err: &smtpErrorForTest{stage: "rcpt", code: 550}, want: Permanent},
-		{name: "data 554 is permanent", err: &smtpErrorForTest{stage: "data", code: 554}, want: Permanent},
-		{name: "rcpt 451 is transient", err: &smtpErrorForTest{stage: "rcpt", code: 451}, want: Transient},
-		{name: "auth 535 is transient", err: &smtpErrorForTest{stage: "auth", code: 535}, want: Transient},
-		{name: "network error is transient", err: errors.New("dial timeout"), want: Transient},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := classifyForTest(tc.err); got != tc.want {
-				t.Fatalf("outcome=%v want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// smtpErrorForTest and classifyForTest mirror the production classifier so the
-// retry policy is pinned in the reminder package without importing SMTP types.
-type smtpErrorForTest struct {
-	stage string
-	code  int
-}
-
-func (e *smtpErrorForTest) Error() string { return "smtp" }
-
-func classifyForTest(err error) Outcome {
-	var s *smtpErrorForTest
-	if errors.As(err, &s) && s.code >= 500 && s.code < 600 && (s.stage == "rcpt" || s.stage == "data") {
-		return Permanent
-	}
-	return Transient
-}
+// classifyTransient is a classifier for tests that do not exercise retry outcomes.
+// The production SMTP classifier is covered in cmd/tendo/reminder_adapter_test.go.
+func classifyTransient(error) Outcome { return Transient }
 
 // fakeStore records the calls the scan makes, without any database.
 type fakeStore struct {
@@ -189,7 +154,7 @@ func (f *fakeStore) MarkDigestRetry(context.Context, Digest, time.Time) (bool, e
 }
 func (f *fakeStore) MarkDigestFailed(context.Context, Digest) (bool, error)   { return true, nil }
 func (f *fakeStore) ListSent(context.Context, string, string) ([]Sent, error) { return nil, nil }
-func (f *fakeStore) DeleteExpiredSent(context.Context, schedule.Date, int) (int64, error) {
+func (f *fakeStore) DeleteExpiredSent(context.Context, schedule.Date, int32) (int64, error) {
 	f.pruneCalls++
 	return 0, nil
 }
@@ -217,7 +182,7 @@ func TestScanClaimsOncePerDay(t *testing.T) {
 	prague := mustLoc(t, "Europe/Prague")
 	at := time.Date(2026, time.May, 10, 8, 0, 0, 0, prague)
 	store := &fakeStore{}
-	svc, err := NewService(store, fakePorts{}, classifyForTest, func() time.Time { return at }, time.Second)
+	svc, err := NewService(store, fakePorts{}, classifyTransient, func() time.Time { return at }, time.Second)
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
@@ -241,10 +206,10 @@ func TestScanClaimsOncePerDay(t *testing.T) {
 }
 
 func TestNewServiceRejectsIncompleteConfiguration(t *testing.T) {
-	if _, err := NewService(nil, fakePorts{}, classifyForTest, time.Now, time.Second); err == nil {
+	if _, err := NewService(nil, fakePorts{}, classifyTransient, time.Now, time.Second); err == nil {
 		t.Fatal("expected error for missing store")
 	}
-	if _, err := NewService(&fakeStore{}, fakePorts{}, classifyForTest, time.Now, 0); err == nil {
+	if _, err := NewService(&fakeStore{}, fakePorts{}, classifyTransient, time.Now, 0); err == nil {
 		t.Fatal("expected error for zero timeout")
 	}
 }
@@ -304,7 +269,7 @@ func TestScanReadsClockPerDigest(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		store.digests = append(store.digests, Digest{HouseholdID: "h1", UserID: string(rune('a' + i)), DigestOn: mustDate(t, 2026, 5, 10)})
 	}
-	svc, err := NewService(store, fakePorts{}, classifyForTest, clk.now, time.Second)
+	svc, err := NewService(store, fakePorts{}, classifyTransient, clk.now, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
