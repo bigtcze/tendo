@@ -94,6 +94,16 @@ func TestListReminderCandidatesFiltersWorkflowDoneAndArchived(t *testing.T) {
 			wantIDs[id] = true
 		}
 	}
+	// Two more open candidates share today's date with the open, today row above,
+	// so the id tie-break decides their order. The higher id is inserted first,
+	// so insertion order is the wrong order for the tie.
+	for _, id := range []string{"00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000001"} {
+		if _, err := admin.Exec(ctx, `INSERT INTO items(id,household_id,subject_id,title,workflow_state,done,archived,attention_on,attention_anchor_day)
+			VALUES($1::uuid,$2::uuid,$3::uuid,$4,'open',false,false,$5::date,extract(day FROM $5::date)::int)`, id, house, subject, "tie-"+id, today.Format("2006-01-02")); err != nil {
+			t.Fatalf("seed tie candidate %s: %v", id, err)
+		}
+		wantIDs[id] = true
+	}
 
 	advanceOn := today.AddDate(0, 0, 3)
 	got, err := NewRepository(app).ListReminderCandidates(ctx, house, member, today, advanceOn)
