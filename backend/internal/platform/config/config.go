@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bigtcze/tendo/backend/internal/platform/email"
 	"github.com/bigtcze/tendo/backend/internal/platform/httporigin"
 	"github.com/bigtcze/tendo/backend/internal/platform/security"
 )
@@ -38,6 +39,9 @@ type Config struct {
 	// TokenDigest is the TENDO_TOKEN_DIGEST algorithm for stored application
 	// tokens. Its zero value, SHA-256, is the default.
 	TokenDigest security.TokenDigest
+	// SMTP is set only when TENDO_SMTP_ENABLED is true. Nil means outbound mail
+	// is off and no other SMTP setting was read.
+	SMTP *email.SMTPSettings
 }
 
 type envLookup func(string) (string, bool)
@@ -64,6 +68,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		loadSetupToken,
 		loadTLS,
 		loadTokenDigest,
+		loadSMTP,
 	}
 	for _, stage := range stages {
 		if err := stage(&c, lookup); err != nil {

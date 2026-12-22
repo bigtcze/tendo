@@ -110,6 +110,7 @@
 - No secrets, passwords, OAuth tokens, session tokens, invitation tokens, password hashes or OIDC secrets in logs, audit records or API responses.
 - Audit records for security-sensitive mutations (role changes, deletes, MCP grants, resets) hold minimal facts, not unnecessary household content.
 - No telemetry or external tracking by default.
+- Optional SMTP: TLS verifies certificates and host names with no plaintext downgrade; credentials are sent only over TLS; `none` is for a trusted internal relay only. SMTP passwords, message content, recipients and server reply text never appear in logs or errors (see ARCHITECTURE "platform").
 
 ## Deployment security
 - Two-service Compose only (see ARCHITECTURE "Deployment and startup"). The opt-in secret-file overlay keeps two services; root `secrets:` is permitted only in that overlay; root `configs:` stays prohibited.

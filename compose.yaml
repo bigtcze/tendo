@@ -42,6 +42,15 @@ services:
       TENDO_OIDC_DISPLAY_NAME: ${TENDO_OIDC_DISPLAY_NAME:-}
       TENDO_MCP_ENABLED: ${TENDO_MCP_ENABLED:-false}
       TENDO_TOKEN_DIGEST: ${TENDO_TOKEN_DIGEST:-}
+      TENDO_SMTP_ENABLED: ${TENDO_SMTP_ENABLED:-false}
+      TENDO_SMTP_HOST: ${TENDO_SMTP_HOST:-}
+      TENDO_SMTP_PORT: ${TENDO_SMTP_PORT:-587}
+      TENDO_SMTP_SECURITY: ${TENDO_SMTP_SECURITY:-starttls}
+      TENDO_SMTP_USERNAME: ${TENDO_SMTP_USERNAME:-}
+      TENDO_SMTP_PASSWORD: ${TENDO_SMTP_PASSWORD:-}
+      TENDO_SMTP_PASSWORD_FILE: ${TENDO_SMTP_PASSWORD_FILE:-}
+      TENDO_SMTP_FROM_ADDRESS: ${TENDO_SMTP_FROM_ADDRESS:-}
+      TENDO_SMTP_FROM_NAME: ${TENDO_SMTP_FROM_NAME:-Tendo}
     ports:
       # Local-only by default. TENDO_HOST_IP=0.0.0.0 (or one interface address) is an
       # explicit opt-in to publish the app's plain-HTTP port to the network.

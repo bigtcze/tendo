@@ -138,7 +138,7 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 Not part of the product unless an explicitly owner-authorized change modifies its scope:
 - AI provider, document upload and extraction, OCR, chat, automation rules, templates marketplace
 - Nextcloud per-user storage, calendar sync, email inbox
-- Notification configuration, delivery and channels, push
+- Notification configuration, delivery and channels, push (the optional SMTP transport and shared email template are in scope; they send nothing by themselves)
 - Analytics, telemetry, gamification, charts, dashboards
 - Unrelated authentication methods, native mobile app, framework rewrites
 - Future work and release scope are tracked in GitHub issues; see ROADMAP.md. Do not implement deferred capabilities without explicit authorization.
