@@ -170,6 +170,81 @@ func (e CompletionProblemField) Valid() bool {
 	}
 }
 
+// Defines values for EmailNotificationDestinationSource.
+const (
+	Own    EmailNotificationDestinationSource = "own"
+	SignIn EmailNotificationDestinationSource = "sign_in"
+)
+
+// Valid indicates whether the value is a known member of the EmailNotificationDestinationSource enum.
+func (e EmailNotificationDestinationSource) Valid() bool {
+	switch e {
+	case Own:
+		return true
+	case SignIn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailNotificationLanguage.
+const (
+	Cs EmailNotificationLanguage = "cs"
+	En EmailNotificationLanguage = "en"
+)
+
+// Valid indicates whether the value is a known member of the EmailNotificationLanguage enum.
+func (e EmailNotificationLanguage) Valid() bool {
+	switch e {
+	case Cs:
+		return true
+	case En:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailNotificationValidationProblemCode.
+const (
+	EmailNotificationValidationProblemCodeInvalidOrExpired EmailNotificationValidationProblemCode = "invalid_or_expired"
+	EmailNotificationValidationProblemCodeInvalidValue     EmailNotificationValidationProblemCode = "invalid_value"
+)
+
+// Valid indicates whether the value is a known member of the EmailNotificationValidationProblemCode enum.
+func (e EmailNotificationValidationProblemCode) Valid() bool {
+	switch e {
+	case EmailNotificationValidationProblemCodeInvalidOrExpired:
+		return true
+	case EmailNotificationValidationProblemCodeInvalidValue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmailNotificationValidationProblemField.
+const (
+	EmailNotificationValidationProblemFieldAddress  EmailNotificationValidationProblemField = "address"
+	EmailNotificationValidationProblemFieldCode     EmailNotificationValidationProblemField = "code"
+	EmailNotificationValidationProblemFieldLanguage EmailNotificationValidationProblemField = "language"
+)
+
+// Valid indicates whether the value is a known member of the EmailNotificationValidationProblemField enum.
+func (e EmailNotificationValidationProblemField) Valid() bool {
+	switch e {
+	case EmailNotificationValidationProblemFieldAddress:
+		return true
+	case EmailNotificationValidationProblemFieldCode:
+		return true
+	case EmailNotificationValidationProblemFieldLanguage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InvitationRole.
 const (
 	InvitationRoleMember InvitationRole = "member"
@@ -1937,6 +2012,89 @@ type DirectoryAccountList struct {
 	NextCursor *string `json:"nextCursor"`
 }
 
+// EmailNotificationAddressConfirmation defines model for EmailNotificationAddressConfirmation.
+type EmailNotificationAddressConfirmation struct {
+	// Code The 8-character code from the message. Case, spaces and hyphens are ignored.
+	Code string `json:"code"`
+}
+
+// EmailNotificationDestination defines model for EmailNotificationDestination.
+type EmailNotificationDestination struct {
+	Address string `json:"address"`
+
+	// Source own: verified here with a code. sign_in: the verified address of a still-linked sign-in with the configured identity provider, used only while the account has no own address.
+	Source EmailNotificationDestinationSource `json:"source"`
+}
+
+// EmailNotificationDestinationSource own: verified here with a code. sign_in: the verified address of a still-linked sign-in with the configured identity provider, used only while the account has no own address.
+type EmailNotificationDestinationSource string
+
+// EmailNotificationLanguage Language of the emails Tendo sends to this account.
+type EmailNotificationLanguage string
+
+// EmailNotificationPendingVerification defines model for EmailNotificationPendingVerification.
+type EmailNotificationPendingVerification struct {
+	Address   string    `json:"address"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// EmailNotificationSettings The signed-in account's own email notification settings.
+type EmailNotificationSettings struct {
+	// AdvanceReminder Also remind 3 days before an item needs attention. Off by default; no effect while enabled is false.
+	AdvanceReminder bool `json:"advanceReminder"`
+
+	// Available Whether outbound email is enabled on this installation. While false nothing is sent and saved preferences are kept.
+	Available bool `json:"available"`
+
+	// Destination The verified destination. Omitted when the account has none; nothing is delivered then.
+	Destination *EmailNotificationDestination `json:"destination,omitempty"`
+
+	// Enabled Reminders when an item needs attention and every 7 days while it still does. Off by default.
+	Enabled bool `json:"enabled"`
+
+	// Language Language of the emails Tendo sends to this account.
+	Language EmailNotificationLanguage `json:"language"`
+
+	// PendingVerification The address waiting for its code. Omitted when no unexpired verification is pending.
+	PendingVerification *EmailNotificationPendingVerification `json:"pendingVerification,omitempty"`
+}
+
+// EmailNotificationSettingsUpdate Full replacement of the email notification preferences.
+type EmailNotificationSettingsUpdate struct {
+	AdvanceReminder bool `json:"advanceReminder"`
+	Enabled         bool `json:"enabled"`
+
+	// Language Language of the emails Tendo sends to this account.
+	Language EmailNotificationLanguage `json:"language"`
+}
+
+// EmailNotificationValidationProblem defines model for EmailNotificationValidationProblem.
+type EmailNotificationValidationProblem struct {
+	Code                 EmailNotificationValidationProblemCode  `json:"code"`
+	Detail               *string                                 `json:"detail,omitempty"`
+	Field                EmailNotificationValidationProblemField `json:"field"`
+	Instance             *string                                 `json:"instance,omitempty"`
+	Status               int                                     `json:"status"`
+	Title                string                                  `json:"title"`
+	Type                 string                                  `json:"type"`
+	AdditionalProperties map[string]any                          `json:"-"`
+}
+
+// EmailNotificationValidationProblemCode defines model for EmailNotificationValidationProblem.Code.
+type EmailNotificationValidationProblemCode string
+
+// EmailNotificationValidationProblemField defines model for EmailNotificationValidationProblem.Field.
+type EmailNotificationValidationProblemField string
+
+// EmailNotificationVerificationRequest defines model for EmailNotificationVerificationRequest.
+type EmailNotificationVerificationRequest struct {
+	// Address One plain ASCII email address without a display name.
+	Address string `json:"address"`
+
+	// Language Language of the emails Tendo sends to this account.
+	Language EmailNotificationLanguage `json:"language"`
+}
+
 // EmptyObject defines model for EmptyObject.
 type EmptyObject = map[string]any
 
@@ -3702,6 +3860,51 @@ type UpdateMcpSettingsParams struct {
 	IfMatch string `json:"If-Match"`
 }
 
+// GetEmailNotificationSettingsParams defines parameters for GetEmailNotificationSettings.
+type GetEmailNotificationSettingsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// UpdateEmailNotificationSettingsParams defines parameters for UpdateEmailNotificationSettings.
+type UpdateEmailNotificationSettingsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+
+	// IfMatch Strong settings version from the ETag. Missing is 428; malformed, weak, a list, or stale is 412.
+	IfMatch string `json:"If-Match"`
+}
+
+// ConfirmEmailNotificationAddressParams defines parameters for ConfirmEmailNotificationAddress.
+type ConfirmEmailNotificationAddressParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+}
+
+// SendTestEmailNotificationParams defines parameters for SendTestEmailNotification.
+type SendTestEmailNotificationParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+}
+
+// StartEmailNotificationVerificationParams defines parameters for StartEmailNotificationVerification.
+type StartEmailNotificationVerificationParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+}
+
 // DeleteSessionParams defines parameters for DeleteSession.
 type DeleteSessionParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
@@ -3875,6 +4078,15 @@ type DecideMcpAuthorizationRequestJSONRequestBody = McpAuthorizationDecisionRequ
 
 // UpdateMcpSettingsJSONRequestBody defines body for UpdateMcpSettings for application/json ContentType.
 type UpdateMcpSettingsJSONRequestBody = McpSettingsUpdate
+
+// UpdateEmailNotificationSettingsJSONRequestBody defines body for UpdateEmailNotificationSettings for application/json ContentType.
+type UpdateEmailNotificationSettingsJSONRequestBody = EmailNotificationSettingsUpdate
+
+// ConfirmEmailNotificationAddressJSONRequestBody defines body for ConfirmEmailNotificationAddress for application/json ContentType.
+type ConfirmEmailNotificationAddressJSONRequestBody = EmailNotificationAddressConfirmation
+
+// StartEmailNotificationVerificationJSONRequestBody defines body for StartEmailNotificationVerification for application/json ContentType.
+type StartEmailNotificationVerificationJSONRequestBody = EmailNotificationVerificationRequest
 
 // UpdateSessionJSONRequestBody defines body for UpdateSession for application/json ContentType.
 type UpdateSessionJSONRequestBody = UpdateSessionRequest
@@ -4459,6 +4671,154 @@ func (a CompletionProblem) MarshalJSON() ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'field': %w", err)
 		}
+	}
+
+	if a.Instance != nil {
+		object["instance"], err = runtime.JSONMarshal(a.Instance)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'instance': %w", err)
+		}
+	}
+
+	object["status"], err = runtime.JSONMarshal(a.Status)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'status': %w", err)
+	}
+
+	object["title"], err = runtime.JSONMarshal(a.Title)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'title': %w", err)
+	}
+
+	object["type"], err = runtime.JSONMarshal(a.Type)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'type': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for EmailNotificationValidationProblem. Returns the specified
+// element and whether it was found
+func (a EmailNotificationValidationProblem) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for EmailNotificationValidationProblem
+func (a *EmailNotificationValidationProblem) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for EmailNotificationValidationProblem to handle AdditionalProperties
+func (a *EmailNotificationValidationProblem) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["code"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Code)
+		if err != nil {
+			return fmt.Errorf("error reading 'code': %w", err)
+		}
+		delete(object, "code")
+	}
+
+	if raw, found := object["detail"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Detail)
+		if err != nil {
+			return fmt.Errorf("error reading 'detail': %w", err)
+		}
+		delete(object, "detail")
+	}
+
+	if raw, found := object["field"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Field)
+		if err != nil {
+			return fmt.Errorf("error reading 'field': %w", err)
+		}
+		delete(object, "field")
+	}
+
+	if raw, found := object["instance"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Instance)
+		if err != nil {
+			return fmt.Errorf("error reading 'instance': %w", err)
+		}
+		delete(object, "instance")
+	}
+
+	if raw, found := object["status"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Status)
+		if err != nil {
+			return fmt.Errorf("error reading 'status': %w", err)
+		}
+		delete(object, "status")
+	}
+
+	if raw, found := object["title"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Title)
+		if err != nil {
+			return fmt.Errorf("error reading 'title': %w", err)
+		}
+		delete(object, "title")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for EmailNotificationValidationProblem to handle AdditionalProperties
+func (a EmailNotificationValidationProblem) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["code"], err = runtime.JSONMarshal(a.Code)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'code': %w", err)
+	}
+
+	if a.Detail != nil {
+		object["detail"], err = runtime.JSONMarshal(a.Detail)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'detail': %w", err)
+		}
+	}
+
+	object["field"], err = runtime.JSONMarshal(a.Field)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'field': %w", err)
 	}
 
 	if a.Instance != nil {
