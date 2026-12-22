@@ -479,7 +479,7 @@ func TestReminderPermanentRejectEndsTheDay(t *testing.T) {
 	addr := "reject@example.test"
 	w.optIn(users[0], addr, false)
 	w.createItem(users[0], hid, w.subjectOf(hid, users[0]), "Lock", ptr("2026-05-10"), nil)
-	w.capture.rejectNext("rcpt")
+	w.capture.rejectNextRcpt()
 
 	svc := w.reminderService(nil)
 	rep := w.scan(svc)

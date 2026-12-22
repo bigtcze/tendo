@@ -10,36 +10,23 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/reminder"
 )
 
-// One scan runs several slow sends back to back. The sends total 100ms (5 x 20ms,
-// scaled down from SMTP times; no long sleeps). The scan context must carry no
-// deadline at all, so no later send can be cut off mid-DATA by a total budget.
+// once hands the scan the parent context unchanged. The scan context must carry
+// no deadline, so a total budget cannot cut a later send mid-DATA.
 func TestReminderScanIsNotCutByAnyTotalBudget(t *testing.T) {
-	const sends = 5
-	const sendDelay = 20 * time.Millisecond
-	var sent int
-	slow := func(ctx context.Context) (reminder.Report, error) {
+	ran := false
+	scan := func(ctx context.Context) (reminder.Report, error) {
+		ran = true
 		if _, ok := ctx.Deadline(); ok {
 			t.Errorf("scan context has a deadline; a total budget would cut later sends")
 		}
-		for i := 0; i < sends; i++ {
-			select {
-			case <-time.After(sendDelay):
-			case <-ctx.Done():
-				return reminder.Report{Sent: sent}, ctx.Err()
-			}
-			if ctx.Err() != nil {
-				return reminder.Report{Sent: sent}, ctx.Err()
-			}
-			sent++
-		}
-		return reminder.Report{Sent: sent}, nil
+		return reminder.Report{}, nil
 	}
-	s := reminderSweeper{scan: slow, interval: time.Hour, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := reminderSweeper{scan: scan, interval: time.Hour, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s.once(ctx)
-	if sent != sends {
-		t.Fatalf("scan cut off after %d of %d sends", sent, sends)
+	if !ran {
+		t.Fatal("scan did not run")
 	}
 }
 

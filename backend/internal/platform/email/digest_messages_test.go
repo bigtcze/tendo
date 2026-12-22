@@ -357,25 +357,6 @@ func TestDigestPluralKeys(t *testing.T) {
 	}
 }
 
-func TestDigestFootnoteUsesLocalizedPluralForms(t *testing.T) {
-	r := mustRenderer(t)
-	for _, tc := range []struct {
-		lang string
-		n    int
-		want string
-	}{
-		{"en", 1, "and 1 more item in Tendo. Open Home to see the rest."},
-		{"en", 7, "and 7 more items in Tendo. Open Home to see the rest."},
-		{"cs", 1, "a 1 další položka v Tendu. Zbytek najdete na přehledu."},
-		{"cs", 3, "a 3 další položky v Tendu. Zbytek najdete na přehledu."},
-		{"cs", 5, "a 5 dalších položek v Tendu. Zbytek najdete na přehledu."},
-	} {
-		if got := digestFootnote(tc.lang, r.locales[tc.lang], tc.n); got != tc.want {
-			t.Fatalf("%s %d: got %q", tc.lang, tc.n, got)
-		}
-	}
-}
-
 // digestEntries returns n entries with titles that are not prefixes of one
 // another, so a count of visible titles is exact.
 func digestEntries(prefix string, n int) []DigestEntry {

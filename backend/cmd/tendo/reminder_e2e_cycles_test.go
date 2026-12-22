@@ -271,8 +271,6 @@ func TestReminderAdvanceRecordDoesNotChangeAttentionCadence(t *testing.T) {
 	}
 }
 
-var _ = schedule.Date{}
-
 // TestReminderRecurringUndoRemindsAgainAfterSevenDays: a recurring cycle is
 // reminded on May 10, completed and undone the same day. The restored cycle is
 // not sent again on the next day's run, and it is reminded again 7 days after

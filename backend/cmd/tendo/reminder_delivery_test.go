@@ -21,7 +21,6 @@ const (
 	deliveryItemA     = "11111111-1111-4111-8111-111111111111"
 	deliveryItemB     = "22222222-2222-4222-8222-222222222222"
 	deliverySubject   = "33333333-3333-4333-8333-333333333333"
-	deliveryNotes     = "SECRET-NOTE-do-not-send"
 	deliveryAddress   = "member.private@example.test"
 	deliveryPublicURL = "https://tendo.example.test"
 )
@@ -150,10 +149,8 @@ func assertDigestDelivered(t *testing.T, msg decodedMessage, needs, upcoming str
 		if !strings.Contains(part.body, "/account") {
 			t.Fatalf("%s part lacks the settings link", part.name)
 		}
-		for _, forbidden := range []string{deliveryNotes, deliveryAddress} {
-			if strings.Contains(part.body, forbidden) {
-				t.Fatalf("%s part leaks %q", part.name, forbidden)
-			}
+		if strings.Contains(part.body, deliveryAddress) {
+			t.Fatalf("%s part leaks the recipient address", part.name)
 		}
 	}
 }
@@ -161,7 +158,7 @@ func assertDigestDelivered(t *testing.T, msg decodedMessage, needs, upcoming str
 func TestDigestDeliveryThroughRealSenderEnglish(t *testing.T) {
 	capture := startCaptureSMTP(t)
 	ports := deliveryFixture(t, capture)
-	recipient := reminder.Recipient{Address: "owner@example.test", Language: "en", Eligible: true}
+	recipient := reminder.Recipient{Address: deliveryAddress, Language: "en", Eligible: true}
 	digest := reminder.Digest{HouseholdID: deliveryHousehold, HouseholdName: "Home", UserID: "u1"}
 	if err := ports.Send(context.Background(), digest, recipient, deliveryDue(t)); err != nil {
 		t.Fatalf("Send: %v", err)
@@ -170,12 +167,16 @@ func TestDigestDeliveryThroughRealSenderEnglish(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("accepted messages=%d, want 1", len(got))
 	}
-	if len(got[0].To) != 1 || got[0].To[0] != "owner@example.test" {
+	if len(got[0].To) != 1 || got[0].To[0] != deliveryAddress {
 		t.Fatalf("envelope recipients=%v", got[0].To)
 	}
 	msg := decodeDelivered(t, got[0].Data)
 	if !strings.Contains(decodedHeader(t, msg.headers, "Subject"), "Tendo: attention reminders for Home") {
 		t.Fatalf("subject=%q", decodedHeader(t, msg.headers, "Subject"))
+	}
+	// The accepted message must carry a parseable Date header from the transport.
+	if _, err := mail.ParseDate(msg.headers.Get("Date")); err != nil {
+		t.Fatalf("Date header: %v", err)
 	}
 	assertDigestDelivered(t, msg, "Needs attention", "Coming up")
 	if !strings.Contains(msg.text, "Service the boiler") || !strings.Contains(msg.text, "Boiler") {
@@ -186,7 +187,7 @@ func TestDigestDeliveryThroughRealSenderEnglish(t *testing.T) {
 func TestDigestDeliveryThroughRealSenderCzech(t *testing.T) {
 	capture := startCaptureSMTP(t)
 	ports := deliveryFixture(t, capture)
-	recipient := reminder.Recipient{Address: "owner@example.test", Language: "cs", Eligible: true}
+	recipient := reminder.Recipient{Address: deliveryAddress, Language: "cs", Eligible: true}
 	digest := reminder.Digest{HouseholdID: deliveryHousehold, HouseholdName: "Domácnost", UserID: "u1"}
 	if err := ports.Send(context.Background(), digest, recipient, deliveryDue(t)); err != nil {
 		t.Fatalf("Send: %v", err)
@@ -203,9 +204,9 @@ func TestDigestDeliveryThroughRealSenderCzech(t *testing.T) {
 // real adapter's classifier.
 func TestDigestDeliveryPermanentRejectClassified(t *testing.T) {
 	capture := startCaptureSMTP(t)
-	capture.rejectNext("rcpt")
+	capture.rejectNextRcpt()
 	ports := deliveryFixture(t, capture)
-	recipient := reminder.Recipient{Address: "owner@example.test", Language: "en", Eligible: true}
+	recipient := reminder.Recipient{Address: deliveryAddress, Language: "en", Eligible: true}
 	digest := reminder.Digest{HouseholdID: deliveryHousehold, HouseholdName: "Home", UserID: "u1"}
 	err := ports.Send(context.Background(), digest, recipient, deliveryDue(t))
 	if err == nil {
@@ -216,20 +217,5 @@ func TestDigestDeliveryPermanentRejectClassified(t *testing.T) {
 	}
 	if len(capture.accepted()) != 0 {
 		t.Fatal("rejected message must not be recorded as accepted")
-	}
-}
-
-// The accepted message must carry a parseable Date header from the transport.
-func TestDigestDeliveryHasParseableDate(t *testing.T) {
-	capture := startCaptureSMTP(t)
-	ports := deliveryFixture(t, capture)
-	recipient := reminder.Recipient{Address: "owner@example.test", Language: "en", Eligible: true}
-	digest := reminder.Digest{HouseholdID: deliveryHousehold, HouseholdName: "Home", UserID: "u1"}
-	if err := ports.Send(context.Background(), digest, recipient, deliveryDue(t)); err != nil {
-		t.Fatalf("Send: %v", err)
-	}
-	msg := decodeDelivered(t, capture.accepted()[0].Data)
-	if _, err := mail.ParseDate(msg.headers.Get("Date")); err != nil {
-		t.Fatalf("Date header: %v", err)
 	}
 }

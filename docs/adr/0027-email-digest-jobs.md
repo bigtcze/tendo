@@ -29,7 +29,7 @@ Tendo can send mail, and people can save reminder preferences, but nothing sent 
 ## Consequences
 
 - **Delivery is at least once, not exactly once.** Exactly-once delivery cannot be guaranteed across a crash or an ambiguous acceptance. Two windows exist:
-  - If the mail server accepts a digest and the app crashes or times out before it records the send, the lease expires and the digest is sent again. The member gets a duplicate.
+  - If the mail server accepts a digest and Tendo then fails to record it (a crash, a timeout or a database failure), the digest is sent again once its lease expires, up to five attempts in total that day. The member can get duplicates.
   - If the app crashes before the mail server accepts a digest, the same-day retry may be missed, and that day's digest is not sent. The member misses that day's digest, and the item stays due for the next day's run.
 - **A missed 3-day notice is not sent late.** Missed days are never replayed.
 - **Stored state is minimal.** The tables hold only identifiers, dates, status, attempt counts and lease times, which is what the job needs to resume.
@@ -47,7 +47,7 @@ Tendo can send mail, and people can save reminder preferences, but nothing sent 
 - Household run and time zones: `internal/reminder/service_test.go` (`TestHouseholdRunDueRules`, `TestHouseholdRunDueAcrossDST`, `TestHouseholdRunDueTwoTimezones`).
 - Retry and backoff: `TestBackoffIsBoundedAndOrdered`, `TestRetryNeverCrossesLocalDay`.
 - Atomic claim and once-per-day: `internal/reminder/postgres/store_integration_test.go` (`TestClaimRunAndInsertIsAtomicAcrossAFailedInsert`, `TestClaimRunAndInsertIsOncePerDay`).
-- Lease recovery and retry to permanent failure: `TestDigestLeaseExpiryIsRecoveredOnce`, `TestDigestRetryThenPermanentFailure`; sent records: `TestRecordSentWritesEveryDueReminderOnce`.
+- Lease recovery and retry to permanent failure: `TestDigestLeaseExpiryIsRecoveredOnce`, `TestDigestRetryThenPermanentFailure`; sent records and read-back: `TestRecordSentSetBasedManyItemsNullCycleAndUpdate`.
 - Lease covers one worst-case attempt: `internal/reminder/service_test.go` (`TestLeaseCoversWorstCaseAttempt`).
 - Paging: `internal/item/postgres/reminder_candidates_integration_test.go` (`TestListReminderCandidatesPagesThroughAllItems`, `TestListReminderCandidatesPagesDatedRowsWithoutGapsOrRepeats`).
 - Migration 036 up, down and up, populated upgrade, grants and cascades: `migrate_reminder_test.go` (`TestMigration036UpDownUp`, `TestMigration036UpgradePreservesPopulatedData`, `TestMigration036RuntimeGrantsAreLeastPrivilege`, `TestMigration036CascadesRemoveBookkeeping`).

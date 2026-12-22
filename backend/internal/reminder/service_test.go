@@ -119,7 +119,6 @@ type fakeStore struct {
 	claimed    map[string]bool
 	inserted   [][]string
 	digests    []Digest
-	exhausted  int
 	pruneCalls int
 }
 
@@ -138,7 +137,6 @@ func (f *fakeStore) ListDueDigests(context.Context, time.Time) ([]Digest, error)
 	return f.digests, nil
 }
 func (f *fakeStore) FailExhaustedDigests(context.Context, time.Time) (int64, error) {
-	f.exhausted++
 	return 0, nil
 }
 func (f *fakeStore) ClaimDigest(context.Context, Digest, time.Time, time.Time) (int, bool, error) {
@@ -243,13 +241,8 @@ func (c *advancingClock) now() time.Time {
 // whether later claims carry a stale "now".
 type recordingStore struct {
 	fakeStore
-	digests    []Digest
 	claimTimes []time.Time
 	leases     []time.Time
-}
-
-func (r *recordingStore) ListDueDigests(context.Context, time.Time) ([]Digest, error) {
-	return r.digests, nil
 }
 
 func (r *recordingStore) ClaimDigest(_ context.Context, _ Digest, now, lease time.Time) (int, bool, error) {

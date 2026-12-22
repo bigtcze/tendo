@@ -236,7 +236,7 @@ With email on, Tendo sends each person who turned on reminders at most one diges
 - A temporary failure (network, TLS, authentication, a 4xx reply or a mail-stage error) is retried the same local day after 5, 15, 60 and 180 minutes, at most 5 attempts in total. A permanent rejection (a 5xx reply at recipient or data stage, or an address the mail layer refuses locally) ends that day for that person. The next day's digest is sent normally.
 - Each reminder is recorded as sent so it is not repeated. Those records are kept for 30 days after their last send and then deleted.
 - A missed day is never sent late. A 3-day notice whose day has passed is not sent late either.
-- Delivery is at least once, not exactly once. If the app stops or times out after the mail server accepted a digest but before Tendo recorded it, that digest can be sent a second time after restart. If the app stops before the mail server accepted it, the retry happens only if the same local day is still open; otherwise that day's digest is not sent.
+- Delivery is at least once, not exactly once. If the mail server accepts a digest and Tendo then fails to record it (a crash, a timeout or a database failure), the digest is sent again once its lease expires, up to five attempts in total that day. If the app stops before the mail server accepts it, the retry happens only if the same local day is still open; otherwise that day's digest is not sent.
 - Logs record counts and fixed fault classes only, never addresses, titles or mail server replies.
 
 ## Login sessions

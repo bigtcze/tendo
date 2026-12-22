@@ -11,34 +11,27 @@ import (
 
 // captureSMTP is a minimal in-process SMTP server for the reminder delivery
 // test. It speaks plaintext only, which the real Sender supports for a local
-// relay (SecurityNone). It records every accepted message and can reject RCPT
-// or DATA with a fixed reply code.
+// relay (SecurityNone). It records every accepted message and can refuse the
+// next RCPT with a 550 reply.
 type captureSMTP struct {
 	ln net.Listener
 
 	mu         sync.Mutex
 	messages   []capturedMessage
-	rejectRcpt int
-	rejectData int
-	commands   []string
+	rejectRcpt bool
 }
 
 type capturedMessage struct {
-	From string
 	To   []string
 	Data []byte
 }
 
-// rejectNext makes the next RCPT or DATA fail with a 5xx reply. It is set before
-// the sender connects, but the lock keeps it race-free regardless.
-func (s *captureSMTP) rejectNext(stage string) {
+// rejectNextRcpt makes the next RCPT fail with a 550 reply. It is set before the
+// sender connects, but the lock keeps it race-free regardless.
+func (s *captureSMTP) rejectNextRcpt() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if stage == "rcpt" {
-		s.rejectRcpt = 1
-		return
-	}
-	s.rejectData = 1
+	s.rejectRcpt = true
 }
 
 // startCaptureSMTP listens on 127.0.0.1 and serves until the test ends.
@@ -85,26 +78,21 @@ func (s *captureSMTP) handle(conn net.Conn) {
 			return
 		}
 		line = strings.TrimRight(line, "\r\n")
-		s.record(line)
 		verb := strings.ToUpper(line)
 		switch {
 		case strings.HasPrefix(verb, "EHLO"), strings.HasPrefix(verb, "HELO"):
 			write("250 capture")
 		case strings.HasPrefix(verb, "MAIL FROM:"):
-			cur = capturedMessage{From: strings.TrimSpace(line[len("MAIL FROM:"):])}
+			cur = capturedMessage{}
 			write("250 ok")
 		case strings.HasPrefix(verb, "RCPT TO:"):
-			if s.rejectReply(&s.rejectRcpt) {
+			if s.rejectReply() {
 				write("550 no such user")
 				continue
 			}
 			cur.To = append(cur.To, strings.Trim(strings.TrimSpace(line[len("RCPT TO:"):]), "<>"))
 			write("250 ok")
 		case verb == "DATA":
-			if s.rejectReply(&s.rejectData) {
-				write("554 transaction failed")
-				continue
-			}
 			write("354 go ahead")
 			data, err := readDotBody(r)
 			if err != nil {
@@ -125,21 +113,13 @@ func (s *captureSMTP) handle(conn net.Conn) {
 	}
 }
 
-// rejectReply consumes one pending forced rejection and reports whether to reject.
-func (s *captureSMTP) rejectReply(counter *int) bool {
+// rejectReply consumes the pending RCPT rejection and reports whether to refuse this RCPT.
+func (s *captureSMTP) rejectReply() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if *counter > 0 {
-		*counter--
-		return true
-	}
-	return false
-}
-
-func (s *captureSMTP) record(line string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.commands = append(s.commands, line)
+	reject := s.rejectRcpt
+	s.rejectRcpt = false
+	return reject
 }
 
 // readDotBody reads the message body up to the lone "." line and undoes dot-stuffing.

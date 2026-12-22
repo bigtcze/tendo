@@ -198,44 +198,6 @@ func TestDigestRetryThenPermanentFailure(t *testing.T) {
 	}
 }
 
-// A successful send writes sent records for every due reminder, and a second
-// run for the same day never sends or records twice.
-func TestRecordSentWritesEveryDueReminderOnce(t *testing.T) {
-	admin, app := integrationPools(t)
-	householdID, userID := seedHousehold(t, admin)
-	store := NewStore(app)
-	ctx := context.Background()
-	day := mustDate(t, 2026, time.May, 10)
-	runAt := time.Date(2026, time.May, 10, 6, 0, 0, 0, time.UTC)
-	if _, err := store.ClaimRunAndInsert(ctx, householdID, day, runAt, []string{userID}); err != nil {
-		t.Fatal(err)
-	}
-	d := reminder.Digest{HouseholdID: householdID, UserID: userID, DigestOn: day}
-	now := runAt.Add(time.Minute)
-	attempt, _, err := store.ClaimDigest(ctx, d, now, now.Add(reminder.LeaseDuration))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.Attempt = attempt
-	// The reminder row references a real item, so the item is seeded here.
-	var itemID string
-	if err := admin.QueryRow(ctx, `INSERT INTO subjects(household_id,type,name) VALUES($1::uuid,'person','sent') RETURNING id::text`, householdID).Scan(&itemID); err != nil {
-		t.Fatal(err)
-	}
-	if err := admin.QueryRow(ctx, `INSERT INTO items(household_id,subject_id,title) SELECT $1::uuid, id, 'boiler' FROM subjects WHERE household_id=$1::uuid AND name='sent' RETURNING id::text`, householdID).Scan(&itemID); err != nil {
-		t.Fatal(err)
-	}
-	due := []reminder.Due{{Candidate: reminder.Candidate{ItemID: itemID}, Kind: reminder.KindAttention}}
-	sentOn := mustDate(t, 2026, time.May, 10)
-	if ok, err := store.RecordSent(ctx, d, due, sentOn); err != nil || !ok {
-		t.Fatalf("record sent: ok=%v err=%v", ok, err)
-	}
-	sent, err := store.ListSent(ctx, householdID, userID)
-	if err != nil || len(sent) != 1 {
-		t.Fatalf("sent records=%d err=%v, want exactly one", len(sent), err)
-	}
-}
-
 // RecordSent writes every due reminder in one set-based statement. With several
 // thousand items it must still write each key exactly once, keep a NULL cycle as
 // NULL, keep an advance record separate from an attention record for the same
@@ -320,6 +282,43 @@ func TestRecordSentSetBasedManyItemsNullCycleAndUpdate(t *testing.T) {
 	}
 	if advance != 10 {
 		t.Fatalf("advance rows=%d, want 10", advance)
+	}
+
+	// The same records read back through the store: every due key is listed, a
+	// NULL cycle reads back as nil, a dated cycle as the cycle date, and both kinds
+	// keep their own kind.
+	sent, err := store.ListSent(ctx, householdID, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != wantTotal {
+		t.Fatalf("ListSent returned %d records, want %d", len(sent), wantTotal)
+	}
+	var readNull, readDated, readAdvance int
+	for _, s := range sent {
+		if s.CycleOn == nil {
+			readNull++
+		} else {
+			readDated++
+			if s.CycleOn.String() != cycle.String() {
+				t.Fatalf("dated cycle read back as %s, want %s", s.CycleOn.String(), cycle.String())
+			}
+		}
+		if s.Kind == reminder.KindAdvance {
+			readAdvance++
+			if s.CycleOn == nil {
+				t.Fatal("advance record read back with a NULL cycle")
+			}
+		}
+	}
+	if readNull != items/2 {
+		t.Fatalf("ListSent NULL cycles=%d, want %d", readNull, items/2)
+	}
+	if readDated != items/2+10 {
+		t.Fatalf("ListSent dated cycles=%d, want %d", readDated, items/2+10)
+	}
+	if readAdvance != 10 {
+		t.Fatalf("ListSent advance records=%d, want 10", readAdvance)
 	}
 
 	// Second write for the same keys on a later day: no new rows, last_sent_on moves.
