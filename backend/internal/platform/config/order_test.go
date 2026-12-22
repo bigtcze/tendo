@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/bigtcze/tendo/backend/internal/platform/email"
 )
 
 // These characterization tests pin the fail-fast validation order and the
@@ -31,6 +33,8 @@ func TestLoadFromErrorMessagesInValidationOrder(t *testing.T) {
 		"TENDO_SHUTDOWN_TIMEOUT":    "bad",
 		"TENDO_SETUP_TOKEN":         "bad",
 		"TENDO_TOKEN_DIGEST":        "bad",
+		"TENDO_SMTP_ENABLED":        "true",
+		"TENDO_SMTP_HOST":           "",
 	}
 	stages := []struct {
 		name  string
@@ -61,7 +65,8 @@ func TestLoadFromErrorMessagesInValidationOrder(t *testing.T) {
 		{"shutdown timeout", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s"}, nil, "invalid TENDO_SHUTDOWN_TIMEOUT"},
 		{"setup token", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20"}, nil, "TENDO_SETUP_TOKEN must be canonical standard base64 encoding of 32 bytes"},
 		{"tls half pair", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20", "TENDO_SETUP_TOKEN": ""}, map[string]string{"TENDO_TLS_CERT_FILE": "/nonexistent"}, "set both TENDO_TLS_CERT_FILE and TENDO_TLS_KEY_FILE or neither"},
-		{"token digest last", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20", "TENDO_SETUP_TOKEN": ""}, nil, "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
+		{"token digest", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20", "TENDO_SETUP_TOKEN": ""}, nil, "TENDO_TOKEN_DIGEST must be sha256 or sha3-256"},
+		{"smtp last", map[string]string{"DATABASE_URL": validDatabaseURL, "TENDO_PUBLIC_URL": "http://localhost", "TENDO_OIDC_CLIENT_ID": "", "TENDO_TRUSTED_PROXY_CIDRS": "", "TENDO_TEST_CLOCK_NOW": "2026-01-15T22:59:59Z", "TENDO_LISTEN_ADDR": ":8080", "TENDO_DB_TIMEOUT": "3s", "TENDO_SHUTDOWN_TIMEOUT": "20", "TENDO_SETUP_TOKEN": "", "TENDO_TOKEN_DIGEST": ""}, nil, "TENDO_SMTP_HOST is required and must be a host name or IP address"},
 	}
 	for _, tc := range stages {
 		t.Run(tc.name, func(t *testing.T) {
@@ -151,6 +156,11 @@ func TestLoadFromCompleteValidConfiguration(t *testing.T) {
 		"TENDO_DB_TIMEOUT":              "1500ms",
 		"TENDO_SHUTDOWN_TIMEOUT":        "60",
 		"TENDO_SETUP_TOKEN":             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		"TENDO_SMTP_ENABLED":            "true",
+		"TENDO_SMTP_HOST":               "smtp.example.test",
+		"TENDO_SMTP_USERNAME":           "mailer",
+		"TENDO_SMTP_PASSWORD_FILE":      secretFile,
+		"TENDO_SMTP_FROM_ADDRESS":       "noreply@example.test",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -168,6 +178,11 @@ func TestLoadFromCompleteValidConfiguration(t *testing.T) {
 		OIDCClientID:      "client",
 		OIDCClientSecret:  "file-secret",
 		OIDCDisplayName:   "Pocket ID",
+		SMTP: &email.SMTPSettings{
+			Host: "smtp.example.test", Port: 587, Security: email.SecurityStartTLS,
+			Username: "mailer", Password: "file-secret",
+			FromAddress: "noreply@example.test", FromName: "Tendo",
+		},
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("config=%+v\nwant  =%+v", cfg, want)

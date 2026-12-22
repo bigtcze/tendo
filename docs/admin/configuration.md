@@ -48,6 +48,15 @@ The output is 44-character standard base64 ending in `=`. Set it as the existing
 | `TENDO_OIDC_CLIENT_SECRET` | Required when OIDC enabled unless file is configured | Confidential secret; protect `.env` and never log or commit it. |
 | `TENDO_OIDC_CLIENT_SECRET_FILE` | Optional alternative to client secret | Secret-file path, normally supplied through a user Compose override mounting a read-only secret; also set `TENDO_OIDC_CLIENT_SECRET` empty when using the override. |
 | `TENDO_OIDC_DISPLAY_NAME` | `OpenID Connect` | Optional printable status label; max 80 bytes. |
+| `TENDO_SMTP_ENABLED` | `false` | Exactly `true` or `false`; empty means `false`, any other value stops startup. When `false`, the other `TENDO_SMTP_*` settings are not read. Tendo does not send email yet; see [Email (SMTP)](#email-smtp). |
+| `TENDO_SMTP_HOST` | Required when SMTP enabled | Mail server host name or IP literal, without scheme, port or credentials. |
+| `TENDO_SMTP_PORT` | `587` | Mail server port, 1–65535. |
+| `TENDO_SMTP_SECURITY` | `starttls` | `starttls`, `tls` (implicit TLS, usually port 465) or `none` (unencrypted, for a trusted internal relay only). See [Email (SMTP)](#email-smtp). |
+| `TENDO_SMTP_USERNAME` | Empty; no authentication | Login name for `AUTH PLAIN`. Set together with exactly one password source. Refused with `none`. |
+| `TENDO_SMTP_PASSWORD` | Empty | Password for `TENDO_SMTP_USERNAME`. Keep it in a `0600` `.env` or use the file variable instead. Never log or commit it. |
+| `TENDO_SMTP_PASSWORD_FILE` | Empty | Path of a readable, nonempty secret file holding the password, mounted read-only into the app container (for example `/run/secrets/smtp_password`), like [`TENDO_OIDC_CLIENT_SECRET_FILE`](oidc.md). Mutually exclusive with `TENDO_SMTP_PASSWORD`. |
+| `TENDO_SMTP_FROM_ADDRESS` | Required when SMTP enabled | Plain ASCII sender address, for example `tendo@example.com`. No display name. |
+| `TENDO_SMTP_FROM_NAME` | `Tendo` | Display name for the sender: printable, at most 80 bytes. |
 | `TENDO_TOKEN_DIGEST` | Empty; `sha256` | Digest algorithm for stored application tokens: empty or `sha256`, or `sha3-256`. Any other value stops startup without echoing it. While it is changed, tokens stored under the other algorithm do not work; see [Switch the token digest algorithm](#switch-the-token-digest-algorithm). |
 | `TENDO_MCP_ENABLED` | `false`; MCP off | Exactly `true` or `false`; empty means `false`, any other value stops startup. `true` serves the MCP endpoint `/mcp` and its OAuth routes, and requires an HTTPS `TENDO_PUBLIC_URL` or a loopback HTTP origin. See [AI apps (MCP)](#ai-apps-mcp) below. Setting it back to `false` hides the MCP endpoint and its OAuth and consent routes at once (404) without deleting grants; unexpired grants work again if it is re-enabled. Users can still see and disconnect their apps under **Connected apps** in **Account settings** while it is `false`. |
 | `DATABASE_URL` | Compose constructs it | Restricted runtime connection as role `tendo`; used for normal requests. Compose uses `sslmode=disable` on its private bridge. |
@@ -186,6 +195,36 @@ What has been tested: a scripted MCP client runs the whole connection against th
 `TENDO_TEST_CLOCK_NOW` and `TENDO_TEST_CLOCK_ACK` are reserved for isolated automated tests. Leave both unset for real time; the normal `compose.yaml` does not pass them to the app. Setting only one, or setting either to an empty value, stops startup. Set both together; the instant must be whole-second UTC RFC3339 ending in `Z`, and the acknowledgement must be exactly `isolated-e2e-only`. When enabled, `TENDO_PUBLIC_URL` must use HTTP with `localhost` or a literal loopback IP, and `TENDO_TRUSTED_PROXY_CIDRS` must be empty. The clock affects item business dates only; sessions and runtime timeouts remain real-time. A changed value takes effect only when the app container is recreated, not restarted. Never set these variables in a real install.
 
 On startup the app connects once with the PostgreSQL administrator password in `TENDO_DATABASE_ADMIN_URL`, creates the restricted `tendo` role if it is absent (or validates it and refuses to run if it has elevated attributes or role memberships), applies pending migrations, and closes that privileged connection before opening HTTP. The role is created with a SCRAM-SHA-256 verifier computed by the app, so the `tendo` password itself is never sent to PostgreSQL and cannot appear in its server log; creating the role therefore needs an ASCII password, which the documented hexadecimal value is. Normal requests use the restricted `DATABASE_URL` role only. **Security tradeoff:** because the same long-lived app container performs this startup work, it holds the PostgreSQL administrator password even after the privileged connection closes. In inline `.env` mode the value is in the container environment and visible through `docker inspect`. In [secret-file mode](#keep-credentials-in-separate-files) it is no longer in the environment or `docker inspect`, but the admin password file stays mounted in the app container for its whole lifetime, and any code running in that container can read it. Both modes are a disclosed reduction in isolation; secret-file mode removes only the `docker inspect` exposure. This is a deliberate reduction in isolation compared with the separate, short-lived `migrate` container used before 4.0; never treat it as equivalent. Protect access to the Docker daemon and the app container accordingly. Changing `POSTGRES_PASSWORD` or `TENDO_DATABASE_PASSWORD` in `.env` or in a secret file does not by itself change the password PostgreSQL stores; follow [rotate database passwords](#rotate-database-passwords). On upgrades with an existing volume, migrations do not reset data or automatically repair old grants: follow the documented upgrade path and grant migration deliberately with administrator access if needed. See [reverse proxy deployment](reverse-proxy.md) before exposing HTTP behind TLS and [back up and restore](backup-restore.md) for data recovery. Setup creates the first administrator and household only. OIDC sign-in and account linking are optional; see the [OIDC guide](oidc.md). Household editing is not implemented.
+
+## Email (SMTP)
+
+The SMTP settings are validated at startup when `TENDO_SMTP_ENABLED=true`, and an invalid value stops startup and names only the variable. Tendo does not connect to the mail server while starting, and an unreachable or failing mail server does not affect startup, readiness or other requests. **No feature sends email yet**: the transport and the shared message layout are present for features that are added later, and Tendo still sends no email on its own. Invitations are still shared by link.
+
+- **`starttls` (default)** connects on the port you set, usually 587, and upgrades the connection with STARTTLS. Tendo refuses to continue if the server does not offer STARTTLS, so it never sends credentials or messages in plaintext.
+- **`tls`** connects with implicit TLS, usually to port 465.
+- **`none`** sends without encryption and without authentication. Use it only for a relay on a network you trust completely, such as an internal mail gateway that is not reachable from outside. Credentials are refused with `none`.
+
+TLS verifies the server certificate chain and the host name against `TENDO_SMTP_HOST`, with TLS 1.2 or newer. A failed verification is an error; Tendo never falls back to plaintext. Connections and each delivery have fixed time limits. Authentication uses `AUTH PLAIN`, which is sent only over an encrypted connection.
+
+Give the password through a secret file, as in this example for Compose. The app runs as a non-root user (UID 65532), so make the file mode `0444` inside a `0700` directory, mount it read-only, and point `TENDO_SMTP_PASSWORD_FILE` at the container path:
+
+```yaml
+# compose.override.yaml, next to compose.yaml
+services:
+  app:
+    volumes:
+      - ./secrets/smtp_password:/run/secrets/smtp_password:ro
+```
+
+```text
+TENDO_SMTP_ENABLED=true
+TENDO_SMTP_HOST=smtp.example.com
+TENDO_SMTP_USERNAME=tendo@example.com
+TENDO_SMTP_PASSWORD_FILE=/run/secrets/smtp_password
+TENDO_SMTP_FROM_ADDRESS=tendo@example.com
+```
+
+Recreate the app after changing these values: `docker compose up -d --force-recreate --wait app`. Error messages and logs never include the password, the file path or message content.
 
 ## Login sessions
 

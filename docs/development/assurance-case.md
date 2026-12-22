@@ -72,7 +72,7 @@ This section maps the [OWASP Top 10](https://owasp.org/Top10/) and the most rele
 | OS command injection (CWE-78) | Tendo's own code runs no external commands (the MCP SDK's unused `CommandTransport` links `os/exec`); the image has no shell. | `Dockerfile`; [container](#container) |
 | Memory-safety bugs (CWE-787, CWE-125, CWE-416) | Memory-safe Go built without cgo, and TypeScript in the browser. Tendo's own code does not import `unsafe`; dependencies that do (`golang.org/x/sys`, `segmentio/encoding` through the MCP SDK) are kept current through Renovate. | `Dockerfile` (`CGO_ENABLED=0`) |
 | Path traversal (CWE-22) | Static files are served only from the embedded file system. | `internal/platform/webui/webui_test.go` `TestTraversalNeverEscapes` |
-| Server-side request forgery (CWE-918) | The app makes outbound requests only to the configured OIDC issuer, the endpoints its discovery document names, and its own readiness endpoint, never to a URL from a request. | [static analysis](#static-analysis) (G704 entry) |
+| Server-side request forgery (CWE-918) | The app makes outbound requests only to the configured OIDC issuer, the endpoints its discovery document names, its own readiness endpoint and, when `TENDO_SMTP_ENABLED=true`, the configured SMTP host. None is taken from a request. | [static analysis](#static-analysis) (G704 entry); [SMTP](#smtp-transport) |
 | Open redirect (CWE-601) | MCP redirect URIs must match a registered URI exactly; only loopback URIs may differ in port (RFC 8252). Errors are shown by Tendo instead of redirecting. The OIDC callback redirects only to fixed app paths. | `internal/identity/mcp_redirect_test.go` `TestMCPRedirectURIMatches`; `internal/identity/httpapi/mcp_authorize_test.go` `TestAuthorizeErrorsAlwaysRedirectToConnect` |
 | Weak credential storage and brute force (CWE-916, CWE-307) | Argon2id with a per-hash salt; rate limits on login, reset, password change and invitation acceptance; equal timing for unknown logins. | [local passwords and rate limits](#local-passwords-and-rate-limits) |
 | Insufficient randomness, broken crypto (CWE-330, CWE-327) | Tokens are 32 bytes from `crypto/rand`; bearer tokens are stored and looked up only as digests, SHA-256 by default or SHA3-256 when the operator sets `TENDO_TOKEN_DIGEST=sha3-256`, and a switch fails closed; the setup code, password hashes and PKCE verifiers are compared in constant time. The production code has no MD5, SHA-1, DES or RC4. ID tokens accept only asymmetric algorithms (RS, PS, ES and EdDSA), never HS or `none`, and RSA signing keys below 2048 bits are refused, including after key rotation. | [sessions and cookies](#sessions-and-cookies); [OIDC](#oidc) |
@@ -149,6 +149,20 @@ Enforcement: `internal/platform/security/password.go` hashes with Argon2id (64 M
 | Login failures are indistinguishable and write nothing | `internal/identity/session_test.go` `TestLoginFailuresAreIndistinguishableAndCreateNothing` | unit |
 | Login, password reset, password change and invitation acceptance are rate limited | `internal/identity/httpapi/session_test.go` `TestLoginRateLimits`; `internal/identity/httpapi/password_reset_test.go` `TestPasswordResetIssueStrictBodyAndLimiter`, `TestPasswordResetIssueTargetThrottle`, `TestPasswordResetRedeemHTTPContract`; `internal/identity/httpapi/password_change_test.go` `TestPasswordChangePerAccountLimit`, `TestPasswordChangeHourlyLimit`, `TestPasswordChangePerAddressLimitPrecedesAuthentication`; `internal/identity/httpapi/invitations_test.go` `TestPerClientAcceptanceRateLimits` | unit |
 | A wrong current password changes nothing; concurrent changes have one winner | `internal/identity/postgres/password_change_test.go` `TestPasswordChangePostgresRejectsWithoutWriting`, `TestPasswordChangePostgresConcurrentChangesHaveOneWinner` | PG |
+
+### SMTP transport
+
+Enforcement: `internal/platform/email/sender.go` refuses a server without STARTTLS or AUTH PLAIN over TLS before any envelope, sends credentials only over TLS and never after a plaintext downgrade; `internal/platform/config/smtp.go` validates settings without dialing at startup. Transport and rendering tests use an in-process test SMTP server on 127.0.0.1 and no live mail service. Rendered mail links are root-relative paths on `TENDO_PUBLIC_URL`.
+
+| Claim | Test | Layer |
+|---|---|---|
+| Disabled SMTP ignores all other SMTP settings; enabled settings fail closed with value-free errors | `internal/platform/config/smtp_test.go` `TestLoadSMTPDisabledIgnoresAllOtherSettings`, `TestLoadSMTPRefusals` | unit |
+| STARTTLS is required before AUTH or MAIL; AUTH needs TLS and an advertised PLAIN mechanism | `internal/platform/email/sender_test.go` `TestSendRefusesBeforeEnvelopeWhenTransportIsUnsafe`, `TestSendRefusesCredentialsOnPlaintextConnection` | unit (in-process SMTP) |
+| Certificate and host name verification; no downgrade | `internal/platform/email/sender_test.go` `TestSendRefusesUntrustedCertificate`, `TestSendRefusesHostnameMismatch` | unit (in-process SMTP) |
+| Rejections expose only the SMTP reply code and no recipient, body or credentials | `internal/platform/email/sender_test.go` `TestSendRejectionExposesOnlyReplyCode` | unit (in-process SMTP) |
+| Stalled servers and cancellation are bounded | `internal/platform/email/sender_test.go` `TestSendStalledServerIsBounded`, `TestSendCancellationStopsBlockedConnection` | unit (in-process SMTP) |
+| A failing QUIT after the server accepted DATA is not a send failure | `internal/platform/email/sender_test.go` `TestSendSucceedsWhenQUITFailsAfterAcceptance` | unit (in-process SMTP) |
+| Header injection is refused or encoded; links stay on the public origin; hostile HTML is escaped | `internal/platform/email/render_test.go` `TestBuildMessageRefusesOrEncodesHeaderInjection`, `TestRenderRefusesOffOriginPaths`, `TestRenderEscapesHostileContent` | unit |
 
 ### OIDC
 

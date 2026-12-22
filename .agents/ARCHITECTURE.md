@@ -35,7 +35,7 @@ mcp_transport=Streamable_HTTP, hosted inside app (or a deliberately justified co
 
 ## Backend module boundaries
 backend/cmd/tendo/ - process wiring, config, startup only
-backend/internal/platform/ - config, database, httpx, logging, clock, ids, security primitives; no household business rules
+backend/internal/platform/ - config, database, httpx, logging, clock, ids, security primitives, email (optional SMTP transport and shared email template); no household business rules
 backend/internal/identity/ - local/OIDC identities, sessions, invitation and authentication orchestration, MCP OAuth
 backend/internal/household/ - households, memberships, roles, authorization policies, instance capabilities
 backend/internal/subject/ - person/home/vehicle/pet/custom subjects
@@ -143,7 +143,7 @@ Rules:
 - Graceful shutdown.
 - Container runs non-root where practical with explicit writable paths.
 - Standard PostgreSQL backup and restore; no proprietary backup format (DOCUMENTATION).
-- No outbound network requirement for core runtime except optional configured OIDC.
+- No outbound network requirement for core runtime except optional configured OIDC and, when enabled, the optional configured SMTP transport.
 - Favicon, browser title and app icons come from Tendo's own brand assets, correct in all themes and languages (UX.md).
 
 ## Repository layout
