@@ -103,7 +103,7 @@ func TestReminderRetentionDeletesOnlyOldRecords(t *testing.T) {
 	seed := func(item string, lastSent schedule.Date) {
 		t.Helper()
 		if _, err := w.admin.Exec(t.Context(), `INSERT INTO reminder_sent (household_id, user_id, item_id, kind, cycle_on, last_sent_on) VALUES ($1::uuid,$2::uuid,$3::uuid,'attention',$4::date,$5::date)`,
-			hid, uid, item, "2026-08-01", dateString(lastSent)); err != nil {
+			hid, uid, item, "2026-08-01", lastSent.String()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -139,7 +139,7 @@ func TestReminderRetentionKeepsRecentRecordSoItIsNotResent(t *testing.T) {
 	today := utcDate(t, w.clock.now())
 	sentThreeDaysAgo := addDays(t, today, -3)
 	if _, err := w.admin.Exec(t.Context(), `INSERT INTO reminder_sent (household_id, user_id, item_id, kind, cycle_on, last_sent_on) VALUES ($1::uuid,$2::uuid,$3::uuid,'attention',$4::date,$5::date)`,
-		hid, uid, it.ID, "2026-05-10", dateString(sentThreeDaysAgo)); err != nil {
+		hid, uid, it.ID, "2026-05-10", sentThreeDaysAgo.String()); err != nil {
 		t.Fatal(err)
 	}
 	svc := w.reminderService(nil)
@@ -149,7 +149,7 @@ func TestReminderRetentionKeepsRecentRecordSoItIsNotResent(t *testing.T) {
 	}
 	var left int
 	if err := w.admin.QueryRow(t.Context(), `SELECT count(*) FROM reminder_sent WHERE household_id=$1::uuid AND item_id=$2::uuid AND last_sent_on=$3::date`,
-		hid, it.ID, dateString(sentThreeDaysAgo)).Scan(&left); err != nil {
+		hid, it.ID, sentThreeDaysAgo.String()).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
 	if left != 1 {
@@ -205,11 +205,6 @@ func addDays(t *testing.T, d schedule.Date, n int) schedule.Date {
 		t.Fatal(err)
 	}
 	return out
-}
-
-// dateString renders a schedule date as YYYY-MM-DD for a SQL parameter.
-func dateString(d schedule.Date) string {
-	return fmt.Sprintf("%04d-%02d-%02d", d.Year(), int(d.Month()), d.Day())
 }
 
 // TestReminderReassignmentBetweenClaimAndSendIsRechecked: the item is assigned to

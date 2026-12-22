@@ -330,7 +330,7 @@ func TestRecordSentSetBasedManyItemsNullCycleAndUpdate(t *testing.T) {
 		t.Fatal("second RecordSent marked the digest done again; the attempt guard should not match")
 	}
 	var afterTotal, stillOld int
-	if err := admin.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE last_sent_on <> $2::date) FROM reminder_sent WHERE household_id=$1::uuid`, householdID, dateString(later)).Scan(&afterTotal, &stillOld); err != nil {
+	if err := admin.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE last_sent_on <> $2::date) FROM reminder_sent WHERE household_id=$1::uuid`, householdID, later.String()).Scan(&afterTotal, &stillOld); err != nil {
 		t.Fatal(err)
 	}
 	if afterTotal != wantTotal {
@@ -340,5 +340,3 @@ func TestRecordSentSetBasedManyItemsNullCycleAndUpdate(t *testing.T) {
 		t.Fatalf("%d rows kept the old last_sent_on, want 0", stillOld)
 	}
 }
-
-func dateString(d schedule.Date) string { return d.String() }

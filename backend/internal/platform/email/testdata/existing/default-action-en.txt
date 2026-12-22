@@ -1,7 +1,0 @@
-Verify your email address
-
-Confirm this address belongs to you.
-
-Open Tendo: https://tendo.example.test/
-
-Sent by Tendo for your household.

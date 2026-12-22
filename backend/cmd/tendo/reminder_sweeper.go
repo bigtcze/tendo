@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -52,7 +51,7 @@ func (s reminderSweeper) run(ctx context.Context) {
 func (s reminderSweeper) once(ctx context.Context) {
 	rep, err := s.scan(ctx)
 	if err != nil {
-		s.logger.Warn("reminder digest scan failed", "class", reminderFaultClass(err))
+		s.logger.Warn("reminder digest scan failed", "class", sweepFaultClass(err))
 		return
 	}
 	if rep.Claimed+rep.RunsClaimed+rep.Sent+rep.Retried+rep.Failed+rep.Skipped+int(rep.Pruned)+rep.Errors > 0 {
@@ -60,18 +59,6 @@ func (s reminderSweeper) once(ctx context.Context) {
 			"runs_claimed", rep.RunsClaimed, "digests_claimed", rep.Claimed, "sent", rep.Sent,
 			"reminders", rep.Reminders, "retried", rep.Retried, "failed", rep.Failed,
 			"skipped", rep.Skipped, "pruned", rep.Pruned, "errors", rep.Errors)
-	}
-}
-
-// reminderFaultClass names a scan failure without its text.
-func reminderFaultClass(err error) string {
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		return "timeout"
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	default:
-		return "unknown"
 	}
 }
 
@@ -92,7 +79,7 @@ func defaultReminderScan(cfg config.Config, pool *pgxpool.Pool) (func(context.Co
 		renderer:   renderer,
 		sender:     email.NewSender(*cfg.SMTP),
 	}
-	service, err := reminder.NewService(reminderpostgres.NewStore(pool), ports, classifySMTP, func() time.Time { return time.Now() }, cfg.DBTimeout)
+	service, err := reminder.NewService(reminderpostgres.NewStore(pool), ports, classifySMTP, time.Now, cfg.DBTimeout)
 	if err != nil {
 		return nil, err
 	}

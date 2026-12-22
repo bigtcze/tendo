@@ -34,7 +34,8 @@ LIMIT 200;
 
 -- name: ClaimDigest :one
 -- Atomic claim. The WHERE clause is re-evaluated by the database, so two scanners
--- can never both win the same attempt. attempts is bounded by the table CHECK.
+-- can never both win the same attempt. attempts < max_attempts bounds the claims;
+-- the table CHECK is the backstop.
 UPDATE reminder_digests
 SET status = 'sending', attempts = attempts + 1, next_attempt_at = NULL, lease_expires_at = sqlc.arg('lease_until')
 WHERE household_id = sqlc.arg('household_id') AND user_id = sqlc.arg('user_id') AND digest_on = sqlc.arg('digest_on')
@@ -43,7 +44,7 @@ WHERE household_id = sqlc.arg('household_id') AND user_id = sqlc.arg('user_id') 
     OR (status = 'sending' AND lease_expires_at <= sqlc.arg('now')))
 RETURNING attempts;
 
--- name: FailExhaustedDigests :execrows
+-- name: FailExhaustedDigests :exec
 -- A send whose last allowed attempt expired without an outcome cannot be claimed
 -- again. Ending it here keeps it out of the due list, where it would otherwise
 -- crowd out other digests.
@@ -78,7 +79,7 @@ SELECT item_id::text AS item_id, kind, cycle_on, last_sent_on
 FROM reminder_sent
 WHERE household_id = sqlc.arg('household_id') AND user_id = sqlc.arg('user_id');
 
--- name: UpsertSentReminders :execrows
+-- name: UpsertSentReminders :exec
 -- Written after SMTP accepted the digest: one statement for every due reminder,
 -- including the ones beyond the listed entries. The rows arrive as one JSON array
 -- of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL.

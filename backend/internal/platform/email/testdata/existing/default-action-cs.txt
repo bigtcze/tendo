@@ -1,7 +1,0 @@
-Ověřte svou e-mailovou adresu
-
-Potvrďte, že tato adresa patří vám.
-
-Otevřít Tendo: https://tendo.example.test/
-
-Odesláno aplikací Tendo pro vaši domácnost.

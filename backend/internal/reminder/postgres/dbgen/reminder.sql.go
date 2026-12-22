@@ -31,7 +31,8 @@ type ClaimDigestParams struct {
 }
 
 // Atomic claim. The WHERE clause is re-evaluated by the database, so two scanners
-// can never both win the same attempt. attempts is bounded by the table CHECK.
+// can never both win the same attempt. attempts < max_attempts bounds the claims;
+// the table CHECK is the backstop.
 func (q *Queries) ClaimDigest(ctx context.Context, arg ClaimDigestParams) (int32, error) {
 	row := q.db.QueryRow(ctx, claimDigest,
 		arg.LeaseUntil,
@@ -114,7 +115,7 @@ func (q *Queries) DeleteExpiredSent(ctx context.Context, arg DeleteExpiredSentPa
 	return result.RowsAffected(), nil
 }
 
-const failExhaustedDigests = `-- name: FailExhaustedDigests :execrows
+const failExhaustedDigests = `-- name: FailExhaustedDigests :exec
 UPDATE reminder_digests SET status = 'failed', next_attempt_at = NULL, lease_expires_at = NULL
 WHERE status = 'sending' AND lease_expires_at <= $1 AND attempts >= $2
 `
@@ -127,12 +128,9 @@ type FailExhaustedDigestsParams struct {
 // A send whose last allowed attempt expired without an outcome cannot be claimed
 // again. Ending it here keeps it out of the due list, where it would otherwise
 // crowd out other digests.
-func (q *Queries) FailExhaustedDigests(ctx context.Context, arg FailExhaustedDigestsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, failExhaustedDigests, arg.Now, arg.MaxAttempts)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) FailExhaustedDigests(ctx context.Context, arg FailExhaustedDigestsParams) error {
+	_, err := q.db.Exec(ctx, failExhaustedDigests, arg.Now, arg.MaxAttempts)
+	return err
 }
 
 const insertPendingDigest = `-- name: InsertPendingDigest :exec
@@ -326,7 +324,7 @@ func (q *Queries) MarkDigestRetry(ctx context.Context, arg MarkDigestRetryParams
 	return result.RowsAffected(), nil
 }
 
-const upsertSentReminders = `-- name: UpsertSentReminders :execrows
+const upsertSentReminders = `-- name: UpsertSentReminders :exec
 INSERT INTO reminder_sent (household_id, user_id, item_id, kind, cycle_on, last_sent_on)
 SELECT $1::uuid, $2::uuid, t.item_id, t.kind, t.cycle_on, $3::date
 FROM jsonb_to_recordset($4::jsonb) AS t(item_id uuid, kind text, cycle_on date)
@@ -343,15 +341,12 @@ type UpsertSentRemindersParams struct {
 // Written after SMTP accepted the digest: one statement for every due reminder,
 // including the ones beyond the listed entries. The rows arrive as one JSON array
 // of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL.
-func (q *Queries) UpsertSentReminders(ctx context.Context, arg UpsertSentRemindersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, upsertSentReminders,
+func (q *Queries) UpsertSentReminders(ctx context.Context, arg UpsertSentRemindersParams) error {
+	_, err := q.db.Exec(ctx, upsertSentReminders,
 		arg.HouseholdID,
 		arg.UserID,
 		arg.LastSentOn,
 		arg.Rows,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }

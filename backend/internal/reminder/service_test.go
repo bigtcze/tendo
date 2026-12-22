@@ -122,14 +122,14 @@ func (f *fakeStore) ClaimRunAndInsert(context.Context, string, schedule.Date, ti
 func (f *fakeStore) ListDueDigests(context.Context, time.Time) ([]Digest, error) {
 	return f.digests, nil
 }
-func (f *fakeStore) FailExhaustedDigests(context.Context, time.Time) (int64, error) {
-	return 0, nil
+func (f *fakeStore) FailExhaustedDigests(context.Context, time.Time) error {
+	return nil
 }
 func (f *fakeStore) ClaimDigest(context.Context, Digest, time.Time, time.Time) (int32, bool, error) {
 	return 1, true, nil
 }
-func (f *fakeStore) CloseStaleDigest(context.Context, Digest) error       { return nil }
-func (f *fakeStore) MarkDigestDone(context.Context, Digest) (bool, error) { return true, nil }
+func (f *fakeStore) CloseStaleDigest(context.Context, Digest) error { return nil }
+func (f *fakeStore) MarkDigestDone(context.Context, Digest) error   { return nil }
 func (f *fakeStore) RecordSent(context.Context, Digest, []Due, schedule.Date) (bool, error) {
 	return true, nil
 }
@@ -204,7 +204,7 @@ func TestScanReadsClockPerDigest(t *testing.T) {
 	clk := &advancingClock{at: start, step: 40 * time.Second}
 	store := &recordingStore{}
 	for i := 0; i < 4; i++ {
-		store.digests = append(store.digests, Digest{HouseholdID: "h1", UserID: string(rune('a' + i)), DigestOn: mustDate(t, 2026, 5, 10)})
+		store.digests = append(store.digests, Digest{HouseholdID: "h1", UserID: string(rune('a' + i)), DigestOn: today(t)})
 	}
 	svc, err := NewService(store, fakePorts{}, classifyTransient, clk.now, time.Second)
 	if err != nil {
@@ -224,13 +224,4 @@ func TestScanReadsClockPerDigest(t *testing.T) {
 			t.Fatalf("claim %d lease already expired at claim time", i)
 		}
 	}
-}
-
-func mustDate(t *testing.T, y int, m time.Month, d int) schedule.Date {
-	t.Helper()
-	date, err := schedule.NewDate(y, m, d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return date
 }

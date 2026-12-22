@@ -89,12 +89,12 @@ func (s *Store) ClaimRunAndInsert(ctx context.Context, householdID string, runOn
 
 // FailExhaustedDigests ends the sends that used their last attempt without an
 // outcome, so they cannot hold a due-list slot forever.
-func (s *Store) FailExhaustedDigests(ctx context.Context, now time.Time) (int64, error) {
-	n, err := dbgen.New(s.pool).FailExhaustedDigests(ctx, dbgen.FailExhaustedDigestsParams{Now: ts(now), MaxAttempts: reminder.MaxAttempts})
+func (s *Store) FailExhaustedDigests(ctx context.Context, now time.Time) error {
+	err := dbgen.New(s.pool).FailExhaustedDigests(ctx, dbgen.FailExhaustedDigestsParams{Now: ts(now), MaxAttempts: reminder.MaxAttempts})
 	if err != nil {
-		return 0, ErrStore
+		return ErrStore
 	}
-	return n, nil
+	return nil
 }
 
 // ListDueDigests returns digests that may run now. The service filters them to
@@ -148,16 +148,15 @@ func (s *Store) CloseStaleDigest(ctx context.Context, d reminder.Digest) error {
 }
 
 // MarkDigestDone ends a claimed attempt that needs no send.
-func (s *Store) MarkDigestDone(ctx context.Context, d reminder.Digest) (bool, error) {
+func (s *Store) MarkDigestDone(ctx context.Context, d reminder.Digest) error {
 	hid, uid, err := ids(d)
 	if err != nil {
-		return false, ErrStore
+		return ErrStore
 	}
-	n, err := dbgen.New(s.pool).MarkDigestDone(ctx, dbgen.MarkDigestDoneParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: d.Attempt})
-	if err != nil {
-		return false, ErrStore
+	if _, err := dbgen.New(s.pool).MarkDigestDone(ctx, dbgen.MarkDigestDoneParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: d.Attempt}); err != nil {
+		return ErrStore
 	}
-	return n == 1, nil
+	return nil
 }
 
 // RecordSent writes the done state and the sent records in one transaction.
@@ -181,10 +180,7 @@ func (s *Store) RecordSent(ctx context.Context, d reminder.Digest, due []reminde
 		marked = n == 1
 		// One statement for every due reminder, so the write costs one round trip
 		// however many items the household has.
-		if len(due) == 0 {
-			return nil
-		}
-		if _, err := q.UpsertSentReminders(ctx, dbgen.UpsertSentRemindersParams{
+		if err := q.UpsertSentReminders(ctx, dbgen.UpsertSentRemindersParams{
 			HouseholdID: hid, UserID: uid, LastSentOn: date(sentOn), Rows: rows,
 		}); err != nil {
 			return ErrStore

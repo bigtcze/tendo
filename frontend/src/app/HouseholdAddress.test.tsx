@@ -59,9 +59,7 @@ afterEach(() => {
 describe('household link in a reminder email', () => {
   it('removes the parameter on Home when it names the current household, with no other request', async () => {
     window.history.replaceState(null, '', `/?household=${HOUSEHOLD_ID}&x=1`);
-    const fake = installFakeServer(routes({
-      [`GET /api/v1/households/${HOUSEHOLD_ID}/items/summary`]: json(200, { evaluatedOn: '2026-01-15', total: 0, needsAttention: 0, inProgress: 0, waiting: 0, upcoming: 0, paused: 0, done: 0, archived: 0 }),
-    }));
+    const fake = installFakeServer(routes());
     renderApp();
     await screen.findByRole('heading', { level: 1, name: 'Home' });
     await waitFor(() => expect(window.location.search).toBe('?x=1'));
@@ -71,9 +69,7 @@ describe('household link in a reminder email', () => {
   it('treats an upper-case household id in the link as the lower-case id the server uses', async () => {
     // Without lower-casing, the upper-case id never equals the server's id, so the gate would stay closed.
     window.history.replaceState(null, '', `/?household=${HOUSEHOLD_ID.toUpperCase()}`);
-    const fake = installFakeServer(routes({
-      [`GET /api/v1/households/${HOUSEHOLD_ID}/items/summary`]: json(200, { evaluatedOn: '2026-01-15', total: 0, needsAttention: 0, inProgress: 0, waiting: 0, upcoming: 0, paused: 0, done: 0, archived: 0 }),
-    }));
+    const fake = installFakeServer(routes());
     renderApp();
     await screen.findByRole('heading', { level: 1, name: 'Home' });
     await waitFor(() => expect(window.location.search).toBe(''));
@@ -133,6 +129,25 @@ describe('household link in a reminder email', () => {
     expect(patches(fake.requests)).toHaveLength(1);
   });
 
+  it('sends a second switch on an in-app visit to a link the server refused, and clears the parameter again', async () => {
+    window.history.replaceState(null, '', `/items/${ITEM_ID}?household=${OTHER_ID}`);
+    const fake = installFakeServer(routes({
+      'PATCH /api/v1/session': () => json(422, { type: 'about:blank', title: 'Unprocessable', status: 422, code: 'invalid_reference', field: 'defaultHouseholdId' }),
+    }));
+    renderApp();
+    expect(await screen.findByRole('heading', { name: 'Item no longer available' })).toBeVisible();
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(patches(fake.requests)).toHaveLength(1);
+
+    // The same link is followed again inside the app, in the same mount.
+    act(() => {
+      window.history.pushState(null, '', `/items/${ITEM_ID}?household=${OTHER_ID}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(patches(fake.requests)).toHaveLength(2));
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
+
   it('signs out when the switch is refused as signed out', async () => {
     window.history.replaceState(null, '', `/?household=${OTHER_ID}`);
     installFakeServer(routes({ 'PATCH /api/v1/session': problem(401) }));
@@ -174,13 +189,5 @@ describe('household link in a reminder email', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible();
     expect(patches(fake.requests)).toHaveLength(0);
     expect(window.location.search).toBe(`?household=${OTHER_ID}`);
-  });
-
-  it('preserves other query parameters', async () => {
-    window.history.replaceState(null, '', `/items/${ITEM_ID}?household=${OTHER_ID}&status=archived`);
-    installFakeServer(routes());
-    renderApp();
-    await screen.findByRole('heading', { level: 1, name: 'Renew passport' });
-    await waitFor(() => expect(window.location.search).toBe('?status=archived'));
   });
 });

@@ -16,16 +16,18 @@ const (
 	// SentRetentionDays is how long a sent record is kept after its last send.
 	SentRetentionDays = 30
 	// MaxDBCallBudget is the largest per-call database budget the job accepts
-	// (the configured DBTimeout is capped to it by the caller).
+	// (configuration rejects a larger TENDO_DB_TIMEOUT, so DBTimeout never exceeds it).
 	MaxDBCallBudget = 10 * time.Second
 	// SendBudget bounds one send call.
 	SendBudget = 45 * time.Second
 	// LeaseMargin is the slack added on top of one attempt's worst case.
 	LeaseMargin = 30 * time.Second
 	// LeaseDuration is how long a claimed send is leased. It covers one whole
-	// attempt in the worst case (send plus every read around it) plus a margin,
-	// so a second scanner never re-claims a digest that is still being sent.
-	LeaseDuration = SendBudget + 4*MaxDBCallBudget + LeaseMargin
+	// attempt in the worst case: the send plus five bounded database calls (the
+	// claim, the recipient, the candidates, the ListSent read and the RecordSent
+	// write), plus a margin, so a second scanner never re-claims a digest that is
+	// still being sent.
+	LeaseDuration = SendBudget + 5*MaxDBCallBudget + LeaseMargin
 	// pruneBatch bounds how many expired sent records one pass deletes.
 	pruneBatch int32 = 500
 )
@@ -84,13 +86,13 @@ type Store interface {
 	ClaimRunAndInsert(ctx context.Context, householdID string, runOn schedule.Date, runAt time.Time, userIDs []string) (bool, error)
 	ListDueDigests(ctx context.Context, now time.Time) ([]Digest, error)
 	// FailExhaustedDigests ends sends whose last allowed attempt expired unresolved.
-	FailExhaustedDigests(ctx context.Context, now time.Time) (int64, error)
+	FailExhaustedDigests(ctx context.Context, now time.Time) error
 	ClaimDigest(ctx context.Context, d Digest, now, leaseUntil time.Time) (attempt int32, ok bool, err error)
 	// CloseStaleDigest ends a digest left over from an earlier local day without a send.
 	CloseStaleDigest(ctx context.Context, d Digest) error
 	// MarkDigestDone ends a claimed attempt that needs no send (nothing due, or no
 	// longer eligible). It is guarded by the attempt number.
-	MarkDigestDone(ctx context.Context, d Digest) (bool, error)
+	MarkDigestDone(ctx context.Context, d Digest) error
 	// RecordSent upserts the sent records for every due reminder and marks the
 	// digest done, in one transaction. The records are written even when the
 	// attempt guard no longer matches, because the message was already accepted.
@@ -223,7 +225,7 @@ func householdRunDue(h Household, now time.Time) (schedule.Date, bool, error) {
 // without a send, so a late scan never mails stale reminders.
 func (s *Service) sendDue(ctx context.Context, byID map[string]Household, rep *Report) {
 	ectx, ecancel := s.bounded(ctx)
-	_, err := s.store.FailExhaustedDigests(ectx, s.clock().UTC())
+	err := s.store.FailExhaustedDigests(ectx, s.clock().UTC())
 	ecancel()
 	if err != nil {
 		rep.Errors++
@@ -366,7 +368,7 @@ func (s *Service) finishFailure(ctx context.Context, d Digest, zone string, caus
 func (s *Service) finishNoSend(ctx context.Context, d Digest, rep *Report) {
 	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.timeout)
 	defer cancel()
-	if _, err := s.store.MarkDigestDone(dctx, d); err != nil {
+	if err := s.store.MarkDigestDone(dctx, d); err != nil {
 		rep.Errors++
 	}
 }

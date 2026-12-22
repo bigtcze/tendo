@@ -43,8 +43,8 @@ func (f *fakeStore) ListDueDigests(ctx context.Context, now time.Time) ([]remind
 	return out, nil
 }
 
-func (f *fakeStore) FailExhaustedDigests(ctx context.Context, now time.Time) (int64, error) {
-	return 0, nil
+func (f *fakeStore) FailExhaustedDigests(ctx context.Context, now time.Time) error {
+	return nil
 }
 
 func (f *fakeStore) ClaimDigest(ctx context.Context, d reminder.Digest, now, lease time.Time) (int32, bool, error) {
@@ -53,8 +53,8 @@ func (f *fakeStore) ClaimDigest(ctx context.Context, d reminder.Digest, now, lea
 
 func (f *fakeStore) CloseStaleDigest(ctx context.Context, d reminder.Digest) error { return nil }
 
-func (f *fakeStore) MarkDigestDone(ctx context.Context, d reminder.Digest) (bool, error) {
-	return true, nil
+func (f *fakeStore) MarkDigestDone(ctx context.Context, d reminder.Digest) error {
+	return nil
 }
 
 func (f *fakeStore) RecordSent(ctx context.Context, d reminder.Digest, due []reminder.Due, on schedule.Date) (bool, error) {
@@ -110,16 +110,12 @@ func (p fakePorts) Send(ctx context.Context, d reminder.Digest, r reminder.Recip
 func newWiredService(t *testing.T, send func(ctx context.Context) error, dbTimeout time.Duration) *reminder.Service {
 	t.Helper()
 	at := time.Date(2026, time.May, 10, 9, 0, 0, 0, time.UTC)
-	svc, err := reminder.NewService(&fakeStore{}, fakePorts{send: send}, classifyForWiring, func() time.Time { return at }, dbTimeout)
+	svc, err := reminder.NewService(&fakeStore{}, fakePorts{send: send}, func(error) reminder.Outcome { return reminder.Transient }, func() time.Time { return at }, dbTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return svc
 }
-
-// classifyForWiring maps every error to a transient class; these tests do not
-// depend on the SMTP classification (that is covered in reminder_adapter_test.go).
-func classifyForWiring(err error) reminder.Outcome { return reminder.Transient }
 
 // TestReminderScanRunsWithoutDBTimeoutOnSends (production wiring): the
 // real scan runs through the real sweeper. Its send takes longer than the
@@ -185,7 +181,6 @@ func TestReminderLogsOnlyWhenThereIsActivity(t *testing.T) {
 		{"errors", reminder.Report{Errors: 1}},
 		{"skipped", reminder.Report{Skipped: 2}},
 	} {
-		tc := tc
 		t.Run(tc.name+" writes one info line", func(t *testing.T) {
 			var logs bytes.Buffer
 			s := reminderSweeper{

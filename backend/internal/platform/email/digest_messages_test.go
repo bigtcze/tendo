@@ -21,7 +21,7 @@ func day(y int, m time.Month, d int) *time.Time {
 	return &t
 }
 
-func digestSample(lang string) Digest {
+func digestSample() Digest {
 	return Digest{
 		HouseholdID:   digestHouseholdID,
 		HouseholdName: "Domácnost Nováků",
@@ -55,13 +55,6 @@ func existingMessages(t *testing.T, r *Renderer) map[string]Message {
 			t.Fatal(err)
 		}
 		out["reminder-sample-"+lang] = Message{Subject: rem.Subject, Text: rem.Text, HTML: rem.HTML}
-		c := verificationSample(lang)
-		c.Action = Action{}
-		def, err := r.Render(c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out["default-action-"+lang] = Message{Subject: def.Subject, Text: def.Text, HTML: def.HTML}
 	}
 	return out
 }
@@ -99,7 +92,7 @@ func TestDigestMessageRendersBothLanguages(t *testing.T) {
 		{"cs", "Tendo: připomínky – Domácnost Nováků", "K vyřízení", "Naplánováno", "Škoda Octavia · 22. prosince 2026", "2. ledna 2027", "Otevřít přehled"},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
-			d := digestSample(tc.lang)
+			d := digestSample()
 			m, err := r.DigestMessage(digestMember, tc.lang, d)
 			if err != nil {
 				t.Fatal(err)
@@ -132,7 +125,7 @@ func TestDigestMessageRendersBothLanguages(t *testing.T) {
 
 func TestDigestMessageLinksUseExactFormatAndPublicOrigin(t *testing.T) {
 	r := mustRenderer(t)
-	m, err := r.DigestMessage(digestMember, "en", digestSample("en"))
+	m, err := r.DigestMessage(digestMember, "en", digestSample())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +152,7 @@ func TestDigestMessageLinksUseExactFormatAndPublicOrigin(t *testing.T) {
 // separators cannot change the path or add a query parameter.
 func TestDigestMessageEscapesIdentifiersInLinks(t *testing.T) {
 	r := mustRenderer(t)
-	d := digestSample("en")
+	d := digestSample()
 	d.HouseholdID = "h&x=1 2"
 	d.NeedsAttention[0].ItemID = "a/b?c#d"
 	m, err := r.DigestMessage(digestMember, "en", d)
@@ -176,7 +169,7 @@ func TestDigestMessageEscapesIdentifiersInLinks(t *testing.T) {
 
 func TestDigestMessageEscapesHostileTextInHTML(t *testing.T) {
 	r := mustRenderer(t)
-	d := digestSample("en")
+	d := digestSample()
 	d.HouseholdName = `<script>alert(1)</script>`
 	d.NeedsAttention[0].Title = `<img src="https://tracker.test/p.gif">`
 	d.NeedsAttention[0].Subject = `"><a href="https://evil.test">x</a>`
@@ -212,7 +205,7 @@ func TestDigestMessageHeaderInjectionIsNeutralised(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			d := digestSample("en")
+			d := digestSample()
 			tc.mutate(&d)
 			m, err := r.DigestMessage(digestMember, "en", d)
 			if err != nil {
@@ -242,7 +235,7 @@ func TestDigestHouseholdNameFitsSubjectByteLimit(t *testing.T) {
 	// 100 characters (the households.name limit) of 2-byte runes: 200 bytes,
 	// more than the subject budget left after the template.
 	long := strings.Repeat("Ú", 100)
-	d := digestSample("cs")
+	d := digestSample()
 	d.HouseholdName = long
 	m, err := r.DigestMessage(digestMember, "cs", d)
 	if err != nil {
@@ -271,7 +264,7 @@ func TestDigestMessageRefusesInvalidInput(t *testing.T) {
 		{"blank entry id", "en", func(d *Digest) { d.Upcoming[0].ItemID = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := digestSample("en")
+			d := digestSample()
 			tc.mutate(&d)
 			if _, err := r.DigestMessage(digestMember, tc.lang, d); err == nil {
 				t.Fatal("invalid digest accepted")
@@ -292,7 +285,7 @@ func TestDigestMessageSingleSectionOmitsTheOther(t *testing.T) {
 		{"upcoming only", func(d *Digest) { d.NeedsAttention = nil }, ">Coming up</h2>", ">Needs attention</h2>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := digestSample("en")
+			d := digestSample()
 			tc.mutate(&d)
 			m, err := r.DigestMessage(digestMember, "en", d)
 			if err != nil {
@@ -312,7 +305,7 @@ func TestDigestMessageSingleSectionOmitsTheOther(t *testing.T) {
 func TestDigestMessageNilDateUsesLocalizedNoDate(t *testing.T) {
 	r := mustRenderer(t)
 	for _, tc := range []struct{ lang, want string }{{"en", "No date"}, {"cs", "Bez data"}} {
-		d := digestSample(tc.lang)
+		d := digestSample()
 		d.NeedsAttention[0].AttentionOn = nil
 		d.NeedsAttention[0].Subject = ""
 		m, err := r.DigestMessage(digestMember, tc.lang, d)
@@ -384,7 +377,7 @@ func TestDigestMessageCapsAtFiftyEntriesNeedsFirst(t *testing.T) {
 		{"upcoming only, under the cap", 0, 49, 49, "", "Soon 048", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := digestSample("en")
+			d := digestSample()
 			d.NeedsAttention = digestEntries("Need", tc.needs)
 			d.Upcoming = digestEntries("Soon", tc.upcoming)
 			m, err := r.DigestMessage(digestMember, "en", d)
@@ -425,7 +418,7 @@ func TestDigestMessageCzechFootnoteFollowsPluralForm(t *testing.T) {
 		{5, "a 5 dalších položek v Tendu. Zbytek najdete na přehledu."},
 		{22, "a 22 dalších položek v Tendu. Zbytek najdete na přehledu."},
 	} {
-		d := digestSample("cs")
+		d := digestSample()
 		d.NeedsAttention = digestEntries("Need", 50)
 		d.Upcoming = digestEntries("Soon", tc.omitted)
 		m, err := r.DigestMessage(digestMember, "cs", d)
@@ -446,7 +439,7 @@ func TestDigestMessageCzechFootnoteFollowsPluralForm(t *testing.T) {
 func TestDigestMessageOmitsRecipientAddress(t *testing.T) {
 	r := mustRenderer(t)
 	for _, lang := range []string{"en", "cs"} {
-		m, err := r.DigestMessage(digestMember, lang, digestSample(lang))
+		m, err := r.DigestMessage(digestMember, lang, digestSample())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -465,7 +458,7 @@ func TestDigestFixedCopyAppearsInBothAlternatives(t *testing.T) {
 	r := mustRenderer(t)
 	for _, lang := range []string{"en", "cs"} {
 		strs := r.locales[lang]
-		d := digestSample(lang)
+		d := digestSample()
 		d.NeedsAttention[0].AttentionOn = nil
 		d.NeedsAttention[0].Subject = ""
 		d.Upcoming = append(d.Upcoming, digestEntries("Soon", 1)...)

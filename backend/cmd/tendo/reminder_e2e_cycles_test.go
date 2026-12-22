@@ -136,7 +136,6 @@ func TestReminderEarlyAndLateCompletionFixedAndAfterCompletion(t *testing.T) {
 		{"fixed late", fixedWeekly(), 10, 18, 23, 24, 1},
 	}
 	for _, c := range cases {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			w := newE2EWorld(t)
 			name := strings.ReplaceAll(c.name, " ", "-")
@@ -284,7 +283,6 @@ func TestReminderRecurringUndoRemindsAgainAfterSevenDays(t *testing.T) {
 		{"after-completion", afterCompletionWeekly()},
 	}
 	for _, c := range cases {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			w := newE2EWorld(t)
 			hid, users := w.household("recurring-undo-" + c.name)

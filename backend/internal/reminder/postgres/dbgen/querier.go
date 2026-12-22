@@ -12,7 +12,8 @@ import (
 
 type Querier interface {
 	// Atomic claim. The WHERE clause is re-evaluated by the database, so two scanners
-	// can never both win the same attempt. attempts is bounded by the table CHECK.
+	// can never both win the same attempt. attempts < max_attempts bounds the claims;
+	// the table CHECK is the backstop.
 	ClaimDigest(ctx context.Context, arg ClaimDigestParams) (int32, error)
 	// Durable bookkeeping of the daily email reminder digest (#842, ADR 0027).
 	// Only identifiers, dates and job state are touched here. No address, title or
@@ -29,7 +30,7 @@ type Querier interface {
 	// A send whose last allowed attempt expired without an outcome cannot be claimed
 	// again. Ending it here keeps it out of the due list, where it would otherwise
 	// crowd out other digests.
-	FailExhaustedDigests(ctx context.Context, arg FailExhaustedDigestsParams) (int64, error)
+	FailExhaustedDigests(ctx context.Context, arg FailExhaustedDigestsParams) error
 	// One digest job per recipient for the claimed day. A row from an earlier day is
 	// replaced only when no send is still leased under it; a row already for this
 	// day is left untouched.
@@ -46,7 +47,7 @@ type Querier interface {
 	// Written after SMTP accepted the digest: one statement for every due reminder,
 	// including the ones beyond the listed entries. The rows arrive as one JSON array
 	// of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL.
-	UpsertSentReminders(ctx context.Context, arg UpsertSentRemindersParams) (int64, error)
+	UpsertSentReminders(ctx context.Context, arg UpsertSentRemindersParams) error
 }
 
 var _ Querier = (*Queries)(nil)

@@ -5,13 +5,13 @@ import { switchHousehold } from './householdsApi';
 import type { Route } from './routes';
 
 /** The parameter a reminder email puts on an item or Home address to name the household it belongs to. */
-export const HOUSEHOLD_PARAM = 'household';
+const HOUSEHOLD_PARAM = 'household';
 
 /**
  * `open`: the shell may render its household screens. `switching`: the named household is being adopted, so nothing
  * household-scoped may render or read yet. `failed`: the switch could not be reached; the retry repeats it.
  */
-export type HouseholdGate = 'open' | 'switching' | 'failed';
+type HouseholdGate = 'open' | 'switching' | 'failed';
 
 type Options = {
   route: Route;
@@ -42,8 +42,6 @@ export function useHouseholdAddress({ route, session, adopt, onSignedOut }: Opti
   const current = session.defaultHouseholdId ?? null;
   const [attempt, setAttempt] = useState(0);
   const [failedFor, setFailedFor] = useState<string | null>(null);
-  // A household the server refused is settled: the current household stays, so the gate opens on it at once.
-  const [refusedFor, setRefusedFor] = useState<string | null>(null);
   // StrictMode runs effects twice on mount; the request for one attempt is recorded here so only one PATCH goes out.
   const requested = useRef<string | null>(null);
   const mounted = useRef(false);
@@ -64,18 +62,18 @@ export function useHouseholdAddress({ route, session, adopt, onSignedOut }: Opti
     // The visit is over, so a later visit to the same address sends its own switch.
     if (named === null) { requested.current = null; return; }
     if (named === current) { removeParam(); return; }
-    if (failedFor === named || refusedFor === named || requested.current === key) return;
+    if (failedFor === named || requested.current === key) return;
     requested.current = key;
     void switchHousehold(named).then((outcome) => {
       if (!mounted.current) return;
       if (outcome.kind === 'ok') { adopt(outcome.session); return; }
       if (outcome.kind === 'unauthenticated') { onSignedOut(); return; }
-      if (outcome.kind === 'gone') { setRefusedFor(named); removeParam(); return; }
+      if (outcome.kind === 'gone') { removeParam(); return; }
       setFailedFor(named);
     });
-  }, [adopt, current, failedFor, key, named, onSignedOut, refusedFor, removeParam]);
+  }, [adopt, current, failedFor, key, named, onSignedOut, removeParam]);
 
-  const gate: HouseholdGate = named === null || named === current || named === refusedFor
+  const gate: HouseholdGate = named === null || named === current
     ? 'open'
     : failedFor === named ? 'failed' : 'switching';
   const retry = useCallback(() => {

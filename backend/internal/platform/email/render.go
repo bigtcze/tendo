@@ -171,9 +171,6 @@ func (r *Renderer) view(c Content, strs map[string]string) (view, error) {
 		Footnote: c.Footnote,
 	}
 	if c.FooterLink.Path != "" {
-		if c.FooterLink.Label == "" {
-			return view{}, errors.New("footer link needs a label")
-		}
 		v.FooterLabel = c.FooterLink.Label
 		if v.FooterURL, err = r.absolute(c.FooterLink.Path); err != nil {
 			return view{}, err

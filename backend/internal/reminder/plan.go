@@ -6,8 +6,6 @@
 package reminder
 
 import (
-	"errors"
-
 	"github.com/bigtcze/tendo/backend/internal/schedule"
 )
 
@@ -54,9 +52,6 @@ type Due struct {
 	CycleOn   *schedule.Date
 }
 
-// ErrInvalidToday means the household business date is not a valid date.
-var ErrInvalidToday = errors.New("reminder: invalid business date")
-
 // Plan returns the reminders due today for one recipient, in candidate order.
 //
 // An attention reminder is due when its cycle has no attention record yet, or
@@ -65,9 +60,6 @@ var ErrInvalidToday = errors.New("reminder: invalid business date")
 // AdvanceDays ahead, and that cycle has no advance record. A cycle that already
 // started never gets an advance.
 func Plan(today schedule.Date, advanceEnabled bool, candidates []Candidate, sent []Sent) ([]Due, error) {
-	if !today.Valid() {
-		return nil, ErrInvalidToday
-	}
 	advanceOn, err := today.AddDays(AdvanceDays)
 	if err != nil {
 		return nil, err

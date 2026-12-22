@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"sort"
 	"testing"
 	"time"
 
@@ -101,17 +102,33 @@ func TestListReminderCandidatesFiltersWorkflowDoneAndArchived(t *testing.T) {
 	}
 	gotIDs := map[string]bool{}
 	for _, c := range got {
-		if gotIDs[c.ItemID] {
-			t.Fatalf("item %s returned twice", c.ItemID)
+		id := c.ItemID
+		if gotIDs[id] {
+			t.Fatalf("item %s returned twice", id)
 		}
-		gotIDs[c.ItemID] = true
-		if !wantIDs[c.ItemID] {
-			t.Fatalf("item %s (%q, date %v) is a candidate, want none: only open, not done, not archived, dated NULL/<=today/today+3 may appear", c.ItemID, c.Title, c.AttentionOn)
+		gotIDs[id] = true
+		if !wantIDs[id] {
+			t.Fatalf("item %s (%q, date %v) is a candidate, want none: only open, not done, not archived, dated NULL/<=today/today+3 may appear", id, c.Title, c.AttentionOn)
 		}
 	}
 	for id := range wantIDs {
 		if !gotIDs[id] {
 			t.Fatalf("open candidate %s is missing from the candidate list", id)
 		}
+	}
+	// The query orders undated items first, then by attention date, then by id.
+	// Canonical UUID text sorts like the UUID bytes PostgreSQL compares.
+	less := func(i, j int) bool {
+		a, b := got[i], got[j]
+		if (a.AttentionOn == nil) != (b.AttentionOn == nil) {
+			return a.AttentionOn == nil
+		}
+		if a.AttentionOn != nil && !a.AttentionOn.Equal(*b.AttentionOn) {
+			return a.AttentionOn.Before(*b.AttentionOn)
+		}
+		return a.ItemID < b.ItemID
+	}
+	if !sort.SliceIsSorted(got, less) {
+		t.Fatalf("candidates are not in query order (undated first, then attention date, then id): %v", got)
 	}
 }
