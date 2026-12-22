@@ -148,8 +148,13 @@ func (s *notificationSMTP) recipients() []string {
 func notificationComposition(t *testing.T, smtp *notificationSMTP, port int) (http.Handler, *pgxpool.Pool) {
 	t.Helper()
 	appURL, adminURL := os.Getenv("TEST_DATABASE_URL"), os.Getenv("TEST_DATABASE_ADMIN_URL")
+	if appURL == "" && adminURL == "" {
+		// The unit gate runs this package without PostgreSQL; the integration
+		// gate (scripts/setup-integration.sh) always supplies both variables.
+		t.Skip("real PostgreSQL integration environment is not configured")
+	}
 	if appURL == "" || adminURL == "" {
-		t.Fatal("TEST_DATABASE_URL and TEST_DATABASE_ADMIN_URL are required for the real PostgreSQL composition tests")
+		t.Fatal("TEST_DATABASE_URL and TEST_DATABASE_ADMIN_URL are both required for the real PostgreSQL composition tests")
 	}
 	ctx := t.Context()
 	admin, err := pgxpool.New(ctx, adminURL)
