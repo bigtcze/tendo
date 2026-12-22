@@ -1,4 +1,14 @@
 {
   "layout.action.default": "Open Tendo",
-  "layout.footer": "Sent by Tendo for your household."
+  "layout.footer": "Sent by Tendo for your household.",
+  "notification.verification.subject": "Your Tendo verification code",
+  "notification.verification.heading": "Confirm your notification address",
+  "notification.verification.body.1": "Someone asked to use this address for Tendo notifications. Enter this code in Tendo to confirm it:",
+  "notification.verification.body.2": "The code expires in 15 minutes and works once. If you did not ask for this, ignore this message; nothing changes.",
+  "notification.verification.action": "Open account settings",
+  "notification.test.subject": "Tendo test message",
+  "notification.test.heading": "Delivery test",
+  "notification.test.body.1": "This message shows that Tendo can deliver mail to this address. Nothing else changed.",
+  "notification.test.body.2": "If you did not ask for this, you can ignore this message.",
+  "notification.test.action": "Open account settings"
 }

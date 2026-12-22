@@ -1,4 +1,14 @@
 {
   "layout.action.default": "Otevřít Tendo",
-  "layout.footer": "Odesláno aplikací Tendo pro vaši domácnost."
+  "layout.footer": "Odesláno aplikací Tendo pro vaši domácnost.",
+  "notification.verification.subject": "Ověřovací kód pro Tendo",
+  "notification.verification.heading": "Potvrďte e-mail pro upozornění",
+  "notification.verification.body.1": "Někdo požádal o použití této adresy pro upozornění v Tendu. Pro potvrzení zadejte tento kód v Tendu:",
+  "notification.verification.body.2": "Kód platí 15 minut a lze jej použít jen jednou. Pokud jste o to nežádali, tuto zprávu ignorujte. Nic se nezmění.",
+  "notification.verification.action": "Otevřít nastavení účtu",
+  "notification.test.subject": "Zkušební zpráva z Tenda",
+  "notification.test.heading": "Zkouška doručení",
+  "notification.test.body.1": "Tato zpráva ukazuje, že Tendo může na tuto adresu doručit poštu. Nic dalšího se nezměnilo.",
+  "notification.test.body.2": "Pokud jste o ni nežádali, můžete ji ignorovat.",
+  "notification.test.action": "Otevřít nastavení účtu"
 }
