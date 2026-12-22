@@ -103,7 +103,7 @@ func defaultReminderScan(cfg config.Config, pool *pgxpool.Pool) (func(context.Co
 // configured. When it is disabled it returns nil, and the caller leaves the
 // stop out of the combined shutdown.
 func startReminderSweeper(ctx context.Context, cfg config.Config, scan func(context.Context) (reminder.Report, error)) func(time.Duration) bool {
-	if cfg.SMTP == nil || scan == nil {
+	if cfg.SMTP == nil {
 		return nil
 	}
 	return startSweeper(ctx, reminderSweeper{

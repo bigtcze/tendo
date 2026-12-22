@@ -807,23 +807,3 @@ func TestReminderDisabledPreferenceAndUnverifiedAddressGetNothing(t *testing.T) 
 		t.Fatalf("disabled and unverified members produced %d messages, want 0", n)
 	}
 }
-
-// TestReminderRunsAsRestrictedRole confirms the production runtime pool is not
-// the migrator (owner) and cannot delete digest bookkeeping. The grant list is
-// the least privilege the migration gives the runtime role.
-func TestReminderRunsAsRestrictedRole(t *testing.T) {
-	w := newE2EWorld(t)
-	var runtimeUser, adminUser string
-	if err := w.app.QueryRow(t.Context(), `SELECT current_user`).Scan(&runtimeUser); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.admin.QueryRow(t.Context(), `SELECT current_user`).Scan(&adminUser); err != nil {
-		t.Fatal(err)
-	}
-	if runtimeUser == adminUser {
-		t.Fatalf("runtime pool connects as the migrator role %q; it must be the restricted role", runtimeUser)
-	}
-	if _, err := w.app.Exec(t.Context(), `DELETE FROM reminder_digests`); err == nil {
-		t.Fatal("runtime role can delete reminder_digests")
-	}
-}

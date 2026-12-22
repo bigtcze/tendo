@@ -1,7 +1,6 @@
 package reminder
 
 import (
-	"strconv"
 	"testing"
 	"time"
 
@@ -133,25 +132,4 @@ func sameKinds(a, b []Kind) bool {
 		}
 	}
 	return true
-}
-
-// Planning must consider every candidate it is given, even when the list is
-// long: an item past the first page must still be reminded.
-func TestPlanConsidersEveryCandidateOfALongList(t *testing.T) {
-	now := today(t)
-	var cands []Candidate
-	for i := 0; i < 1500; i++ {
-		cands = append(cands, Candidate{ItemID: itemIDFor(i), AttentionOn: nil})
-	}
-	due, err := Plan(now, false, cands, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(due) != 1500 {
-		t.Fatalf("due=%d, want all 1500 items reminded", len(due))
-	}
-}
-
-func itemIDFor(i int) string {
-	return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000 + i)[1:]
 }

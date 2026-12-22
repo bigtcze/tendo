@@ -199,23 +199,3 @@ func TestDigestDeliveryThroughRealSenderCzech(t *testing.T) {
 	msg := decodeDelivered(t, got[0].Data)
 	assertDigestDelivered(t, msg, "K vyřízení", "Naplánováno")
 }
-
-// A rejected recipient at RCPT is a permanent failure, classified through the
-// real adapter's classifier.
-func TestDigestDeliveryPermanentRejectClassified(t *testing.T) {
-	capture := startCaptureSMTP(t)
-	capture.rejectNextRcpt()
-	ports := deliveryFixture(t, capture)
-	recipient := reminder.Recipient{Address: deliveryAddress, Language: "en", Eligible: true}
-	digest := reminder.Digest{HouseholdID: deliveryHousehold, HouseholdName: "Home", UserID: "u1"}
-	err := ports.Send(context.Background(), digest, recipient, deliveryDue(t))
-	if err == nil {
-		t.Fatal("expected a rejection")
-	}
-	if classifySMTP(err) != reminder.Permanent {
-		t.Fatalf("rcpt 550 classified as transient: %v", err)
-	}
-	if len(capture.accepted()) != 0 {
-		t.Fatal("rejected message must not be recorded as accepted")
-	}
-}

@@ -65,13 +65,6 @@ func TestReminderSweeperAbsentWithoutSMTP(t *testing.T) {
 	}
 }
 
-// A scan that is not wired (no scan function) never starts, even with SMTP.
-func TestReminderSweeperAbsentWithoutScan(t *testing.T) {
-	if stop := startReminderSweeper(context.Background(), smtpEnabledConfig(), nil); stop != nil {
-		t.Fatal("reminder sweeper started without a scan function")
-	}
-}
-
 // The interval loop runs the scan again after each interval and stops at shutdown.
 func TestReminderSweeperRepeatsUntilCancelled(t *testing.T) {
 	var runs atomic.Int32

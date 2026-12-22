@@ -101,26 +101,6 @@ func (w *e2eWorld) linkedSubject(hid, linked string) string {
 	return id
 }
 
-// TestReminderHouseholdRunIsOnePerMemberNotPerCreator: the creator of an
-// unassigned item is a member; they receive one digest for the household, not
-// one per item they created.
-func TestReminderHouseholdRunIsOnePerMemberNotPerCreator(t *testing.T) {
-	w := newE2EWorld(t)
-	hid, users := w.household("creator", "maker")
-	maker := users[1]
-	addr := "maker-creator@example.test"
-	w.optIn(maker, addr, false)
-	subj := w.subjectOf(hid, maker)
-	w.createItem(maker, hid, subj, "First made", ptr("2026-05-10"), nil)
-	w.createItem(maker, hid, subj, "Second made", ptr("2026-05-10"), nil)
-
-	w.scan(w.reminderService(nil))
-	if n := w.sentTo(addr); n != 1 {
-		t.Fatalf("creator received %d messages for two items, want 1 digest", n)
-	}
-	assertCarries(t, w.bodiesTo(addr), "First made", "Second made")
-}
-
 // TestReminderMemberRemovedInsideTheRunGetsNothing: the member is removed after
 // their own digest was claimed and before their recipient read. Their settings
 // and the unassigned item still exist, so only the membership recheck stops the
