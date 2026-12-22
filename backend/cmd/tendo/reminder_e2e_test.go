@@ -513,6 +513,32 @@ func TestReminderNoRetryCrossesMidnight(t *testing.T) {
 	}
 }
 
+// TestReminderLeaseExpiringAfterMidnightIsClosedNotSent: a sender dies and its
+// lease runs past local midnight. The scan runs after the lease expires but before
+// 08:00 the next day, when no new digest row can replace it. The leftover digest
+// must be closed without a send.
+func TestReminderLeaseExpiringAfterMidnightIsClosedNotSent(t *testing.T) {
+	w := newE2EWorld(t)
+	hid, users := w.household("stale")
+	addr := "stale@example.test"
+	w.optIn(users[0], addr, false)
+	w.createItem(users[0], hid, w.subjectOf(hid, users[0]), "Stale", ptr("2026-05-10"), nil)
+
+	// Claim the run and insert the digest row, then simulate a dead sender.
+	w.scan(w.reminderService(func() error { return fmt.Errorf("sender died") }))
+	// The lease ends at 00:05 Prague on 2026-05-11, after local midnight.
+	w.setDigestLease(hid, users[0], time.Date(2026, time.May, 10, 22, 5, 0, 0, time.UTC))
+	// 07:00 Prague on 2026-05-11: past midnight and the lease, before the 08:00 run hour.
+	w.clock.set(time.Date(2026, time.May, 11, 5, 0, 0, 0, time.UTC))
+	w.scan(w.reminderService(nil))
+	if n := len(w.capture.accepted()); n != 0 {
+		t.Fatalf("stale digest after midnight: %d messages accepted, want 0", n)
+	}
+	if s := w.digestStatus(hid, users[0]); s != "failed" {
+		t.Fatalf("stale digest status %q, want failed", s)
+	}
+}
+
 // TestReminderCatchUpSendsOnlyCurrentState: several days pass with no scan. One
 // scan then sends one current digest and nothing is replayed.
 func TestReminderCatchUpSendsOnlyCurrentState(t *testing.T) {

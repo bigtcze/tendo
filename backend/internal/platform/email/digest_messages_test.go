@@ -379,9 +379,9 @@ func TestDigestMessageCapsAtFiftyEntriesNeedsFirst(t *testing.T) {
 		firstOmitted string
 	}{
 		{"exactly fifty", 50, 0, 50, "", "Need 049", ""},
-		{"fifty one needs", 51, 0, 50, "and 1 more item in Tendo.", "Need 049", "Need 050"},
-		{"mixed past the cap", 30, 30, 50, "and 10 more items in Tendo.", "Soon 019", "Soon 020"},
-		{"needs fill the cap", 60, 5, 50, "and 15 more items in Tendo.", "Need 049", "Need 050"},
+		{"fifty one needs", 51, 0, 50, "and 1 more item in Tendo. Open Home to see the rest.", "Need 049", "Need 050"},
+		{"mixed past the cap", 30, 30, 50, "and 10 more items in Tendo. Open Home to see the rest.", "Soon 019", "Soon 020"},
+		{"needs fill the cap", 60, 5, 50, "and 15 more items in Tendo. Open Home to see the rest.", "Need 049", "Need 050"},
 		{"upcoming only, under the cap", 0, 49, 49, "", "Soon 048", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -420,7 +420,12 @@ func TestDigestMessageCzechFootnoteFollowsPluralForm(t *testing.T) {
 	for _, tc := range []struct {
 		omitted int
 		want    string
-	}{{1, "a 1 další položka"}, {2, "a 2 další položky"}, {5, "a 5 dalších položek"}, {22, "a 22 dalších položek"}} {
+	}{
+		{1, "a 1 další položka v Tendu. Zbytek najdete na přehledu."},
+		{2, "a 2 další položky v Tendu. Zbytek najdete na přehledu."},
+		{5, "a 5 dalších položek v Tendu. Zbytek najdete na přehledu."},
+		{22, "a 22 dalších položek v Tendu. Zbytek najdete na přehledu."},
+	} {
 		d := digestSample("cs")
 		d.NeedsAttention = digestEntries("Need", 50)
 		d.Upcoming = digestEntries("Soon", tc.omitted)
@@ -428,8 +433,11 @@ func TestDigestMessageCzechFootnoteFollowsPluralForm(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(m.Text, tc.want+" v Tendu") {
-			t.Fatalf("omitted %d: missing %q in %q", tc.omitted, tc.want, m.Text)
+		if !strings.Contains(m.Text, tc.want) {
+			t.Fatalf("omitted %d: text missing %q in %q", tc.omitted, tc.want, m.Text)
+		}
+		if !strings.Contains(m.HTML, tc.want) {
+			t.Fatalf("omitted %d: HTML missing %q", tc.omitted, tc.want)
 		}
 	}
 }
