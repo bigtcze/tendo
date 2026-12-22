@@ -104,17 +104,20 @@ func principalID(ctx context.Context) (string, bool) {
 	return principal.UserID, ok
 }
 
+// newMemberPersonProvisioner builds the subject-owned member person provisioner
+// for one transaction. It is the identity module's injected port.
+func newMemberPersonProvisioner(tx householddb.DBTX) identityapp.MemberPersonProvisioner {
+	return subjectpostgres.NewMemberPersonProvisioner(tx)
+}
+
 // registerAPI composes every /api/v1 route with its authentication middleware.
 // It performs no database I/O, so tests can verify the composed security
 // boundary against the OpenAPI contract without PostgreSQL.
 func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overrides compositionOverrides) error {
-	memberPersonFactory := func(tx householddb.DBTX) identityapp.MemberPersonProvisioner {
-		return subjectpostgres.NewMemberPersonProvisioner(tx)
-	}
 	var identityRepository *identitypostgres.Repository
 	identityRepository = identitypostgres.NewWithInvitations(pool, func(queries *householddb.Queries) identityapp.OwnerHouseholdService {
 		return household.NewBootstrapService(householdpostgres.NewBootstrapRepository(queries))
-	}, memberPersonFactory, func(tx householddb.DBTX) identitypostgres.InvitationHouseholdService {
+	}, newMemberPersonProvisioner, func(tx householddb.DBTX) identitypostgres.InvitationHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx, identityRepository)
 	})
 	passwordGate := security.NewPasswordGate(2)
@@ -129,6 +132,9 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	sessions.SetTokenDigest(cfg.TokenDigest)
 	sessionHandler := identityhttp.NewSession(sessions, cfg.PublicURL)
 	sessionHandler.Register(routes)
+	if err := registerEmailNotifications(routes, cfg, pool, sessionHandler); err != nil {
+		return err
+	}
 	oidcService, err := newOIDCService(cfg, identityRepository, sessions, time.Now)
 	if err != nil {
 		return err
@@ -148,7 +154,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository), lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
 	invitationRepo := identitypostgres.NewInvitationRepository(pool, func(tx householddb.DBTX) identitypostgres.InvitationHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx, identityRepository)
-	}, memberPersonFactory)
+	}, newMemberPersonProvisioner)
 	invitationService, err := identityapp.NewInvitationService(invitationRepo, time.Now)
 	if err != nil {
 		return err

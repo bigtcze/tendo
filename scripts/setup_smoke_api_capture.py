@@ -2,8 +2,10 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -28,6 +30,8 @@ COVERAGE_SCOPE = ','.join((
     'getAdminAccountMcpPolicy', 'updateAdminAccountMcpPolicy', 'getMcpSettings', 'updateMcpSettings',
     'getMcpInstallationPolicy', 'updateMcpInstallationPolicy', 'listMcpPolicyEvents',
     'listAdminAccountMcpGrants', 'revokeAdminAccountMcpGrant', 'revokeAdminAccountMcpGrants',
+    'getEmailNotificationSettings', 'updateEmailNotificationSettings', 'startEmailNotificationVerification',
+    'confirmEmailNotificationAddress', 'sendTestEmailNotification',
 ))
 
 
@@ -154,6 +158,65 @@ def assert_duplicate_setup(origin, token):
         assert error.code == 409, ('duplicate setup after restart', error.code)
 
 
+def wait_for_mail(path, count):
+    """Return the sink output once exactly `count` messages have arrived."""
+    deadline = time.monotonic() + 10
+    while True:
+        with open(path, encoding='utf-8') as stream:
+            mail = stream.read()
+        received = mail.splitlines().count('END')
+        if received >= count or time.monotonic() > deadline:
+            assert received == count, ('delivered messages', received, count)
+            return mail
+        time.sleep(0.1)
+
+
+def capture_email(origin, mail_path, output):
+    """Verify a notification address and send a test message through the local SMTP sink."""
+    with open(output, encoding='utf-8') as stream:
+        fixtures = json.load(stream)
+    settings_url = '/api/v1/notifications/email'
+    address = 'reminders@example.com'
+    status, headers, _ = request(
+        origin, 'POST', '/api/v1/session',
+        {'login': 'owner_smoke', 'password': 'correct horse battery'}, {'Origin': origin},
+    )
+    assert status == 201, ('email phase sign-in', status)
+    write = {'Origin': origin, 'Cookie': headers['Set-Cookie'].split(';', 1)[0]}
+
+    def capture(method, path='', body=None):
+        status, response_headers, result = request(origin, method, settings_url + path, body, write)
+        fixture = {
+            'path': settings_url + path, 'method': method.lower(), 'status': status,
+            'headers': dict(response_headers.items()),
+        }
+        if result is not None:
+            fixture['body'] = result
+        fixtures.append(fixture)
+        return status, response_headers, result
+
+    # The preferences saved while SMTP was off are still there.
+    saved = {'available': True, 'enabled': True, 'advanceReminder': True, 'language': 'cs'}
+    status, _, body = capture('GET')
+    assert status == 200 and body == saved, ('email settings with SMTP on', status, body)
+    status, _, body = capture('POST', '/test-messages')
+    assert status == 409 and body['code'] == 'verified_address_required', ('test without a destination', status, body)
+    status, _, body = capture('POST', '/verification', {'address': address, 'language': 'cs'})
+    assert status == 202 and body['pendingVerification']['address'] == address, ('start verification', status, body)
+    assert 'destination' not in body, ('unverified address became the destination', body)
+    codes = set(re.findall(r'^[2-9A-Z]{8}$', wait_for_mail(mail_path, 1), re.MULTILINE))
+    assert len(codes) == 1, ('codes in the verification message', len(codes))
+    status, _, body = capture('POST', '/address', {'code': codes.pop()})
+    assert status == 200 and body == {**saved, 'destination': {'address': address, 'source': 'own'}}, (
+        'confirm address', status, body)
+    status, _, body = capture('POST', '/test-messages')
+    assert status == 204 and body is None, ('test message', status, body)
+    recipients = re.findall(r'^RCPT (.+)$', wait_for_mail(mail_path, 2), re.MULTILINE)
+    assert recipients == [address, address], ('message recipients', recipients)
+    with open(output, 'w', encoding='utf-8') as stream:
+        json.dump(fixtures, stream)
+
+
 def validate_union(root, fixture_paths, output_path):
     for path in fixture_paths:
         subprocess.run([
@@ -175,6 +238,8 @@ def validate_union(root, fixture_paths, output_path):
 if __name__ == '__main__':
     if sys.argv[1] == 'initial':
         capture_initial(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif sys.argv[1] == 'email':
+        capture_email(sys.argv[2], sys.argv[3], sys.argv[4])
     elif sys.argv[1] == 'validate':
         validate_union(sys.argv[2], sys.argv[3:6], sys.argv[6])
     elif sys.argv[1] == 'duplicate-setup':

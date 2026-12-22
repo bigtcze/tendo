@@ -14,6 +14,26 @@ type AccountDeletion struct {
 	DeletedAt   pgtype.Timestamptz
 }
 
+type EmailNotificationSetting struct {
+	UserID            pgtype.UUID
+	Enabled           bool
+	AdvanceReminder   bool
+	Language          string
+	Address           pgtype.Text
+	AddressVerifiedAt pgtype.Timestamptz
+	Version           int64
+	UpdatedAt         pgtype.Timestamptz
+}
+
+type EmailNotificationVerification struct {
+	UserID    pgtype.UUID
+	Address   string
+	CodeHash  []byte
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	Attempts  int32
+}
+
 type Household struct {
 	ID        pgtype.UUID
 	Name      string

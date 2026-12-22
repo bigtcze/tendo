@@ -10,7 +10,7 @@ You need:
 - OpenSSL and curl;
 - a free local port, `8080` by default.
 
-Tendo does not need any outside account or service. It sends no email and no telemetry.
+Tendo does not need any outside account or service. It sends no telemetry, and email only if you [set up a mail server](configuration.md#email-smtp).
 
 ## 1. Get Tendo
 

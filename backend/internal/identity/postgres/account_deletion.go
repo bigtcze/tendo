@@ -116,12 +116,18 @@ func (e *AccountEraser) EraseAccountAccess(ctx context.Context, userID, actorID 
 			Reason: identity.MCPRevokeAccountDeletion, ActorUserID: actorID,
 		})
 	}
+	// The notification address is account data: it goes with the account, in the
+	// same transaction, so a deleted account keeps no destination.
+	deleteNotifications := func(ctx context.Context, user pgtype.UUID) error {
+		return DeleteEmailNotificationRows(ctx, e.q, user)
+	}
 	for _, erase := range []func(context.Context, pgtype.UUID) error{
 		e.q.DeleteAccountCredentials,
 		e.q.DeleteAccountSessions,
 		revokeMCP,
 		e.q.DeleteAccountOIDCFlows,
 		e.q.DeleteAccountIdentities,
+		deleteNotifications,
 	} {
 		if err := erase(ctx, user); err != nil {
 			return err

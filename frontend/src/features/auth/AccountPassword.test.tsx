@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
-import { HOUSEHOLD_ID, household, installFakeServer, json, passwordChange, session } from '../../test/fakeServer';
+import { emailRead, HOUSEHOLD_ID, household, installFakeServer, json, passwordChange, session } from '../../test/fakeServer';
 import { AccountPasswordSection } from './AccountPasswordSection';
 
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
@@ -15,6 +15,7 @@ function accountRoutes(extra: Record<string, unknown> = {}) {
   return {
     'GET /api/v1/session': json(200, session()),
     [`GET ${base}`]: json(200, household),
+    'GET /api/v1/notifications/email': emailRead(),
     ...extra,
   };
 }

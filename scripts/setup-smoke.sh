@@ -7,6 +7,8 @@ export TENDO_HOST_PORT TENDO_RESTART_POLICY TENDO_DB_TIMEOUT TENDO_SHUTDOWN_TIME
 export TENDO_PUBLIC_URL TENDO_TRUSTED_PROXY_CIDRS TENDO_SETUP_TOKEN
 export TENDO_OIDC_ISSUER TENDO_OIDC_CLIENT_ID TENDO_OIDC_CLIENT_SECRET
 export TENDO_OIDC_CLIENT_SECRET_FILE TENDO_OIDC_DISPLAY_NAME
+export TENDO_SMTP_ENABLED=false TENDO_SMTP_HOST='' TENDO_SMTP_PORT='' TENDO_SMTP_SECURITY='' TENDO_SMTP_FROM_ADDRESS=''
+export TENDO_SMTP_USERNAME='' TENDO_SMTP_PASSWORD='' TENDO_SMTP_PASSWORD_FILE=''
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 TENDO_DATABASE_PASSWORD=$(openssl rand -hex 32)
 TENDO_SETUP_TOKEN=$(openssl rand -base64 32)
@@ -247,6 +249,30 @@ st,_,empty_settings=mcp_settings_req('PUT',{**cookie_header,'Origin':origin,'If-
 assert st==422 and empty_settings['code']=='invalid_value' and empty_settings['field']=='scopes',('own mcp settings empty scopes',st,empty_settings)
 st,_,foreign_settings=mcp_settings_req('PUT',{**cookie_header,'Origin':'http://foreign.example','If-Match':'"2"'},{'enabled':True,'scopes':['tendo:read']})
 assert st==403,('own mcp settings foreign Origin',st,foreign_settings)
+# Own email notification settings (#841). SMTP is off here: preferences are still
+# stored, while starting a verification and the test message send and store nothing.
+EMAIL_SETTINGS='/api/v1/notifications/email'
+def email_req(method,path='',headers=None,body=None):
+ return call(method,EMAIL_SETTINGS+path,template=EMAIL_SETTINGS+path,body=body,headers=headers,sink=fixtures)[:3]
+email_write={**cookie_header,'Origin':origin}
+email_defaults={'available':False,'enabled':False,'advanceReminder':False,'language':'en'}
+st,h,email_settings=email_req('GET',headers=cookie_header)
+assert st==200 and email_settings==email_defaults and h['ETag']=='"1"' and h['Cache-Control']=='no-store',('email settings defaults',st,email_settings,dict(h))
+st,_,email_anon=email_req('GET')
+assert st==401 and email_anon['code']=='unauthenticated',('email settings without cookie',st,email_anon)
+email_change={'enabled':True,'advanceReminder':True,'language':'cs'}
+st,h,email_saved=email_req('PUT',headers={**email_write,'If-Match':'"1"'},body=email_change)
+assert st==200 and email_saved=={'available':False,**email_change} and h['ETag']=='"2"',('update email settings',st,email_saved,dict(h))
+st,_,email_stale=email_req('PUT',headers={**email_write,'If-Match':'"1"'},body=email_change)
+assert st==412 and email_stale['code']=='precondition_failed',('email settings stale If-Match',st,email_stale)
+st,_,email_start=email_req('POST','/verification',email_write,{'address':'owner@example.com','language':'en'})
+assert st==409 and email_start['code']=='email_unavailable',('email verification with SMTP off',st,email_start)
+st,_,email_confirm=email_req('POST','/address',email_write,{'code':'ABCD2345'})
+assert st==422 and email_confirm['code']=='invalid_or_expired' and email_confirm['field']=='code',('email confirmation without a challenge',st,email_confirm)
+st,_,email_test=email_req('POST','/test-messages',email_write)
+assert st==409 and email_test['code']=='email_unavailable',('test email with SMTP off',st,email_test)
+st,h,email_after=email_req('GET',headers=cookie_header)
+assert st==200 and email_after==email_saved and h['ETag']=='"2"',('email settings kept while SMTP is off',st,email_after,dict(h))
 COLL='/api/v1/households/{householdId}/subjects'
 ITEM='/api/v1/households/{householdId}/subjects/{subjectId}'
 MEMBER_PERSON='/api/v1/households/{householdId}/members/{userId}/person'
@@ -1065,6 +1091,37 @@ assert psql(f"SELECT count(*) FROM user_sessions WHERE token_hash=decode('{__imp
 with open(os.environ['SETUP_SMOKE_FIXTURES'],'w',encoding='utf-8') as f:json.dump(fixtures,f)
 with open(os.environ['SETUP_SMOKE_ITEM_FIXTURES'],'w',encoding='utf-8') as f:json.dump(item_fixtures,f)
 PY
+# Email phase (#841): the same installation with SMTP on. The mail server is a minimal sink on the private Compose
+# network, run by the Perl of the running postgres container. It relays nothing and writes each message to a private file.
+"${compose[@]}" exec -T postgres perl -MIO::Socket::INET -e '
+$| = 1;
+my $server = IO::Socket::INET->new(LocalAddr => "0.0.0.0", LocalPort => 2525, Listen => 5, ReuseAddr => 1) or die "listen: $!";
+print "READY\n";
+while (my $client = $server->accept) {
+  $client->autoflush(1);
+  print $client "220 sink ESMTP\r\n";
+  my $data = 0;
+  while (my $line = <$client>) {
+    $line =~ s/\r?\n$//;
+    if ($data) {
+      if ($line eq ".") { $data = 0; print "END\n"; print $client "250 accepted\r\n"; next; }
+      $line =~ s/^\.//;
+      print "$line\n";
+    }
+    elsif ($line =~ /^DATA$/i) { $data = 1; print $client "354 go ahead\r\n"; }
+    elsif ($line =~ /^QUIT$/i) { print $client "221 bye\r\n"; last; }
+    else { print "RCPT $1\n" if $line =~ /^RCPT TO:<([^>]+)>/i; print $client "250 ok\r\n"; }
+  }
+  close $client;
+}' </dev/null >"$temp_dir/mail" 2>"$temp_dir/mail-errors" &
+for _ in $(seq 1 30); do
+  if grep -qx READY "$temp_dir/mail"; then break; fi
+  sleep 1
+done
+grep -qx READY "$temp_dir/mail" || { printf 'Local SMTP sink did not start\n' >&2; cat "$temp_dir/mail-errors" >&2; exit 1; }
+TENDO_SMTP_ENABLED=true TENDO_SMTP_HOST=postgres TENDO_SMTP_PORT=2525 TENDO_SMTP_SECURITY=none TENDO_SMTP_FROM_ADDRESS=tendo@example.com
+"${compose[@]}" up -d --wait --wait-timeout 90 app
+python3 "$root/scripts/setup_smoke_api_capture.py" email "$origin" "$temp_dir/mail" "$session_fixtures"
 API_RESPONSE_FIXTURES="$session_fixtures" node "$root/api/check-health.mjs"
 API_RESPONSE_FIXTURES="$fixtures" node "$root/api/check-health.mjs"
 API_RESPONSE_FIXTURES="$item_fixtures" node "$root/api/check-health.mjs"

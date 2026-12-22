@@ -51,6 +51,26 @@ Select **Disconnect** next to an app and confirm. The app loses access at once a
 
 If whoever runs your Tendo installation has switched AI apps off, your connected apps stop working but are not removed: they still appear here and you can still disconnect them. They work again if AI apps are switched back on.
 
+## Email notifications
+
+**Email notifications** in **Account settings** holds your own choices about email reminders. Nobody else can change them for you, and everything is off until you turn it on. This version of Tendo saves your choices and can send a test email; it does not send the reminders themselves yet.
+
+- **Send me email reminders** covers a reminder when an item needs attention and another every 7 days while it still does.
+- **Also remind me 3 days before** adds one earlier reminder. It is available while email reminders are on.
+
+Reminders go only to a confirmed address. If your identity provider verified your email address and that sign-in is connected to your account, Tendo uses that address without asking again. Otherwise, or to use a different address:
+
+1. Enter the address and select **Send code**.
+2. Type the 8-character code from the message and select **Confirm address**.
+
+A code lasts 15 minutes, works once, and stops working after 5 wrong entries; **Send a new code** replaces it. Your current address stays in use until the new one is confirmed. This address is only for notifications: you cannot sign in or reset a password with it.
+
+**Send a test email** sends one message to your confirmed address, without any household details. Tendo limits how often you can ask for codes and test emails.
+
+Emails are in English or Czech. The section shows which; changing **Language** on this page also changes the language of your emails.
+
+If the section says that email reminders aren't available, whoever runs your Tendo installation has not set up email. Your saved choices are kept.
+
 ## Appearance and language
 
 Under **Preferences** in **Account settings**, **Appearance** matches this device, or you can select **Light** or **Dark**. The explicit choice is saved in this browser only. **Language** lets you choose English or Čeština; you can also change the language in the footer.

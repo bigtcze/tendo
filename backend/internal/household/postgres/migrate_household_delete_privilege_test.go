@@ -61,7 +61,7 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatal(err)
 	}
-	requireSchemaVersion(t, ctx, admin, 34)
+	requireSchemaVersion(t, ctx, admin, 35)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	// The list is complete: every direct ON DELETE CASCADE reference to
 	// households is in it (item_completions cascades through items).
@@ -124,11 +124,13 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	// The account DELETE the OIDC discard path keeps cannot reach history
 	// either: completions and audits reference accounts without ON DELETE.
 	// Only these non-history references follow an account delete; a history
-	// table added here would let the runtime role erase it.
+	// table added here would let the runtime role erase it. The notification
+	// tables (#841) hold settings and a pending code, not history, so they
+	// follow the account too.
 	accountCascades := migrationString(t, ctx, admin, `SELECT string_agg(c.conrelid::regclass::text || '.' || a.attname, ',' ORDER BY c.conrelid::regclass::text, a.attname)
 		FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
 		WHERE c.contype='f' AND c.confrelid='user_accounts'::regclass AND c.confdeltype IN ('c','n','d')`)
-	if want := "household_memberships.user_id,local_credentials.user_id,mcp_account_policies.user_id,oidc_flows.user_id,oidc_identities.user_id,password_reset_tokens.target_user_id,user_sessions.user_id"; accountCascades != want {
+	if want := "email_notification_settings.user_id,email_notification_verifications.user_id,household_memberships.user_id,local_credentials.user_id,mcp_account_policies.user_id,oidc_flows.user_id,oidc_identities.user_id,password_reset_tokens.target_user_id,user_sessions.user_id"; accountCascades != want {
 		t.Fatalf("user_accounts delete-following references=%s want %s", accountCascades, want)
 	}
 	err = asRuntimeRole(t, ctx, admin, func(tx pgx.Tx) error {
@@ -149,7 +151,7 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 033: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 34)
+	requireSchemaVersion(t, ctx, admin, 35)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	final := householdCascadeCounts(t, ctx, admin, house)
 	for table, count := range before {

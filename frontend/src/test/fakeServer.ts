@@ -142,3 +142,17 @@ export const household: components['schemas']['Household'] = {
 export const memberHousehold: components['schemas']['Household'] = { ...household, viewerRole: 'member' };
 
 export const setupStatus = (required: boolean): components['schemas']['SetupStatus'] => ({ required });
+
+/** The email notification settings as the server sends them, with the defaults the product starts from. */
+export const emailSettings = (
+  overrides: Partial<components['schemas']['EmailNotificationSettings']> = {},
+): components['schemas']['EmailNotificationSettings'] => ({
+  available: true,
+  enabled: false,
+  advanceReminder: false,
+  language: 'en',
+  ...overrides,
+});
+
+/** The settings read at the given version (the strong ETag the next save names in If-Match). */
+export const emailRead = (settings = emailSettings(), version = '"1"') => json(200, settings, { ETag: version });

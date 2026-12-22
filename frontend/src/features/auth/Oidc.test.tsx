@@ -6,14 +6,19 @@ import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
 import en from '../../i18n/locales/en.json' with { type: 'json' };
 import cs from '../../i18n/locales/cs.json' with { type: 'json' };
-import { HOUSEHOLD_ID, emptyHome, household, installFakeServer, json, session } from '../../test/fakeServer';
+import { emailRead, HOUSEHOLD_ID, emptyHome, household, installFakeServer, json, session } from '../../test/fakeServer';
 import { browserNavigation } from './oidcApi';
 import { LoginScreen } from './LoginScreen';
 
 const problem = (status: number, code?: string, extra: Record<string, unknown> = {}) =>
   json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}), ...extra }, { 'Content-Type': 'application/problem+json' });
 const signedOut = { 'GET /api/v1/session': problem(401), 'GET /api/v1/auth/setup': json(200, { required: false }) };
-const signedIn = { 'GET /api/v1/session': json(200, session()), [`GET /api/v1/households/${HOUSEHOLD_ID}`]: json(200, household), ...emptyHome };
+const signedIn = {
+  'GET /api/v1/session': json(200, session()),
+  [`GET /api/v1/households/${HOUSEHOLD_ID}`]: json(200, household),
+  'GET /api/v1/notifications/email': emailRead(),
+  ...emptyHome,
+};
 const enabled = { 'GET /api/v1/auth/oidc': json(200, { enabled: true, displayName: 'Pocket ID' }) };
 
 const accountSection = (id: string) => screen.getByRole('main').querySelector<HTMLElement>(`section[aria-labelledby="${id}"]`);

@@ -65,6 +65,8 @@ type Querier interface {
 	// Consumed digests go too: once every grant is revoked there is nothing left to
 	// detect replay against.
 	DeleteAccountMCPRefreshTokens(ctx context.Context, userID pgtype.UUID) error
+	DeleteAccountNotificationSettings(ctx context.Context, userID pgtype.UUID) error
+	DeleteAccountNotificationVerifications(ctx context.Context, userID pgtype.UUID) error
 	// Link flows of the account carry its session; they are useless once the
 	// identity rows and sessions are gone.
 	DeleteAccountOIDCFlows(ctx context.Context, userID pgtype.UUID) error
@@ -72,6 +74,9 @@ type Querier interface {
 	// committed just before this lock.
 	DeleteAccountSessions(ctx context.Context, userID pgtype.UUID) error
 	DeleteAllUserSessions(ctx context.Context, userID pgtype.UUID) ([]DeleteAllUserSessionsRow, error)
+	// Opportunistic cleanup of other accounts' expired challenges. Rows locked by
+	// a concurrent transaction are skipped; the batch is bounded by the caller.
+	DeleteExpiredNotificationVerifications(ctx context.Context, arg DeleteExpiredNotificationVerificationsParams) (int64, error)
 	DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSessionsParams) error
 	DeleteMCPAuthorizationCode(ctx context.Context, codeHash []byte) error
 	DeleteMCPGrantAccessTokens(ctx context.Context, grantID pgtype.UUID) error
@@ -79,6 +84,10 @@ type Querier interface {
 	// nothing and fails like any unknown code.
 	DeleteMCPGrantCodes(ctx context.Context, issuedGrantID pgtype.UUID) error
 	DeleteMCPGrantRefreshTokens(ctx context.Context, grantID pgtype.UUID) error
+	DeleteNotificationVerification(ctx context.Context, userID pgtype.UUID) error
+	// Removes only the challenge this request created, so a send failure never
+	// removes a newer challenge that a concurrent request stored.
+	DeleteNotificationVerificationExact(ctx context.Context, arg DeleteNotificationVerificationExactParams) (int64, error)
 	DeleteOIDCFlowForPreviousBrowser(ctx context.Context, browserTokenHash []byte) error
 	DeleteSession(ctx context.Context, tokenHash []byte) error
 	// Repairs a missing account row with the defaults the migration 032 trigger
@@ -139,6 +148,7 @@ type Querier interface {
 	FindUserLogin(ctx context.Context, id pgtype.UUID) (string, error)
 	GrantInstanceAdmin(ctx context.Context, userID pgtype.UUID) error
 	HasLocalCredential(ctx context.Context, userID pgtype.UUID) (bool, error)
+	IncrementNotificationVerificationAttempts(ctx context.Context, userID pgtype.UUID) error
 	InsertOIDCFlow(ctx context.Context, arg InsertOIDCFlowParams) error
 	InvitationExistsInHousehold(ctx context.Context, arg InvitationExistsInHouseholdParams) (bool, error)
 	// Only a grant whose account is still live confers authority.
@@ -171,6 +181,12 @@ type Querier interface {
 	// FOR NO KEY UPDATE, never FOR UPDATE: a session insert takes KEY SHARE here
 	// and must not be blocked into a deadlock (ADR 0018, ADR 0019 step 4).
 	LockDeletableAccount(ctx context.Context, id pgtype.UUID) (string, error)
+	// Email notification preferences and the verified notification address (#841).
+	// Every write runs in a transaction that first locks the live account row FOR
+	// NO KEY UPDATE (see LockLiveAccount), so a deleted account can never gain a row.
+	// The first lock of every notification write. No row means the account is
+	// unknown or tombstoned and the request is unauthenticated.
+	LockLiveAccount(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	// Every MCP issuance takes the live account FOR SHARE first. It conflicts with
 	// account deletion's FOR NO KEY UPDATE, so no MCP secret row can be inserted
 	// for an account whose deletion committed or is in progress.
@@ -187,6 +203,9 @@ type Querier interface {
 	// The installation row FOR UPDATE, after the instance-admin FOR SHARE lock.
 	LockMCPInstallationPolicy(ctx context.Context) (LockMCPInstallationPolicyRow, error)
 	LockMCPRefreshToken(ctx context.Context, tokenHash []byte) (LockMCPRefreshTokenRow, error)
+	// Confirmation locks the challenge row so that concurrent attempts serialize:
+	// the attempt count is checked and incremented under this lock.
+	LockNotificationVerification(ctx context.Context, userID pgtype.UUID) (LockNotificationVerificationRow, error)
 	// FOR NO KEY UPDATE serializes concurrent issuances for one target without
 	// conflicting with the foreign-key KEY SHARE that inserting a session takes on
 	// the same row. A plain FOR UPDATE would let reset issuance and a password
@@ -231,6 +250,13 @@ type Querier interface {
 	// enforced by the next verification and refresh, which re-read it. A missing
 	// row comes back as NULL columns and evaluates as inactive.
 	ReadMCPPolicy(ctx context.Context, userID pgtype.UUID) (ReadMCPPolicyRow, error)
+	// The whole notification state of a read in one statement, so the answer is one
+	// snapshot: a concurrent confirmation cannot show neither the destination nor the
+	// pending challenge. This is the only place the sign-in destination rule lives:
+	// the account email proved by the configured issuer, with a live identity from
+	// that issuer. #842 reuses this query. An empty issuer matches nothing. A row
+	// missing for the account yields NULL columns, which read as defaults.
+	ReadNotificationSnapshot(ctx context.Context, arg ReadNotificationSnapshotParams) (ReadNotificationSnapshotRow, error)
 	// The account's default is a navigation hint guarded by the deferred composite
 	// foreign key user_default_membership_fk (ADR 0015). It must be moved off the
 	// removed household in the same transaction and before commit, otherwise the
@@ -316,6 +342,11 @@ type Querier interface {
 	// The caller holds the row FOR UPDATE. The version guard turns a lost lock into
 	// a zero-row update, which the caller refuses.
 	UpdateMCPInstallationPolicy(ctx context.Context, arg UpdateMCPInstallationPolicyParams) (int64, error)
+	// The caller computes the complete next row and the version; this statement
+	// only stores it.
+	UpsertNotificationSettings(ctx context.Context, arg UpsertNotificationSettingsParams) error
+	// A new challenge replaces any earlier one for the account, with zero attempts.
+	UpsertNotificationVerification(ctx context.Context, arg UpsertNotificationVerificationParams) error
 	UserSessionActive(ctx context.Context, arg UserSessionActiveParams) (bool, error)
 }
 

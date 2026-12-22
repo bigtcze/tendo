@@ -27,6 +27,27 @@ func newWindowLimiter(maxAttempts int, window time.Duration) *limiter {
 	return &limiter{attempts: map[string][]time.Time{}, now: time.Now, maxAttempts: maxAttempts, window: window}
 }
 
+// retryAfter returns how long until the key is admitted again, as the oldest
+// attempt still inside the window leaves it. It is read-only: it never spends a
+// budget. Zero means the key is not currently limited.
+func (l *limiter) retryAfter(key string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	var live []time.Time
+	for _, at := range l.attempts[key] {
+		if now.Sub(at) < l.window {
+			live = append(live, at)
+		}
+	}
+	if len(live) < l.maxAttempts || len(live) == 0 {
+		return 0
+	}
+	// live is in admission order, so live[0] is the oldest attempt. Its expiry
+	// is the first moment a slot is free again.
+	return l.window - now.Sub(live[0])
+}
+
 func (l *limiter) admitAttempt(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

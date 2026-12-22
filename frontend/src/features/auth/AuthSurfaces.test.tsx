@@ -4,7 +4,7 @@ import type { components } from '../../../../api/generated/api';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
 import { itemRoutes } from '../../test/fakeItems';
-import { emptyHome, HOUSEHOLD_ID, household, installFakeServer, json, session } from '../../test/fakeServer';
+import { emailRead, emptyHome, HOUSEHOLD_ID, household, installFakeServer, json, session } from '../../test/fakeServer';
 
 /**
  * V5-07 slice 5: one calm Account page and one sign-in family. Account is a stack of flat sections separated by a
@@ -32,6 +32,7 @@ function signedInRoutes(extra: Record<string, unknown> = {}) {
     [`GET ${base}/members`]: page([member]),
     [`GET ${base}/invitations`]: page([]),
     [`GET ${base}/accounts`]: page([account]),
+    'GET /api/v1/notifications/email': emailRead(),
     ...extra,
   };
 }
