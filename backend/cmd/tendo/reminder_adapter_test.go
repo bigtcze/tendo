@@ -27,6 +27,9 @@ func TestClassifySMTPUsesRealErrorType(t *testing.T) {
 		{name: "starttls failure transient", err: &email.Error{Stage: "starttls", Err: errors.New("no tls")}, want: reminder.Transient},
 		{name: "context deadline transient", err: context.DeadlineExceeded, want: reminder.Transient},
 		{name: "plain error transient", err: errors.New("network down"), want: reminder.Transient},
+		{name: "locally refused recipient permanent", err: fmt.Errorf("send: %w", errRecipientRefused), want: reminder.Permanent},
+		{name: "message stage without a refused recipient transient", err: &email.Error{Stage: "message", Err: errors.New("message id: rand")}, want: reminder.Transient},
+		{name: "message stage 5xx is not a SMTP reply transient", err: &email.Error{Stage: "message", Code: 550}, want: reminder.Transient},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

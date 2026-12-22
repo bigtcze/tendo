@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -37,13 +38,6 @@ func uuid(s string) (pgtype.UUID, error) {
 
 func date(d schedule.Date) pgtype.Date {
 	return pgtype.Date{Time: time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
-}
-
-func nullDate(d *schedule.Date) pgtype.Date {
-	if d == nil {
-		return pgtype.Date{}
-	}
-	return date(*d)
 }
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
@@ -174,6 +168,10 @@ func (s *Store) RecordSent(ctx context.Context, d reminder.Digest, due []reminde
 	if err != nil {
 		return false, ErrStore
 	}
+	rows, err := sentRows(due)
+	if err != nil {
+		return false, ErrStore
+	}
 	marked := false
 	err = s.inTx(ctx, func(q *dbgen.Queries) error {
 		n, err := q.MarkDigestDone(ctx, dbgen.MarkDigestDoneParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: attemptOf(d.Attempt)})
@@ -181,21 +179,57 @@ func (s *Store) RecordSent(ctx context.Context, d reminder.Digest, due []reminde
 			return ErrStore
 		}
 		marked = n == 1
-		for _, item := range due {
-			itemID, err := uuid(item.Candidate.ItemID)
-			if err != nil {
-				return ErrStore
-			}
-			if err := q.UpsertSentReminder(ctx, dbgen.UpsertSentReminderParams{
-				HouseholdID: hid, UserID: uid, ItemID: itemID, Kind: string(item.Kind),
-				CycleOn: nullDate(item.CycleOn), LastSentOn: date(sentOn),
-			}); err != nil {
-				return ErrStore
-			}
+		// One statement for every due reminder, so the write costs one round trip
+		// however many items the household has.
+		if len(due) == 0 {
+			return nil
+		}
+		if _, err := q.UpsertSentReminders(ctx, dbgen.UpsertSentRemindersParams{
+			HouseholdID: hid, UserID: uid, LastSentOn: date(sentOn), Rows: rows,
+		}); err != nil {
+			return ErrStore
 		}
 		return nil
 	})
 	return marked, err
+}
+
+// sentRow is one reminder_sent key as the set-based statement reads it. A nil
+// cycle is encoded as JSON null, which the statement turns into SQL NULL.
+type sentRow struct {
+	ItemID  string  `json:"item_id"`
+	Kind    string  `json:"kind"`
+	CycleOn *string `json:"cycle_on"`
+}
+
+// sentRows encodes the due reminders as one JSON array. The statement inserts
+// one row per array element, and ON CONFLICT cannot update the same key twice in
+// one statement, so a repeated key is skipped here: the first one wins. The
+// write runs after SMTP accepted the digest, so it must never fail on a repeat,
+// because a failure there would lose the records and resend the digest. The
+// repeat carries the same values, since both come from one Plan. Plan emits at
+// most one Due per (item, kind, cycle) today, so the skip is a guard, not a
+// normal path.
+func sentRows(due []reminder.Due) ([]byte, error) {
+	rows := make([]sentRow, 0, len(due))
+	seen := make(map[string]bool, len(due))
+	for _, item := range due {
+		key := item.Candidate.ItemID + "|" + string(item.Kind) + "|"
+		if item.CycleOn != nil {
+			key += item.CycleOn.String()
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		row := sentRow{ItemID: item.Candidate.ItemID, Kind: string(item.Kind)}
+		if item.CycleOn != nil {
+			c := item.CycleOn.String()
+			row.CycleOn = &c
+		}
+		rows = append(rows, row)
+	}
+	return json.Marshal(rows)
 }
 
 // MarkDigestRetry schedules the next attempt. The attempt guard keeps a stale

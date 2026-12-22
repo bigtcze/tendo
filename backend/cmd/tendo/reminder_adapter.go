@@ -103,11 +103,17 @@ func (p reminderPorts) Candidates(ctx context.Context, householdID, userID strin
 	return out, nil
 }
 
+// errRecipientRefused is an address the mail layer refuses before any connection.
+// It is permanent: the same address is refused on every attempt. Only this
+// sentinel is permanent in the "message" stage; other message-stage failures
+// (for example an OS randomness fault while building the Message-ID) stay transient.
+var errRecipientRefused = errors.New("reminder: recipient address refused")
+
 // Send builds the digest for the due reminders, renders it in the recipient's
 // language and hands it to SMTP. Subject names are read for this household only.
 func (p reminderPorts) Send(ctx context.Context, d reminder.Digest, recipient reminder.Recipient, due []reminder.Due) error {
 	if !email.AcceptsRecipient(recipient.Address) {
-		return &email.Error{Stage: "message", Err: errors.New("recipient rejected by transport")}
+		return errRecipientRefused
 	}
 	ids := make([]string, 0, len(due))
 	for _, item := range due {
@@ -156,6 +162,10 @@ func dateOf(d schedule.Date) time.Time {
 // classifySMTP maps a transport error to the reminder's retry outcome. A 5xx
 // reply at recipient or data time is permanent; everything else is transient.
 func classifySMTP(err error) reminder.Outcome {
+	// A recipient the transport refuses locally will be refused on every attempt.
+	if errors.Is(err, errRecipientRefused) {
+		return reminder.Permanent
+	}
 	var smtpErr *email.Error
 	if errors.As(err, &smtpErr) && smtpErr.Code >= 500 && smtpErr.Code < 600 &&
 		(smtpErr.Stage == "rcpt" || smtpErr.Stage == "data") {

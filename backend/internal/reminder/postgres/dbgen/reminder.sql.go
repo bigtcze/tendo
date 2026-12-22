@@ -326,31 +326,35 @@ func (q *Queries) MarkDigestRetry(ctx context.Context, arg MarkDigestRetryParams
 	return result.RowsAffected(), nil
 }
 
-const upsertSentReminder = `-- name: UpsertSentReminder :exec
+const upsertSentReminders = `-- name: UpsertSentReminders :execrows
 INSERT INTO reminder_sent (household_id, user_id, item_id, kind, cycle_on, last_sent_on)
-VALUES ($1, $2, $3, $4, $5, $6)
+SELECT $1::uuid, $2::uuid, t.item_id, t.kind, t.cycle_on, $3::date
+FROM jsonb_to_recordset($4::jsonb) AS t(item_id uuid, kind text, cycle_on date)
 ON CONFLICT ON CONSTRAINT reminder_sent_key DO UPDATE SET last_sent_on = EXCLUDED.last_sent_on
 `
 
-type UpsertSentReminderParams struct {
+type UpsertSentRemindersParams struct {
 	HouseholdID pgtype.UUID
 	UserID      pgtype.UUID
-	ItemID      pgtype.UUID
-	Kind        string
-	CycleOn     pgtype.Date
 	LastSentOn  pgtype.Date
+	Rows        []byte
 }
 
-// Written after SMTP accepted the digest, for every due reminder, including the
-// ones beyond the listed entries.
-func (q *Queries) UpsertSentReminder(ctx context.Context, arg UpsertSentReminderParams) error {
-	_, err := q.db.Exec(ctx, upsertSentReminder,
+// Written after SMTP accepted the digest: one statement for every due reminder,
+// including the ones beyond the listed entries. The rows arrive as one JSON array
+// of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL. The Go caller
+// skips a repeated key before it gets here (the first wins), because ON CONFLICT
+// cannot update one row twice in a single statement, and a failure after SMTP
+// accepted the mail would lose the record.
+func (q *Queries) UpsertSentReminders(ctx context.Context, arg UpsertSentRemindersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertSentReminders,
 		arg.HouseholdID,
 		arg.UserID,
-		arg.ItemID,
-		arg.Kind,
-		arg.CycleOn,
 		arg.LastSentOn,
+		arg.Rows,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

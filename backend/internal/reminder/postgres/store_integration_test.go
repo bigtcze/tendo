@@ -235,3 +235,115 @@ func TestRecordSentWritesEveryDueReminderOnce(t *testing.T) {
 		t.Fatalf("sent records=%d err=%v, want exactly one", len(sent), err)
 	}
 }
+
+// RecordSent writes every due reminder in one set-based statement. With several
+// thousand items it must still write each key exactly once, keep a NULL cycle as
+// NULL, keep an advance record separate from an attention record for the same
+// item, and update last_sent_on on a second write without adding rows.
+func TestRecordSentSetBasedManyItemsNullCycleAndUpdate(t *testing.T) {
+	admin, app := integrationPools(t)
+	householdID, userID := seedHousehold(t, admin)
+	store := NewStore(app)
+	ctx := context.Background()
+	day := mustDate(t, 2026, time.May, 10)
+	runAt := time.Date(2026, time.May, 10, 6, 0, 0, 0, time.UTC)
+	if _, err := store.ClaimRunAndInsert(ctx, householdID, day, runAt, []string{userID}); err != nil {
+		t.Fatal(err)
+	}
+	d := reminder.Digest{HouseholdID: householdID, UserID: userID, DigestOn: day}
+	now := runAt.Add(time.Minute)
+	attempt, _, err := store.ClaimDigest(ctx, d, now, now.Add(reminder.LeaseDuration))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Attempt = attempt
+
+	// 3000 items. Every item gets an attention reminder; the first 10 also get an
+	// advance reminder for a dated cycle, so a key differs only by kind.
+	const items = 3000
+	var itemIDs []string
+	if _, err := admin.Exec(ctx, `INSERT INTO subjects(household_id,type,name) VALUES($1::uuid,'person','bulk')`, householdID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO items(household_id,subject_id,title) SELECT $1::uuid, s.id, 'bulk-'||g FROM subjects s, generate_series(1,$2) g WHERE s.household_id=$1::uuid AND s.name='bulk'`, householdID, items); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := admin.Query(ctx, `SELECT id::text FROM items WHERE household_id=$1::uuid ORDER BY title`, householdID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		itemIDs = append(itemIDs, id)
+	}
+	rows.Close()
+	if len(itemIDs) != items {
+		t.Fatalf("seeded %d items, want %d", len(itemIDs), items)
+	}
+
+	cycle := mustDate(t, 2026, time.May, 13)
+	var due []reminder.Due
+	for i, id := range itemIDs {
+		// Half the attention reminders have no cycle date (NULL cycle_on).
+		var c *schedule.Date
+		if i%2 == 0 {
+			cc := cycle
+			c = &cc
+		}
+		due = append(due, reminder.Due{Candidate: reminder.Candidate{ItemID: id}, Kind: reminder.KindAttention, CycleOn: c})
+		if i < 10 {
+			cc := cycle
+			due = append(due, reminder.Due{Candidate: reminder.Candidate{ItemID: id}, Kind: reminder.KindAdvance, CycleOn: &cc})
+		}
+	}
+
+	// A repeated key must not fail the write after SMTP accepted the mail: the
+	// first wins and the row is still written. The copy carries the same values.
+	dup := append([]reminder.Due{}, due...)
+	dup = append(dup, due[0], due[1])
+	if ok, err := store.RecordSent(ctx, d, dup, day); err != nil || !ok {
+		t.Fatalf("first RecordSent with repeated keys: ok=%v err=%v", ok, err)
+	}
+	var total, nullCycles, advance int
+	if err := admin.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE cycle_on IS NULL), count(*) FILTER (WHERE kind='advance') FROM reminder_sent WHERE household_id=$1::uuid`, householdID).Scan(&total, &nullCycles, &advance); err != nil {
+		t.Fatal(err)
+	}
+	wantTotal := len(due)
+	if total != wantTotal {
+		t.Fatalf("sent rows=%d, want %d (one per due key)", total, wantTotal)
+	}
+	if nullCycles != items/2 {
+		t.Fatalf("NULL cycle rows=%d, want %d", nullCycles, items/2)
+	}
+	if advance != 10 {
+		t.Fatalf("advance rows=%d, want 10", advance)
+	}
+
+	// Second write for the same keys on a later day: no new rows, last_sent_on moves.
+	later := mustDate(t, 2026, time.May, 12)
+	// The attempt guard no longer matches (the first write marked the digest done),
+	// so the done state is not changed. The records are still written, because the
+	// message was already accepted: the bool is false and the err is nil.
+	marked, err := store.RecordSent(ctx, d, due, later)
+	if err != nil {
+		t.Fatalf("second RecordSent: %v", err)
+	}
+	if marked {
+		t.Fatal("second RecordSent marked the digest done again; the attempt guard should not match")
+	}
+	var afterTotal, stillOld int
+	if err := admin.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE last_sent_on <> $2::date) FROM reminder_sent WHERE household_id=$1::uuid`, householdID, dateString(later)).Scan(&afterTotal, &stillOld); err != nil {
+		t.Fatal(err)
+	}
+	if afterTotal != wantTotal {
+		t.Fatalf("rows after second write=%d, want still %d", afterTotal, wantTotal)
+	}
+	if stillOld != 0 {
+		t.Fatalf("%d rows kept the old last_sent_on, want 0", stillOld)
+	}
+}
+
+func dateString(d schedule.Date) string { return d.String() }

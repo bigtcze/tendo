@@ -43,9 +43,13 @@ type Querier interface {
 	MarkDigestDone(ctx context.Context, arg MarkDigestDoneParams) (int64, error)
 	MarkDigestFailed(ctx context.Context, arg MarkDigestFailedParams) (int64, error)
 	MarkDigestRetry(ctx context.Context, arg MarkDigestRetryParams) (int64, error)
-	// Written after SMTP accepted the digest, for every due reminder, including the
-	// ones beyond the listed entries.
-	UpsertSentReminder(ctx context.Context, arg UpsertSentReminderParams) error
+	// Written after SMTP accepted the digest: one statement for every due reminder,
+	// including the ones beyond the listed entries. The rows arrive as one JSON array
+	// of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL. The Go caller
+	// skips a repeated key before it gets here (the first wins), because ON CONFLICT
+	// cannot update one row twice in a single statement, and a failure after SMTP
+	// accepted the mail would lose the record.
+	UpsertSentReminders(ctx context.Context, arg UpsertSentRemindersParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

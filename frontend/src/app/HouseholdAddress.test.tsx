@@ -68,6 +68,18 @@ describe('household link in a reminder email', () => {
     expect(patches(fake.requests)).toHaveLength(0);
   });
 
+  it('treats an upper-case household id in the link as the lower-case id the server uses', async () => {
+    // Without lower-casing, the upper-case id never equals the server's id, so the gate would stay closed.
+    window.history.replaceState(null, '', `/?household=${HOUSEHOLD_ID.toUpperCase()}`);
+    const fake = installFakeServer(routes({
+      [`GET /api/v1/households/${HOUSEHOLD_ID}/items/summary`]: json(200, { evaluatedOn: '2026-01-15', total: 0, needsAttention: 0, inProgress: 0, waiting: 0, upcoming: 0, paused: 0, done: 0, archived: 0 }),
+    }));
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(patches(fake.requests)).toHaveLength(0);
+  });
+
   it('switches to the named household once, keeps the path and drops the parameter', async () => {
     window.history.replaceState(null, '', `/items/${ITEM_ID}?household=${OTHER_ID}`);
     const fake = installFakeServer(routes());

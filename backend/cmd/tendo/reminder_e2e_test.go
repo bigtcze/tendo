@@ -710,6 +710,26 @@ func TestReminderOneUserInTwoHouseholdsGetsSeparateDigests(t *testing.T) {
 	if n := w.sentTo(addr); n != 2 {
 		t.Fatalf("one user in two households: %d messages, want 2", n)
 	}
+	// Each message carries exactly one household's item, never both.
+	bodies := w.bodiesTo(addr)
+	if len(bodies) != 2 {
+		t.Fatalf("got %d bodies, want 2", len(bodies))
+	}
+	alpha, beta := 0, 0
+	for _, b := range bodies {
+		hasAlpha, hasBeta := strings.Contains(b, "Alpha item"), strings.Contains(b, "Beta item")
+		if hasAlpha == hasBeta {
+			t.Fatalf("a digest carries %s; want exactly one household's title per message", map[bool]string{true: "both titles", false: "neither title"}[hasAlpha])
+		}
+		if hasAlpha {
+			alpha++
+		} else {
+			beta++
+		}
+	}
+	if alpha != 1 || beta != 1 {
+		t.Fatalf("Alpha in %d messages, Beta in %d; want one each", alpha, beta)
+	}
 }
 
 // TestReminderRemovedMemberStopsMail removes a member through the production

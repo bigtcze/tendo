@@ -35,7 +35,10 @@ function appliesTo(route: Route): boolean {
 export function useHouseholdAddress({ route, session, adopt, onSignedOut }: Options) {
   const navigate = useNavigate();
   const location = useLocation();
-  const named = appliesTo(route) ? new URLSearchParams(location.search).get(HOUSEHOLD_PARAM) : null;
+  // Server household ids are lower-case canonical UUIDs. A link typed or pasted in upper case names the same
+  // household, so the parameter is lower-cased before it is compared with the current household.
+  const raw = appliesTo(route) ? new URLSearchParams(location.search).get(HOUSEHOLD_PARAM) : null;
+  const named = raw === null ? null : raw.toLowerCase();
   const current = session.defaultHouseholdId ?? null;
   const [attempt, setAttempt] = useState(0);
   const [failedFor, setFailedFor] = useState<string | null>(null);

@@ -78,11 +78,16 @@ SELECT item_id::text AS item_id, kind, cycle_on, last_sent_on
 FROM reminder_sent
 WHERE household_id = sqlc.arg('household_id') AND user_id = sqlc.arg('user_id');
 
--- name: UpsertSentReminder :exec
--- Written after SMTP accepted the digest, for every due reminder, including the
--- ones beyond the listed entries.
+-- name: UpsertSentReminders :execrows
+-- Written after SMTP accepted the digest: one statement for every due reminder,
+-- including the ones beyond the listed entries. The rows arrive as one JSON array
+-- of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL. The Go caller
+-- skips a repeated key before it gets here (the first wins), because ON CONFLICT
+-- cannot update one row twice in a single statement, and a failure after SMTP
+-- accepted the mail would lose the record.
 INSERT INTO reminder_sent (household_id, user_id, item_id, kind, cycle_on, last_sent_on)
-VALUES (sqlc.arg('household_id'), sqlc.arg('user_id'), sqlc.arg('item_id'), sqlc.arg('kind'), sqlc.narg('cycle_on'), sqlc.arg('last_sent_on'))
+SELECT sqlc.arg('household_id')::uuid, sqlc.arg('user_id')::uuid, t.item_id, t.kind, t.cycle_on, sqlc.arg('last_sent_on')::date
+FROM jsonb_to_recordset(sqlc.arg('rows')::jsonb) AS t(item_id uuid, kind text, cycle_on date)
 ON CONFLICT ON CONSTRAINT reminder_sent_key DO UPDATE SET last_sent_on = EXCLUDED.last_sent_on;
 
 -- name: DeleteExpiredSent :execrows

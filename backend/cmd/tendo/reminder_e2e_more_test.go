@@ -129,6 +129,42 @@ func TestReminderRetentionDeletesOnlyOldRecords(t *testing.T) {
 	}
 }
 
+// TestReminderRetentionKeepsRecentRecordSoItIsNotResent: a due item (its date is
+// today) was sent 3 days ago. Retention must leave that record in place, and the
+// scan must not send the item again inside the 7-day cadence.
+func TestReminderRetentionKeepsRecentRecordSoItIsNotResent(t *testing.T) {
+	w := newE2EWorld(t)
+	hid, users := w.household("retention-due")
+	uid := users[0]
+	addr := "retention-due@example.test"
+	w.optIn(uid, addr, false)
+	subj := w.subjectOf(hid, uid)
+	// Due today, so the item is a candidate; the recent record is what suppresses it.
+	it := w.createItem(uid, hid, subj, "Recent send", ptr("2026-05-10"), nil)
+	today := utcDate(t, w.clock.now())
+	sentThreeDaysAgo := addDays(t, today, -3)
+	if _, err := w.admin.Exec(t.Context(), `INSERT INTO reminder_sent (household_id, user_id, item_id, kind, cycle_on, last_sent_on) VALUES ($1::uuid,$2::uuid,$3::uuid,'attention',$4::date,$5::date)`,
+		hid, uid, it.ID, "2026-05-10", dateString(sentThreeDaysAgo)); err != nil {
+		t.Fatal(err)
+	}
+	svc := w.reminderService(nil)
+	rep := w.scan(svc)
+	if rep.Pruned != 0 {
+		t.Fatalf("pruned %d records, want 0 (the recent record is inside retention)", rep.Pruned)
+	}
+	var left int
+	if err := w.admin.QueryRow(t.Context(), `SELECT count(*) FROM reminder_sent WHERE household_id=$1::uuid AND item_id=$2::uuid AND last_sent_on=$3::date`,
+		hid, it.ID, dateString(sentThreeDaysAgo)).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 1 {
+		t.Fatalf("recent record survived %d times, want 1", left)
+	}
+	if n := w.sentTo(addr); n != 0 {
+		t.Fatalf("item resent %d times inside the 7-day cadence, want 0", n)
+	}
+}
+
 // TestReminderRestrictedRoleRefusesUngrantedWork checks the runtime role against
 // the grants in migration 036. Allowed statements succeed; ungranted ones fail.
 func TestReminderRestrictedRoleRefusesUngrantedWork(t *testing.T) {
