@@ -47,7 +47,7 @@ type Digest struct {
 	HouseholdName string
 	UserID        string
 	DigestOn      schedule.Date
-	Attempt       int
+	Attempt       int32
 }
 
 // Recipient is a member's reminder eligibility, read fresh immediately before
@@ -85,7 +85,7 @@ type Store interface {
 	ListDueDigests(ctx context.Context, now time.Time) ([]Digest, error)
 	// FailExhaustedDigests ends sends whose last allowed attempt expired unresolved.
 	FailExhaustedDigests(ctx context.Context, now time.Time) (int64, error)
-	ClaimDigest(ctx context.Context, d Digest, now, leaseUntil time.Time) (attempt int, ok bool, err error)
+	ClaimDigest(ctx context.Context, d Digest, now, leaseUntil time.Time) (attempt int32, ok bool, err error)
 	// CloseStaleDigest ends a digest left over from an earlier local day without a send.
 	CloseStaleDigest(ctx context.Context, d Digest) error
 	// MarkDigestDone ends a claimed attempt that needs no send (nothing due, or no
@@ -350,7 +350,7 @@ func (s *Service) finishFailure(ctx context.Context, d Digest, zone string, caus
 		return
 	}
 	failedAt := s.clock().UTC()
-	next := failedAt.Add(backoffFor(d.Attempt))
+	next := failedAt.Add(backoffFor(int(d.Attempt)))
 	sameDay, err := sameLocalDay(next, failedAt, zone)
 	if err != nil || !sameDay {
 		s.markFailed(dctx, d, rep)
@@ -405,14 +405,10 @@ func retentionCutoff(now time.Time) (schedule.Date, error) {
 	return today.AddDays(-SentRetentionDays)
 }
 
-// backoffFor returns the wait after failed attempt n (1-based), capped at the last step.
+// backoffFor returns the wait after failed attempt n (1-based). Only attempts 1
+// to 4 reach it: finishFailure ends the digest at MaxAttempts (5) before it asks
+// for a wait, so the index is always inside retryBackoff.
 func backoffFor(attempt int) time.Duration {
-	if attempt < 1 {
-		attempt = 1
-	}
-	if attempt > len(retryBackoff) {
-		attempt = len(retryBackoff)
-	}
 	return retryBackoff[attempt-1]
 }
 
@@ -468,7 +464,7 @@ func (s *Service) claimRunAndInsert(ctx context.Context, householdID string, run
 	return s.store.ClaimRunAndInsert(cctx, householdID, runOn, runAt, members)
 }
 
-func (s *Service) claimDigest(ctx context.Context, d Digest, now time.Time) (int, bool, error) {
+func (s *Service) claimDigest(ctx context.Context, d Digest, now time.Time) (int32, bool, error) {
 	cctx, cancel := s.bounded(ctx)
 	defer cancel()
 	return s.store.ClaimDigest(cctx, d, now, now.Add(LeaseDuration))

@@ -20,9 +20,6 @@ import (
 // many open items still receives one bounded message.
 const digestListLimit = 50
 
-// maxDigestNameRunes is the longest household name the domain allows.
-const maxDigestNameRunes = 100
-
 // czechMonthsGenitive names the months in the genitive, as Czech dates need
 // ("22. prosince 2026"). Index 0 is January.
 var czechMonthsGenitive = [...]string{
@@ -57,7 +54,7 @@ func (r *Renderer) DigestMessage(to, lang string, d Digest) (Message, error) {
 		return Message{}, fmt.Errorf("unsupported language %q", lang)
 	}
 	householdID := strings.TrimSpace(d.HouseholdID)
-	name := digestName(d.HouseholdName)
+	name := singleLine(d.HouseholdName)
 	if householdID == "" || name == "" {
 		return Message{}, errors.New("digest needs a household id and name")
 	}
@@ -73,15 +70,11 @@ func (r *Renderer) DigestMessage(to, lang string, d Digest) (Message, error) {
 
 	needs, upcoming, omitted := capDigest(d)
 	c := Content{
-		Lang:    lang,
-		Subject: fmt.Sprintf(strs["digest.subject"], fitBytes(name, maxSubjectBytes-subjectFrameBytes(strs["digest.subject"]))),
-		Heading: fmt.Sprintf(strs["digest.heading"], name),
-		Body:    []string{strs["digest.body"]},
-		Sections: digestSections(digestSectionInput{
-			lang: lang, strs: strs, householdID: householdID,
-			needsTitle: strs["digest.section.needs"], needs: needs,
-			upcomingTitle: strs["digest.section.upcoming"], upcoming: upcoming,
-		}),
+		Lang:       lang,
+		Subject:    fmt.Sprintf(strs["digest.subject"], fitBytes(name, maxSubjectBytes-subjectFrameBytes(strs["digest.subject"]))),
+		Heading:    fmt.Sprintf(strs["digest.heading"], name),
+		Body:       []string{strs["digest.body"]},
+		Sections:   digestSections(lang, strs, householdID, needs, upcoming),
 		Footnote:   digestFootnote(lang, strs, omitted),
 		Action:     Action{Label: strs["digest.action"], Path: "/?household=" + url.QueryEscape(householdID)},
 		FooterLink: Action{Label: strs["digest.settings"], Path: notificationAccountPath},
@@ -89,19 +82,9 @@ func (r *Renderer) DigestMessage(to, lang string, d Digest) (Message, error) {
 	return r.notificationMessage(to, lang, c)
 }
 
-// digestName returns the household name as one header-safe line of at most
-// maxDigestNameRunes characters. Control characters, including CR and LF, become
-// spaces, so the name cannot start a new header or line.
-func digestName(raw string) string {
-	name := singleLine(raw)
-	if utf8.RuneCountInString(name) > maxDigestNameRunes {
-		name = string([]rune(name)[:maxDigestNameRunes])
-	}
-	return strings.TrimSpace(name)
-}
-
-// singleLine turns text into one line: control characters become spaces and the
-// ends are trimmed. Titles and subject names pass through it too.
+// singleLine turns text into one line: control characters, including CR and LF,
+// become spaces and the ends are trimmed, so a household name, title or subject
+// name cannot start a new header or line.
 func singleLine(s string) string {
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -144,24 +127,13 @@ func capDigest(d Digest) (needs, upcoming []DigestEntry, omitted int) {
 	return needs, upcoming, omitted
 }
 
-// digestSectionInput groups the listed entries and their localized titles.
-type digestSectionInput struct {
-	lang          string
-	strs          map[string]string
-	householdID   string
-	needsTitle    string
-	needs         []DigestEntry
-	upcomingTitle string
-	upcoming      []DigestEntry
-}
-
 // digestSections builds the non-empty sections in display order.
-func digestSections(in digestSectionInput) []Section {
+func digestSections(lang string, strs map[string]string, householdID string, needs, upcoming []DigestEntry) []Section {
 	var out []Section
 	for _, group := range []struct {
 		title   string
 		entries []DigestEntry
-	}{{in.needsTitle, in.needs}, {in.upcomingTitle, in.upcoming}} {
+	}{{strs["digest.section.needs"], needs}, {strs["digest.section.upcoming"], upcoming}} {
 		if len(group.entries) == 0 {
 			continue
 		}
@@ -169,8 +141,8 @@ func digestSections(in digestSectionInput) []Section {
 		for _, e := range group.entries {
 			section.Entries = append(section.Entries, Entry{
 				Title:  singleLine(e.Title),
-				Detail: digestDetail(in.lang, in.strs, e),
-				Path:   "/items/" + url.PathEscape(strings.TrimSpace(e.ItemID)) + "?household=" + url.QueryEscape(in.householdID),
+				Detail: digestDetail(lang, strs, e),
+				Path:   "/items/" + url.PathEscape(strings.TrimSpace(e.ItemID)) + "?household=" + url.QueryEscape(householdID),
 			})
 		}
 		out = append(out, section)

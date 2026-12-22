@@ -47,7 +47,7 @@ func (f *fakeStore) FailExhaustedDigests(ctx context.Context, now time.Time) (in
 	return 0, nil
 }
 
-func (f *fakeStore) ClaimDigest(ctx context.Context, d reminder.Digest, now, lease time.Time) (int, bool, error) {
+func (f *fakeStore) ClaimDigest(ctx context.Context, d reminder.Digest, now, lease time.Time) (int32, bool, error) {
 	return 1, true, nil
 }
 

@@ -201,7 +201,7 @@ func (w *e2eWorld) reminderService(hook func() error) *reminder.Service {
 // reminderServiceHookedBeforeRead is reminderService with the hook on the
 // recipient read. That read happens after the digest claim and before the
 // candidate read, so a change made in the hook is seen by the plan.
-func (w *e2eWorld) reminderServiceHookedBeforeRead(hook func() error) *reminder.Service {
+func (w *e2eWorld) reminderServiceHookedBeforeRead(hook func(userID string) error) *reminder.Service {
 	w.t.Helper()
 	return w.buildService(func(p reminder.Ports) reminder.Ports {
 		return recipientHookPorts{Ports: p, before: hook}
@@ -236,18 +236,15 @@ func (w *e2eWorld) buildService(wrap func(reminder.Ports) reminder.Ports) *remin
 }
 
 // recipientHookPorts runs a hook on the recipient read, which comes after the
-// claim and before the candidate read. onlyFor limits it to one member's read.
+// claim and before the candidate read. The hook receives the member being read.
 type recipientHookPorts struct {
 	reminder.Ports
-	onlyFor string
-	before  func() error
+	before func(userID string) error
 }
 
 func (h recipientHookPorts) Recipient(ctx context.Context, householdID, userID string) (reminder.Recipient, error) {
-	if h.onlyFor == "" || h.onlyFor == userID {
-		if err := h.before(); err != nil {
-			return reminder.Recipient{}, err
-		}
+	if err := h.before(userID); err != nil {
+		return reminder.Recipient{}, err
 	}
 	return h.Ports.Recipient(ctx, householdID, userID)
 }

@@ -116,7 +116,7 @@ func (s *Store) ListDueDigests(ctx context.Context, now time.Time) ([]reminder.D
 }
 
 // ClaimDigest takes one attempt. It returns ok=false when another scanner won.
-func (s *Store) ClaimDigest(ctx context.Context, d reminder.Digest, now, leaseUntil time.Time) (int, bool, error) {
+func (s *Store) ClaimDigest(ctx context.Context, d reminder.Digest, now, leaseUntil time.Time) (int32, bool, error) {
 	hid, uid, err := ids(d)
 	if err != nil {
 		return 0, false, ErrStore
@@ -131,7 +131,7 @@ func (s *Store) ClaimDigest(ctx context.Context, d reminder.Digest, now, leaseUn
 	if err != nil {
 		return 0, false, ErrStore
 	}
-	return int(attempt), true, nil
+	return attempt, true, nil
 }
 
 // CloseStaleDigest ends an earlier day's digest without a send.
@@ -153,7 +153,7 @@ func (s *Store) MarkDigestDone(ctx context.Context, d reminder.Digest) (bool, er
 	if err != nil {
 		return false, ErrStore
 	}
-	n, err := dbgen.New(s.pool).MarkDigestDone(ctx, dbgen.MarkDigestDoneParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: attemptOf(d.Attempt)})
+	n, err := dbgen.New(s.pool).MarkDigestDone(ctx, dbgen.MarkDigestDoneParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: d.Attempt})
 	if err != nil {
 		return false, ErrStore
 	}
@@ -174,7 +174,7 @@ func (s *Store) RecordSent(ctx context.Context, d reminder.Digest, due []reminde
 	}
 	marked := false
 	err = s.inTx(ctx, func(q *dbgen.Queries) error {
-		n, err := q.MarkDigestDone(ctx, dbgen.MarkDigestDoneParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: attemptOf(d.Attempt)})
+		n, err := q.MarkDigestDone(ctx, dbgen.MarkDigestDoneParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: d.Attempt})
 		if err != nil {
 			return ErrStore
 		}
@@ -202,26 +202,11 @@ type sentRow struct {
 	CycleOn *string `json:"cycle_on"`
 }
 
-// sentRows encodes the due reminders as one JSON array. The statement inserts
-// one row per array element, and ON CONFLICT cannot update the same key twice in
-// one statement, so a repeated key is skipped here: the first one wins. The
-// write runs after SMTP accepted the digest, so it must never fail on a repeat,
-// because a failure there would lose the records and resend the digest. The
-// repeat carries the same values, since both come from one Plan. Plan emits at
-// most one Due per (item, kind, cycle) today, so the skip is a guard, not a
-// normal path.
+// sentRows encodes the due reminders as one JSON array, one element per due
+// reminder.
 func sentRows(due []reminder.Due) ([]byte, error) {
 	rows := make([]sentRow, 0, len(due))
-	seen := make(map[string]bool, len(due))
 	for _, item := range due {
-		key := item.Candidate.ItemID + "|" + string(item.Kind) + "|"
-		if item.CycleOn != nil {
-			key += item.CycleOn.String()
-		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
 		row := sentRow{ItemID: item.Candidate.ItemID, Kind: string(item.Kind)}
 		if item.CycleOn != nil {
 			c := item.CycleOn.String()
@@ -240,7 +225,7 @@ func (s *Store) MarkDigestRetry(ctx context.Context, d reminder.Digest, next tim
 		return false, ErrStore
 	}
 	n, err := dbgen.New(s.pool).MarkDigestRetry(ctx, dbgen.MarkDigestRetryParams{
-		NextAttemptAt: ts(next), HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: attemptOf(d.Attempt),
+		NextAttemptAt: ts(next), HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: d.Attempt,
 	})
 	if err != nil {
 		return false, ErrStore
@@ -254,7 +239,7 @@ func (s *Store) MarkDigestFailed(ctx context.Context, d reminder.Digest) (bool, 
 	if err != nil {
 		return false, ErrStore
 	}
-	n, err := dbgen.New(s.pool).MarkDigestFailed(ctx, dbgen.MarkDigestFailedParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: attemptOf(d.Attempt)})
+	n, err := dbgen.New(s.pool).MarkDigestFailed(ctx, dbgen.MarkDigestFailedParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn), Attempt: d.Attempt})
 	if err != nil {
 		return false, ErrStore
 	}
@@ -312,19 +297,6 @@ func (s *Store) inTx(ctx context.Context, work func(*dbgen.Queries) error) error
 		return ErrStore
 	}
 	return nil
-}
-
-// attemptOf converts an attempt number to the column type. Attempts are bounded
-// by reminder.MaxAttempts, so the clamp never changes a real value; it exists to
-// keep the conversion checked.
-func attemptOf(n int) int32 {
-	if n < 0 {
-		return 0
-	}
-	if n > reminder.MaxAttempts {
-		return reminder.MaxAttempts + 1
-	}
-	return int32(n)
 }
 
 func ids(d reminder.Digest) (pgtype.UUID, pgtype.UUID, error) {

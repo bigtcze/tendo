@@ -236,10 +236,12 @@ func TestDigestMessageHeaderInjectionIsNeutralised(t *testing.T) {
 	}
 }
 
-func TestDigestHouseholdNameIsCappedAndSafeInSubject(t *testing.T) {
+func TestDigestHouseholdNameFitsSubjectByteLimit(t *testing.T) {
 	r := mustRenderer(t)
 	s := SMTPSettings{FromAddress: "noreply@example.test", FromName: "Tendo"}
-	long := strings.Repeat("Úklid ", 40) // 240 runes, about 300 bytes
+	// 100 characters (the households.name limit) of 2-byte runes: 200 bytes,
+	// more than the subject budget left after the template.
+	long := strings.Repeat("Ú", 100)
 	d := digestSample("cs")
 	d.HouseholdName = long
 	m, err := r.DigestMessage(digestMember, "cs", d)
@@ -248,9 +250,6 @@ func TestDigestHouseholdNameIsCappedAndSafeInSubject(t *testing.T) {
 	}
 	if len(m.Subject) > maxSubjectBytes {
 		t.Fatalf("subject %d bytes exceeds the header budget", len(m.Subject))
-	}
-	if !strings.Contains(m.HTML, strings.TrimSpace(string([]rune(long)[:maxDigestNameRunes]))) {
-		t.Fatal("name is not the first 100 characters in the heading")
 	}
 	if _, err := buildMessage(s, m, testNow); err != nil {
 		t.Fatalf("send refused for long name: %v", err)

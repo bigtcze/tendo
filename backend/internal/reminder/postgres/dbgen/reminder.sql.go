@@ -342,10 +342,7 @@ type UpsertSentRemindersParams struct {
 
 // Written after SMTP accepted the digest: one statement for every due reminder,
 // including the ones beyond the listed entries. The rows arrive as one JSON array
-// of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL. The Go caller
-// skips a repeated key before it gets here (the first wins), because ON CONFLICT
-// cannot update one row twice in a single statement, and a failure after SMTP
-// accepted the mail would lose the record.
+// of {item_id, kind, cycle_on}; a JSON null cycle_on is a SQL NULL.
 func (q *Queries) UpsertSentReminders(ctx context.Context, arg UpsertSentRemindersParams) (int64, error) {
 	result, err := q.db.Exec(ctx, upsertSentReminders,
 		arg.HouseholdID,

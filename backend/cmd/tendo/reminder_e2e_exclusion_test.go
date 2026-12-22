@@ -114,14 +114,15 @@ func TestReminderMemberRemovedInsideTheRunGetsNothing(t *testing.T) {
 	w.createItem(admin, hid, w.subjectOf(hid, admin), "In run", ptr("2026-05-10"), nil)
 
 	removed := false
-	w.scan(w.buildService(func(p reminder.Ports) reminder.Ports {
-		return recipientHookPorts{Ports: p, onlyFor: leaving, before: func() error {
-			if s := w.digestStatus(hid, leaving); s != "sending" {
-				t.Fatalf("digest status %q at the recipient read, want sending (claimed)", s)
-			}
-			removed = true
-			return newMemberRemovalService(w.app).RemoveMember(t.Context(), admin, hid, leaving, 1)
-		}}
+	w.scan(w.reminderServiceHookedBeforeRead(func(userID string) error {
+		if userID != leaving {
+			return nil
+		}
+		if s := w.digestStatus(hid, leaving); s != "sending" {
+			t.Fatalf("digest status %q at the recipient read, want sending (claimed)", s)
+		}
+		removed = true
+		return newMemberRemovalService(w.app).RemoveMember(t.Context(), admin, hid, leaving, 1)
 	}))
 	if !removed {
 		t.Fatal("removal hook did not run; the test proved nothing")

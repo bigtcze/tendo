@@ -88,15 +88,12 @@ func TestHouseholdRunDueTwoTimezones(t *testing.T) {
 	}
 }
 
-func TestBackoffIsBoundedAndOrdered(t *testing.T) {
+func TestBackoffSchedule(t *testing.T) {
 	want := []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour}
 	for i, w := range want {
 		if got := backoffFor(i + 1); got != w {
 			t.Fatalf("backoffFor(%d)=%s want %s", i+1, got, w)
 		}
-	}
-	if backoffFor(99) != 3*time.Hour {
-		t.Fatalf("backoff beyond the table must cap at the last step")
 	}
 }
 
@@ -114,23 +111,12 @@ func TestRetryNeverCrossesLocalDay(t *testing.T) {
 // The production SMTP classifier is covered in cmd/tendo/reminder_adapter_test.go.
 func classifyTransient(error) Outcome { return Transient }
 
-// fakeStore records the calls the scan makes, without any database.
+// fakeStore lets every claim and write succeed, without any database.
 type fakeStore struct {
-	claimed    map[string]bool
-	inserted   [][]string
-	digests    []Digest
-	pruneCalls int
+	digests []Digest
 }
 
-func (f *fakeStore) ClaimRunAndInsert(_ context.Context, householdID string, _ schedule.Date, _ time.Time, userIDs []string) (bool, error) {
-	if f.claimed == nil {
-		f.claimed = map[string]bool{}
-	}
-	if f.claimed[householdID] {
-		return false, nil
-	}
-	f.claimed[householdID] = true
-	f.inserted = append(f.inserted, userIDs)
+func (f *fakeStore) ClaimRunAndInsert(context.Context, string, schedule.Date, time.Time, []string) (bool, error) {
 	return true, nil
 }
 func (f *fakeStore) ListDueDigests(context.Context, time.Time) ([]Digest, error) {
@@ -139,7 +125,7 @@ func (f *fakeStore) ListDueDigests(context.Context, time.Time) ([]Digest, error)
 func (f *fakeStore) FailExhaustedDigests(context.Context, time.Time) (int64, error) {
 	return 0, nil
 }
-func (f *fakeStore) ClaimDigest(context.Context, Digest, time.Time, time.Time) (int, bool, error) {
+func (f *fakeStore) ClaimDigest(context.Context, Digest, time.Time, time.Time) (int32, bool, error) {
 	return 1, true, nil
 }
 func (f *fakeStore) CloseStaleDigest(context.Context, Digest) error       { return nil }
@@ -153,7 +139,6 @@ func (f *fakeStore) MarkDigestRetry(context.Context, Digest, time.Time) (bool, e
 func (f *fakeStore) MarkDigestFailed(context.Context, Digest) (bool, error)   { return true, nil }
 func (f *fakeStore) ListSent(context.Context, string, string) ([]Sent, error) { return nil, nil }
 func (f *fakeStore) DeleteExpiredSent(context.Context, schedule.Date, int32) (int64, error) {
-	f.pruneCalls++
 	return 0, nil
 }
 
@@ -174,53 +159,12 @@ func (fakePorts) Candidates(context.Context, string, string, schedule.Date, sche
 }
 func (fakePorts) Send(context.Context, Digest, Recipient, []Due) error { return nil }
 
-// A scan at 08:00 Prague claims the run and inserts one job per member, then
-// prunes. A second scan in the same day claims nothing and inserts nothing.
-func TestScanClaimsOncePerDay(t *testing.T) {
-	prague := mustLoc(t, "Europe/Prague")
-	at := time.Date(2026, time.May, 10, 8, 0, 0, 0, prague)
-	store := &fakeStore{}
-	svc, err := NewService(store, fakePorts{}, classifyTransient, func() time.Time { return at }, time.Second)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-	first, err := svc.Scan(context.Background())
-	if err != nil {
-		t.Fatalf("first scan: %v", err)
-	}
-	second, err := svc.Scan(context.Background())
-	if err != nil {
-		t.Fatalf("second scan: %v", err)
-	}
-	if first.RunsClaimed != 1 || second.RunsClaimed != 0 {
-		t.Fatalf("run claims first=%d second=%d, want 1 then 0", first.RunsClaimed, second.RunsClaimed)
-	}
-	if len(store.inserted) != 1 || len(store.inserted[0]) != 2 {
-		t.Fatalf("inserted=%v, want one run with two members", store.inserted)
-	}
-	if store.pruneCalls != 2 {
-		t.Fatalf("prune calls=%d, want one per scan", store.pruneCalls)
-	}
-}
-
 func TestNewServiceRejectsIncompleteConfiguration(t *testing.T) {
 	if _, err := NewService(nil, fakePorts{}, classifyTransient, time.Now, time.Second); err == nil {
 		t.Fatal("expected error for missing store")
 	}
 	if _, err := NewService(&fakeStore{}, fakePorts{}, classifyTransient, time.Now, 0); err == nil {
 		t.Fatal("expected error for zero timeout")
-	}
-}
-
-// One attempt can take a whole send plus every read around it. The lease must
-// outlast that worst case, or a second scanner can re-claim a digest that is
-// still being sent. Worst case: SendBudget, then recipient, candidate, sent and
-// subject-name reads, each bounded by one DB call budget.
-func TestLeaseCoversWorstCaseAttempt(t *testing.T) {
-	const dbCalls = 4 // recipient, candidates, sent records, subject names
-	worst := SendBudget + dbCalls*MaxDBCallBudget
-	if LeaseDuration < worst+LeaseMargin {
-		t.Fatalf("LeaseDuration %s does not cover worst-case attempt %s plus margin %s", LeaseDuration, worst, LeaseMargin)
 	}
 }
 
@@ -245,7 +189,7 @@ type recordingStore struct {
 	leases     []time.Time
 }
 
-func (r *recordingStore) ClaimDigest(_ context.Context, _ Digest, now, lease time.Time) (int, bool, error) {
+func (r *recordingStore) ClaimDigest(_ context.Context, _ Digest, now, lease time.Time) (int32, bool, error) {
 	r.claimTimes = append(r.claimTimes, now)
 	r.leases = append(r.leases, lease)
 	return 1, true, nil

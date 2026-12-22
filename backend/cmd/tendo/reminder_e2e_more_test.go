@@ -29,12 +29,7 @@ func TestReminderAccountDeletionStopsMail(t *testing.T) {
 	w.scan(w.reminderService(func() error { return &email.Error{Stage: "connect", Err: fmt.Errorf("refused")} }))
 
 	// Global deletion needs a completed setup and an instance-admin grant on the actor.
-	if _, err := w.admin.Exec(t.Context(), `UPDATE installation_state SET setup_required=false`); err != nil {
-		t.Fatalf("complete setup: %v", err)
-	}
-	if _, err := w.admin.Exec(t.Context(), `INSERT INTO instance_admins (user_id, granted_at, grant_source) VALUES ($1::uuid, now(), 'cli')`, admin); err != nil {
-		t.Fatalf("grant instance admin: %v", err)
-	}
+	w.grantInstanceAdmin(admin)
 	var login string
 	if err := w.admin.QueryRow(t.Context(), `SELECT login FROM user_accounts WHERE id=$1::uuid`, gone).Scan(&login); err != nil {
 		t.Fatal(err)
@@ -235,7 +230,7 @@ func TestReminderReassignmentBetweenClaimAndSendIsRechecked(t *testing.T) {
 	// (A reassignment after the candidate read cannot be seen by that scan; the
 	// next scan picks it up. That later window is not what this test covers.)
 	reassigned := false
-	hook := func() error {
+	hook := func(string) error {
 		if reassigned {
 			return nil
 		}

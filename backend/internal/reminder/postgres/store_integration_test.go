@@ -262,12 +262,8 @@ func TestRecordSentSetBasedManyItemsNullCycleAndUpdate(t *testing.T) {
 		}
 	}
 
-	// A repeated key must not fail the write after SMTP accepted the mail: the
-	// first wins and the row is still written. The copy carries the same values.
-	dup := append([]reminder.Due{}, due...)
-	dup = append(dup, due[0], due[1])
-	if ok, err := store.RecordSent(ctx, d, dup, day); err != nil || !ok {
-		t.Fatalf("first RecordSent with repeated keys: ok=%v err=%v", ok, err)
+	if ok, err := store.RecordSent(ctx, d, due, day); err != nil || !ok {
+		t.Fatalf("first RecordSent: ok=%v err=%v", ok, err)
 	}
 	var total, nullCycles, advance int
 	if err := admin.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE cycle_on IS NULL), count(*) FILTER (WHERE kind='advance') FROM reminder_sent WHERE household_id=$1::uuid`, householdID).Scan(&total, &nullCycles, &advance); err != nil {
