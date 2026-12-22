@@ -94,16 +94,18 @@ export function OutcomeHosts({ outcome, t }: { outcome: VersionedOutcome; t: Tra
 }
 
 /** A setting row: the switch, its name and one sentence on what it does; the switch and its name are both targets. */
-export function SettingSwitch({ id, label, hint, checked, disabled, onChange }: {
+export function SettingSwitch({ id, label, hint, checked, disabled, busy = false, onChange }: {
   id: string;
   label: string;
   hint: string;
   checked: boolean;
   disabled: boolean;
+  /** A save is out: focus stays on the switch, which refuses a second change. */
+  busy?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 border-t border-line pt-6">
-    <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-describedby={`${id}-hint`} />
+    <Switch id={id} checked={checked} disabled={disabled} busy={busy} onCheckedChange={onChange} aria-describedby={`${id}-hint`} />
     <div className="min-w-0 pt-2.5">
       <label htmlFor={id} className="cursor-pointer break-words text-body font-semibold text-ink">{label}</label>
       <p id={`${id}-hint`} className="mt-1 max-w-prose text-small text-muted">{hint}</p>

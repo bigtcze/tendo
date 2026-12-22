@@ -5,6 +5,7 @@ import { Layout } from '../../app/Layout';
 import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { MemberInitial } from '../members/MemberInitial';
+import { EmailNotificationSection } from '../notifications/EmailNotificationSection';
 import { ConnectedAppsSection } from '../mcp/ConnectedAppsSection';
 import { OwnAiAppsSection } from '../mcp/OwnAiAppsSection';
 import { AccountPasswordSection } from './AccountPasswordSection';
@@ -58,6 +59,7 @@ export function AccountScreen({ session, onSessionChanged, onSignedOut }: {
               <AccountPreferences />
             </div>
           </section>
+          <EmailNotificationSection viewerId={session.userId} onSignedOut={onSignedOut} />
         </div>
         <OwnAiAppsSection viewerId={session.userId} onSignedOut={onSignedOut} />
         <ConnectedAppsSection viewerId={session.userId} onSignedOut={onSignedOut} pageHeadingRef={pageHeadingRef} />

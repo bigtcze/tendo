@@ -5,22 +5,32 @@ import { cn } from '../../lib/cn';
 type SwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role' | 'checked' | 'onChange'> & {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  /** A save is out: the switch stays focusable (`aria-disabled`), shows as locked, and refuses a change. */
+  busy?: boolean;
 };
 
-export function Switch({ checked, onCheckedChange, className, disabled, ...props }: SwitchProps) {
+export function Switch({ checked, onCheckedChange, className, disabled, busy = false, ...props }: SwitchProps) {
   return (
     <span data-switch-root className="relative inline-flex min-h-11 w-14 items-center">
       <input
         type="checkbox"
         role="switch"
         aria-checked={checked}
+        aria-disabled={busy || undefined}
         checked={checked}
         disabled={disabled}
-        onChange={(event) => onCheckedChange(event.currentTarget.checked)}
+        onChange={(event) => {
+          if (busy) {
+            event.currentTarget.checked = checked;
+            return;
+          }
+          onCheckedChange(event.currentTarget.checked);
+        }}
         className={cn(
           // Covers the whole visible track width and stays at least 44px tall.
           'peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer appearance-none rounded-full opacity-0',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed',
+          'aria-disabled:cursor-not-allowed',
           className,
         )}
         {...props}
@@ -35,6 +45,8 @@ export function Switch({ checked, onCheckedChange, className, disabled, ...props
           !disabled && 'peer-hover:bg-muted peer-checked:peer-hover:bg-accent-strong',
           'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus',
           disabled && 'opacity-60',
+          // A save out on this switch dims the track the same way a disabled one is dimmed.
+          'peer-aria-disabled:opacity-60',
           'motion-reduce:transition-none',
         )}
       >
