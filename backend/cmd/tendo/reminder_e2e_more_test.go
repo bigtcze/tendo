@@ -230,7 +230,7 @@ func TestReminderReassignmentBetweenClaimAndSendIsRechecked(t *testing.T) {
 			return nil
 		}
 		reassigned = true
-		w.setAttentionAndOwner(admin, hid, it.ID, beta)
+		w.setOwner(admin, hid, it.ID, beta)
 		return nil
 	}
 	w.scan(w.reminderServiceHookedBeforeRead(hook))
@@ -249,13 +249,12 @@ func TestReminderReassignmentBetweenClaimAndSendIsRechecked(t *testing.T) {
 	assertLacks(t, w.bodiesTo(addrA), "Moved owner")
 }
 
-// setAttentionAndOwner changes an item's responsible member through the item
-// service, the way a member would from the item page.
-func (w *e2eWorld) setAttentionAndOwner(uid, hid, itemID, owner string) {
+// setOwner changes an item's responsible member through the item service, the
+// way a member would from the item page.
+func (w *e2eWorld) setOwner(uid, hid, itemID, owner string) {
 	w.t.Helper()
-	o := owner
 	if _, err := w.items.Update(w.t.Context(), uid, hid, itemID, w.currentVersion(uid, hid, itemID), itemapp.Patch{
-		ResponsibleUserID: itemapp.Nullable[string]{Set: true, Value: &o},
+		ResponsibleUserID: itemapp.Nullable[string]{Set: true, Value: &owner},
 	}); err != nil {
 		w.t.Fatalf("reassign item: %v", err)
 	}

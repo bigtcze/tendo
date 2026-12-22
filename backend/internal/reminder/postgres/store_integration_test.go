@@ -129,7 +129,8 @@ func TestClaimRunAndInsertIsOncePerDay(t *testing.T) {
 }
 
 // A digest claimed and then abandoned (crash, no outcome) is recovered by a
-// later scan once its lease expires, and it is claimed at most MaxAttempts times.
+// later scan once its lease expires, and exactly one scanner takes it over.
+// The MaxAttempts cap is checked end to end in TestReminderExhaustedAttemptsStopTheDay.
 func TestDigestLeaseExpiryIsRecoveredOnce(t *testing.T) {
 	admin, app := integrationPools(t)
 	householdID, userID := seedHousehold(t, admin)
@@ -147,8 +148,8 @@ func TestDigestLeaseExpiryIsRecoveredOnce(t *testing.T) {
 		t.Fatalf("first claim: attempt=%d ok=%v err=%v", attempt, ok, err)
 	}
 	// While the lease is live, a second scanner gets nothing.
-	if _, ok, _ := store.ClaimDigest(ctx, d, now.Add(time.Second), now.Add(time.Minute)); ok {
-		t.Fatal("second scanner claimed a digest under a live lease")
+	if _, ok, err := store.ClaimDigest(ctx, d, now.Add(time.Second), now.Add(time.Minute)); err != nil || ok {
+		t.Fatalf("second scanner under a live lease: ok=%v err=%v, want refused without error", ok, err)
 	}
 	// After the lease expires the digest is recovered by exactly one scanner.
 	expired := now.Add(reminder.LeaseDuration + time.Second)

@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe('household link in a reminder email', () => {
-  it('removes the parameter on Home when it names the current household, with no other request', async () => {
+  it('removes the parameter on Home when it names the current household, sending no switch (PATCH)', async () => {
     window.history.replaceState(null, '', `/?household=${HOUSEHOLD_ID}&x=1`);
     const fake = installFakeServer(routes());
     renderApp();

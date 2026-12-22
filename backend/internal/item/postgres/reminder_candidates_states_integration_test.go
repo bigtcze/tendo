@@ -95,8 +95,10 @@ func TestListReminderCandidatesFiltersWorkflowDoneAndArchived(t *testing.T) {
 		}
 	}
 	// Two more open candidates share today's date with the open, today row above,
-	// so the id tie-break decides their order. The higher id is inserted first,
-	// so insertion order is the wrong order for the tie.
+	// so the returned order of tied rows is checked. The higher id is inserted
+	// first. Removing the whole ORDER BY fails this test; removing only the id
+	// tie-break does not, probably because the index in 015_item_attention_sort.sql
+	// already ends in attention_on, id.
 	for _, id := range []string{"00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000001"} {
 		if _, err := admin.Exec(ctx, `INSERT INTO items(id,household_id,subject_id,title,workflow_state,done,archived,attention_on,attention_anchor_day)
 			VALUES($1::uuid,$2::uuid,$3::uuid,$4,'open',false,false,$5::date,extract(day FROM $5::date)::int)`, id, house, subject, "tie-"+id, today.Format("2006-01-02")); err != nil {

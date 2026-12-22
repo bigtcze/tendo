@@ -140,13 +140,13 @@ func assertDigestDelivered(t *testing.T, msg decodedMessage, needs, upcoming str
 	}
 	link := "/items/" + deliveryItemA + "?household=" + deliveryHousehold
 	for _, part := range []struct{ name, body string }{{"html", msg.html}, {"text", msg.text}} {
-		if !strings.Contains(part.body, link) && !strings.Contains(part.body, deliveryPublicURL+link) {
+		if !strings.Contains(part.body, deliveryPublicURL+link) {
 			t.Fatalf("%s part lacks item link with household", part.name)
 		}
-		if !strings.Contains(part.body, "/?household="+deliveryHousehold) {
+		if !strings.Contains(part.body, deliveryPublicURL+"/?household="+deliveryHousehold) {
 			t.Fatalf("%s part lacks Home link with household", part.name)
 		}
-		if !strings.Contains(part.body, "/account") {
+		if !strings.Contains(part.body, deliveryPublicURL+"/account") {
 			t.Fatalf("%s part lacks the settings link", part.name)
 		}
 		if strings.Contains(part.body, deliveryAddress) {

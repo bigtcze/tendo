@@ -18,7 +18,6 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/platform/email"
 	"github.com/bigtcze/tendo/backend/internal/reminder"
 	reminderpostgres "github.com/bigtcze/tendo/backend/internal/reminder/postgres"
-	"github.com/bigtcze/tendo/backend/internal/schedule"
 	subjectapp "github.com/bigtcze/tendo/backend/internal/subject"
 	subjectpostgres "github.com/bigtcze/tendo/backend/internal/subject/postgres"
 	"github.com/bigtcze/tendo/backend/internal/testpostgres"
@@ -264,15 +263,7 @@ func (h hookPorts) Send(ctx context.Context, d reminder.Digest, r reminder.Recip
 
 // sentTo counts accepted messages addressed to one address.
 func (w *e2eWorld) sentTo(address string) int {
-	n := 0
-	for _, m := range w.capture.accepted() {
-		for _, to := range m.To {
-			if strings.EqualFold(to, address) {
-				n++
-			}
-		}
-	}
-	return n
+	return len(w.bodiesTo(address))
 }
 
 // bodiesTo returns the raw message bytes accepted for one address, so a test can
@@ -356,8 +347,9 @@ func TestReminderRepeatedAndRestartedScanSendNothingTwice(t *testing.T) {
 }
 
 // TestReminderLeaseRecovery: an expired lease left by a dead sender is retried
-// once, and a live lease is left alone. The stuck row is written through the
-// admin role, standing in for the process that died mid-send.
+// once. The live-lease case is covered by TestReminderLiveLeaseIsNotReclaimed.
+// The stuck row is written through the admin role, standing in for the process
+// that died mid-send.
 func TestReminderLeaseRecovery(t *testing.T) {
 	w := newE2EWorld(t)
 	hid, users := w.household("lease")
@@ -375,9 +367,8 @@ func TestReminderLeaseRecovery(t *testing.T) {
 }
 
 // TestReminderLiveLeaseIsNotReclaimed: a sender still inside its lease owns the
-// digest. The scan does not list it, and the store's claim refuses it when it is
-// asked directly, so a second scanner cannot take it over. The claim is called
-// on the real store with the same arguments the service uses.
+// digest. A scan skips it and sends nothing, and the digest stays "sending". The
+// store's refusal of a live claim is proven in TestDigestLeaseExpiryIsRecoveredOnce.
 func TestReminderLiveLeaseIsNotReclaimed(t *testing.T) {
 	w := newE2EWorld(t)
 	hid, users := w.household("live")
@@ -398,31 +389,9 @@ func TestReminderLiveLeaseIsNotReclaimed(t *testing.T) {
 	if n := w.sentTo(addr); n != 0 {
 		t.Fatalf("live lease was sent by the scan: sent %d, want 0", n)
 	}
-
-	// The claim itself must also refuse the live lease. This calls the real
-	// store with the digest's identity, bypassing the due list.
-	store := reminderpostgres.NewStore(w.app)
-	d := reminder.Digest{HouseholdID: hid, UserID: users[0], DigestOn: w.today()}
-	_, ok, err := store.ClaimDigest(t.Context(), d, w.clock.now(), w.clock.now().Add(time.Minute))
-	if err != nil {
-		t.Fatalf("claim: %v", err)
-	}
-	if ok {
-		t.Fatal("ClaimDigest took a digest under a live lease")
-	}
 	if s := w.digestStatus(hid, users[0]); s != "sending" {
-		t.Fatalf("live lease changed status to %q, want sending", s)
+		t.Fatalf("live lease changed status to %q, want sending after the scan", s)
 	}
-}
-
-// today is the local calendar date of the test clock in the household zone.
-func (w *e2eWorld) today() schedule.Date {
-	w.t.Helper()
-	d, err := schedule.BusinessDate(w.clock.now(), e2eZone)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return d
 }
 
 // setDigestLease marks today's digest as claimed by a sender whose lease ends at

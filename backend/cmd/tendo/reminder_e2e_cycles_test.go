@@ -15,18 +15,12 @@ import (
 // the mail that results.
 
 // completeOn completes an item on a given local date through the item service.
-// It returns the completion receipt.
-func (w *e2eWorld) completeOn(uid, hid string, it itemapp.Item, on string, key string) itemapp.Completion {
+func (w *e2eWorld) completeOn(uid, hid string, it itemapp.Item, on string, key string) {
 	w.t.Helper()
-	req := itemapp.CompletionRequest{}
-	if on != "" {
-		req.CompletedOn = ptr(on)
-	}
-	c, _, err := w.items.Complete(w.t.Context(), uid, hid, it.ID, w.currentVersion(uid, hid, it.ID), key, req)
-	if err != nil {
+	req := itemapp.CompletionRequest{CompletedOn: ptr(on)}
+	if _, _, err := w.items.Complete(w.t.Context(), uid, hid, it.ID, w.currentVersion(uid, hid, it.ID), key, req); err != nil {
 		w.t.Fatalf("complete %s on %q: %v", it.ID, on, err)
 	}
-	return c
 }
 
 func (w *e2eWorld) currentVersion(uid, hid, itemID string) int64 {
@@ -241,7 +235,7 @@ func TestReminderDateChangeStartsNewCycle(t *testing.T) {
 }
 
 // TestReminderAdvanceRecordDoesNotChangeAttentionCadence: an advance reminder
-// sent earlier does not stop the attention cadence from reminding on day 7.
+// sent earlier does not stop the attention reminder on the item's due day.
 func TestReminderAdvanceRecordDoesNotChangeAttentionCadence(t *testing.T) {
 	w := newE2EWorld(t)
 	hid, users := w.household("advance")
@@ -256,13 +250,15 @@ func TestReminderAdvanceRecordDoesNotChangeAttentionCadence(t *testing.T) {
 	if n := w.sentTo(addr); n != 1 {
 		t.Fatalf("advance day: sent %d, want 1", n)
 	}
-	// Day 7 after the advance: attention has not started (the item is due May 13),
-	// so no attention reminder yet. The advance record must not count as attention.
+	// Three days after the advance (May 13, the due day): the attention reminder
+	// is sent. The advance record on May 10 must not stop it.
 	w.clock.set(e2eMorning.AddDate(0, 0, 3))
 	w.scan(svc)
 	if n := w.sentTo(addr); n != 2 {
 		t.Fatalf("attention day after advance: sent %d, want 2", n)
 	}
+	// The attention reminder was sent on May 13, so the 7-day cadence holds the
+	// item quiet on May 16.
 	w.clock.set(e2eMorning.AddDate(0, 0, 3).AddDate(0, 0, 3))
 	w.scan(svc)
 	if n := w.sentTo(addr); n != 2 {
