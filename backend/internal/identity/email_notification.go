@@ -294,10 +294,12 @@ func (s *EmailNotificationService) StartVerification(ctx context.Context, userID
 				return err
 			}
 		}
-		if err := tx.DeleteExpiredChallenges(txCtx, now, userID, emailNotificationCleanupBatch); err != nil {
+		// The own challenge is locked before the sweep. The other order can
+		// deadlock two accounts that each sweep the other's expired challenge.
+		if err := tx.SaveChallenge(txCtx, userID, challenge); err != nil {
 			return err
 		}
-		if err := tx.SaveChallenge(txCtx, userID, challenge); err != nil {
+		if err := tx.DeleteExpiredChallenges(txCtx, now, userID, emailNotificationCleanupBatch); err != nil {
 			return err
 		}
 		out, err = s.transactionView(txCtx, tx, userID, now)

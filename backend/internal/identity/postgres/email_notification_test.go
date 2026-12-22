@@ -533,3 +533,87 @@ func TestEmailNotificationBlockedStatementIsCutOffByWriteBudget(t *testing.T) {
 		t.Fatalf("err=%v want a deadline or statement cancellation from the bounded context", err)
 	}
 }
+
+// firstStepBarrier holds each code request after its first statement on the
+// challenge table until both requests have run theirs. That is the interleaving
+// in which a sweep before the own upsert deadlocks.
+type firstStepBarrier struct {
+	*EmailNotificationStore
+	arrived sync.WaitGroup
+}
+
+func (b *firstStepBarrier) WithEmailNotificationTransaction(ctx context.Context, userID string, work func(context.Context, identity.EmailNotificationTransaction) error) error {
+	return b.EmailNotificationStore.WithEmailNotificationTransaction(ctx, userID, func(txCtx context.Context, tx identity.EmailNotificationTransaction) error {
+		return work(txCtx, &firstStepTx{EmailNotificationTransaction: tx, barrier: b})
+	})
+}
+
+type firstStepTx struct {
+	identity.EmailNotificationTransaction
+	barrier *firstStepBarrier
+	once    sync.Once
+}
+
+func (t *firstStepTx) meet(err error) error {
+	t.once.Do(func() {
+		t.barrier.arrived.Done()
+		t.barrier.arrived.Wait()
+	})
+	return err
+}
+
+func (t *firstStepTx) SaveChallenge(ctx context.Context, userID string, challenge identity.EmailNotificationChallenge) error {
+	return t.meet(t.EmailNotificationTransaction.SaveChallenge(ctx, userID, challenge))
+}
+
+func (t *firstStepTx) DeleteExpiredChallenges(ctx context.Context, now time.Time, exceptUserID string, limit int) error {
+	return t.meet(t.EmailNotificationTransaction.DeleteExpiredChallenges(ctx, now, exceptUserID, limit))
+}
+
+type silentNotificationMailer struct{}
+
+func (silentNotificationMailer) AcceptsRecipient(string) bool { return true }
+func (silentNotificationMailer) SendVerificationCode(context.Context, string, string, string) error {
+	return nil
+}
+func (silentNotificationMailer) SendTestMessage(context.Context, string, string) error { return nil }
+
+// Two accounts whose earlier codes expired ask for new ones at the same time.
+// Each request also sweeps expired challenges, so they must not deadlock.
+func TestEmailNotificationConcurrentStartsWithExpiredChallengesDoNotDeadlock(t *testing.T) {
+	e := notificationEnv(t)
+	store := notificationStore(e)
+	users := []string{e.notificationAccount(t, "nt_sweep_a"), e.notificationAccount(t, "nt_sweep_b")}
+	created := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	for _, user := range users {
+		if err := store.WithEmailNotificationTransaction(e.ctx, user, func(ctx context.Context, tx identity.EmailNotificationTransaction) error {
+			return tx.SaveChallenge(ctx, user, identity.EmailNotificationChallenge{Address: "old@example.test", CodeHash: bytes.Repeat([]byte{4}, 32), CreatedAt: created, ExpiresAt: created.Add(15 * time.Minute)})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	barrier := &firstStepBarrier{EmailNotificationStore: store}
+	barrier.arrived.Add(len(users))
+	service, err := identity.NewEmailNotificationService(barrier, silentNotificationMailer{}, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, len(users))
+	for _, user := range users {
+		go func() {
+			_, err := service.StartVerification(e.ctx, user, "new@example.test", "en", func(string) error { return nil })
+			results <- err
+		}()
+	}
+	for range users {
+		if err := <-results; err != nil {
+			t.Errorf("concurrent code request failed: %v", err)
+		}
+	}
+	for _, user := range users {
+		snap, err := store.LoadEmailNotifications(e.ctx, user)
+		if err != nil || snap.Pending == nil || snap.Pending.Address != "new@example.test" {
+			t.Errorf("new challenge missing: %+v err=%v", snap.Pending, err)
+		}
+	}
+}
