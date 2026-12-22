@@ -73,7 +73,7 @@ func (q *Queries) ClaimHouseholdRun(ctx context.Context, arg ClaimHouseholdRunPa
 	return household_id, err
 }
 
-const closeStaleDigest = `-- name: CloseStaleDigest :execrows
+const closeStaleDigest = `-- name: CloseStaleDigest :exec
 UPDATE reminder_digests SET status = 'failed', next_attempt_at = NULL, lease_expires_at = NULL
 WHERE household_id = $1 AND user_id = $2 AND digest_on = $3
   AND status IN ('pending', 'sending')
@@ -86,12 +86,9 @@ type CloseStaleDigestParams struct {
 }
 
 // A digest left over from an earlier day never sends late: it is closed here.
-func (q *Queries) CloseStaleDigest(ctx context.Context, arg CloseStaleDigestParams) (int64, error) {
-	result, err := q.db.Exec(ctx, closeStaleDigest, arg.HouseholdID, arg.UserID, arg.DigestOn)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) CloseStaleDigest(ctx context.Context, arg CloseStaleDigestParams) error {
+	_, err := q.db.Exec(ctx, closeStaleDigest, arg.HouseholdID, arg.UserID, arg.DigestOn)
+	return err
 }
 
 const deleteExpiredSent = `-- name: DeleteExpiredSent :execrows

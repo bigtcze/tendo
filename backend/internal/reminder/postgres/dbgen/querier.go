@@ -22,7 +22,7 @@ type Querier interface {
 	// run_on is earlier than today wins; a concurrent or repeated scan gets no row.
 	ClaimHouseholdRun(ctx context.Context, arg ClaimHouseholdRunParams) (string, error)
 	// A digest left over from an earlier day never sends late: it is closed here.
-	CloseStaleDigest(ctx context.Context, arg CloseStaleDigestParams) (int64, error)
+	CloseStaleDigest(ctx context.Context, arg CloseStaleDigestParams) error
 	// Bounded retention. Safe because an expired record can no longer suppress a
 	// reminder: attention is due again after 7 days anyway, and an advance is only
 	// ever due on the single day 3 days before its own cycle date.

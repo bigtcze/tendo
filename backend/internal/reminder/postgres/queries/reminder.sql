@@ -51,7 +51,7 @@ RETURNING attempts;
 UPDATE reminder_digests SET status = 'failed', next_attempt_at = NULL, lease_expires_at = NULL
 WHERE status = 'sending' AND lease_expires_at <= sqlc.arg('now') AND attempts >= sqlc.arg('max_attempts');
 
--- name: CloseStaleDigest :execrows
+-- name: CloseStaleDigest :exec
 -- A digest left over from an earlier day never sends late: it is closed here.
 UPDATE reminder_digests SET status = 'failed', next_attempt_at = NULL, lease_expires_at = NULL
 WHERE household_id = sqlc.arg('household_id') AND user_id = sqlc.arg('user_id') AND digest_on = sqlc.arg('digest_on')

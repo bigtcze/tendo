@@ -140,7 +140,7 @@ func (s *Store) CloseStaleDigest(ctx context.Context, d reminder.Digest) error {
 	if err != nil {
 		return ErrStore
 	}
-	_, err = dbgen.New(s.pool).CloseStaleDigest(ctx, dbgen.CloseStaleDigestParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn)})
+	err = dbgen.New(s.pool).CloseStaleDigest(ctx, dbgen.CloseStaleDigestParams{HouseholdID: hid, UserID: uid, DigestOn: date(d.DigestOn)})
 	if err != nil {
 		return ErrStore
 	}
