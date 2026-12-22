@@ -410,7 +410,7 @@ def run_suite(root, app_path, provider_path, inherited, log, artifact_dir, group
 
 
 def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir, env, fixture_env, group):
-    host_port, issuer_port = port(), port()
+    host_port, issuer_port, smtp_port = port(), port(), port()
     app_origin = f"http://localhost:{host_port}"
     issuer = f"http://127.0.0.1:{issuer_port}"
     client, secret = "tendo-oidc-smoke", "tendo-oidc-smoke-secret"
@@ -423,6 +423,9 @@ def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir
         "TENDO_OIDC_DISPLAY_NAME": "OIDC Smoke Provider", "TENDO_OIDC_CLIENT_SECRET_FILE": "",
         # Journey 17 (n32) needs the MCP routes; a loopback HTTP origin is allowed with MCP on.
         "TENDO_MCP_ENABLED": "true",
+        # Nothing listens here except while email-notifications.spec.ts (n34) runs its own local SMTP server.
+        "TENDO_SMTP_ENABLED": "true", "TENDO_SMTP_HOST": "127.0.0.1", "TENDO_SMTP_PORT": str(smtp_port),
+        "TENDO_SMTP_SECURITY": "none", "TENDO_SMTP_FROM_ADDRESS": "tendo@example.test",
         "E2E_OIDC_ISSUER": issuer, "E2E_BASE_URL": app_origin,
         "E2E_APP_BINARY": str(app_path), "E2E_APP_PORT": str(host_port),
         "E2E_OIDC_PROVIDER_BINARY": str(provider_path), "E2E_OIDC_LISTEN_ADDR": f"127.0.0.1:{issuer_port}",
@@ -432,6 +435,8 @@ def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir
         "E2E_OIDC_SUBJECT_EMAILS": "owner-subject=owner@example.test:true,second-unknown-subject=owner@example.test:true,unknown-subject=owner@example.test:string",
     })
     db_fixtures.link_oidc_identity(inherited, fixture_env["E2E_MCP_JOURNEY_OWNER_LOGIN"], issuer, fixture_env["E2E_MCP_JOURNEY_OIDC_SUBJECT"])
+    db_fixtures.link_oidc_identity(inherited, fixture_env["E2E_EMAIL_SIGN_IN_OWNER_LOGIN"], issuer, "email-sign-in-subject")
+    db_fixtures.trust_sign_in_email(inherited, fixture_env["E2E_EMAIL_SIGN_IN_OWNER_LOGIN"], issuer, fixture_env["E2E_EMAIL_SIGN_IN_ADDRESS"])
     base = env.copy()
     base.update({
         "E2E_SETUP_TOKEN": env["TENDO_SETUP_TOKEN"], "E2E_OWNER_PASSWORD": generated_secret(24),

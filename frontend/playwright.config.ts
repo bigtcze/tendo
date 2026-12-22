@@ -24,12 +24,12 @@ const projects: Project[] = [
     testMatch: ['household-accessibility.spec.ts', 'keyboard-item.spec.ts', 'keyboard-navigation.spec.ts', 'native-zoom.spec.ts', 'primitives-browser.spec.ts', 'route-accessibility.spec.ts', 'responsive-routes.spec.ts', 'shell-keyboard-focus.spec.ts', 'theme.spec.ts'],
     dependencies: ['onboarding'],
   },
-  // Sign-in, the serial journey (n9/n31), invitation acceptance, membership removal, account deletion, MCP consent and
-  // personal AI apps. Each identity project is its own Playwright invocation and CI leg (see GROUPS in
+  // Sign-in, the serial journey (n9/n31), invitation acceptance, membership removal, account deletion, MCP consent,
+  // personal AI apps and email notifications. Each identity project is its own Playwright invocation and CI leg (see GROUPS in
   // scripts/e2e-native-runner.py), so it gets a new app process, fresh per-IP limiters and its own watchdog.
   {
     name: 'e2e-identity-accounts',
-    testMatch: ['account-ai-apps.spec.ts', 'admin-account-deletion.spec.ts', 'admin-household-roles.spec.ts', 'admin-membership-removal.spec.ts', 'admin-password-reset.spec.ts', 'connect-errors.spec.ts', 'invitation-existing-accounts.spec.ts', 'journey.spec.ts', 'mcp-consent-journey.spec.ts', 'mcp-consent-scopes.spec.ts', 'mcp-done-undo.spec.ts', 'member-invitation.spec.ts', 'member-profile.spec.ts', 'own-ai-apps.spec.ts', 'sign-in.spec.ts'],
+    testMatch: ['account-ai-apps.spec.ts', 'admin-account-deletion.spec.ts', 'admin-household-roles.spec.ts', 'admin-membership-removal.spec.ts', 'admin-password-reset.spec.ts', 'connect-errors.spec.ts', 'email-notifications.spec.ts', 'invitation-existing-accounts.spec.ts', 'journey.spec.ts', 'mcp-consent-journey.spec.ts', 'mcp-consent-scopes.spec.ts', 'mcp-done-undo.spec.ts', 'member-invitation.spec.ts', 'member-profile.spec.ts', 'own-ai-apps.spec.ts', 'sign-in.spec.ts'],
     dependencies: ['onboarding'],
   },
   // Installation administration, household directory, creation and lifecycle, membership and connected apps.
@@ -75,7 +75,7 @@ const APP_KEYS = [
   'DATABASE_URL', 'TENDO_LISTEN_ADDR', 'TENDO_PUBLIC_URL', 'TENDO_TRUSTED_PROXY_CIDRS', 'TENDO_DB_TIMEOUT',
   'TENDO_SHUTDOWN_TIMEOUT', 'TENDO_SETUP_TOKEN', 'TENDO_TEST_CLOCK_ACK', 'TENDO_TEST_CLOCK_NOW', 'TENDO_OIDC_ISSUER',
   'TENDO_OIDC_CLIENT_ID', 'TENDO_OIDC_CLIENT_SECRET', 'TENDO_OIDC_CLIENT_SECRET_FILE', 'TENDO_OIDC_DISPLAY_NAME',
-  'TENDO_MCP_ENABLED',
+  'TENDO_MCP_ENABLED', 'TENDO_SMTP_ENABLED', 'TENDO_SMTP_HOST', 'TENDO_SMTP_PORT', 'TENDO_SMTP_SECURITY', 'TENDO_SMTP_FROM_ADDRESS',
 ];
 const appConfig = Object.fromEntries(APP_KEYS.map((key) => [key, process.env[key]]));
 

@@ -288,6 +288,20 @@ def link_oidc_identity(inherited: dict[str, str], login: str, issuer: str, subje
         raise RuntimeError(f"OIDC identity fixture for {login} linked {linked!r} accounts, expected 1")
 
 
+def trust_sign_in_email(inherited: dict[str, str], login: str, issuer: str, address: str) -> None:
+    """Record `address` as the verified email the test issuer proved for an account linked to it (link_oidc_identity),
+    as a completed provider sign-in would."""
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", issuer) or not re.fullmatch(r"[a-z.-]+@example\.test", address):
+        raise RuntimeError("sign-in email fixture needs the loopback test issuer and an example.test address")
+    trusted = psql_admin(inherited, f"""WITH account AS (
+      UPDATE user_accounts u SET email='{address}', email_verified_at=now(), email_source='oidc_claim', email_issuer='{issuer}'
+      WHERE u.login='{login}' AND EXISTS (SELECT 1 FROM oidc_identities o WHERE o.user_id=u.id AND o.issuer='{issuer}')
+      RETURNING u.id
+    ) SELECT count(*)::text FROM account""")
+    if trusted != "1":
+        raise RuntimeError(f"sign-in email fixture for {login} updated {trusted!r} accounts, expected 1")
+
+
 def seed_account_without_household(inherited: dict[str, str], login: str) -> None:
     """Create one account with no household and no password, for specs that only act on the account as an administrator."""
     # Bare DML would also print psql's command tag, so the insert reports its id through a CTE, as the other seeds do.
@@ -465,6 +479,8 @@ def seed_suite_fixtures(
         "member_profile": "profile_admin_fixture",
         "connect": "connect_e2e",
         "own_ai_apps": "own_ai_apps_e2e",
+        "email_settings": "email_settings_e2e",
+        "email_sign_in": "email_sign_in_e2e",
         "admin_connected_apps": "admin_connected_apps_e2e",
         "mcp_done": "mcp_done_e2e",
         "mcp_consent": "mcp_consent_e2e",
@@ -472,7 +488,7 @@ def seed_suite_fixtures(
         "residual": "residual_controls_e2e",
         "route_a11y": "route_a11y_admin_e2e",
     }
-    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_create", "subject_edit", "member_profile", "connect", "own_ai_apps", "admin_connected_apps", "mcp_done", "mcp_consent", "accessibility", "residual", "route_a11y"):
+    for name in ("tenancy", "collections", "zoom", "recovery", "cadence", "history", "detail", "groups", "labels", "allitems", "shell", "signin", "focus", "loading", "keyboard", "keyboardnav", "network", "responsive", "subject_archive", "subject_create", "subject_edit", "member_profile", "connect", "own_ai_apps", "email_settings", "email_sign_in", "admin_connected_apps", "mcp_done", "mcp_consent", "accessibility", "residual", "route_a11y"):
         owner_login = specific_logins.get(name, f"{name}_owner_e2e")
         env[f"E2E_{name.upper()}_HOUSEHOLD_ID"] = seed_isolated_owner_household(inherited, register, owner_login)
         env[f"E2E_{name.upper()}_OWNER_LOGIN"] = owner_login
@@ -635,6 +651,8 @@ def seed_suite_fixtures(
     env["E2E_MCP_JOURNEY_OWNER_LOGIN"] = mcp_journey_login
     env["E2E_MCP_JOURNEY_OIDC_SUBJECT"] = "mcp-journey-subject"
     register(mcp_journey_login)
+    # n34b: the runner links this account to the test issuer with a verified email once the issuer is known.
+    env["E2E_EMAIL_SIGN_IN_ADDRESS"] = "sign-in.reader@example.test"
     return env
 
 

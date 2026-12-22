@@ -245,6 +245,8 @@ async function assertAccountSettled(page: Page, locale: 'en' | 'cs', activeLangu
   const language = main.getByRole('group', { name: catalog['language.label'] });
   await expect(language.getByRole('button', { name: activeLanguage === 'cs' ? 'Čeština' : 'English' })).toHaveAttribute('aria-pressed', 'true');
   await assertSegmentedLayout(language, 2);
+  // Email is off in the visual run: the section still reads the settings and shows them as unavailable.
+  await expect(main.getByRole('region', { name: catalog['email.title'], exact: true }).locator('input[type="checkbox"]')).toHaveCount(2);
   // MCP is on in the visual run, so the own AI apps section reads and shows before the page is settled.
   await expect(main.locator('[data-own-ai-apps-now]')).toHaveText(catalog['accountAiApps.now.both']);
 }
