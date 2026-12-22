@@ -1,6 +1,6 @@
 # Household members and invitations
 
-An administrator can invite someone to join the household as a member. Tendo does not send email: it makes a private invite link that you share yourself.
+An administrator can invite someone to join the household as a member. Tendo does not email invitations: it makes a private invite link that you share yourself.
 
 ## See who is in the household
 

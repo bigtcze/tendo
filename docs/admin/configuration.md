@@ -48,7 +48,7 @@ The output is 44-character standard base64 ending in `=`. Set it as the existing
 | `TENDO_OIDC_CLIENT_SECRET` | Required when OIDC enabled unless file is configured | Confidential secret; protect `.env` and never log or commit it. |
 | `TENDO_OIDC_CLIENT_SECRET_FILE` | Optional alternative to client secret | Secret-file path, normally supplied through a user Compose override mounting a read-only secret; also set `TENDO_OIDC_CLIENT_SECRET` empty when using the override. |
 | `TENDO_OIDC_DISPLAY_NAME` | `OpenID Connect` | Optional printable status label; max 80 bytes. |
-| `TENDO_SMTP_ENABLED` | `false` | Exactly `true` or `false`; empty means `false`, any other value stops startup. When `false`, the other `TENDO_SMTP_*` settings are not read. Tendo does not send email yet; see [Email (SMTP)](#email-smtp). |
+| `TENDO_SMTP_ENABLED` | `false` | Exactly `true` or `false`; empty means `false`, any other value stops startup. When `false`, the other `TENDO_SMTP_*` settings are not read. See [Email (SMTP)](#email-smtp). |
 | `TENDO_SMTP_HOST` | Required when SMTP enabled | Mail server host name or IP literal, without scheme, port or credentials. |
 | `TENDO_SMTP_PORT` | `587` | Mail server port, 1–65535. |
 | `TENDO_SMTP_SECURITY` | `starttls` | `starttls`, `tls` (implicit TLS, usually port 465) or `none` (unencrypted, for a trusted internal relay only). See [Email (SMTP)](#email-smtp). |
@@ -198,7 +198,7 @@ On startup the app connects once with the PostgreSQL administrator password in `
 
 ## Email (SMTP)
 
-The SMTP settings are validated at startup when `TENDO_SMTP_ENABLED=true`, and an invalid value stops startup and names only the variable. Tendo does not connect to the mail server while starting, and an unreachable or failing mail server does not affect startup, readiness or other requests. **No feature sends email yet**: the transport and message layout are groundwork for later features. Invitations are still shared by link.
+The SMTP settings are validated at startup when `TENDO_SMTP_ENABLED=true`, and an invalid value stops startup and names only the variable. Tendo does not connect to the mail server while starting, and an unreachable or failing mail server does not affect startup, readiness or other requests. With email on, each person can confirm an address and send themselves a test email in [**Account settings**](../user/account.md#email-notifications). **Reminders are not sent yet**; people can already save whether they want them. Invitations and password resets are still shared by link. When you switch email off, nothing is sent and saved choices are kept.
 
 - **`starttls` (default)** connects on the port you set, usually 587, and upgrades the connection with STARTTLS. Tendo refuses to continue if the server does not offer STARTTLS, so it never sends credentials or messages in plaintext.
 - **`tls`** connects with implicit TLS, usually to port 465.

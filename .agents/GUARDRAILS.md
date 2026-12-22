@@ -15,7 +15,7 @@
 ## Scope safety
 - Work only on the authorized change; an issue's existence, label, title, version or milestone alone is not authorization. Preserve published data and all canonical product, security, recurrence, API, backup, regression and access-control contracts.
 - Product, recurrence, security, UX, architecture, API, test strategy, definition of done and code quality contracts remain binding. Design work does not authorize unrelated behavior or security changes.
-- No unrelated features, AI, native apps, calendar/email integrations, notifications, arbitrary schema/API rewrites or enterprise dashboard redesign.
+- No unrelated features, AI, native apps, calendar/email integrations, notifications beyond PRODUCT_SCOPE, arbitrary schema/API rewrites or enterprise dashboard redesign.
 - Only focused changes and necessary verified fixes. Verify real usability/browser visuals, not tests alone.
 - Never weaken acceptance, tests, independent review or merge gates. Do not overwrite another contributor's active work; preserve uncommitted changes and use normal non-force Git operations.
 - All new/refactored UI follows CODE_QUALITY.md; never create giant tangled components to obtain a superficial redesign.

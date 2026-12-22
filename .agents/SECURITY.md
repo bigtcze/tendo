@@ -111,6 +111,13 @@
 - Audit records for security-sensitive mutations (role changes, deletes, MCP grants, resets) hold minimal facts, not unnecessary household content.
 - No telemetry or external tracking by default.
 - Optional SMTP: TLS verifies certificates and host names with no plaintext downgrade; credentials are sent only over TLS; `none` is for a trusted internal relay only. SMTP passwords, message content, recipients and server reply text never appear in logs or errors (see ARCHITECTURE "platform").
+- Email notification destination:
+  - Self-service only, with the session cookie; no administrator, household or MCP access.
+  - Stored separately from sign-in email provenance. It never authenticates, links an identity, resets a password or grants membership, and is never inferred from a login or name.
+  - Usable only when verified by a code sent to that address, or, while the account has no own address, when it is the verified sign-in email of a still-linked identity of the currently configured issuer.
+  - The code is random, stored only as a digest, single-use, and expires after 15 minutes or 5 wrong entries. A new address replaces the current one only after confirmation.
+  - Mail to an unverified address carries only the verification message: no login, household content or user-supplied text.
+  - Verification and test sends are rate limited; responses never reveal whether another account uses an address. Account deletion erases the settings, the address and any pending code.
 
 ## Deployment security
 - Two-service Compose only (see ARCHITECTURE "Deployment and startup"). The opt-in secret-file overlay keeps two services; root `secrets:` is permitted only in that overlay; root `configs:` stays prohibited.

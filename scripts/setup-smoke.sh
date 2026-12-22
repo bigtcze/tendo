@@ -247,6 +247,30 @@ st,_,empty_settings=mcp_settings_req('PUT',{**cookie_header,'Origin':origin,'If-
 assert st==422 and empty_settings['code']=='invalid_value' and empty_settings['field']=='scopes',('own mcp settings empty scopes',st,empty_settings)
 st,_,foreign_settings=mcp_settings_req('PUT',{**cookie_header,'Origin':'http://foreign.example','If-Match':'"2"'},{'enabled':True,'scopes':['tendo:read']})
 assert st==403,('own mcp settings foreign Origin',st,foreign_settings)
+# Own email notification settings (#841). SMTP is off here: preferences are still
+# stored, while starting a verification and the test message send and store nothing.
+EMAIL_SETTINGS='/api/v1/notifications/email'
+def email_req(method,path='',headers=None,body=None):
+ return call(method,EMAIL_SETTINGS+path,template=EMAIL_SETTINGS+path,body=body,headers=headers,sink=fixtures)[:3]
+email_write={**cookie_header,'Origin':origin}
+email_defaults={'available':False,'enabled':False,'advanceReminder':False,'language':'en'}
+st,h,email_settings=email_req('GET',headers=cookie_header)
+assert st==200 and email_settings==email_defaults and h['ETag']=='"1"' and h['Cache-Control']=='no-store',('email settings defaults',st,email_settings,dict(h))
+st,_,email_anon=email_req('GET')
+assert st==401 and email_anon['code']=='unauthenticated',('email settings without cookie',st,email_anon)
+email_change={'enabled':True,'advanceReminder':True,'language':'cs'}
+st,h,email_saved=email_req('PUT',headers={**email_write,'If-Match':'"1"'},body=email_change)
+assert st==200 and email_saved=={'available':False,**email_change} and h['ETag']=='"2"',('update email settings',st,email_saved,dict(h))
+st,_,email_stale=email_req('PUT',headers={**email_write,'If-Match':'"1"'},body=email_change)
+assert st==412 and email_stale['code']=='precondition_failed',('email settings stale If-Match',st,email_stale)
+st,_,email_start=email_req('POST','/verification',email_write,{'address':'owner@example.com','language':'en'})
+assert st==409 and email_start['code']=='email_unavailable',('email verification with SMTP off',st,email_start)
+st,_,email_confirm=email_req('POST','/address',email_write,{'code':'ABCD2345'})
+assert st==422 and email_confirm['code']=='invalid_or_expired' and email_confirm['field']=='code',('email confirmation without a challenge',st,email_confirm)
+st,_,email_test=email_req('POST','/test-messages',email_write)
+assert st==409 and email_test['code']=='email_unavailable',('test email with SMTP off',st,email_test)
+st,h,email_after=email_req('GET',headers=cookie_header)
+assert st==200 and email_after==email_saved and h['ETag']=='"2"',('email settings kept while SMTP is off',st,email_after,dict(h))
 COLL='/api/v1/households/{householdId}/subjects'
 ITEM='/api/v1/households/{householdId}/subjects/{subjectId}'
 MEMBER_PERSON='/api/v1/households/{householdId}/members/{userId}/person'
