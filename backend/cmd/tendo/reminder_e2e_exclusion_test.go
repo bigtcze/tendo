@@ -146,7 +146,7 @@ func TestReminderExhaustedAttemptsStopTheDay(t *testing.T) {
 		return &email.Error{Stage: "connect", Err: fmt.Errorf("dial refused")}
 	})
 	// Each scan lands once the previous retry is due: the backoff steps are 5m,
-	// 15m, 1h and 3h. The last step lands at 12:00 Prague, still the same day.
+	// 15m, 1h and 3h. The last step lands at 13:20 Prague, still the same day.
 	steps := []time.Duration{0, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour}
 	for _, step := range steps {
 		w.clock.set(w.clock.now().Add(step))
