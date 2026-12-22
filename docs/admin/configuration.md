@@ -198,7 +198,7 @@ On startup the app connects once with the PostgreSQL administrator password in `
 
 ## Email (SMTP)
 
-The SMTP settings are validated at startup when `TENDO_SMTP_ENABLED=true`, and an invalid value stops startup and names only the variable. Tendo does not connect to the mail server while starting, and an unreachable or failing mail server does not affect startup, readiness or other requests. **No feature sends email yet**: the transport and the shared message layout are present for features that are added later, and Tendo still sends no email on its own. Invitations are still shared by link.
+The SMTP settings are validated at startup when `TENDO_SMTP_ENABLED=true`, and an invalid value stops startup and names only the variable. Tendo does not connect to the mail server while starting, and an unreachable or failing mail server does not affect startup, readiness or other requests. **No feature sends email yet**: the transport and message layout are groundwork for later features. Invitations are still shared by link.
 
 - **`starttls` (default)** connects on the port you set, usually 587, and upgrades the connection with STARTTLS. Tendo refuses to continue if the server does not offer STARTTLS, so it never sends credentials or messages in plaintext.
 - **`tls`** connects with implicit TLS, usually to port 465.
@@ -223,6 +223,8 @@ TENDO_SMTP_USERNAME=tendo@example.com
 TENDO_SMTP_PASSWORD_FILE=/run/secrets/smtp_password
 TENDO_SMTP_FROM_ADDRESS=tendo@example.com
 ```
+
+Compose loads `compose.override.yaml` automatically only when `COMPOSE_FILE` is unset. If your `.env` sets `COMPOSE_FILE` (secret-file or HTTPS mode), append `:compose.override.yaml` to it.
 
 Recreate the app after changing these values: `docker compose up -d --force-recreate --wait app`. Error messages and logs never include the password, the file path or message content.
 

@@ -108,6 +108,7 @@ func TestLoadSMTPRefusals(t *testing.T) {
 		{"missing from address", map[string]string{"TENDO_SMTP_FROM_ADDRESS": ""}, "TENDO_SMTP_FROM_ADDRESS is required and must be a plain ASCII email address"},
 		{"display name in from address", map[string]string{"TENDO_SMTP_FROM_ADDRESS": "Tendo <noreply@example.test>"}, "TENDO_SMTP_FROM_ADDRESS is required and must be a plain ASCII email address"},
 		{"invalid from address syntax", map[string]string{"TENDO_SMTP_FROM_ADDRESS": "a..b@example.test"}, "TENDO_SMTP_FROM_ADDRESS is required and must be a plain ASCII email address"},
+		{"from address too long", map[string]string{"TENDO_SMTP_FROM_ADDRESS": strings.Repeat("a", 242) + "@example.test"}, "TENDO_SMTP_FROM_ADDRESS is required and must be a plain ASCII email address"},
 		{"non-ASCII from address", map[string]string{"TENDO_SMTP_FROM_ADDRESS": "pošta@example.test"}, "TENDO_SMTP_FROM_ADDRESS is required and must be a plain ASCII email address"},
 		{"from name too long", map[string]string{"TENDO_SMTP_FROM_NAME": strings.Repeat("a", 81)}, "TENDO_SMTP_FROM_NAME must be printable and at most 80 bytes"},
 		{"from name control", map[string]string{"TENDO_SMTP_FROM_NAME": "Tendo\r\nBcc: x"}, "TENDO_SMTP_FROM_NAME must be printable and at most 80 bytes"},

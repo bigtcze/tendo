@@ -152,16 +152,16 @@ Enforcement: `internal/platform/security/password.go` hashes with Argon2id (64 M
 
 ### SMTP transport
 
-Enforcement: `internal/platform/email/sender.go` refuses a server without STARTTLS or AUTH PLAIN over TLS before any envelope, sends credentials only over TLS and never after a plaintext downgrade; `internal/platform/config/smtp.go` validates settings without dialing at startup. Transport and rendering tests use an in-process test SMTP server on 127.0.0.1 and no live mail service. Rendered mail links are root-relative paths on `TENDO_PUBLIC_URL`.
+Enforcement: `internal/platform/email/sender.go` refuses a server without STARTTLS in `starttls` mode and, when credentials are set, one without AUTH PLAIN, both before any envelope, and sends credentials only over TLS; `internal/platform/config/smtp.go` validates settings without dialing at startup. Transport tests use an in-process SMTP server on 127.0.0.1, never a live mail service. Rendered links are absolute URLs built from root-relative paths and the public origin given to the renderer.
 
 | Claim | Test | Layer |
 |---|---|---|
 | Disabled SMTP ignores all other SMTP settings; enabled settings fail closed with value-free errors | `internal/platform/config/smtp_test.go` `TestLoadSMTPDisabledIgnoresAllOtherSettings`, `TestLoadSMTPRefusals` | unit |
 | STARTTLS is required before AUTH or MAIL; AUTH needs TLS and an advertised PLAIN mechanism | `internal/platform/email/sender_test.go` `TestSendRefusesBeforeEnvelopeWhenTransportIsUnsafe`, `TestSendRefusesCredentialsOnPlaintextConnection` | unit (in-process SMTP) |
-| Certificate and host name verification; no downgrade | `internal/platform/email/sender_test.go` `TestSendRefusesUntrustedCertificate`, `TestSendRefusesHostnameMismatch` | unit (in-process SMTP) |
-| Rejections expose only the SMTP reply code and no recipient, body or credentials | `internal/platform/email/sender_test.go` `TestSendRejectionExposesOnlyReplyCode` | unit (in-process SMTP) |
+| Certificate and host name verification with STARTTLS and implicit TLS | `internal/platform/email/sender_test.go` `TestSendRefusesUntrustedCertificate`, `TestSendRefusesHostnameMismatch` | unit (in-process SMTP) |
+| Rejections expose only the SMTP reply code and no recipient, body or credentials; malformed replies are redacted | `internal/platform/email/sender_test.go` `TestSendRejectionExposesOnlyReplyCode`, `TestSendMalformedReplyIsRedacted` | unit (in-process SMTP) |
 | Stalled servers and cancellation are bounded | `internal/platform/email/sender_test.go` `TestSendStalledServerIsBounded`, `TestSendCancellationStopsBlockedConnection` | unit (in-process SMTP) |
-| A failing QUIT after the server accepted DATA is not a send failure | `internal/platform/email/sender_test.go` `TestSendSucceedsWhenQUITFailsAfterAcceptance` | unit (in-process SMTP) |
+| A failing or stalled QUIT after the server accepted DATA is not a send failure | `internal/platform/email/sender_test.go` `TestSendSucceedsWhenQUITFailsAfterAcceptance`, `TestSendStalledQUITIsBoundedSuccess` | unit (in-process SMTP) |
 | Header injection is refused or encoded; links stay on the public origin; hostile HTML is escaped | `internal/platform/email/render_test.go` `TestBuildMessageRefusesOrEncodesHeaderInjection`, `TestRenderRefusesOffOriginPaths`, `TestRenderEscapesHostileContent` | unit |
 
 ### OIDC

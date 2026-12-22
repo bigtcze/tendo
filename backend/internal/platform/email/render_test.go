@@ -31,7 +31,7 @@ func reminderSample(lang string) Content {
 				{Title: "K vyřízení", Entries: []Entry{{Title: "Pojištění auta", Detail: "Termín 15. 1. 2027", Path: "/items/123?tab=history#last"}}},
 				{Title: "Naplánováno", Entries: []Entry{{Title: "Kontrola kotle", Detail: "Termín 2. 2. 2027", Path: "/items/456"}}},
 			},
-			Action: Action{Label: "Otevřít položku", Path: "/items/123"},
+			Action: Action{Label: "Otevřít položku", Path: "/reminders/1"},
 		}
 	}
 	return Content{
@@ -41,7 +41,7 @@ func reminderSample(lang string) Content {
 			{Title: "Needs attention", Entries: []Entry{{Title: "Car insurance", Detail: "Due 15 Jan 2027", Path: "/items/123?tab=history#last"}}},
 			{Title: "Coming up", Entries: []Entry{{Title: "Boiler service", Detail: "Due 2 Feb 2027", Path: "/items/456"}}},
 		},
-		Action: Action{Path: "/items/123"},
+		Action: Action{Path: "/reminders/1"},
 	}
 }
 
@@ -50,6 +50,23 @@ func verificationSample(lang string) Content {
 		return Content{Lang: "cs", Subject: "Tendo: Ověřte svou e-mailovou adresu", Heading: "Ověřte svou e-mailovou adresu", Body: []string{"Potvrďte, že tato adresa patří vám."}, Action: Action{Label: "Ověřit adresu", Path: "/verify?x=1"}}
 	}
 	return Content{Lang: "en", Subject: "Tendo: Verify your email address", Heading: "Verify your email address", Body: []string{"Confirm this address belongs to you."}, Action: Action{Label: "Verify address", Path: "/verify?x=1"}}
+}
+
+// visibleStrings lists what a reader must see in both alternatives.
+func visibleStrings(c Content) []string {
+	footer := map[string]string{"en": "Sent by Tendo for your household.", "cs": "Odesláno aplikací Tendo pro vaši domácnost."}
+	action := c.Action.Label
+	if action == "" {
+		action = map[string]string{"en": "Open Tendo", "cs": "Otevřít Tendo"}[c.Lang]
+	}
+	out := append([]string{c.Heading, action, footer[c.Lang]}, c.Body...)
+	for _, s := range c.Sections {
+		out = append(out, s.Title)
+		for _, e := range s.Entries {
+			out = append(out, e.Title, e.Detail)
+		}
+	}
+	return out
 }
 
 func TestRenderReminderAndVerificationInBothLanguages(t *testing.T) {
@@ -68,6 +85,11 @@ func TestRenderReminderAndVerificationInBothLanguages(t *testing.T) {
 		if strings.Contains(out.Text, "<") || strings.Contains(out.Text, "&amp;") {
 			t.Fatalf("%s: text alternative contains markup: %q", c.Subject, out.Text)
 		}
+		for _, want := range visibleStrings(c) {
+			if !strings.Contains(out.HTML, want) || !strings.Contains(out.Text, want) {
+				t.Fatalf("%s: %q missing from HTML or text", c.Subject, want)
+			}
+		}
 	}
 }
 
@@ -80,9 +102,9 @@ func TestRenderLinksUsePublicOriginOnly(t *testing.T) {
 	for _, want := range []string{
 		testPublicURL + "/items/123?tab=history#last",
 		testPublicURL + "/items/456",
-		testPublicURL + "/items/123",
+		testPublicURL + "/reminders/1",
 	} {
-		if !strings.Contains(out.HTML, want) || !strings.Contains(out.Text, want) {
+		if !strings.Contains(out.HTML, `href="`+want+`"`) || !strings.Contains(out.Text, want+"\n") {
 			t.Fatalf("link %s missing from HTML or text", want)
 		}
 	}
@@ -220,6 +242,7 @@ func TestBuildMessageRefusesOrEncodesHeaderInjection(t *testing.T) {
 		{"CR LF in recipient", Message{To: "m@example.test\r\nBcc: x@evil.test", Subject: "Hi", Text: "t", HTML: "h"}},
 		{"two recipients", Message{To: "a@example.test, b@example.test", Subject: "Hi", Text: "t", HTML: "h"}},
 		{"display name recipient", Message{To: "Member <m@example.test>", Subject: "Hi", Text: "t", HTML: "h"}},
+		{"recipient too long", Message{To: strings.Repeat("a", 242) + "@example.test", Subject: "Hi", Text: "t", HTML: "h"}},
 		{"non-ASCII recipient", Message{To: "člen@example.test", Subject: "Hi", Text: "t", HTML: "h"}},
 		{"empty subject", Message{To: "m@example.test", Subject: "", Text: "t", HTML: "h"}},
 	} {

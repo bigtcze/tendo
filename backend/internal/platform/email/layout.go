@@ -38,7 +38,7 @@ const htmlLayout = `<!DOCTYPE html>
 {{end}}</table>
 </td></tr>
 {{end}}<tr><td class="pad" style="padding:20px 32px 28px 32px;" align="left">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background-color:#245BB5;border-radius:6px;">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background-color:#245BB5;border-radius:6px;mso-padding-alt:12px 22px;">
 <a href="{{.ActionURL}}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:6px;">{{.ActionLabel}}</a>
 </td></tr></table>
 </td></tr>

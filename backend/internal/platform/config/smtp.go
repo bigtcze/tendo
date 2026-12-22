@@ -167,7 +167,7 @@ func validCredential(value string) bool {
 // validSMTPFromAddress accepts one bare ASCII address without a display name.
 func validSMTPFromAddress(address string) bool {
 	parsed, err := mail.ParseAddress(address)
-	if err != nil || parsed.Name != "" || parsed.Address != address {
+	if err != nil || len(address) > email.MaxAddressBytes || parsed.Name != "" || parsed.Address != address {
 		return false
 	}
 	if strings.IndexFunc(address, func(r rune) bool { return r <= ' ' || r >= 0x7f }) >= 0 {

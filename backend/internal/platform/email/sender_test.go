@@ -41,9 +41,13 @@ type fakeSMTP struct {
 	rejectStage string // "auth", "mail", "rcpt", "data" or "body"
 	replyCode   int    // code for the rejectStage reply
 	replyText   string
+	greeting    string
 	stall       bool
+	stallQuit   bool
 	failQuit    bool
 	noAuth      bool
+	// authBeforeTLS also advertises AUTH on an unencrypted connection.
+	authBeforeTLS bool
 
 	connected chan struct{} // closed when the first client connects
 
@@ -65,7 +69,7 @@ func newFakeSMTP(t *testing.T, implicit bool) (*fakeSMTP, *x509.CertPool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeSMTP{t: t, ln: plain, implicit: implicit, tlsCfg: &tls.Config{Certificates: []tls.Certificate{cert}}, authMechs: "PLAIN LOGIN", connected: make(chan struct{})}
+	f := &fakeSMTP{t: t, ln: plain, implicit: implicit, tlsCfg: &tls.Config{Certificates: []tls.Certificate{cert}}, authMechs: "PLAIN LOGIN", greeting: "220 fake.test ESMTP", connected: make(chan struct{})}
 	if implicit {
 		f.ln = tls.NewListener(plain, f.tlsCfg)
 	}
@@ -101,7 +105,7 @@ func (f *fakeSMTP) handle(conn net.Conn) {
 	}
 	r := bufio.NewReader(conn)
 	w := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) }
-	w("220 fake.test ESMTP")
+	w(f.greeting)
 	tlsOn := f.implicit
 	for {
 		line, err := r.ReadString('\n')
@@ -117,7 +121,7 @@ func (f *fakeSMTP) handle(conn net.Conn) {
 			if !tlsOn && !f.noSTARTTLS {
 				w("250-STARTTLS")
 			}
-			if tlsOn && !f.noAuth {
+			if (tlsOn || f.authBeforeTLS) && !f.noAuth {
 				w("250-AUTH " + f.authMechs)
 			}
 			w("250 SIZE 1000000")
@@ -167,6 +171,10 @@ func (f *fakeSMTP) handle(conn net.Conn) {
 			f.mu.Unlock()
 			w("250 queued " + f.replyText)
 		case "QUIT":
+			if f.stallQuit {
+				<-f.t.Context().Done()
+				return
+			}
 			if f.failQuit {
 				_ = conn.Close()
 				return
@@ -349,7 +357,7 @@ func TestSendRefusesBeforeEnvelopeWhenTransportIsUnsafe(t *testing.T) {
 		mutate   func(*fakeSMTP)
 		want     string
 	}{
-		{"STARTTLS not advertised", SecurityStartTLS, func(f *fakeSMTP) { f.noSTARTTLS = true }, "starttls"},
+		{"STARTTLS not advertised", SecurityStartTLS, func(f *fakeSMTP) { f.noSTARTTLS, f.authBeforeTLS = true, true }, "starttls"},
 		{"AUTH not offered over TLS", SecurityTLS, func(f *fakeSMTP) { f.noAuth = true }, "auth"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -368,29 +376,47 @@ func TestSendRefusesBeforeEnvelopeWhenTransportIsUnsafe(t *testing.T) {
 }
 
 func TestSendRefusesUntrustedCertificate(t *testing.T) {
-	f, _ := newFakeSMTP(t, false)
-	_, otherPool := testCertificate(t, "other.test")
-	err := sendWith(t, f, settingsFor(f, SecurityStartTLS), otherPool, testMessage("body"))
-	var x509Err x509.UnknownAuthorityError
-	if !errors.As(err, &x509Err) {
-		t.Fatalf("err=%v, want x509 unknown authority", err)
-	}
-	if f.sawCommand("AUTH") || f.sawCommand("MAIL") || f.accepted {
-		t.Fatalf("sent after failed verification: %v", f.commands)
+	for _, security := range []Security{SecurityStartTLS, SecurityTLS} {
+		t.Run(string(security), func(t *testing.T) {
+			f, _ := newFakeSMTP(t, security == SecurityTLS)
+			_, otherPool := testCertificate(t, "other.test")
+			err := sendWith(t, f, settingsFor(f, security), otherPool, testMessage("body"))
+			var x509Err x509.UnknownAuthorityError
+			if !errors.As(err, &x509Err) {
+				t.Fatalf("err=%v, want x509 unknown authority", err)
+			}
+			if f.sawCommand("AUTH") || f.sawCommand("MAIL") {
+				t.Fatal("sent credentials or envelope after failed verification")
+			}
+		})
 	}
 }
 
 func TestSendRefusesHostnameMismatch(t *testing.T) {
-	f, pool := newFakeSMTP(t, false)
-	s := settingsFor(f, SecurityStartTLS)
-	s.Host = "127.0.0.1" // the certificate is issued for localhost only
-	err := sendWith(t, f, s, pool, testMessage("body"))
-	var hostErr x509.HostnameError
-	if !errors.As(err, &hostErr) {
-		t.Fatalf("err=%v, want hostname error", err)
+	for _, security := range []Security{SecurityStartTLS, SecurityTLS} {
+		t.Run(string(security), func(t *testing.T) {
+			f, pool := newFakeSMTP(t, security == SecurityTLS)
+			s := settingsFor(f, security)
+			s.Host = "127.0.0.1" // the certificate is issued for localhost only
+			err := sendWith(t, f, s, pool, testMessage("body"))
+			var hostErr x509.HostnameError
+			if !errors.As(err, &hostErr) {
+				t.Fatalf("err=%v, want hostname error", err)
+			}
+			if f.sawCommand("AUTH") || f.sawCommand("MAIL") {
+				t.Fatal("sent credentials or envelope after hostname mismatch")
+			}
+		})
 	}
-	if f.sawCommand("AUTH") || f.accepted {
-		t.Fatalf("sent after hostname mismatch: %v", f.commands)
+}
+
+// A malformed reply can carry arbitrary server text, which must not surface.
+func TestSendMalformedReplyIsRedacted(t *testing.T) {
+	f, pool := newFakeSMTP(t, false)
+	f.greeting = "reply-sentinel member@example.test"
+	err := sendWith(t, f, settingsFor(f, SecurityStartTLS), pool, testMessage("body"))
+	if !errors.Is(err, errUnexpectedReply) || strings.Contains(err.Error(), "sentinel") || strings.Contains(err.Error(), "member@") {
+		t.Fatalf("err=%v, want an unexpected reply without its text", err)
 	}
 }
 
@@ -427,25 +453,52 @@ func TestSendRejectionExposesOnlyReplyCode(t *testing.T) {
 	}
 }
 
-// A server that never answers must not hold the send past its deadline.
+// A server that never answers must not hold the send past the sender's own
+// limits: the dial timeout covers an implicit TLS handshake, the send timeout
+// everything after the connect. The caller sets no deadline.
 func TestSendStalledServerIsBounded(t *testing.T) {
+	for _, tc := range []struct {
+		security Security
+		stage    string
+		shorten  func(*Sender)
+	}{
+		{SecurityTLS, "connect", func(s *Sender) { s.dialTimeout = 50 * time.Millisecond }},
+		{SecurityStartTLS, "greeting", func(s *Sender) { s.sendTimeout = 50 * time.Millisecond }},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			f, pool := newFakeSMTP(t, tc.security == SecurityTLS)
+			f.stall = true
+			f.start()
+			sender := NewSender(settingsFor(f, tc.security))
+			sender.roots = pool
+			tc.shorten(sender)
+			start := time.Now()
+			err := sender.Send(t.Context(), testMessage("body"))
+			var se *Error
+			if !errors.As(err, &se) || se.Stage != tc.stage || !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("err=%v, want deadline exceeded at %s", err, tc.stage)
+			}
+			if elapsed := time.Since(start); elapsed > 5*time.Second {
+				t.Fatalf("stalled send took %s", elapsed)
+			}
+		})
+	}
+}
+
+// After acceptance a server that hangs on QUIT must not hold the caller.
+func TestSendStalledQUITIsBoundedSuccess(t *testing.T) {
 	f, pool := newFakeSMTP(t, false)
-	f.stall = true
+	f.stallQuit = true
 	f.start()
 	sender := NewSender(settingsFor(f, SecurityStartTLS))
 	sender.roots = pool
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
+	sender.quitTimeout = 50 * time.Millisecond
 	start := time.Now()
-	err := sender.Send(ctx, testMessage("body"))
-	if err == nil {
-		t.Fatal("expected a timeout")
+	if err := sender.Send(t.Context(), testMessage("body")); err != nil {
+		t.Fatalf("send after acceptance: %v", err)
 	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("stalled send took %s", elapsed)
-	}
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err=%v, want deadline exceeded", err)
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("stalled QUIT took %s", elapsed)
 	}
 }
 
@@ -491,11 +544,10 @@ func TestSendSucceedsWhenQUITFailsAfterAcceptance(t *testing.T) {
 // The sender refuses credentials over plaintext even if config were bypassed.
 func TestSendRefusesCredentialsOnPlaintextConnection(t *testing.T) {
 	f, pool := newFakeSMTP(t, false)
-	f.noSTARTTLS = true
+	f.noSTARTTLS, f.authBeforeTLS = true, true
 	err := sendWith(t, f, settingsFor(f, SecurityNone), pool, testMessage("body"))
-	var se *Error
-	if !errors.As(err, &se) || se.Stage != "auth" {
-		t.Fatalf("err=%v, want auth stage", err)
+	if !errors.Is(err, errPlaintextAuth) {
+		t.Fatalf("err=%v, want the plaintext credential refusal", err)
 	}
 	if f.sawCommand("AUTH") || f.sawCommand("MAIL") || f.accepted {
 		t.Fatalf("sent credentials or envelope in plaintext: %v", f.commands)

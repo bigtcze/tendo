@@ -24,6 +24,9 @@ const (
 	maxPlainPhrase = 40
 )
 
+// MaxAddressBytes is the longest address an SMTP path can carry (RFC 5321).
+const MaxAddressBytes = 254
+
 // Message is one outgoing message. Text and HTML are the two alternatives of
 // the body. Subject is plain text; it is encoded for the header by buildMessage.
 type Message struct {
@@ -81,8 +84,8 @@ func buildMessage(s SMTPSettings, msg Message, now time.Time) ([]byte, error) {
 // singleAddress accepts one bare ASCII address, the form a single-recipient
 // envelope needs. Display names, lists and comments are refused.
 func singleAddress(raw string) (string, error) {
-	if !isASCII(raw) {
-		return "", errors.New("recipient must be a plain ASCII address")
+	if !isASCII(raw) || len(raw) > MaxAddressBytes {
+		return "", errors.New("recipient must be a plain ASCII address of at most 254 bytes")
 	}
 	addr, err := mail.ParseAddress(raw)
 	if err != nil || addr.Name != "" || addr.Address != raw {

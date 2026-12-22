@@ -18,6 +18,8 @@ const (
 	dialTimeout = 10 * time.Second
 	// sendTimeout bounds one whole delivery, from connect to the DATA reply.
 	sendTimeout = 60 * time.Second
+	// quitTimeout bounds the goodbye after the server accepted the message.
+	quitTimeout = 5 * time.Second
 )
 
 var (
@@ -58,11 +60,13 @@ type Sender struct {
 	// roots overrides the system certificate pool. Only tests set it, to trust
 	// a generated test certificate; production always verifies against system roots.
 	roots *x509.CertPool
+	// The timeouts are the constants above; only tests shorten them.
+	dialTimeout, sendTimeout, quitTimeout time.Duration
 }
 
 // NewSender returns a Sender for settings that config validation has accepted.
 func NewSender(settings SMTPSettings) *Sender {
-	return &Sender{settings: settings}
+	return &Sender{settings: settings, dialTimeout: dialTimeout, sendTimeout: sendTimeout, quitTimeout: quitTimeout}
 }
 
 // Send builds the message from the configured sender and delivers it to msg.To.
@@ -76,7 +80,7 @@ func (s *Sender) Send(ctx context.Context, msg Message) error {
 	if err != nil {
 		return &Error{Stage: "message", Err: err}
 	}
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	ctx, cancel := context.WithTimeout(ctx, s.sendTimeout)
 	defer cancel()
 	return s.deliver(ctx, msg.To, raw)
 }
@@ -115,7 +119,13 @@ func (s *Sender) deliver(ctx context.Context, to string, raw []byte) error {
 			return err
 		}
 	}
-	return s.transfer(ctx, client, to, raw)
+	if err := s.transfer(ctx, client, to, raw); err != nil {
+		return err
+	}
+	// Accepted: from here on the message counts as delivered. See Send.
+	_ = conn.SetDeadline(time.Now().Add(s.quitTimeout))
+	_ = client.Quit()
+	return nil
 }
 
 // connect opens the TCP connection, performing the TLS handshake first for
@@ -123,7 +133,7 @@ func (s *Sender) deliver(ctx context.Context, to string, raw []byte) error {
 func (s *Sender) connect(ctx context.Context) (net.Conn, bool, error) {
 	addr := net.JoinHostPort(s.settings.Host, strconv.Itoa(s.settings.Port))
 	// The dial timeout covers the TCP connect and, for implicit TLS, the handshake.
-	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
+	dialCtx, cancel := context.WithTimeout(ctx, s.dialTimeout)
 	defer cancel()
 	if s.settings.Security == SecurityTLS {
 		tlsDialer := &tls.Dialer{Config: s.tlsConfig()}
@@ -173,12 +183,7 @@ func (s *Sender) transfer(ctx context.Context, client *smtp.Client, to string, r
 	if err := client.Rcpt(to); err != nil {
 		return stageError(ctx, "rcpt", err)
 	}
-	if err := writeData(client, raw); err != nil {
-		return stageError(ctx, "data", err)
-	}
-	// Accepted: from here on the message counts as delivered. See Send.
-	_ = client.Quit()
-	return nil
+	return stageError(ctx, "data", writeData(client, raw))
 }
 
 // writeData sends the body. On a write error it returns without closing the
