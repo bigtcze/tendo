@@ -7,6 +7,8 @@ export TENDO_HOST_PORT TENDO_RESTART_POLICY TENDO_DB_TIMEOUT TENDO_SHUTDOWN_TIME
 export TENDO_PUBLIC_URL TENDO_TRUSTED_PROXY_CIDRS TENDO_SETUP_TOKEN
 export TENDO_OIDC_ISSUER TENDO_OIDC_CLIENT_ID TENDO_OIDC_CLIENT_SECRET
 export TENDO_OIDC_CLIENT_SECRET_FILE TENDO_OIDC_DISPLAY_NAME
+export TENDO_SMTP_ENABLED=false TENDO_SMTP_HOST='' TENDO_SMTP_PORT='' TENDO_SMTP_SECURITY='' TENDO_SMTP_FROM_ADDRESS=''
+export TENDO_SMTP_USERNAME='' TENDO_SMTP_PASSWORD='' TENDO_SMTP_PASSWORD_FILE=''
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 TENDO_DATABASE_PASSWORD=$(openssl rand -hex 32)
 TENDO_SETUP_TOKEN=$(openssl rand -base64 32)
@@ -1089,6 +1091,37 @@ assert psql(f"SELECT count(*) FROM user_sessions WHERE token_hash=decode('{__imp
 with open(os.environ['SETUP_SMOKE_FIXTURES'],'w',encoding='utf-8') as f:json.dump(fixtures,f)
 with open(os.environ['SETUP_SMOKE_ITEM_FIXTURES'],'w',encoding='utf-8') as f:json.dump(item_fixtures,f)
 PY
+# Email phase (#841): the same installation with SMTP on. The mail server is a minimal sink on the private Compose
+# network, run by the Perl of the running postgres container. It relays nothing and writes each message to a private file.
+"${compose[@]}" exec -T postgres perl -MIO::Socket::INET -e '
+$| = 1;
+my $server = IO::Socket::INET->new(LocalAddr => "0.0.0.0", LocalPort => 2525, Listen => 5, ReuseAddr => 1) or die "listen: $!";
+print "READY\n";
+while (my $client = $server->accept) {
+  $client->autoflush(1);
+  print $client "220 sink ESMTP\r\n";
+  my $data = 0;
+  while (my $line = <$client>) {
+    $line =~ s/\r?\n$//;
+    if ($data) {
+      if ($line eq ".") { $data = 0; print "END\n"; print $client "250 accepted\r\n"; next; }
+      $line =~ s/^\.//;
+      print "$line\n";
+    }
+    elsif ($line =~ /^DATA$/i) { $data = 1; print $client "354 go ahead\r\n"; }
+    elsif ($line =~ /^QUIT$/i) { print $client "221 bye\r\n"; last; }
+    else { print "RCPT $1\n" if $line =~ /^RCPT TO:<([^>]+)>/i; print $client "250 ok\r\n"; }
+  }
+  close $client;
+}' </dev/null >"$temp_dir/mail" 2>"$temp_dir/mail-errors" &
+for _ in $(seq 1 30); do
+  if grep -qx READY "$temp_dir/mail"; then break; fi
+  sleep 1
+done
+grep -qx READY "$temp_dir/mail" || { printf 'Local SMTP sink did not start\n' >&2; cat "$temp_dir/mail-errors" >&2; exit 1; }
+TENDO_SMTP_ENABLED=true TENDO_SMTP_HOST=postgres TENDO_SMTP_PORT=2525 TENDO_SMTP_SECURITY=none TENDO_SMTP_FROM_ADDRESS=tendo@example.com
+"${compose[@]}" up -d --wait --wait-timeout 90 app
+python3 "$root/scripts/setup_smoke_api_capture.py" email "$origin" "$temp_dir/mail" "$session_fixtures"
 API_RESPONSE_FIXTURES="$session_fixtures" node "$root/api/check-health.mjs"
 API_RESPONSE_FIXTURES="$fixtures" node "$root/api/check-health.mjs"
 API_RESPONSE_FIXTURES="$item_fixtures" node "$root/api/check-health.mjs"
