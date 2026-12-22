@@ -455,7 +455,8 @@ func TestSendRejectionExposesOnlyReplyCode(t *testing.T) {
 
 // A server that never answers must not hold the send past the sender's own
 // limits: the dial timeout covers an implicit TLS handshake, the send timeout
-// everything after the connect. The caller sets no deadline.
+// everything after the connect. The later caller deadline only keeps a missing
+// limit from hanging the suite; the elapsed check then fails.
 func TestSendStalledServerIsBounded(t *testing.T) {
 	for _, tc := range []struct {
 		security Security
@@ -463,17 +464,21 @@ func TestSendStalledServerIsBounded(t *testing.T) {
 		shorten  func(*Sender)
 	}{
 		{SecurityTLS, "connect", func(s *Sender) { s.dialTimeout = 50 * time.Millisecond }},
-		{SecurityStartTLS, "greeting", func(s *Sender) { s.sendTimeout = 50 * time.Millisecond }},
+		{SecurityStartTLS, "greeting", func(s *Sender) { s.sendTimeout = time.Second }},
 	} {
 		t.Run(tc.stage, func(t *testing.T) {
 			f, pool := newFakeSMTP(t, tc.security == SecurityTLS)
 			f.stall = true
 			f.start()
-			sender := NewSender(settingsFor(f, tc.security))
+			s := settingsFor(f, tc.security)
+			s.Host = "127.0.0.1" // localhost may try ::1 first, whose refusal can win over the timeout
+			sender := NewSender(s)
 			sender.roots = pool
 			tc.shorten(sender)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
 			start := time.Now()
-			err := sender.Send(t.Context(), testMessage("body"))
+			err := sender.Send(ctx, testMessage("body"))
 			var se *Error
 			if !errors.As(err, &se) || se.Stage != tc.stage || !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("err=%v, want deadline exceeded at %s", err, tc.stage)

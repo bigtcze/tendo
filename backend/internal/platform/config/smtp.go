@@ -66,7 +66,7 @@ func readSMTPSettings(lookup envLookup) (*email.SMTPSettings, error) {
 	}
 	from, _ := lookup("TENDO_SMTP_FROM_ADDRESS")
 	if !validSMTPFromAddress(from) {
-		return nil, errors.New("TENDO_SMTP_FROM_ADDRESS is required and must be a plain ASCII email address")
+		return nil, errors.New("TENDO_SMTP_FROM_ADDRESS is required and must be a plain ASCII email address of at most 254 bytes")
 	}
 	name, err := smtpFromName(lookup)
 	if err != nil {
