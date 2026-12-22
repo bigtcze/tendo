@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/database"
+	"github.com/bigtcze/tendo/backend/internal/reminder"
 	"github.com/bigtcze/tendo/backend/internal/testpostgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -43,6 +44,101 @@ func TestMigration036UpDownUp(t *testing.T) {
 	}
 	if !relationExists(t, ctx, admin, "reminder_sent") {
 		t.Fatal("second up did not restore reminder_sent")
+	}
+}
+
+// Upgrading a populated version-35 database keeps every existing row unchanged
+// and starts with empty bookkeeping. The runtime role can then claim and record
+// a digest for the household, member and item that existed before the upgrade.
+func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
+	admin, app := integrationPools(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	if _, err := admin.Exec(ctx, testpostgres.RevertVersion36SQL); err != nil {
+		t.Fatalf("down 036: %v", err)
+	}
+	version := func() (v int) {
+		t.Helper()
+		if err := admin.QueryRow(ctx, `SELECT max(version) FROM tendo_schema_migrations`).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if v := version(); v != 35 {
+		t.Fatalf("schema version before the upgrade=%d, want 35", v)
+	}
+
+	householdID, userID := seedHousehold(t, admin)
+	if _, err := admin.Exec(ctx, `INSERT INTO email_notification_settings(user_id,enabled,advance_reminder,language,address,address_verified_at) VALUES($1::uuid,true,true,'cs','kept@example.test',now())`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO subjects(household_id,type,name) VALUES($1::uuid,'person','kept')`, householdID); err != nil {
+		t.Fatal(err)
+	}
+	var itemID string
+	if err := admin.QueryRow(ctx, `INSERT INTO items(household_id,subject_id,title,notes,attention_on,attention_anchor_day,responsible_user_id) SELECT $1::uuid,id,'Kept item','Kept notes','2026-05-10',10,$2::uuid FROM subjects WHERE household_id=$1::uuid RETURNING id::text`, householdID, userID).Scan(&itemID); err != nil {
+		t.Fatal(err)
+	}
+	tables := []string{"households", "user_accounts", "household_memberships", "email_notification_settings", "subjects", "items"}
+	snapshot := func() map[string]string {
+		t.Helper()
+		out := make(map[string]string, len(tables))
+		for _, table := range tables {
+			var body string
+			if err := admin.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]')::text FROM `+table+` r`).Scan(&body); err != nil {
+				t.Fatalf("snapshot %s: %v", table, err)
+			}
+			if body == "[]" {
+				t.Fatalf("%s has no rows, so the comparison would prove nothing", table)
+			}
+			out[table] = body
+		}
+		return out
+	}
+	before := snapshot()
+
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	if v := version(); v != 36 {
+		t.Fatalf("schema version after the upgrade=%d, want 36", v)
+	}
+	if err := database.ValidateSchema(ctx, admin); err != nil {
+		t.Fatalf("schema invalid after the upgrade: %v", err)
+	}
+	after := snapshot()
+	for _, table := range tables {
+		if before[table] != after[table] {
+			t.Fatalf("upgrade changed %s:\nbefore %s\nafter  %s", table, before[table], after[table])
+		}
+	}
+	for _, table := range []string{"reminder_household_runs", "reminder_digests", "reminder_sent"} {
+		var n int
+		if err := admin.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s after the upgrade: rows=%d err=%v, want 0", table, n, err)
+		}
+	}
+
+	store := NewStore(app)
+	day := mustDate(t, 2026, time.May, 10)
+	runAt := time.Date(2026, time.May, 10, 6, 0, 0, 0, time.UTC)
+	if ok, err := store.ClaimRunAndInsert(ctx, householdID, day, runAt, []string{userID}); err != nil || !ok {
+		t.Fatalf("claim run: ok=%v err=%v", ok, err)
+	}
+	d := reminder.Digest{HouseholdID: householdID, UserID: userID, DigestOn: day}
+	attempt, ok, err := store.ClaimDigest(ctx, d, runAt, runAt.Add(reminder.LeaseDuration))
+	if err != nil || !ok {
+		t.Fatalf("claim digest: ok=%v err=%v", ok, err)
+	}
+	d.Attempt = attempt
+	due := []reminder.Due{{Candidate: reminder.Candidate{ItemID: itemID}, Kind: reminder.KindAttention, CycleOn: &day}}
+	if ok, err := store.RecordSent(ctx, d, due, day); err != nil || !ok {
+		t.Fatalf("record sent: ok=%v err=%v", ok, err)
+	}
+	sent, err := store.ListSent(ctx, householdID, userID)
+	if err != nil || len(sent) != 1 || sent[0].ItemID != itemID {
+		t.Fatalf("sent records=%+v err=%v, want one for the existing item", sent, err)
 	}
 }
 

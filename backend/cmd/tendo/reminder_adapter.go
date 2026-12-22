@@ -159,8 +159,9 @@ func dateOf(d schedule.Date) time.Time {
 	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// classifySMTP maps a transport error to the reminder's retry outcome. A 5xx
-// reply at recipient or data time is permanent; everything else is transient.
+// classifySMTP maps a transport error to the reminder's retry outcome. An
+// address the mail layer refuses locally and a 5xx reply at recipient or data
+// time are permanent; everything else is transient.
 func classifySMTP(err error) reminder.Outcome {
 	// A recipient the transport refuses locally will be refused on every attempt.
 	if errors.Is(err, errRecipientRefused) {
