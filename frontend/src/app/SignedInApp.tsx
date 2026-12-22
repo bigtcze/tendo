@@ -14,7 +14,8 @@ import { InviteScreen } from '../features/members/InviteScreen';
 import { ScreenTransitionContext } from './Heading';
 import { HouseholdSwitchProvider } from './HouseholdSwitchProvider';
 import { Layout } from './Layout';
-import { NotFoundScreen } from './StatusScreens';
+import { ErrorScreen, LoadingScreen, NotFoundScreen } from './StatusScreens';
+import { useHouseholdAddress } from './useHouseholdAddress';
 import { SignOutContext } from './SignOutContext';
 import { AccountActions } from './AccountActions';
 import { HouseholdDataProvider } from './HouseholdData';
@@ -97,7 +98,18 @@ export function SignedInApp(incoming: Props) {
     if (result.kind === 'signedOut') { sessionActions.sessionEnded(); return; }
     sessionActions.retry();
   };
+  // A `household` address that names another household holds every household screen back until the server adopts it.
+  const addressGate = useHouseholdAddress({
+    route, session, adopt: sessionActions.householdAdopted, onSignedOut: sessionActions.sessionEnded,
+  });
   if (route.kind === 'invite') return renderInvite(props);
+  if (addressGate.gate !== 'open') {
+    return <Layout>
+      {addressGate.gate === 'failed'
+        ? <ErrorScreen onRetry={addressGate.retry} />
+        : <LoadingScreen message={t('app.loading')} />}
+    </Layout>;
+  }
   // The bar's household requests live here, above every screen, so a switch is still adopted when the menu that
   // asked for it was replaced on the way. The key restarts them with the new session: the list read for the account
   // that was left behind cannot land in the one that replaced it.

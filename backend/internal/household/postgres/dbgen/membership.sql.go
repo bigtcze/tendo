@@ -112,3 +112,21 @@ func (q *Queries) LockHouseholdForMembership(ctx context.Context, arg LockHouseh
 	err := row.Scan(&id)
 	return id, err
 }
+
+const membershipExists = `-- name: MembershipExists :one
+SELECT EXISTS (SELECT 1 FROM household_memberships WHERE household_id=$1 AND user_id=$2)
+`
+
+type MembershipExistsParams struct {
+	HouseholdID pgtype.UUID
+	UserID      pgtype.UUID
+}
+
+// Reports whether the user is a current member of the household. Used by the
+// reminder job to recheck membership immediately before a send.
+func (q *Queries) MembershipExists(ctx context.Context, arg MembershipExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, membershipExists, arg.HouseholdID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

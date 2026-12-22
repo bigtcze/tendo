@@ -12,6 +12,9 @@ type Querier interface {
 	CreateSubject(ctx context.Context, arg CreateSubjectParams) (CreateSubjectRow, error)
 	FindSubjectCreation(ctx context.Context, arg FindSubjectCreationParams) (FindSubjectCreationRow, error)
 	GetSubject(ctx context.Context, arg GetSubjectParams) (GetSubjectRow, error)
+	// Names of the subjects a reminder mentions, scoped to one household. Only the
+	// id and name are read; the subject is never routed to as a recipient.
+	ListSubjectNamesByIDs(ctx context.Context, arg ListSubjectNamesByIDsParams) ([]ListSubjectNamesByIDsRow, error)
 	ListSubjects(ctx context.Context, arg ListSubjectsParams) ([]ListSubjectsRow, error)
 	ListSubjectsByIDs(ctx context.Context, arg ListSubjectsByIDsParams) ([]ListSubjectsByIDsRow, error)
 	// Removing a member unlinks the canonical person subject without archiving it:

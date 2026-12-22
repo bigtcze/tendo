@@ -22,6 +22,11 @@ type Querier interface {
 	ListCompletionsNewest(ctx context.Context, arg ListCompletionsNewestParams) ([]ListCompletionsNewestRow, error)
 	ListItems(ctx context.Context, arg ListItemsParams) ([]ListItemsRow, error)
 	ListItemsByAttention(ctx context.Context, arg ListItemsByAttentionParams) ([]ListItemsByAttentionRow, error)
+	// One keyset page of reminder candidates (#842). The cursor is the last row of the
+	// previous page: a NULL attention_on with its id, or a dated row with its date
+	// and id. Paging by key keeps every item reachable on every day, however many
+	// items the household has. The caller loops until a page comes back short.
+	ListReminderCandidatesPage(ctx context.Context, arg ListReminderCandidatesPageParams) ([]ListReminderCandidatesPageRow, error)
 	LockItemForCompletion(ctx context.Context, arg LockItemForCompletionParams) (LockItemForCompletionRow, error)
 	MarkCompletionUndone(ctx context.Context, arg MarkCompletionUndoneParams) (int64, error)
 	// Removing a member releases their responsibility on every item of the

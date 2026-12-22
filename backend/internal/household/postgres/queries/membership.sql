@@ -17,3 +17,8 @@ SELECT user_id::text AS user_id, role
 FROM household_memberships
 WHERE household_id=$1 AND ($2::uuid IS NULL OR user_id > $2::uuid)
 ORDER BY user_id LIMIT $3;
+
+-- name: MembershipExists :one
+-- Reports whether the user is a current member of the household. Used by the
+-- reminder job to recheck membership immediately before a send.
+SELECT EXISTS (SELECT 1 FROM household_memberships WHERE household_id=$1 AND user_id=$2);

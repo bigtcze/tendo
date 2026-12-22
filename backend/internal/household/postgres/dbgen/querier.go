@@ -64,6 +64,13 @@ type Querier interface {
 	// must not authorise instance-admin commands even if a grant row were left.
 	IsInstanceAdmin(ctx context.Context, userID pgtype.UUID) (bool, error)
 	ListAllHouseholds(ctx context.Context, arg ListAllHouseholdsParams) ([]ListAllHouseholdsRow, error)
+	// Every household with the facts the reminder schedule needs: the business
+	// timezone and the creation time, which decides whether today already has a
+	// digest run. Read by the reminder job only; no membership or content.
+	ListAllHouseholdsForReminders(ctx context.Context) ([]ListAllHouseholdsForRemindersRow, error)
+	// Current members of one household. A membership row is the only source of
+	// recipients for household reminders.
+	ListCurrentMemberUserIDs(ctx context.Context, householdID pgtype.UUID) ([]string, error)
 	ListMemberHouseholds(ctx context.Context, arg ListMemberHouseholdsParams) ([]ListMemberHouseholdsRow, error)
 	ListMembers(ctx context.Context, arg ListMembersParams) ([]ListMembersRow, error)
 	ListMembershipAccounts(ctx context.Context, arg ListMembershipAccountsParams) ([]ListMembershipAccountsRow, error)
@@ -107,6 +114,9 @@ type Querier interface {
 	// deletion of each membership are answered under the same lock as a concurrent
 	// removal of the same member (ADR 0019 step 5).
 	LockUserMemberships(ctx context.Context, userID pgtype.UUID) ([]LockUserMembershipsRow, error)
+	// Reports whether the user is a current member of the household. Used by the
+	// reminder job to recheck membership immediately before a send.
+	MembershipExists(ctx context.Context, arg MembershipExistsParams) (bool, error)
 	// Runs after the caller's authority is established and the household row is
 	// locked (see household_lifecycle.go). The version bump is the only change to
 	// the row besides the name; memberships are untouched. admin_count is the

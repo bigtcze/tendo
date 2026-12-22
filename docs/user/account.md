@@ -53,10 +53,16 @@ If whoever runs your Tendo installation has switched AI apps off, your connected
 
 ## Email notifications
 
-**Email notifications** in **Account settings** holds your own choices about email reminders. Nobody else can change them for you, and everything is off until you turn it on. This version of Tendo saves your choices and can send a test email; it does not send the reminders themselves yet.
+**Email notifications** in **Account settings** holds your own choices about email reminders. Nobody else can change them for you, and everything is off until you turn it on.
 
-- **Send me email reminders** covers a reminder when an item needs attention and another every 7 days while it still does.
-- **Also remind me 3 days before** adds one earlier reminder. It is available while email reminders are on.
+Tendo sends reminders by email once a day for each household, at 08:00 in the household's time zone. It sends an email only when there is something to show. There are no emails about other activity, and there are no settings for individual items.
+
+- **Send me email reminders** covers a reminder when an item needs attention. While the item still needs attention, you get it again every 7 days.
+- **Also remind me 3 days before** adds one earlier reminder, 3 days before an item's date. It is available while email reminders are on.
+
+An item that has a responsible member goes only to that member. An item with no responsible member goes to everyone in the household who has reminders on.
+
+Reminders start with the next 08:00 household run after you turn them on. That can be the same day if it is still before 08:00 where the household is. Tendo does not send a reminder for a day that has already passed; an item that still needs attention is included in the next run. Emails are sent in English or Czech, following **Language** on this page.
 
 Reminders go only to a confirmed address. If your identity provider verified your email address and that sign-in is connected to your account, Tendo uses that address without asking again. Otherwise, or to use a different address:
 
@@ -66,8 +72,6 @@ Reminders go only to a confirmed address. If your identity provider verified you
 A code lasts 15 minutes, works once, and stops working after 5 wrong entries; **Send a new code** replaces it. Your current address stays in use until the new one is confirmed. This address is only for notifications: you cannot sign in or reset a password with it.
 
 **Send a test email** sends one message to your confirmed address, without any household details. Tendo limits how often you can ask for codes and test emails.
-
-Emails are in English or Czech. The section shows which; changing **Language** on this page also changes the language of your emails.
 
 If the section says that email reminders aren't available, whoever runs your Tendo installation has not set up email. Your saved choices are kept.
 

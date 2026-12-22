@@ -119,6 +119,13 @@
   - Mail to an unverified address carries only the verification message: no login, household content or user-supplied text.
   - Verification and test sends are rate limited; responses never reveal whether another account uses an address. Account deletion erases the settings, the address and any pending code.
 
+- Household digest emails (issue #842):
+  - Routing: an item goes to its explicit responsible member alone, if that member has reminders on; an unassigned item goes to every member with reminders on. Routing never uses a subject, linked identity, creator, instance-admin status or default household. A member is re-checked fresh before each send; a removed member, deleted account, turned-off preference or missing destination receives nothing.
+  - Destination: the same verified destination rule as above (own verified address, else the verified sign-in address of a still-linked identity). No address is stored with the job.
+  - Content: a digest is sent only when it has at least one item, lists at most 50 items, and contains only household item titles, subject names and links to the item or Home. It carries no session, token, login or server reply text. Its links carry `?household=<id>` for the household the email is about; the recipient is a member of it.
+  - Bookkeeping: the job stores household, user, day, status, attempt count and lease times, plus sent records of item, kind and cycle. It stores no address, title or body. Sent records are deleted 30 days after their last send. Logs carry counts and fixed fault classes only.
+  - Delivery is at least once in the crash window: an ambiguous acceptance or a crash after the mail server accepted a message can send a duplicate; a crash before acceptance can lose that day's digest once the same-day retry window ends. See ADR 0027.
+
 ## Deployment security
 - Two-service Compose only (see ARCHITECTURE "Deployment and startup"). The opt-in secret-file overlay keeps two services; root `secrets:` is permitted only in that overlay; root `configs:` stays prohibited.
 - Database passwords and the setup code may come from separate mounted files through the opt-in overlay, and the OIDC client secret from its own `TENDO_OIDC_CLIENT_SECRET_FILE` mount; conflicting sources fail closed without revealing values, and rotation is documented, data-preserving and never automatic (ARCHITECTURE "Deployment and startup").

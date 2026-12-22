@@ -1,0 +1,11 @@
+Potvrďte e-mail pro upozornění
+
+Někdo požádal o použití této adresy pro upozornění v Tendu. Pro potvrzení zadejte tento kód v Tendu:
+
+123456
+
+Kód platí 15 minut a lze jej použít jen jednou. Pokud jste o to nežádali, tuto zprávu ignorujte. Nic se nezmění.
+
+Otevřít nastavení účtu: https://tendo.example.test/account
+
+Odesláno aplikací Tendo pro vaši domácnost.

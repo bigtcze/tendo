@@ -1,0 +1,11 @@
+Confirm your notification address
+
+Someone asked to use this address for Tendo notifications. Enter this code in Tendo to confirm it:
+
+123456
+
+The code expires in 15 minutes and works once. If you did not ask for this, ignore this message; nothing changes.
+
+Open account settings: https://tendo.example.test/account
+
+Sent by Tendo for your household.

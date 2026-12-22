@@ -53,6 +53,75 @@ func (q *Queries) FindMemberHousehold(ctx context.Context, arg FindMemberHouseho
 	return i, err
 }
 
+const listAllHouseholdsForReminders = `-- name: ListAllHouseholdsForReminders :many
+SELECT id::text AS id, name, timezone, created_at
+FROM households
+ORDER BY id
+`
+
+type ListAllHouseholdsForRemindersRow struct {
+	ID        string
+	Name      string
+	Timezone  string
+	CreatedAt pgtype.Timestamptz
+}
+
+// Every household with the facts the reminder schedule needs: the business
+// timezone and the creation time, which decides whether today already has a
+// digest run. Read by the reminder job only; no membership or content.
+func (q *Queries) ListAllHouseholdsForReminders(ctx context.Context) ([]ListAllHouseholdsForRemindersRow, error) {
+	rows, err := q.db.Query(ctx, listAllHouseholdsForReminders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAllHouseholdsForRemindersRow{}
+	for rows.Next() {
+		var i ListAllHouseholdsForRemindersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Timezone,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCurrentMemberUserIDs = `-- name: ListCurrentMemberUserIDs :many
+SELECT user_id::text AS user_id FROM household_memberships
+WHERE household_id = $1
+ORDER BY user_id
+`
+
+// Current members of one household. A membership row is the only source of
+// recipients for household reminders.
+func (q *Queries) ListCurrentMemberUserIDs(ctx context.Context, householdID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCurrentMemberUserIDs, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMemberHouseholds = `-- name: ListMemberHouseholds :many
 SELECT h.id::text AS id, h.name, h.timezone, h.created_at, m.role AS viewer_role, m.version AS viewer_membership_version
 FROM households h

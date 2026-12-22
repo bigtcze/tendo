@@ -37,12 +37,13 @@ const htmlLayout = `<!DOCTYPE html>
 </td></tr>
 {{end}}</table>
 </td></tr>
+{{end}}{{if .Footnote}}<tr><td class="pad" style="padding:0 32px 12px 32px;font-size:14px;line-height:1.5;color:#556170;word-wrap:break-word;overflow-wrap:anywhere;">{{.Footnote}}</td></tr>
 {{end}}<tr><td class="pad" style="padding:20px 32px 28px 32px;" align="left">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background-color:#245BB5;border-radius:6px;mso-padding-alt:12px 22px;">
 <a href="{{.ActionURL}}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:6px;">{{.ActionLabel}}</a>
 </td></tr></table>
 </td></tr>
-<tr><td class="pad" style="padding:14px 32px;background-color:#F5F6F8;border-top:1px solid #DCE1E7;border-radius:0 0 8px 8px;font-size:12px;line-height:1.4;color:#556170;">{{.Footer}}</td></tr>
+<tr><td class="pad" style="padding:14px 32px;background-color:#F5F6F8;border-top:1px solid #DCE1E7;border-radius:0 0 8px 8px;font-size:12px;line-height:1.4;color:#556170;">{{.Footer}}{{if .FooterURL}}<br><a href="{{.FooterURL}}" style="color:#245BB5;text-decoration:underline;">{{.FooterLabel}}</a>{{end}}</td></tr>
 </table>
 </td></tr>
 </table>
@@ -60,7 +61,10 @@ const textLayout = `{{.Heading}}
 {{range .Entries}}- {{.Title}}{{if .Detail}} ({{.Detail}}){{end}}{{if .URL}}
   {{.URL}}{{end}}
 {{end}}
+{{end}}{{if .Footnote}}{{.Footnote}}
+
 {{end}}{{.ActionLabel}}: {{.ActionURL}}
 
-{{.Footer}}
+{{.Footer}}{{if .FooterURL}}
+{{.FooterLabel}}: {{.FooterURL}}{{end}}
 `

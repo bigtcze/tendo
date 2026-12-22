@@ -14,7 +14,7 @@ trap cleanup EXIT
 mkdir -p "$tmp/internal"
 cp "$backend/sqlc.yaml" "$tmp/"
 cp -a "$backend/internal/platform" "$tmp/internal/"
-for module in identity household subject item; do
+for module in identity household subject item reminder; do
   mkdir -p "$tmp/internal/$module/postgres"
   cp -a "$backend/internal/$module/postgres/queries" "$tmp/internal/$module/postgres/"
   if [[ -d "$backend/internal/$module/postgres/dbgen" ]]; then
@@ -22,7 +22,7 @@ for module in identity household subject item; do
   fi
 done
 (cd "$tmp" && sqlc -f sqlc.yaml generate)
-for module in identity household subject item; do
+for module in identity household subject item reminder; do
   source="$backend/internal/$module/postgres/dbgen"
   generated="$tmp/internal/$module/postgres/dbgen"
   expected="$tmp/internal/$module/postgres/expected-dbgen"

@@ -519,6 +519,85 @@ func (q *Queries) ListItemsByAttention(ctx context.Context, arg ListItemsByAtten
 	return items, nil
 }
 
+const listReminderCandidatesPage = `-- name: ListReminderCandidatesPage :many
+SELECT id::text AS id, subject_id::text AS subject_id, title, attention_on
+FROM items
+WHERE household_id = $1
+  AND archived = false
+  AND done = false
+  AND workflow_state = 'open'
+  AND (attention_on IS NULL OR attention_on <= $2::date OR attention_on = $3::date)
+  AND (responsible_user_id = $4::uuid OR responsible_user_id IS NULL)
+  AND (
+    $5::boolean = false
+    OR ($6::date IS NULL AND $7::boolean = false AND id > $8::uuid)
+    OR ($7::boolean = false AND attention_on IS NOT NULL)
+    OR ($7::boolean = true AND attention_on IS NOT NULL
+        AND (attention_on > $6::date
+             OR (attention_on = $6::date AND id > $8::uuid)))
+  )
+ORDER BY attention_on ASC NULLS FIRST, id ASC
+LIMIT $9::integer
+`
+
+type ListReminderCandidatesPageParams struct {
+	HouseholdID      pgtype.UUID
+	Today            pgtype.Date
+	AdvanceOn        pgtype.Date
+	RecipientID      pgtype.UUID
+	AfterSet         bool
+	AfterAttentionOn pgtype.Date
+	AfterHasDate     bool
+	AfterID          pgtype.UUID
+	PageSize         int32
+}
+
+type ListReminderCandidatesPageRow struct {
+	ID          string
+	SubjectID   string
+	Title       string
+	AttentionOn pgtype.Date
+}
+
+// One keyset page of reminder candidates (#842). The cursor is the last row of the
+// previous page: a NULL attention_on with its id, or a dated row with its date
+// and id. Paging by key keeps every item reachable on every day, however many
+// items the household has. The caller loops until a page comes back short.
+func (q *Queries) ListReminderCandidatesPage(ctx context.Context, arg ListReminderCandidatesPageParams) ([]ListReminderCandidatesPageRow, error) {
+	rows, err := q.db.Query(ctx, listReminderCandidatesPage,
+		arg.HouseholdID,
+		arg.Today,
+		arg.AdvanceOn,
+		arg.RecipientID,
+		arg.AfterSet,
+		arg.AfterAttentionOn,
+		arg.AfterHasDate,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReminderCandidatesPageRow{}
+	for rows.Next() {
+		var i ListReminderCandidatesPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectID,
+			&i.Title,
+			&i.AttentionOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const summarizeItems = `-- name: SummarizeItems :one
 WITH classified AS (
   SELECT CASE

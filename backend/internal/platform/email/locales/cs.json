@@ -10,5 +10,16 @@
   "notification.test.heading": "Zkouška doručení",
   "notification.test.body.1": "Tato zpráva ukazuje, že Tendo může na tuto adresu doručit poštu. Nic dalšího se nezměnilo.",
   "notification.test.body.2": "Pokud jste o ni nežádali, můžete ji ignorovat.",
-  "notification.test.action": "Otevřít nastavení účtu"
+  "notification.test.action": "Otevřít nastavení účtu",
+  "digest.subject": "Tendo: připomínky – %s",
+  "digest.heading": "Připomínky – %s",
+  "digest.body": "Některé položky vaší domácnosti vyžadují pozornost nebo se blíží. Podrobnosti najdete v Tendu.",
+  "digest.section.needs": "K vyřízení",
+  "digest.section.upcoming": "Naplánováno",
+  "digest.date.none": "Bez data",
+  "digest.action": "Otevřít přehled",
+  "digest.settings": "Nastavení upozornění",
+  "digest.more.one": "a %d další položka v Tendu. Zbytek najdete na přehledu.",
+  "digest.more.few": "a %d další položky v Tendu. Zbytek najdete na přehledu.",
+  "digest.more.many": "a %d dalších položek v Tendu. Zbytek najdete na přehledu."
 }

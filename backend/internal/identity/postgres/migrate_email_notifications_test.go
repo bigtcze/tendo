@@ -67,8 +67,8 @@ func TestMigrationThirtyFiveUpDownUpRestoresTheSchema(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 	requireNotificationTables(t, ctx, admin, true)
-	if err := admin.QueryRow(ctx, `SELECT max(version) FROM tendo_schema_migrations`).Scan(&version); err != nil || version != 35 {
-		t.Fatalf("ledger after up=%d err=%v want 35", version, err)
+	if err := admin.QueryRow(ctx, `SELECT max(version) FROM tendo_schema_migrations`).Scan(&version); err != nil || version != 36 {
+		t.Fatalf("ledger after up=%d err=%v want 36", version, err)
 	}
 }
 

@@ -198,7 +198,7 @@ On startup the app connects once with the PostgreSQL administrator password in `
 
 ## Email (SMTP)
 
-The SMTP settings are validated at startup when `TENDO_SMTP_ENABLED=true`, and an invalid value stops startup and names only the variable. Tendo does not connect to the mail server while starting, and an unreachable or failing mail server does not affect startup, readiness or other requests. With email on, each person can confirm an address and send themselves a test email in [**Account settings**](../user/account.md#email-notifications). **Reminders are not sent yet**; people can already save whether they want them. Invitations and password resets are still shared by link. When you switch email off, nothing is sent and saved choices are kept.
+The SMTP settings are validated at startup when `TENDO_SMTP_ENABLED=true`, and an invalid value stops startup and names only the variable. Tendo does not connect to the mail server while starting, and an unreachable or failing mail server does not affect startup, readiness or other requests. With email on, each person can confirm an address and send themselves a test email in [**Account settings**](../user/account.md#email-notifications). **Reminders are sent as daily digests**; see [Daily digests](#daily-digests). Invitations and password resets are still shared by link. When you switch email off, nothing is sent and saved choices are kept.
 
 - **`starttls` (default)** connects on the port you set, usually 587, and upgrades the connection with STARTTLS. Tendo refuses to continue if the server does not offer STARTTLS, so it never sends credentials or messages in plaintext.
 - **`tls`** connects with implicit TLS, usually to port 465.
@@ -227,6 +227,17 @@ TENDO_SMTP_FROM_ADDRESS=tendo@example.com
 Compose loads `compose.override.yaml` automatically only when `COMPOSE_FILE` is unset. If your `.env` sets `COMPOSE_FILE` (secret-file or HTTPS mode), append `:compose.override.yaml` to it.
 
 Recreate the app after changing these values: `docker compose up -d --force-recreate --wait app`. Error messages and logs never include the password, the file path or message content.
+
+## Daily digests
+
+With email on, Tendo sends each person who turned on reminders at most one digest per household per day, at 08:00 in the household's time zone. The job runs inside the app: it checks every minute and needs no extra service, cron job or queue. A household created today gets its first run the next morning.
+
+- A digest is sent only if it has at least one item. Items, members and preferences are read again just before each send, so a removed member, a deleted account or a turned-off preference is respected.
+- A temporary failure (network, TLS, authentication, a 4xx reply or a mail-stage error) is retried the same local day after 5, 15, 60 and 180 minutes, at most 5 attempts in total. A permanent rejection (a 5xx reply at recipient or message stage) ends that day for that person. The next day's digest is sent normally.
+- Each reminder is recorded as sent so it is not repeated. Those records are kept for 30 days after their last send and then deleted.
+- A missed day is never sent late. A 3-day notice whose day has passed is not sent late either.
+- Delivery is at least once, not exactly once. If the app stops or times out after the mail server accepted a digest but before Tendo recorded it, that digest can be sent a second time after restart. If the app stops before the mail server accepted it, the retry happens only if the same local day is still open; otherwise that day's digest is not sent.
+- Logs record counts and fixed fault classes only, never addresses, titles or mail server replies.
 
 ## Login sessions
 

@@ -294,6 +294,28 @@ test('n25. existing accounts accept invitations, join a second household, and in
     await waitForSettledHome(joining.actor, householdName);
     const backSession = await joining.actor.request.get('/api/v1/session');
     expect((await backSession.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(householdId);
+    // A reminder email links to an item of the household it is not using. The link names that household, the reader
+    // is switched there, the item shows, and the parameter is gone from the address.
+    const linkSuffix = crypto.randomUUID().slice(0, 8);
+    const conflictSubject = await joining.actor.request.post(`/api/v1/households/${conflictHouseholdId}/subjects`, {
+      headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n25-link-subject-${linkSuffix}` }, data: { name: `Link ${linkSuffix}`, type: 'home' },
+    });
+    expect(conflictSubject.status()).toBe(201);
+    const linkedSubjectId = (await conflictSubject.json() as { id: string }).id;
+    const linkedItem = await joining.actor.request.post(`/api/v1/households/${conflictHouseholdId}/items`, {
+      headers: { Origin: baseURL, 'Idempotency-Key': `e2e-n25-link-item-${linkSuffix}` }, data: { title: `Reminder link ${linkSuffix}`, subjectId: linkedSubjectId, recurrence: null },
+    });
+    expect(linkedItem.status()).toBe(201);
+    const linkedItemId = (await linkedItem.json() as { id: string }).id;
+    await joining.actor.goto(`/items/${linkedItemId}?household=${conflictHouseholdId}&x=kept`);
+    await expect(joining.actor.getByRole('heading', { level: 1, name: `Reminder link ${linkSuffix}` })).toBeVisible();
+    await expect(joining.actor).toHaveURL(`${baseURL}/items/${linkedItemId}?x=kept`);
+    const linkedSession = await joining.actor.request.get('/api/v1/session');
+    expect((await linkedSession.json() as { defaultHouseholdId: string }).defaultHouseholdId).toBe(conflictHouseholdId);
+    // The email's Home link works the same way, and returns this journey to the household it started from.
+    await joining.actor.goto(`/?household=${householdId}`);
+    await waitForSettledHome(joining.actor, householdName);
+    await expect(joining.actor).toHaveURL(`${baseURL}/`);
     // The server, not the panel, decides what may be chosen: a household this account does not belong to is refused
     // with the uniform 422 and the stored choice stays where it was.
     const foreignSwitch = await joining.actor.request.patch('/api/v1/session', { headers: { Origin: baseURL }, data: { defaultHouseholdId: foreignHouseholdId } });

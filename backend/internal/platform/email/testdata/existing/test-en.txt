@@ -1,0 +1,9 @@
+Delivery test
+
+This message shows that Tendo can deliver mail to this address. Nothing else changed.
+
+If you did not ask for this, you can ignore this message.
+
+Open account settings: https://tendo.example.test/account
+
+Sent by Tendo for your household.

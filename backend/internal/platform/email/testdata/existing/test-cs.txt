@@ -1,0 +1,9 @@
+Zkouška doručení
+
+Tato zpráva ukazuje, že Tendo může na tuto adresu doručit poštu. Nic dalšího se nezměnilo.
+
+Pokud jste o ni nežádali, můžete ji ignorovat.
+
+Otevřít nastavení účtu: https://tendo.example.test/account
+
+Odesláno aplikací Tendo pro vaši domácnost.

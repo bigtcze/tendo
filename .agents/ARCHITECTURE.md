@@ -37,6 +37,7 @@ mcp_transport=Streamable_HTTP, hosted inside app (or a deliberately justified co
 backend/cmd/tendo/ - process wiring, config, startup only
 backend/internal/platform/ - config, database, httpx, logging, clock, ids, security primitives, email (optional SMTP transport and shared email template); no household business rules
 backend/internal/identity/ - local/OIDC identities, sessions, invitation and authentication orchestration, MCP OAuth, own email notification settings and address verification
+backend/internal/reminder/ - daily household email digests: due rules, durable digest jobs, claims, retries and sent records (own tables only); reads owning modules through narrow ports and never routes by a subject, creator, admin status or default household
 backend/internal/household/ - households, memberships, roles, authorization policies, instance capabilities
 backend/internal/subject/ - person/home/vehicle/pet/custom subjects
 backend/internal/item/ - backlog items, lifecycle commands, completion/history, item application services
