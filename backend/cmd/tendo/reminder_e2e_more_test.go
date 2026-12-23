@@ -207,11 +207,10 @@ func addDays(t *testing.T, d schedule.Date, n int) schedule.Date {
 	return out
 }
 
-// TestReminderReassignmentBetweenClaimAndSendIsRechecked: the item is assigned to
-// alpha when the digest is claimed. Before the send, it is reassigned to beta.
-// The send re-reads the candidates, so alpha's digest must not carry the item and
-// beta's must. Nobody gets the item under the stale assignment.
-func TestReminderReassignmentBetweenClaimAndSendIsRechecked(t *testing.T) {
+// TestReminderReassignmentAfterClaimIsRespected: the item is assigned to alpha
+// when alpha's digest is claimed, and is reassigned to beta before the candidates
+// are read. Alpha must get nothing and beta must get the item.
+func TestReminderReassignmentAfterClaimIsRespected(t *testing.T) {
 	w := newE2EWorld(t)
 	hid, users := w.household("reassign", "alpha", "beta")
 	admin, alpha, beta := users[0], users[1], users[2]
@@ -220,10 +219,9 @@ func TestReminderReassignmentBetweenClaimAndSendIsRechecked(t *testing.T) {
 	w.optIn(beta, addrB, false)
 	it := w.createItem(admin, hid, w.subjectOf(hid, admin), "Moved owner", ptr("2026-05-10"), ptr(alpha))
 
-	// Reassign after alpha's claim and before the candidates are read. The recheck
-	// after claim reads the candidates fresh, so the new owner is what counts.
-	// (A reassignment after the candidate read cannot be seen by that scan; the
-	// next scan picks it up. That later window is not what this test covers.)
+	// The recipient read comes after the claim and before the candidate read. A
+	// reassignment after the candidate read is not seen by that digest, and this
+	// test does not cover it.
 	reassigned := false
 	hook := func(userID string) error {
 		if userID != alpha {
