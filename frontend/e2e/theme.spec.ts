@@ -209,20 +209,39 @@ test.describe('appearance preference on signed-out routes', () => {
     await tampered.context.close();
   });
 
-  test('the production document runs the external boot script before the app module and stylesheet', async ({ request }) => {
+  test('the production document runs the external boot script before the app module and stylesheet', async ({ page, request }) => {
     const response = await request.get('/');
     expect(response.status()).toBe(200);
+    // Parse the served markup with the browser's HTML parser on a blank page. The live DOM is not used: the app mutates it.
+    await page.goto('about:blank');
+    const parse = (source: string) => page.evaluate((markup) => {
+      const doc = new DOMParser().parseFromString(markup, 'text/html');
+      return [...doc.querySelectorAll('script, link[rel~="stylesheet"]')].map((node) => ({
+        tag: node.tagName.toLowerCase(),
+        attributes: node.getAttributeNames(),
+        src: node.getAttribute('src'),
+        type: node.getAttribute('type'),
+        text: node.textContent ?? '',
+      }));
+    }, source);
     const html = await response.text();
-    const boot = html.indexOf('<script src="/theme-boot.js"></script>');
-    const module = html.indexOf('<script type="module"');
-    const stylesheet = html.indexOf('rel="stylesheet"');
+    const nodes = await parse(html);
+    const boot = nodes.findIndex((node) => node.tag === 'script' && node.src === '/theme-boot.js');
+    const module = nodes.findIndex((node) => node.tag === 'script' && node.type === 'module');
+    const stylesheet = nodes.findIndex((node) => node.tag === 'link');
     expect(boot, 'same-origin classic bootstrap is present').toBeGreaterThan(-1);
+    expect(nodes[boot].attributes, 'bootstrap has no attribute beyond src').toEqual(['src']);
     expect(module, 'production module bundle is present').toBeGreaterThan(-1);
     expect(stylesheet, 'production stylesheet is present').toBeGreaterThan(-1);
     expect(boot, 'bootstrap precedes the module bundle').toBeLessThan(module);
     expect(boot, 'bootstrap precedes the stylesheet').toBeLessThan(stylesheet);
-    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-    expect(scripts.filter(([, body]) => body.trim().length > 0), 'document has no inline scripts').toHaveLength(0);
+    expect(nodes.filter((node) => node.tag === 'script' && node.text.trim().length > 0), 'document has no inline scripts').toHaveLength(0);
+
+    // Negative control: a non-empty inline script whose end tag is `</script >` must be caught by the same check.
+    const injected = html.replace('</head>', '<script>window.x = 1;</script >\n  </head>');
+    expect(injected).not.toBe(html);
+    const injectedNodes = await parse(injected);
+    expect(injectedNodes.filter((node) => node.tag === 'script' && node.text.trim().length > 0), 'control: spaced end tag inline script is detected').toHaveLength(1);
   });
 
   test('System follows a device change live, and an explicit choice ignores it', async ({ browser }) => {
