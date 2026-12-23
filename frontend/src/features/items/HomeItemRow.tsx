@@ -52,7 +52,7 @@ export function HomeItemRow(props: Props) {
   const { item, group, evaluatedOn, subject, subjectName, locale, userId, members, membersLoaded, busy, rowRef, onDone, onOpenItem } = props;
   const { t } = useTranslation();
   return (
-    <li ref={rowRef} data-item-id={item.id} className="relative flex items-start gap-2 py-2 pr-1">
+    <li ref={rowRef} data-item-id={item.id} className="relative flex items-start gap-2 py-2 pr-1 lg:items-center">
       <button
         type="button"
         data-action="done"

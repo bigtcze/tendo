@@ -470,6 +470,28 @@ async function assertTitleTargetGeometry(page: Page, width: number) {
   expect(geometry.top, `row target starts inside the group panel at ${width}`).toBeGreaterThanOrEqual(geometry.panelTop - 0.5);
 }
 
+// From lg a Home row's title and metadata block is centred on the Done pill, whatever its height, so one-line and
+// wrapped titles both centre on it. The block is the Done button's sibling. Only called at lg: below it the phone
+// Done column is taller and the block stays at the top by design.
+async function assertDoneCentredOnRow(page: Page, width: number) {
+  const rows = await page.locator('main li[data-item-id]').evaluateAll((items) => items.map((row) => {
+    const done = row.querySelector('[data-action="done"]')!;
+    const doneBox = done.getBoundingClientRect();
+    const block = done.nextElementSibling!.getBoundingClientRect();
+    return {
+      title: row.querySelector('[data-item-title]')?.textContent ?? '',
+      doneHeight: doneBox.height,
+      blockHeight: block.height,
+      offset: (block.top + block.bottom) / 2 - (doneBox.top + doneBox.bottom) / 2,
+    };
+  }));
+  expect(rows.length, `Home rows at ${width}`).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(Math.abs(row.offset), `Done pill centre vs title block centre for "${row.title}" at ${width} (px offset)`).toBeLessThanOrEqual(1);
+  }
+  return rows;
+}
+
 /** The installation's AI apps with both reads settled: the settings, and the two changes the capture seeded. */
 async function aiAppsSettled(page: Page, words: Record<keyof typeof en, string>) {
   await expect(page.getByRole('switch', { name: words['aiApps.enabled'], exact: true })).toBeChecked();
@@ -625,6 +647,7 @@ test('approved reference fixture at approved widths, locales and themes', async 
     await assertDoneInWords(page, 'en', width);
     if ([320, 390, 1024, 1440].includes(width)) await assertTitleTargetGeometry(page, width);
     if (width === 1440 || width === 1024) {
+      await assertDoneCentredOnRow(page, width);
       await assertInterReady(page, `reference-row-height-${width}`);
       const smokeRow = page.locator('main li[data-item-id]').filter({ hasText: 'Replace the smoke alarm battery' });
       const rowHeight = await smokeRow.evaluate((row) => row.getBoundingClientRect().height);
@@ -656,6 +679,7 @@ test('approved reference fixture at approved widths, locales and themes', async 
     await assertNeedsSinceWording(page, 'cs', width);
     if (width === 390) await assertReferenceFactsAt390(page, 'cs');
     await assertDoneInWords(page, 'cs', width);
+    if (width === 1440) await assertDoneCentredOnRow(page, width);
     await capture(page, `home-reference-cs-light-${width}`, width, height, true);
   }
 
@@ -728,6 +752,18 @@ test('Home populated and dark', async ({ browser }) => {
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('main li[data-item-id]')).toHaveCount(requiredFixture().items.length);
     await capture(page, `home-populated-${width}`, width, width === 320 ? 640 : 900, false);
+  }
+  // The long title wraps at 1024 in both locales; a wrapped block is taller than the pill, so centring is really tested.
+  await page.setViewportSize({ width: 1024, height: 900 });
+  for (const locale of ['en', 'cs'] as const) {
+    const words = locale === 'cs' ? cs : en;
+    await page.evaluate((value) => localStorage.setItem('tendo.locale', value), locale);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: words['home.overview'] })).toBeVisible();
+    await expect(page.locator('main li[data-item-id]')).toHaveCount(requiredFixture().items.length);
+    await expect(page.getByText(words['items.subjectLabels.loading'], { exact: true })).toHaveCount(0);
+    const wrapped = (await assertDoneCentredOnRow(page, 1024)).find((row) => row.title.startsWith('Kontrola domácí'));
+    expect(wrapped && wrapped.blockHeight > wrapped.doneHeight, `long title wraps at 1024 in ${locale} (block taller than Done pill)`).toBe(true);
   }
   await context.close();
   await darkScreen(browser, statePath, '/', 'home', homeSettled);
