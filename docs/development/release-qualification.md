@@ -1,56 +1,86 @@
 # Release qualification
 
-This inventory distinguishes pull-request CI from the release-only qualification gate. The release workflow calls `release-qualification.yml` on the exact tagged SHA, and `verify` waits for that reusable workflow before release publication can proceed. A manual `workflow_dispatch` run is available for exercising qualification against a selected branch/SHA without publishing.
+Release qualification is the release-only gate. The `Release` workflow ([`release.yml`](../../.github/workflows/release.yml)) calls [`release-qualification.yml`](../../.github/workflows/release-qualification.yml) on the exact tagged commit, and its `verify` job waits for that reusable workflow before anything is published. Pull-request CI is documented in [testing](testing.md#ci-job-map). This page covers only the layers that run for a release.
 
-| Verification layer | Where enforced | Command / workflow | Rationale |
+| Layer | Where it runs | Command or workflow | Notes |
 |---|---|---|---|
-| Go formatting, vet, static analysis, structure checks, unit tests with race, build | Required PR CI (`backend`); full local gate | `gofmt`, `cd backend && golangci-lint run ./...`, `go test -race`, `go build ./...` | Fast source and regression checks on every PR and main push. |
-| Workflow syntax, expressions and `run:` scripts | Required PR CI (`backend`); full local gate | `actionlint` (with ShellCheck) | The tag-only `release.yml` otherwise gets no check before a tag runs it. |
-| API generation, OpenAPI/contract, npm audit | Required PR CI (`api`) and full local gate | `cd api && npm ci && npm audit --audit-level=moderate && npm run check` | Generated artifacts and API contract need short feedback. |
-| Frontend lint (including structural rules), typecheck, unit, audit | Required PR CI (`frontend`) and full local gate | `cd frontend && npm ci && npm audit --audit-level=moderate && npm run check` | Fast frontend regressions and structural checks on every PR. |
-| PostgreSQL integration, migrations and sqlc drift | Required PR CI (`postgres`) and full local gate | `bash scripts/setup-integration.sh`; `bash scripts/check-sqlc.sh` | Real PostgreSQL is part of ordinary PR confidence. |
-| Production-built real-PostgreSQL Playwright journey suite (including 1000+ item and collection/history boundary journeys) plus bounded Firefox/WebKit smoke | Required PR CI (`e2e` matrix, one leg per group) and full local gate | `bash scripts/e2e-smoke.sh` | Core user journeys and scale boundaries are deterministic and suitable for each PR. Uses the native PostgreSQL test-service bootstrap. |
-| Runtime, database startup, setup, OIDC, proxy (Caddy/Nginx/Traefik), backup/restore, household backup, upgrade from the newest published release (the `ci=required` row of `scripts/upgrade-sources.tsv`, currently v5.3.0), quickstart deployment smokes | Required PR CI (`deployment` matrix) | `timeout "$timeout_seconds" bash "scripts/${SMOKE}.sh"` for each listed matrix entry | Deployment/configuration regressions need actual containerized stacks and are already required, not release-only. |
-| Populated in-place upgrade from every published release (currently v1.0.0, v2.0.0, v2.1.0, v3.0.0, v4.0.0, v5.0.0, v5.1.1, v5.2.0, v5.3.0) | Release qualification (`upgrade sources` and one `upgrade-smoke <version>` job per source), plus manual dispatch; the `ci=required` source also runs on every PR | `python3 scripts/upgrade-sources.py check-published`; `TENDO_UPGRADE_FROM=<version> bash scripts/upgrade-smoke.sh` | Each source runs the same smoke; the few expectations that depend on the source are keyed on its last migration. Accepted tradeoff: a change that breaks only an older source is caught by release qualification (or a manual dispatch, which a migration change should use) instead of on its PR; a release cannot publish unless every source passes on its tagged commit. See [Upgrade sources](#upgrade-sources). |
-| Real Orca screen-reader production-browser harness under Xvfb/D-Bus/AT-SPI | Release qualification, plus manual dispatch | `TENDO_SR_AUDIT_DIR="$RUNNER_TEMP/tendo-sr-audit" bash scripts/e2e-smoke.sh` (workflow sets the variable and real PostgreSQL service) | Orca/AT-SPI host setup is costly and host-sensitive; this meaningful assistive-technology layer runs in a digest-pinned Debian 13 container on GitHub-hosted runners as an enforced release prerequisite. On success only the sanitized `transcript.json`, `transcript.md`, and `manifest.json` are uploaded (90-day retention). On failure a separate 14-day artifact contains a run/commit summary plus the unredacted startup process logs `xvfb.log`, `openbox.log`, `atspi.log` and `orca.log` from an explicit allowlist; these are restricted diagnostics, not sanitized output. Orca debug output, audio capture, the D-Bus address and the rest of `runtime/` are never uploaded. |
-| Mutation/regression evidence from named V2.1 cases | Case-specific mutation evidence is recorded in the coverage matrix and maintainability audit; exhaustive candidate mutation execution is currently local/review evidence | Focused injected-regression experiments are recorded by their owning test/audit entries. No broad mutation-testing engine/command is part of `verify-local.sh` or `required.yml`. | The project does not currently provide one deterministic aggregate mutation command. Keep evidence traceable and do not represent ad-hoc mutation experiments as a CI mutation suite. |
-| Production published-artifact install/upgrade and multi-architecture image verification | Release workflow after qualification, image publication and GitHub release | `scripts/release-assets.sh`; release workflow's image and release jobs; post-publication install/upgrade checks | Verification against published artifacts cannot be performed on ordinary PRs. It remains an explicit release verification obligation after publication and is not replaced by CI build checks. |
-| Human assistive-technology review / unobserved flows | Human evidence, not an automated workflow layer | Use the limits and exact flow inventory in `screen-reader-audit.md` | Orca transcripts cover bounded observed paths only and are not a substitute for human review or a complete accessibility claim. |
+| Upgrade from every published release | `upgrade sources` job and one `upgrade-smoke <version>` job per source | `python3 scripts/upgrade-sources.py check-published`; `TENDO_UPGRADE_FROM=<version> bash scripts/upgrade-smoke.sh` | See [Upgrade sources](#upgrade-sources). |
+| Orca screen-reader harness | `screen-reader (Orca)` job | `TENDO_SR_AUDIT_DIR=<dir> bash scripts/e2e-smoke.sh`, with a PostgreSQL 19 service | See [Screen-reader harness](#screen-reader-harness). |
+| Published artifacts and multi-architecture image | Release workflow, after qualification and publication | `scripts/release-assets.sh`; the `image` and `release` jobs; [post-publication checks](release.md#5-check-the-published-release) | Cannot run on an ordinary pull request. |
+| Human assistive-technology review | Human evidence, not a workflow | [Screen-reader audit](screen-reader-audit.md) | Orca transcripts cover bounded observed paths only. They are not a substitute for human review or a complete accessibility claim. |
 
-## Qualification runner environment
+There is no automated mutation-testing suite. Ad hoc mutation experiments are not CI evidence and must not be described as one.
 
-The Orca job runs in `debian:trixie` pinned by digest (see `release-qualification.yml`), matching the Debian 13 host family where the harness was first proven locally. The first attempt on GitHub-hosted Ubuntu 26.04 / Orca 50.3 (run 41172097678) failed at the native runner's 15-second Orca readiness wait, shorter than the session helper's 30 seconds (the log does not show whether Orca would have become ready later); both now share `TENDO_SR_READY_TIMEOUT_SECONDS` (default 30). The pinned Debian job passed end to end on the qualification branch (run 41183252613). The manifest records host, package and tool versions. Release publication remains blocked until the reusable job succeeds for the exact tag SHA; a passing branch run does not substitute for that.
+## Screen-reader harness
 
-The release workflow also verifies the tag points to `main`, checks that the tag is annotated and carries meaningful release notes and the successful `required` check on that commit, rejects existing releases and non-highest tags. Qualification is an additional dependency, not a replacement for any check.
+The Orca job runs in a Debian trixie container, `mirror.gcr.io/library/debian:trixie`, pinned by digest in `release-qualification.yml`. The mirror avoids Docker Hub rate limits on shared runners and carries the same digest as `debian:trixie`. The pin matches the Debian 13 host family the harness was developed on. Orca and AT-SPI behavior depends on the host, so the job records host, package and tool versions in its sanitized manifest.
+
+The native runner and the session helper both wait for Orca to become ready. Orca being alive for a fixed interval is not readiness. `TENDO_SR_READY_TIMEOUT_SECONDS` sets that wait for both; it must be a positive integer and defaults to 30.
+
+A passing run on a branch does not replace the run on the exact release commit. Release publication waits for the reusable job on the tag SHA.
+
+Artifacts:
+
+- On success, `transcript.json`, `transcript.md` and `manifest.json` are uploaded. They are sanitized and kept for 90 days.
+- On failure, a separate artifact is uploaded and kept for 14 days. It holds a run and commit summary and the startup logs `xvfb.log`, `openbox.log`, `atspi.log` and `orca.log`, copied from an explicit allowlist. These are restricted diagnostics, not sanitized output.
+- Orca debug output, audio capture, the D-Bus address and the rest of `runtime/` are never uploaded.
 
 ## Upgrade sources
 
-Tendo supports a direct in-place upgrade to the release being qualified from **every published release** (a non-draft, non-prerelease GitHub release with its `compose.yaml` asset), currently v1.0.0, v2.0.0, v2.1.0, v3.0.0, v4.0.0, v5.0.0, v5.1.1, v5.2.0 and v5.3.0. Self-hosters can skip versions; [update](../admin/update.md) lists the notes that apply per starting version. Not supported, and not tested: installations that never ran a published release (a pre-1.0 Git checkout first follows [Moving from a Git checkout](../admin/update.md#moving-from-a-git-checkout) to v1.0.0), tags without a published release, unpublished `main` builds as a starting point, and going back to an older release on an upgraded database (refused at startup; see [Go back to an earlier version](../admin/update.md#go-back-to-an-earlier-version)).
+Tendo supports a direct in-place upgrade to the release being qualified from every published release. A published release is a non-draft, non-prerelease GitHub release with a `compose.yaml` asset. Self-hosters can skip versions. [Update](../admin/update.md) lists the notes that apply for each starting version.
 
-`scripts/upgrade-sources.tsv` is the single list of sources. Each row names the release, the newest migration it ships (the smoke asserts the source's live migration ledger ends there) and its CI lane:
+Not supported and not tested:
 
-- `required`: exactly one row, the newest published release. Required PR CI runs it in the `deployment` matrix on every pull request and `main` push, so a change that breaks upgrading from the current release fails before merge.
+- An installation that never ran a published release. A pre-1.0 Git checkout first follows [Moving from a Git checkout](../admin/update.md#moving-from-a-git-checkout).
+- A tag without a published release.
+- An unpublished `main` build as a starting point.
+- Going back to an older release on an upgraded database. Startup refuses it. See [Go back to an earlier version](../admin/update.md#go-back-to-an-earlier-version).
+
+`scripts/upgrade-sources.tsv` is the only list of sources. Each row names a release, the newest migration it ships (the smoke asserts that the source's live migration ledger ends there) and its CI lane:
+
+- `required`: exactly one row, the newest published release. Required PR CI runs it in the `deployment` matrix on every pull request and `main` push. A change that breaks upgrading from the current release fails before merge.
 - `release`: every older published release. Release qualification runs these and the `required` row.
 
-`scripts/upgrade-smoke.sh` refuses (exit 2) a `TENDO_UPGRADE_FROM` that is not listed; nothing falls back to a default ledger. Every source runs the complete smoke: the published image and `compose.yaml` of that release, a populated household through the public API (OIDC-linked member, invitations in every state, recurrence fixtures), the upgrade on the same volume, table counts, ledger, captured API bodies and ETags, recurrence anchors, membership, history, OIDC sign-in and the post-upgrade API exercise. This checkout runs PostgreSQL 19. For a source that runs PostgreSQL 18 (v5.0.0 and older; the smoke reads the major from the source's `compose.yaml` and refuses any other), the smoke also performs the documented [PostgreSQL 18 to 19 upgrade](../admin/update.md#updating-from-postgresql-18-to-19): a `pg_dump` from the source, the fail-closed startup refusal on the untouched 18 data, the move of those files aside, a restore into an empty PostgreSQL 19 cluster, and a rollback that restores the source's table row counts. A source that already runs PostgreSQL 19 (v5.1.1 and later) upgrades its own volume in place, without the dump, refusal or rollback steps. Version-specific expectations stay in the smoke, keyed on the source version.
+`scripts/upgrade-smoke.sh` refuses (exit 2) any `TENDO_UPGRADE_FROM` that is not listed. Nothing falls back to a default ledger.
+
+Every source runs the complete smoke. It uses the published image and `compose.yaml` of that release and builds a populated household through the public API: an OIDC-linked member, invitations in every state and recurrence fixtures. It then upgrades on the same volume and checks table counts, the ledger, captured API bodies and ETags, recurrence anchors, membership, history, OIDC sign-in and a post-upgrade API exercise.
+
+This checkout runs PostgreSQL 19. The smoke reads the PostgreSQL major from the source's `compose.yaml` and refuses any major other than 18 or 19. A source that runs PostgreSQL 18 follows the documented [PostgreSQL 18 to 19 upgrade](../admin/update.md#updating-from-postgresql-18-to-19): a `pg_dump` from the source, the fail-closed startup refusal on the untouched 18 data, the move of those files aside, a restore into an empty PostgreSQL 19 cluster and a rollback that restores the source's table row counts. A source that already runs PostgreSQL 19 upgrades its own volume in place. Source-specific expectations stay in the smoke, keyed on the source's ledger or version.
 
 Checks that keep the list honest:
 
-- `python3 scripts/upgrade-sources.py check` (backend job in required CI and the local gate, together with `scripts/test_upgrade_sources.py`): the table is well formed, ordered and has one `required` row that is the newest listed release; its ledger never goes backwards; the checkout's migrations are not older than any source; and the `upgrade-smoke` entries of `required.yml` are exactly the `required` sources.
-- `python3 scripts/upgrade-sources.py check-published` (release qualification `upgrade sources` job): every published release is listed, every listed source is published and ships `compose.yaml`, and the `required` row is the newest published release. A new published release that is not in the table fails qualification closed; it is never skipped.
+- `python3 scripts/upgrade-sources.py check` runs in the `backend` job of required CI and in the local gate, with `scripts/test_upgrade_sources.py`. It checks that the table is well formed and ordered, that exactly one row is `required` and is the newest listed release, that a ledger never goes backwards, that the checkout's migrations are not older than any source, and that the `upgrade-smoke` entries of `required.yml` are exactly the `required` sources.
+- `python3 scripts/upgrade-sources.py check-published` runs in the `upgrade sources` job. It checks that every published release is listed, that every listed source is published and ships `compose.yaml`, and that the `required` row is the newest published release. A published release missing from the table fails qualification. It is never skipped.
 
 ### After publishing a release
 
-In the next pull request, add the new release as the last row with `ci=required` and its newest migration, change the previous `required` row to `release`, and change the `upgrade-smoke` entry in `required.yml` to the new version. `check` fails until all three agree, and the next qualification run fails until the row exists. Then extend the source-specific expectations in `scripts/upgrade-smoke.sh` for the new release (for example the expectations that differ for sources before v4.0.0, v5.0.0 or v5.1.1: the household `viewerRole`, the promoted co-admin and its invitation, `viewerMembershipVersion`, `deletable` and `adminCount` (before v5.1.1), the carried session's sign-in method, the instance administrator's grant source and the recovered schedule anchors); the smoke fails, rather than skips, until they match the new release.
+In the next pull request:
+
+1. Add the new release as the last row, with `ci=required` and its newest migration.
+2. Change the previous `required` row to `release`.
+3. Change the `upgrade-smoke` entry in `required.yml` to the new version.
+
+`check` fails until all three agree. The next qualification run fails until the row exists.
+
+Then extend the source-specific expectations in `scripts/upgrade-smoke.sh` for the new release. The smoke fails, rather than skips, until they match. The expectations cover the household `viewerRole`, the promoted co-admin and its invitation, `viewerMembershipVersion`, `deletable` and `adminCount`, the carried session's sign-in method, the instance administrator's grant source and the recovered schedule anchors. The script comments say which sources each one applies to.
+
+### Accepted tradeoff
+
+PR CI runs only the `required` source. Each source is a full in-place upgrade with its own Docker stack, and running all of them on every pull request would multiply the runner cost of every PR and `main` push. So a change that breaks only an older source is caught by release qualification, or by a manual dispatch, rather than on its pull request. A release cannot publish unless every listed source passes on its tagged commit.
+
+The qualification job count grows by one per published release. Narrowing the policy later, for example to the newest patch of each minor line, is a reviewed change to this section and to the table. It must never be a silent removal.
 
 ### Release proof
 
-The `Release` workflow calls release qualification on the pushed tag, so `github.sha` is the tagged commit; every `upgrade-smoke <version>` job checks out that SHA, and `verify` (and therefore image publication) waits for all of them. The release evidence links the release workflow run and its `upgrade-smoke` job results for each source. Before tagging, dispatch `Release qualification` on `main` and confirm it succeeded for exactly the commit you are about to tag (the run's head SHA): a defect that only affects an older source then costs a fix, not a burned version number, because a failed tag is never reused. Dispatching it on a branch exercises the same jobs without publishing (do this for a pull request that adds or changes a migration). Neither replaces the run on the tag. There is no scheduled run: nothing watches a scheduled failure, and the tag run is the blocking proof.
+The `Release` workflow calls release qualification on the pushed tag, so `github.sha` is the tagged commit. Every `upgrade-smoke <version>` job checks out that SHA, and `verify` waits for all of them before image publication.
+
+Before tagging, dispatch `Release qualification` on `main` and confirm that it succeeded for exactly the commit you are about to tag, using the run's head SHA. A defect that affects only an older source then costs a fix, not a burned version number, because a failed tag is never reused.
+
+Dispatching on a branch exercises the same jobs without publishing. Do this for a pull request that adds or changes a migration. A branch run does not replace the run on the tag. There is no scheduled run. The tag run is the blocking proof.
 
 ### Rerun a failure
 
-Each source is a separate job with `fail-fast: false`, so one failing source does not hide another. Reproduce locally with `TENDO_UPGRADE_FROM=<version> bash scripts/dev-exec.sh -- bash scripts/upgrade-smoke.sh`. An infrastructure failure (registry or GitHub download unavailable) can use **Re-run failed jobs** on the same run; a real upgrade defect is fixed through a pull request, then a new tag, never by removing the source.
+Each source is a separate job with `fail-fast: false`, so one failing source does not hide another. To reproduce one locally, install the toolchain ([testing](testing.md#install-the-pinned-toolchain)), check out the commit under test and run `TENDO_UPGRADE_FROM=<version> bash scripts/upgrade-smoke.sh`.
 
-### Runner cost
-
-Measured on `main` run 48317919256 before this split: the four `upgrade-smoke` jobs took 116 s (v1.0.0), 136 s (v2.1.0), 112 s (v3.0.0) and 116 s (v4.0.0), 480 runner-seconds and four runners per PR and `main` push. Required CI now runs one upgrade job (about 116 s) plus the offline source-policy checks (under one second), about 364 runner-seconds and three runners less per run. GitHub bills each job in whole minutes, so the saving is six billed minutes per run (three two-minute jobs). Wall-clock time is unchanged, because the upgrade jobs ran in parallel and the `e2e` job (842 s) is the critical path. Release qualification gains five upgrade jobs (about 10 runner-minutes) and the short `upgrade sources` job, and now also covers v2.0.0, which was published but never tested as a source. The qualification cost grows by one job per published release; narrowing the policy later (for example to the newest patch of each minor version) is a reviewed change to this section and the table, never a silent removal.
+- An infrastructure failure, such as an unavailable registry or GitHub download, can use **Re-run failed jobs** on the same run.
+- A real upgrade defect is fixed through a pull request, then released under a new tag. Never remove the source to make the run pass.
