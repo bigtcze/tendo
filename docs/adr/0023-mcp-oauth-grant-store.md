@@ -334,7 +334,9 @@ the one the code was issued for.
   only at `/`, `/login` and `/connect`. A sign-in started anywhere else, and a plain
   sign-out, drop the
   stored entry. A signed-out visit to `/connect` without a usable stored request
-  shows the problem state, not a sign-in.
+  shows the problem state, not a sign-in. If the stored entry expires while the
+  sign-in form is open, the sign-in ends on Home without a message, and the app has
+  to start again.
 - The page shows the client name marked as unverified, and the redirect target:
   the punycode host name for https, "an app on this computer" for loopback, and
   "an app on this device" plus the scheme for a private-use scheme (RFC 8252
@@ -1342,13 +1344,14 @@ close that follows is bounded by the same deadline.
   captured response, including each `Set-Cookie` value as a list, goes through the
   shared checker.
 - **One role per grant.** Code replay and refresh replay revoke the whole grant, so
-  each grant serves one purpose in a fixed order: A (wrong verifier, exchange, code
+  each grant serves one purpose: A (wrong verifier, exchange, code
   replay), B (refresh rotation, then replay of the old refresh token), C (`/mcp`
   protocol checks, then RFC 7009 revocation), D (connected-apps disconnect), E (kept
   across the kill switch), W (`tendo:write` only), R (the write-tool and
   administrator checks below), and M (a second account for cross-household
-  isolation). Each revoked grant records exactly its own reason: A `code_reuse`, B
-  `replay`, C `client`, D `user`.
+  isolation). The driver runs them in the order A, B, C, W, R, D, M, E. Each revoked
+  grant records exactly its own reason: A `code_reuse`, B `replay`, C `client`,
+  R `admin`, D `user`.
 - **Recurrence and receipts.** The golden recurrence table is not repeated in the live
   smoke. Its MCP tool layer is `backend/internal/household/postgres/mcp_write_tools_test.go`.
   The smoke's grant R and the browser journey in `frontend/e2e/mcp-done-undo.spec.ts`
@@ -1519,7 +1522,8 @@ earlier draft of the design, stated with its reason.
   for the few flows Tendo needs, against SECURITY "no speculative identity
   framework".
 - **Client ID Metadata Documents (CIMD).** They need outbound fetches, which
-  ARCHITECTURE does not allow beyond optional OIDC (`.agents/ARCHITECTURE.md:147`).
+  ARCHITECTURE does not allow: it permits only optional OIDC and optional SMTP
+  (`.agents/ARCHITECTURE.md`, "Operations").
   Dynamic client registration covers the supported clients.
 
 ## Residual risks and accepted limitations
