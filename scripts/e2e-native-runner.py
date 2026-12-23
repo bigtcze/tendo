@@ -53,10 +53,18 @@ def deferred_cancellation():
         DEFERRED -= 1
 
 
+# Sockets that hold each chosen port for the life of the runner. They are bound but never listen, so the kernel will not
+# hand the port to another bind(0) or outgoing connect() before a server starts on it. SO_REUSEADDR lets the server
+# bind the held port (Go and Node set it too), and a client connecting before that still gets ECONNREFUSED.
+RESERVED_PORTS: list[socket.socket] = []
+
+
 def port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+    sock = socket.socket()
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", 0))
+    RESERVED_PORTS.append(sock)
+    return sock.getsockname()[1]
 
 
 def process_table():
