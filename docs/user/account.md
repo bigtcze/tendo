@@ -1,126 +1,165 @@
 # Your account and sign-in
 
-Choose **Account** in the household navigation to open **Account settings**. It shows the login you are signed in with and, for a password or single sign-on sign-in, the sign-in method you used. On phones and tablets, household destinations are in a bar at the bottom of the screen; on computers they are in a sidebar on the left. To sign out, select your initial at the right of the top bar (on computers it also shows your login) and choose **Sign out**; the same menu says which account you are signed in as and opens **Account settings**. If your session ends, Tendo returns you to sign-in and says so; unsaved drafts are not kept.
+**Account settings** (Nastavení účtu) shows the username you are signed in with and how you sign in. Select **Account** (Účet) in the household navigation to open it.
 
-## Changing your password
+## Sign out
 
-In **Account settings**, under **Sign-in and security**, select **Change password** to open the form inside that row. Tendo asks for the password you use now and for the new one. The new password must be 15 to 128 characters. Select **Save new password** to change it, or **Cancel** to close the form without changing anything.
+Select the account button at the top right, then **Sign out** (Odhlásit se).
 
-After the change, every other browser and device signed in to your account is signed out and has to sign in again with the new password. The browser where you made the change stays signed in. The same happens when an administrator resets your password through a reset link, or when whoever runs your Tendo installation sets a new password for you from the host.
+If your session ends while you are using Tendo, it returns you to the sign-in screen and says so. Unsaved drafts are not kept.
 
-You can only change your password from a session you started with that password. If you signed in with **Sign in with …**, sign out and sign in with your password first; a session opened that way cannot replace the Tendo password, even when your account also has one. An account that signs in only through the identity provider has no Tendo password to change.
+## Change your password
 
-If you no longer remember your current password, changing it here is not possible: ask an administrator for a reset link (see [Household members and invitations](household-members.md#reset-a-password-administrators)), or ask whoever runs your Tendo installation to set a new password from the host.
+Under **Sign-in and security** (Přihlášení a zabezpečení), select **Change password** (Změnit heslo).
 
-Household membership is managed on **Members**, not here. To leave a household, use your own row on **Members** and select **Leave household** (see [Remove someone or leave the household](household-members.md#remove-someone-or-leave-the-household)).
+1. Type your **Current password** (Současné heslo).
+2. Type a **New password** (Nové heslo) of 15 to 128 characters.
+3. Type it again under **Confirm new password** (Potvrzení nového hesla).
+4. Select **Save new password** (Uložit nové heslo). To leave without changing anything, select **Cancel** (Zrušit).
 
-## Connect an AI app
+- Every other browser and device signed in to your account is signed out and must sign in again with the new password.
+- The browser where you made the change stays signed in.
+- Connected AI apps are disconnected. Connect them again if you still want to use them.
+- You can change your password only from a session that you started with your password. If you signed in with **Sign in with …**, sign out and sign in with your password first.
+- An account that signs in only through an identity provider has no Tendo password to change.
 
-If whoever runs your Tendo installation has switched AI apps on, you can connect an AI app that supports MCP to your Tendo account. In the app, add Tendo as an MCP server with the address they give you, normally your Tendo address followed by `/mcp`, for example `https://tendo.example.com/mcp`.
+If you no longer remember your password, ask an administrator for a reset link (see [Reset a password](household-members.md#reset-a-password-administrators)). If the only administrator forgets their password, whoever runs the installation can set a new one from the host.
 
-The app then opens a Tendo page in your browser. If you are not signed in, sign in first, with your password or **Sign in with …**; Tendo brings you back to the same request afterwards. The page shows:
+## Leave a household
 
-- **Connect …?** with the name the app gave itself. Tendo has not checked that name, so connect only an app you started connecting yourself.
-- Where Tendo sends you back afterwards: a website address, an app on this computer, or an app on this device.
-- What the app will be able to do, and that this covers all your current and future households until you disconnect it. This is only what your account allows AI apps to do: if the app asked for more, the page lists that part separately under **Your account does not allow these additional permissions:**, and **Allow** does not give it.
-- Which account you are signed in as, with **Not you? Sign out**.
-
-If your account allows AI apps nothing the app asked for, for example because AI apps are not allowed for your account, the page says **… can’t be connected** instead and lists what the app asked for. There is no **Allow**; **Back to the app** tells the app the connection was refused. Your administrator decides what AI apps may do for your account; if you limited your own AI apps, change that in [AI apps](#ai-apps) on **Account settings**. Then start connecting again in the app.
-
-Select **Allow** to connect the app or **Deny** to refuse. **Allow** becomes available a moment after the page appears, and again a moment after you come back to the tab, so a click meant for something else cannot approve it. Tendo then shows **Returning to the app…** and hands you back to the app; you can close the tab if nothing happens. A request lasts 5 minutes and can be answered once; to try again, start connecting again in the app.
-
-The app acts as you: it sees and changes only what you could in Tendo yourself, and what it changes is recorded as done by you. With read access it can list your households and your role in each, list and search a household's items, read an item and its history of completions, and list the people and things items are about. With change access it can also create items, change an item (including its date and how it repeats), mark an item done, undo a completion, and add a person or thing. It cannot invite or remove people, change roles, or change your account. If you connected an app to only read and it tries to change something, Tendo tells the app which access it needs, so it can ask you to connect it again with change access.
-
-## AI apps
-
-When AI apps are allowed for your account, **Account settings** has an **AI apps** section where you decide what the AI apps you connect may do for you. You can allow less than your administrator allows, never more.
-
-- **Current permissions** says, in one line, what your apps may do at this moment: read and change, read only, change only, or nothing. It already takes into account the server, the installation, your administrator and your own choice below.
-- **Allow my AI apps to access Tendo** pauses all your apps when you turn it off: no app can be connected and connected apps stop working, but they are not disconnected. They work again when you turn it back on.
-- **Allowed permissions** has **Read** and **Change**; choose at least one. If your administrator does not allow one of them for your account, it says so under it; you can still choose it, but it changes nothing until your administrator allows it.
-
-Select **Save** to keep your choice; nothing changes before that. Each app is still limited to what you approved when you connected it, so a wider choice here does not give an app more than it already has. If these settings changed in the meantime, in another tab or by your administrator, Tendo shows them as they are now and asks you to make your change again.
-
-The section is not shown when AI apps are not allowed for your account, unless you have already narrowed your own choice; then it shows your choice and says it applies once your administrator allows AI apps.
-
-## Connected apps
-
-If you have connected an AI app to Tendo, **Account settings** shows a **Connected apps** section. It is not shown when you have no connected apps. Each entry shows the name the app gave itself (Tendo has not checked it), when you connected it, whether it can only read or can also change items, and the date its access ends by at the latest. Access can end sooner, for example when the app has not been used for a long time.
-
-Select **Disconnect** next to an app and confirm. The app loses access at once and cannot use Tendo again until you connect it again from the app. A request it had already started may still finish. You can only see and disconnect your own apps.
-
-If whoever runs your Tendo installation has switched AI apps off, your connected apps stop working but are not removed: they still appear here and you can still disconnect them. They work again if AI apps are switched back on.
-
-## Email notifications
-
-**Email notifications** in **Account settings** holds your own choices about email reminders. Nobody else can change them for you, and everything is off until you turn it on.
-
-Tendo sends reminders by email once a day for each household, at 08:00 in the household's time zone. It sends an email only when there is something to show. There are no emails about other activity, and there are no settings for individual items.
-
-- **Send me email reminders** covers a reminder when an item needs attention. While the item still needs attention, you get it again every 7 days.
-- **Also remind me 3 days before** adds one earlier reminder, 3 days before an item's date. It is available while email reminders are on.
-
-An item that has a responsible member goes only to that member. An item with no responsible member goes to everyone in the household who has reminders on.
-
-Reminders start with the next 08:00 household run after you turn them on. That can be the same day if it is still before 08:00 where the household is. Tendo does not send a reminder for a day that has already passed; an item that still needs attention is included in the next run. Emails are sent in English or Czech, following **Language** on this page.
-
-Reminders go only to a confirmed address. If your identity provider verified your email address and that sign-in is connected to your account, Tendo uses that address without asking again. Otherwise, or to use a different address:
-
-1. Enter the address and select **Send code**.
-2. Type the 8-character code from the message and select **Confirm address**.
-
-A code lasts 15 minutes, works once, and stops working after 5 wrong entries; **Send a new code** replaces it. Your current address stays in use until the new one is confirmed. This address is only for notifications: you cannot sign in or reset a password with it.
-
-**Send a test email** sends one message to your confirmed address, without any household details. Tendo limits how often you can ask for codes and test emails.
-
-If the section says that email reminders aren't available, whoever runs your Tendo installation has not set up email. Your saved choices are kept.
+See [Remove someone or leave the household](household-members.md#remove-someone-or-leave-the-household).
 
 ## Appearance and language
 
-Under **Preferences** in **Account settings**, **Appearance** matches this device, or you can select **Light** or **Dark**. The explicit choice is saved in this browser only. **Language** lets you choose English or Čeština; you can also change the language in the footer.
+- **Appearance** (Vzhled): choose **Use device setting** (Podle zařízení), **Light** (Světlý) or **Dark** (Tmavý). An explicit choice is saved in this browser only.
+- **Language** (Jazyk): choose English or Čeština. You can also change the language in the footer.
 
-## Sign in with your identity provider
+## Connect an AI app
 
-Some households set up a shared sign-in service, such as Pocket ID. When the administrator has turned it on, the sign-in screen shows a **Sign in with …** button below the password form. Your password always keeps working, even if that service is down.
+You can let an AI app that supports MCP read and change your Tendo items. Only do this if you started connecting the app yourself. Whoever runs your Tendo installation must allow AI apps. If they do, add Tendo to the app as an MCP server, using your Tendo address followed by `/mcp`, for example `https://tendo.example.com/mcp`.
+
+1. The app opens a Tendo page in your browser. If you are not signed in, sign in first. Tendo then returns you to the same request.
+2. The page shows **Connect …?** with the name the app gave itself. Tendo does not check that name.
+3. The page shows where you will be sent back. If that is an app on this device, another app could claim the same address, so allow it only if you started the connection yourself.
+4. Read what the app will be able to do. The connection covers all your current and future households until you disconnect it.
+5. Check the account under **Signed in as {username}.** If it is not yours, select **Not you? Sign out** (Nejste to vy? Odhlásit se) and sign in as yourself.
+6. Select **Allow** (Povolit) to connect, or **Deny** (Zamítnout) to refuse.
+
+- **Allow** becomes available a moment after the page opens, so that a stray click cannot approve the request.
+- A request can be answered once. It expires after 5 minutes, and the page shows when. If it expires, start connecting again in the app.
+- Tendo then returns you to the app.
+
+**Separate read and change access.** The app can:
+
+- **Read:** see your households, items and people.
+- **Change:** add, change and complete items, undo completions, and add people and things. Tendo records changes the app makes as done by you.
+
+An app connected only for reading must be connected again to make changes.
+
+The app cannot invite or remove people, change roles, or change your account.
+
+If the app asks for more than your account allows, the page lists the extra permissions separately under **Your account does not allow these additional permissions:**. **Allow** does not grant them. If your account allows none of what the app asked for, the page says **… can’t be connected** and offers only **Back to the app** (Zpět do aplikace). To fix this:
+
+1. Ask an installation administrator to set the maximum permissions for your account.
+2. Check your own AI app settings in **Account settings** (see below).
+3. Start again in the app.
+
+### Limit your own AI apps
+
+**Account settings** shows an **AI apps** (AI aplikace) section when at least one permission is allowed for your account, or when your own settings are not the default (on, with **Read** and **Change**).
+
+- **Allow my AI apps to access Tendo** (Povolit mým AI aplikacím přístup k Tendu) pauses all your apps when turned off: no app can be connected, and connected apps stop working. They stay listed and work again when you turn it back on.
+- **Allowed permissions** (Povolená oprávnění) has **Read** (Čtení) and **Change** (Změny). Choose at least one.
+- You can allow less than the installation administrator allows, never more. Each app stays limited to the permissions you approved when connecting it, even if you later allow more.
+- Only you can change these settings.
+
+Select **Save** (Uložit). Nothing changes before that. If your settings changed elsewhere, for example in another tab, Tendo shows the current settings and asks you to make your change again.
+
+### Connected apps
+
+**Connected apps** (Připojené aplikace) lists the apps you have connected, with when each was connected and when its access ends at the latest. Access can end sooner, for example after 30 days without use. Tendo does not check the name each app gives itself.
+
+- Select **Disconnect** (Odpojit) and confirm. The app loses access at once.
+- To use Tendo again, the app must connect again.
+- A request already in progress may still finish.
+- If AI apps are switched off for the installation, your connected apps stop working but stay listed. You can still disconnect them.
+- To stop new connections for your account, an installation administrator can set AI apps for this account to **Not allowed** (Nepovoleno). Until then, connected apps can be reconnected.
+
+## Email notifications
+
+**Email notifications** (E-mailová upozornění) in **Account settings** holds your own email reminder choices. Nobody else can change them for you. Everything is off until you turn it on.
+
+- **Send me email reminders** (Posílat mi e-mailové připomínky) sends an email when an item needs attention. While the item still needs attention, you get a reminder every 7 days.
+- **Also remind me 3 days before** (Připomenout mi také 3 dny předem) adds one earlier email, sent 3 days before the item's date. It is available only while email reminders are on.
+
+Tendo checks each household once a day, at 08:00 in the household's time zone, and sends an email only when there is something to show.
+
+- An item assigned to a member goes only to that member.
+- An unassigned item goes to everyone in the household who has reminders on.
+- Items that already need attention when you turn reminders on are included in the next email.
+- Emails are sent in English or Czech, following your **Language** setting.
+
+### Confirm your address
+
+Reminders are sent only to a confirmed address. If your identity provider verified your email address and it is linked to your account, Tendo uses that address without asking. Otherwise:
+
+1. Enter the address and select **Send code** (Poslat kód).
+2. Type the 8-character code from the message in **Code** (Kód) and select **Confirm address** (Potvrdit adresu). Spaces and hyphens are ignored.
+
+- A code lasts 15 minutes and stops working after 5 wrong entries.
+- Select **Send a new code** (Poslat nový kód) to replace it. The earlier code no longer works.
+- Your current address stays in use until the new one is confirmed.
+- The address is only for notifications. It cannot be used to reset a password.
+- If you ask for too many codes or test emails, Tendo asks you to wait before trying again.
+
+**Send a test email** (Poslat zkušební e-mail) sends one message to your confirmed address. It contains no household details.
+
+If the section says email reminders aren’t available, whoever runs your installation has not turned email on. Your choices are kept.
+
+## Sign in with an identity provider
+
+Some installations offer a shared sign-in service, such as Pocket ID. When it is turned on, the sign-in screen shows **Sign in with …** (Přihlásit se přes …) below the password form. If you have a Tendo password, it keeps working.
 
 ### The first time
 
-Select **Sign in with …** and approve the request at the identity provider. If this sign-in is already connected to your Tendo account, or the provider confirms an email address that Tendo already trusts for exactly one account, you go straight to your household. Otherwise Tendo shows **Finish signing in** with two choices:
+1. Select **Sign in with …** and approve the request at the identity provider.
+2. If the sign-in is already connected to your account, you go straight in. Tendo also goes straight in when the provider confirms an address that Tendo already trusts for exactly one account.
+3. Otherwise Tendo shows **Finish signing in** (Dokončete přihlášení) with two choices:
+   - **Use my existing account** (Použít stávající účet): enter your Tendo username and password, then select **Connect and sign in** (Propojit a přihlásit se). Tendo connects the sign-in to that account, so you are recognized next time. If the account has no email address yet, Tendo also saves the one your provider verified, unless another account uses it.
+   - **Create a new Tendo account** (Vytvořit účet): Tendo creates an account with a generated username and no password. You can then sign in only with **Sign in with …**.
 
-- **Use my existing account:** enter your Tendo username and password, then select **Connect and sign in**. Tendo connects the sign-in to that account and saves the verified email address from the identity provider, so you are recognized next time. If someone else's account already uses that address, Tendo signs you in but does not save it and tells you so.
-- **Create a new Tendo account:** Tendo creates an account with a generated username such as `member-k3x9q2ab` and no password. You sign in to it only with **Sign in with …**.
+**Finish signing in** lasts 10 minutes in the browser where you started. It also ends after 5 wrong passwords. To leave without choosing, select **Cancel and sign in another way** (Zrušit a přihlásit se jinak).
 
-**Finish signing in** lasts 10 minutes in the browser where you started. To leave without choosing, select **Cancel and sign in another way**.
-
-This is the only way to connect a sign-in to an account you already have; **Account settings** has no separate connect step. After that one-time confirmation, **Sign in with …** takes you straight in, and your Tendo password keeps working too.
+After this one-time confirmation, **Sign in with …** takes you straight in.
 
 ### Joining a household
 
-A new account does not belong to a household. Tendo shows **Join a household by invitation**: ask an administrator for an invite link and open it while signed in. If you open the invite link first, you can select **Continue with …** on the invite page; you then join the household as soon as you finish signing in. If the invitation is no longer valid, you are still signed in and Tendo says so.
+A new account does not belong to a household. Tendo shows **Join a household by invitation** (Připojte se k domácnosti pomocí pozvánky). Ask an administrator for an invitation link and open it while signed in.
+
+- If you open the link first, select **Continue with …** (Pokračovat přes …). You join once sign-in is complete.
+- If the invitation is no longer valid, Tendo says so and you stay signed in.
 
 ### Created a new account by mistake?
 
-While the new account has no household, select **Connect to my existing account** on the **Join a household by invitation** screen, then **Remove and continue**. Tendo removes the new account and shows **Finish signing in** again, where you choose **Use my existing account**. After the new account has joined a household, it can no longer be removed this way, and Tendo never merges accounts.
+While the new account has no household, select **Connect to my existing account** (Propojit se stávajícím účtem), then **Remove and continue** (Odstranit a pokračovat). Tendo removes the new account and asks you to choose **Use my existing account** again. Once the new account has joined a household, this is no longer possible. Tendo never merges accounts.
 
-## What signing in with an identity provider does not do
+### What signing in with an identity provider does not do
 
-- It does not make anyone an administrator.
-- It does not add anyone to a household without an invite link from an administrator; see [Household members and invitations](household-members.md).
-- It does not use an email address that the identity provider has not verified, and an administrator cannot set your email address.
+- It does not make you an administrator.
+- It does not add you to a household. You still need an invitation link.
+- It does not use an email address the provider has not verified.
 
-## Messages you may see
+### Messages you may see
 
-| Message | What to do |
-| --- | --- |
-| This sign-in can't be connected automatically … | The provider's email address belongs to a Tendo account that already uses a different sign-in from this provider, so Tendo did not connect or create anything. If that is your account, sign in with your Tendo password. If you don't have a Tendo account yet, ask your household administrator for an invite link. |
-| This sign-in is already connected to a Tendo account. Sign in with your password instead. | While you were finishing, this sign-in was connected elsewhere, for example in another tab. Start again. |
-| This sign-in attempt has expired. Sign in again to continue. | **Finish signing in** timed out, was completed in another tab, or had too many wrong passwords. Select **Sign in with …** again. |
-| You're signed in, but your email address wasn't saved to this account. | Another account already uses that address. The sign-in is connected and keeps working; only the address was not saved. |
-| That invitation is no longer valid. | You are signed in, but the invite had expired, was revoked, or was already used. Ask an administrator for a new link. |
-| Sign-in was cancelled. | Try again, or use your password. |
-| That sign-in attempt expired or was already used. / That sign-in attempt is no longer valid. | Start again: select **Sign in with …** on the sign-in screen. |
-| You signed in or out in another tab while this was in progress. | Start again in one tab. |
-| … can't be reached right now. | The identity provider is unavailable. Use your password. |
-| This request is no longer valid. Restart the connection from the app. | The connection request expired after 5 minutes, was already answered, or was opened in another browser. Start connecting again in the AI app. |
-| Can’t connect this app | The app's request could not be used: it is not registered with Tendo, its return address does not match, it sent something Tendo cannot use, or there were too many attempts. Follow the sentence under the heading, then start again in the app. |
-| Other sign-in options couldn't be loaded. | Tendo couldn't check for the **Sign in with …** button. Choose **Try again**, or use your password. |
+These are the English messages. The Czech interface shows the same message in Czech.
+
+- **This email address is already associated with a Tendo account using a different sign-in method. If it’s your account, sign in with your Tendo password. Otherwise, ask your household administrator for an invitation link.** Sign in with your password, or ask for an invitation.
+- **This sign-in is already connected to a Tendo account. Sign in with your password instead.** It was connected elsewhere while you were finishing, for example in another tab.
+- **This sign-in attempt has expired or was already used. Please start again.** Select **Sign in with …** again.
+- **You signed in or out in another tab while this was in progress. Please start again.** Start the sign-in again.
+- **Can’t connect this app.** Follow the advice under the heading, then start again in the app.
+- **This request is no longer valid. Restart the connection from the app.** Start the connection again from the app.
+- **Sign-in was canceled. You can try again or use your password.**
+- **Other sign-in options couldn’t be loaded. Password sign-in is still available.** Use your password.
+- **{provider} can’t be reached right now. You can still use your password.** The identity provider is unavailable.
+- **You’re signed in, but your email address wasn’t saved to this account.** Your sign-in still works.
