@@ -74,9 +74,9 @@ Tendo shows Home for another household you belong to, with the message **You lef
 - Anyone with the link can join as a member. Do not post it anywhere shared.
 - Each link works once, expires after 7 days, and always makes the person a member, never an administrator.
 
-Under **Invitations** (Pozvánky), each invitation is listed as **Pending** (Čeká na přijetí), **Accepted** (Přijata) or **Revoked** (Zrušena). Expired invitations are never listed. Create a new link if needed.
+Under **Invitations** (Pozvánky), each invitation is listed as **Pending** (Čeká na přijetí), **Accepted** (Přijata) or **Revoked** (Zrušena). Expired invitations are never listed. Create a new link if needed. Only administrators can create, see or revoke invitations.
 
-To revoke an invitation that should no longer be used, select **Revoke** (Zrušit) and then **Yes** (Ano). Revoking an accepted invitation does not remove the member.
+To revoke an invitation that should no longer be used, select **Revoke** (Zrušit) and then **Yes** (Ano). An accepted invitation cannot be revoked. To take away someone's access, [remove them from the household](#remove-someone-or-leave-the-household).
 
 If the link cannot be shown, for example because the connection dropped:
 

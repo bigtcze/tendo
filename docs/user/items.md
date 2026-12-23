@@ -10,9 +10,10 @@ Everyone in the household can do everything in this guide.
 2. Type what needs doing under **What needs doing?** (Co je potřeba udělat?).
 3. Choose the person or thing it is for under **For** (Osoba nebo věc).
 4. Under **When does this need attention?** (Od kdy je potřeba položku řešit?), pick a date, or leave it empty. An empty date means the item needs attention now.
-5. Optional: select **Add notes (optional)** (Přidat poznámky (volitelné)) and write notes.
+5. Optional: turn on **Repeat** (Opakovat). See [Set a repeat](#set-a-repeat).
 6. Optional: choose a member under **Assigned to** (Přiřazeno). Leave it as **Unassigned** (Nepřiřazeno) otherwise.
-7. Select **Add item** (Přidat položku) to save.
+7. Optional: select **Add notes (optional)** (Přidat poznámky (volitelné)) and write notes.
+8. Select **Add item** (Přidat položku) to save.
 
 - **Assigned to** appears only when the household has more than one member, or when the item is already assigned. Any member can be chosen. You can change it later with **Edit** (Upravit).
 - An item with a date waits under **Coming up** (Naplánováno) until then.
@@ -29,7 +30,7 @@ Home lists your active items in these groups, in this order:
 
 Each heading shows how many items the group holds.
 
-Each group shows its first items. Select **Show more** (Zobrazit další) to load the rest. When a group has loaded 100 items and more exist, **View all … items** (Zobrazit všechny položky) appears too. It opens the full list in **All items** (Všechny položky).
+Each group shows its first items. Select **Show more** (Zobrazit další) to load more. Once a group has loaded 100 items and more exist, **View all … items** (Zobrazit všechny položky) replaces it and opens the full list in **All items** (Všechny položky).
 
 ## Mark an item done
 
@@ -69,7 +70,7 @@ Open the item, select **More actions** (Další akce), then **Edit** (Upravit). 
 
 ## Archive and restore
 
-To keep an item out of the way without deleting it, open **More actions** (Další akce) and select **Archive** (Archivovat). The item shows the notice **This item was archived.** (Položka byla archivována.) with an **Undo** (Vrátit zpět) button.
+To keep an item out of the way without deleting it, open the item and select **Archive** (Archivovat). For an unfinished item, it is under **More actions** (Další akce). The item shows the notice **This item was archived.** (Položka byla archivována.) with an **Undo** (Vrátit zpět) button.
 
 An archived item keeps its details and history. To bring it back, select **Restore** (Obnovit) on the item.
 

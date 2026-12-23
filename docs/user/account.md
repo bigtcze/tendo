@@ -67,10 +67,10 @@ If the app asks for more than your account allows, the page lists the extra perm
 
 **Account settings** shows an **AI apps** (AI aplikace) section when at least one permission is allowed for your account, or when your own settings are not the default (on, with **Read** and **Change**).
 
-- **Allow my AI apps to access Tendo** (Povolit mým AI aplikacím přístup k Tendu) pauses all your apps when turned off. Connected apps are not removed and work again when you turn it back on.
+- **Allow my AI apps to access Tendo** (Povolit mým AI aplikacím přístup k Tendu) pauses all your apps when turned off: no app can be connected, and connected apps stop working. They stay listed and work again when you turn it back on.
 - **Allowed permissions** (Povolená oprávnění) has **Read** (Čtení) and **Change** (Změny). Choose at least one.
 - You can allow less than your administrator, never more. Each app stays limited to the permissions you approved when connecting it, even if you later allow more.
-- Only you can change these preferences, under **User preferences** (Nastavení uživatele).
+- Only you can change these settings.
 
 Select **Save** (Uložit). Nothing changes before that. If your settings changed elsewhere, for example in another tab, Tendo shows the current settings and asks you to make your change again.
 
@@ -124,7 +124,7 @@ Some installations offer a shared sign-in service, such as Pocket ID. When it is
 1. Select **Sign in with …** and approve the request at the identity provider.
 2. If the sign-in is already connected to your account, you go straight in. Tendo also goes straight in when the provider confirms an address that Tendo already trusts for exactly one account.
 3. Otherwise Tendo shows **Finish signing in** (Dokončete přihlášení) with two choices:
-   - **Use my existing account** (Použít stávající účet): enter your Tendo username and password, then select **Connect and sign in** (Propojit a přihlásit se). Tendo connects the sign-in to that account and saves the verified address, so you are recognized next time.
+   - **Use my existing account** (Použít stávající účet): enter your Tendo username and password, then select **Connect and sign in** (Propojit a přihlásit se). Tendo connects the sign-in to that account, so you are recognized next time. If the account has no email address yet, Tendo also saves the one your provider verified, unless another account uses it.
    - **Create a new Tendo account** (Vytvořit účet): Tendo creates an account with a generated username and no password. You can then sign in only with **Sign in with …**.
 
 **Finish signing in** lasts 10 minutes in the browser where you started. It also ends after 5 wrong passwords. To leave without choosing, select **Cancel and sign in another way** (Zrušit a přihlásit se jinak).
@@ -156,7 +156,7 @@ These are the English messages. The Czech interface shows the same message in Cz
 - **This sign-in is already connected to a Tendo account. Sign in with your password instead.** It was connected elsewhere while you were finishing, for example in another tab.
 - **This sign-in attempt has expired or was already used. Please start again.** Select **Sign in with …** again.
 - **You signed in or out in another tab while this was in progress. Please start again.** Start the sign-in again.
-- **Can’t connect this app.** The connection could not be completed.
+- **Can’t connect this app.** Follow the advice under the heading, then start again in the app.
 - **This request is no longer valid. Restart the connection from the app.** Start the connection again from the app.
 - **Sign-in was canceled. You can try again or use your password.**
 - **Other sign-in options couldn’t be loaded. Password sign-in is still available.** Use your password.

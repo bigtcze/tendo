@@ -46,6 +46,7 @@ An entry linked to a household member cannot be archived while that member is in
 If you already had a separate entry for a member, you can connect it to the member. This option appears only for entries of type **Person** (Osoba) that are not already a member's entry.
 
 1. Open the older entry with **Edit** (Upravit) and select **This is a household member…** (Propojit s členem domácnosti).
-2. Choose the member, read what will happen, then select **Connect** (Propojit).
+2. Choose the member and read what will happen.
+3. Select **Connect** (Propojit). To leave the entries as they are, select **Keep separate** (Ponechat samostatně) instead.
 
-Nothing is merged or deleted. The older entry becomes the member's entry and keeps its items. The member's previous entry stays as a separate person with its own items. To keep them apart, select **Keep separate** (Ponechat samostatně).
+Nothing is merged or deleted. The older entry becomes the member's entry and keeps its items. The member's previous entry stays as a separate person with its own items.
