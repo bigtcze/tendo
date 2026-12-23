@@ -1,6 +1,6 @@
 # ADR 0027: Daily household email digests
 
-Status: accepted
+Status: accepted. Not in any release as of 2026-12-23.
 
 Builds on the optional SMTP transport and the shared email template (`internal/platform/email`), and on each account's own notification preferences and verified destination (`internal/identity`).
 

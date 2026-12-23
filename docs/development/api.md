@@ -121,7 +121,7 @@ Collections return `{"items": [...], "nextCursor": string | null}`. `nextCursor`
 
 Limits answer `429 rate_limited` with `Retry-After`. The per-client and per-account buckets are separate, and a forbidden or unauthenticated request does not use the account bucket.
 
-- Password-reset issuance: 10 requests per client address per minute. Separately, 5 links issued per target account per hour. The per-account bucket counts issuance only, so cancelling a link is never throttled.
+- Password-reset issuance and cancellation share a limit of 10 requests per client address per minute. Separately, at most 5 links can be issued per target account per hour. That per-account limit does not apply to cancellation.
 - Password-reset redemption: 5 attempts per client address per minute.
 - Self-service password change: 10 attempts per client address per minute, spent before authentication. Then 5 per account per minute and 20 per account per hour.
 
