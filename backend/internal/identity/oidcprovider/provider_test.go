@@ -316,8 +316,10 @@ func TestTokenEndpointErrorsAreTyped(t *testing.T) {
 
 func authorize(t *testing.T, p *Provider, fake *testoidc.Provider, purpose identity.OIDCPurpose) (string, string) {
 	t.Helper()
+	// The fake provider only issues codes to a registered callback, so register the one this flow uses.
+	fake.RedirectURI = fake.Issuer() + "/callback"
 	verifier := "verifier-value"
-	a := identity.OIDCAuthorizationParams{Issuer: fake.Issuer(), ClientID: fake.ClientID, RedirectURL: fake.Issuer() + "/callback", State: "state-value", Nonce: "nonce-value", PKCEVerifier: verifier, Purpose: purpose}
+	a := identity.OIDCAuthorizationParams{Issuer: fake.Issuer(), ClientID: fake.ClientID, RedirectURL: fake.RedirectURI, State: "state-value", Nonce: "nonce-value", PKCEVerifier: verifier, Purpose: purpose}
 	auth, err := p.AuthorizationURL(context.Background(), a)
 	if err != nil {
 		t.Fatal(err)
