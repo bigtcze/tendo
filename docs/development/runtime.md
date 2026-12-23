@@ -1,21 +1,13 @@
 # Development runtime
 
-This page covers the Compose stack from a contributor's point of view. To install Tendo for a household, follow the [installation guide](../admin/install.md). The stack runs:
+This page covers the Compose stack from a contributor's point of view. To install Tendo for a household, follow the [installation guide](../admin/install.md).
 
-- PostgreSQL and health endpoints
-- first-owner setup, protected by an operator-generated setup code, used by the browser onboarding screen
-- local login sessions (`POST`/`GET`/`DELETE /api/v1/session`)
-- optional OIDC account linking and sign-in: API plus the sign-in button and **Your account** screen
-- a session-authenticated household read (`GET /api/v1/households/{householdId}`, members only; malformed, nonexistent, and non-member IDs all return the same 404)
-- an embedded web UI served by the app: first-run onboarding, a sign-in page, and an empty home screen (see [frontend development](frontend.md))
-
-This runtime includes the household item and invitation flows described in the user guides. PostgreSQL is private to the Compose network and the app port binds to host loopback by default (`TENDO_HOST_IP`).
+The app is one Go binary that serves the JSON API under `/api/v1` and the embedded web UI. It runs with a PostgreSQL database that is private to the Compose network. The app port binds to host loopback by default (`TENDO_HOST_IP`). For the endpoints, see [the API contract](../../api/openapi.yaml). For the screens, see [frontend development](frontend.md).
 
 ## Prerequisites
 
 - Docker Engine with the Compose plugin
-- Go 1.27.5, Node.js 26.13.0 (22.22.2+ also supported) with npm, Make, Python 3, curl, and OpenSSL for Compose checks
-- For the complete native pre-PR suite, also see [development testing](testing.md) for native PostgreSQL 19, sqlc, and Playwright prerequisites
+- Make, Python 3, curl and OpenSSL for the Compose checks. The Go and Node.js versions come from `mise.toml`; see [development testing](testing.md#install-the-pinned-toolchain).
 - An unused local TCP port (default `8080`)
 
 ## Start and verify
@@ -57,10 +49,12 @@ For settings and their constraints, see [runtime configuration](../admin/configu
 
 ## Contract and checks
 
-The setup, session, household read, OIDC, and health contract is `api/openapi.yaml` (OpenAPI 3.1). From `api/`, install pinned dependencies with `npm ci`, then run `npm run check`; this validates OpenAPI, contract examples and checker regressions, and drift for the generated Go models and TypeScript definition. The same source schemas generate Go models once in the leaf `platform/httpx/apimodel` package; the frontend API client is typed from the generated `api/generated/api.d.ts`. oapi-codegen v2.8.0 supports OpenAPI 3.1 nullability natively and its 3.1 support is still initial, so keep schemas simple, do not add pointer `x-go-type` hints to nullable response properties, and validate output coverage against the source contract.
+The setup, session, household read, OIDC and health contract is `api/openapi.yaml` (OpenAPI 3.1). From `api/`, run `npm run check` after `npm ci`. It validates the contract and checks the generated code (see [testing](testing.md#complete-pre-pr-gate)). Go models are generated once into the leaf `platform/httpx/apimodel` package, and the frontend client is typed from `api/generated/api.d.ts`. The generator version is pinned in `api/Makefile`.
 
-From the repository root, run `bash scripts/setup-smoke.sh` to build and exercise an isolated Compose project with generated credentials and a temporary host port. `bash scripts/compose-startup-smoke.sh` focuses on database startup: fresh bootstrap, role flags and memberships, no-op restart, concurrent starts, and refusal plus recovery for wrong administrator credentials, dirty or newer schema, an elevated role and an admin `DATABASE_URL`. It also refuses an incomplete, unreadable or missing TLS key pair without printing values. For reverse-proxy boundary verification, run `bash scripts/proxy-smoke.sh`; it executes Caddy, Nginx, and Traefik against the shared checked-in configs using a temporary local CA, real PostgreSQL, and no published database port. Set `PROXY=caddy`, `PROXY=nginx`, or `PROXY=traefik` to run only one configuration while debugging. It checks mismatched TLS SNI/Host handling, malformed forwarded-chain rejection, schema-valid live and unavailable health responses, media types, request IDs, cache headers, readiness failure/recovery when PostgreSQL stops, and query-secret absence from all three proxy logs during normal requests and upstream transport failures. Each proxy also runs an upstream-TLS phase with the `*.upstream-tls*` configs and `deploy/compose.tls.yaml`, verifying the app certificate against a generated CA under the name `app`. It checks a verified proxy login and origin rejection, plain HTTP refusal on the app port, a direct HTTPS client on the app port with the canonical origin and forged forwarded headers getting 421, and that an untrusted app certificate is refused by the proxy while the app stays healthy. The setup smoke's final runtime phase verifies the health contract, readiness failure/recovery when PostgreSQL stops, container UID/read-only root, no published PostgreSQL port, and clean bounded SIGTERM shutdown. Compose readiness waits have explicit deadlines, and required CI bounds the overall job. Cleanup removes only the uniquely named project, its volume, and a private temporary directory.
+The generator's OpenAPI 3.1 support is still initial. Keep schemas simple. Do not add pointer `x-go-type` hints to nullable response properties, and check the generated output against the source contract.
 
-Run `gofmt -l .`, `golangci-lint run ./...` (go vet, static analysis and structure checks; see [testing.md](testing.md#maintainability-checks)) and `go build ./...` from `backend/`. The unit-only race suite is `go test -race $(go list ./... | grep -v -e '/internal/identity/postgres$' -e '/internal/household/postgres$' -e '/internal/subject/postgres$' -e '/internal/item/postgres$' -e '/internal/reminder/postgres$')`; the PostgreSQL-dependent integration suite is `bash scripts/setup-integration.sh` from the repository root, which requires a dedicated PostgreSQL 19 service URL and runs identity, household, subject, item, reminder, and database packages with `-race -p 1 -count=1`. The first-owner, session, household read, persistence, and response fixtures are exercised against a disposable Compose stack by `bash scripts/setup-smoke.sh`. `bash scripts/quickstart-smoke.sh` additionally executes the documented installation commands extracted verbatim from the install guide in an empty directory, using the release assets staged from the checkout and an app image built from it. `bash scripts/oidc-smoke.sh` exercises configured OIDC against a test-only provider and real PostgreSQL, including link/login, replay, denial, and unknown-identity admission invariants. This provider proves protocol behavior only; it is not a live Pocket ID compatibility test. `bash scripts/mcp-smoke.sh` enables MCP on a loopback origin and drives every MCP protocol and OAuth operation with a scripted public client (`scripts/mcp_smoke_driver.py`), including the kill switch off and on again; it is not a test with a real AI client.
+Run the Go checks from `backend/`: `gofmt -l .`, `golangci-lint run ./...` (see [maintainability checks](testing.md#maintainability-checks)) and `go build ./...`. The PostgreSQL integration suite needs the dedicated service described in [testing](testing.md#set-up-the-dedicated-postgresql-test-service).
+
+The Compose smokes, what each one proves and what it does not prove are listed in the [CI job map](testing.md#ci-job-map). Run one from the repository root with `bash scripts/<name>.sh`.
 
 Frontend checks (`npm run check` in `frontend/`) and the browser end-to-end smoke (`bash scripts/e2e-smoke.sh`) are described in [frontend development](frontend.md).
