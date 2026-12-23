@@ -4,7 +4,7 @@ This page states the rules that apply across `/api/v1`. The contract is [`api/op
 
 ## Basics
 
-- Base path `/api/v1`. JSON field and query parameter names are `camelCase`. Timestamps are RFC 3339 UTC. Enum and const values are lowercase `snake_case`.
+- Base path `/api/v1`. JSON field and query parameter names are `camelCase`. Timestamps are RFC 3339 UTC. Enum and const values are lowercase `snake_case`, except field and parameter names and values fixed by a protocol.
 - Authentication uses the session cookie. Household resources live under `/api/v1/households/{householdId}/...`.
 - Every response carries `X-Request-ID`. JSON and problem responses carry `Cache-Control: no-store`. The contract declares this on each response.
 - Instance-administrator routes under `/api/v1/admin/` use the same session, but require the instance-administrator grant. MCP tokens are never accepted there.
@@ -44,9 +44,9 @@ Consequences that clients may depend on:
 
 ## Errors
 
-Errors use `application/problem+json` with `type`, `title`, `status` and a stable `code`. Clients must branch on `code` and on `field` or `parameter`. They must not parse `detail`.
+Errors use `application/problem+json` with `type`, `title` and `status`. Errors from a route's own checks also carry a stable `code`. Origin, authority and forwarded-metadata failures, unknown paths, unsupported methods and the `404` of a disabled MCP route carry no `code`. Clients must branch on `code` and on `field` or `parameter` when they are present, and on `status` otherwise. They must not parse `detail`.
 
-These codes are shared across routes. Each operation lists the codes it can return.
+These codes are shared across routes. The contract documents the responses of each operation.
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -82,7 +82,7 @@ Validation of subject names is 1 to 100 characters after trimming. It rejects co
 
 - Single-resource `GET` responses and the create and update responses for items and subjects return a strong `ETag` such as `"3"`. The value is the stored version, and the version is not in the body. The account read's `ETag` is the membership version. It covers role changes only and not the `passwordReset` field in the same response, so a client must not use it to decide whether a reset link is still outstanding. The contract states which operations carry an `ETag`.
 - Writes to a versioned resource require exactly one strong `If-Match`. That covers `PATCH`, `PUT` and `DELETE` on such resources, and the completion `POST`. Five writes take no `If-Match`, although the `GET` on the same path returns an `ETag`: first-run setup, `PATCH` and `DELETE` on `/api/v1/session`, the `PUT` that reassigns a member's person, and the instance-administrator `PUT` that assigns an account to a household. The person `PUT` carries both subject versions in its body, and a stale one returns `412`. A missing header returns `428`. A malformed, weak, wildcard (`*`), list or stale value returns `412`. The accepted form matches `^"[1-9][0-9]*"$`.
-- List responses carry no per-item `ETag` and no resource version. A caller cannot use a list as a concurrency token.
+- List responses carry no per-item `ETag` and no resource version. A caller cannot use a list as a concurrency token. The household list includes `viewerMembershipVersion`, the caller's own membership version, which a member sends as `If-Match` when leaving.
 - An item, subject or household-name update increments the version even when the submitted values equal the stored ones. An unchanged account role or MCP policy or setting is a no-op: the version stays and no audit row is written.
 - Completion `POST` returns a receipt without an `ETag`. Fetch the item for its current `ETag`.
 - Session `ETag` identifies the session record, not the response body. A default-household change on another device does not change it, so clients must not use it to decide whether to resend a default-household selection.
@@ -171,7 +171,7 @@ These rules hold across the invitation, account and reset routes. The routes, th
 
 - `GET /api/v1/auth/oidc` reports whether the provider is enabled. `GET /api/v1/auth/oidc/identity` is deprecated.
 - Starting a flow sets a short-lived, `HttpOnly` flow cookie. The callback consumes the flow once.
-- The callback always answers `303` with an empty body. It redirects to a fixed application route. Failures expose only stable `oidcError` codes in the redirect fragment.
+- Once a request passes the origin and authority checks, the callback answers `303` with an empty body. A request that fails them gets `400`, `403` or `421` as a problem response. The callback redirects to a fixed application route. Failures expose only stable `oidcError` codes in the redirect fragment.
 - First-login routing (signed in, identity conflict, or a continuation at `/login#oidc=continue`) follows [ADR 0012](../adr/0012-oidc-jit-and-verified-email.md). A continuation uses an `HttpOnly` pending cookie.
 - Continuation routes that write require the canonical `Origin`. They share one limit of 10 requests per client address per minute, separate from the password sign-in limit. A caller who already has a valid session gets `409 already_signed_in`, except when cancelling the continuation. Discarding a just-created account requires a session.
 - The manual account-linking start (`purpose: link`) is deprecated. Its callback still returns to `/account#oidc=connected`, so existing clients keep working.
