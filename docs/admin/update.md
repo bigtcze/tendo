@@ -269,7 +269,7 @@ Whether you lose data depends on the database schema. An older app refuses to st
    grep '^TENDO_VERSION=' .env
    ```
 
-   If `after-…` exists from an earlier attempt, nothing is copied. Rename it and run the step again.
+   If `after-…` already exists, nothing is copied. If `TENDO_VERSION` already shows the earlier release, this step is done; continue with step 2. Otherwise rename the directory and run the step again. Delete `after-…` when you no longer need it, because it contains your passwords.
 
    `TENDO_VERSION` must be the exact release you ran before, as you wrote it down. If it is `latest`, `vX` or missing, set the exact release now. If you changed settings or [rotated the database passwords](configuration.md#rotate-database-passwords) after the update, copy those values from `after-…/.env`; PostgreSQL keeps the new passwords.
 

@@ -140,7 +140,7 @@ To restore on the same machine, first run `docker compose down` in the old direc
    curl --fail --show-error http://localhost:8080/health/ready
    ```
 
-   It prints `{"status":"ok"}`. If you changed `TENDO_HOST_PORT`, use it instead of `8080`.
+   It prints `{"status":"ok"}`. If you changed `TENDO_HOST_PORT`, use it instead of `8080`; with [HTTPS on the app port](configuration.md#serve-https-between-the-proxy-and-tendo-optional), check through your proxy instead.
 
 8. Sign in with your usual login, check your households, people and things, items and history, and then work through [what a restore undoes](#what-a-restore-undoes).
 
