@@ -70,7 +70,7 @@ Open `http://localhost:8080` (or your `TENDO_PUBLIC_URL`) and enter:
 
 1. the setup code;
 2. a name for your household;
-3. a username (at least 3 characters) and a password (at least 15 characters);
+3. a username (lowercase letters, numbers, `.`, `_`, `-`; at least 3 characters) and a password (at least 15 characters);
 4. your time zone.
 
 Select **Create household**. Tendo creates your account and household and signs you in. If the sign-in screen appears instead, sign in with the account you just created. Then switch setup off:
@@ -86,7 +86,7 @@ By default Tendo serves plain HTTP and is reachable only from this machine. To u
 
 ## Update and back up
 
-- [Update Tendo](docs/admin/update.md): back up first, then choose the version and pull the new image.
+- [Update Tendo](docs/admin/update.md): choose a version, back up, and switch the app and `compose.yaml` together.
 - [Back up and restore](docs/admin/backup-restore.md)
 
 ## Documentation

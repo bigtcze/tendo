@@ -1,73 +1,199 @@
-# Reverse proxy boundary
+# Put Tendo behind a reverse proxy
 
-By default Tendo serves plain HTTP. A reverse proxy terminates TLS and forwards one sanitized hop to the app. These examples use the canonical root origin `https://tendo.test`; replace that hostname consistently with the public host. Tendo supports a domain/subdomain at `/`, not a path prefix. PostgreSQL must stay on a private network and must not publish a host port. The maintained examples run the proxy on the app's Docker network (`app:8080`), which needs no published port; keep `TENDO_HOST_IP=127.0.0.1` so other devices cannot bypass the proxy (see [configuration](configuration.md#make-the-app-port-reachable-from-other-devices)).
+A reverse proxy gives Tendo an HTTPS address, so that phones and other computers can use it safely. This guide adds Caddy, Nginx or Traefik as a third container next to Tendo.
 
-Set `TENDO_PUBLIC_URL` to the exact external origin, including a non-default port when used, with no path other than `/`, query, or fragment. OIDC uses this canonical value to construct its registered callback `<TENDO_PUBLIC_URL>/api/v1/auth/oidc/callback`; never derive the callback from request Host or forwarded headers. The app rejects incorrect scheme/authority with 421 and mismatched `Origin` or unsafe requests without canonical `Origin` with 403. Health endpoints are exempt for HTTP and IP-based probes. A non-health request with the correct public origin proceeds to normal routing (currently an unknown path returns 404).
+Run every command from the directory that holds Tendo's `compose.yaml` and `.env`.
 
-The example configurations are in the repository under [`deploy/reverse-proxy/`](../../deploy/reverse-proxy). Download the ones you need from the release you run, for example for 1.0.0:
+## Before you start
 
-```text
-https://raw.githubusercontent.com/bigtcze/tendo/v1.0.0/deploy/reverse-proxy/Caddyfile
-https://raw.githubusercontent.com/bigtcze/tendo/v1.0.0/deploy/reverse-proxy/nginx.conf
-https://raw.githubusercontent.com/bigtcze/tendo/v1.0.0/deploy/reverse-proxy/traefik.yml
-https://raw.githubusercontent.com/bigtcze/tendo/v1.0.0/deploy/reverse-proxy/traefik-dynamic.yml
-```
+You need:
+
+- a running Tendo, [installed](install.md) with Docker Compose;
+- a host name of its own, such as `tendo.example.com`, that points to this machine. Tendo works at the root of a domain or subdomain, not under a path such as `example.com/tendo`;
+- a certificate for that name and its private key, as PEM files. The examples do not request certificates for you;
+- port 443 free on this machine.
+
+Keep `TENDO_HOST_IP=127.0.0.1`, so that nobody can reach the app without the proxy.
+
+**Run the proxy as a container on Tendo's Docker network, as shown here.** A proxy installed directly on the host reaches Tendo through Docker's gateway address. That address must not be trusted, because other connections share it, so Tendo answers such a proxy with 421.
+
+## Set up the proxy
+
+1. Set your host name and download the example of the release you run:
+
+   ```sh
+   host=tendo.example.com
+   version=$(grep '^TENDO_VERSION=' .env | cut -d= -f2- | cut -d@ -f1)
+   examples="https://raw.githubusercontent.com/bigtcze/tendo/$version/deploy/reverse-proxy"
+   ```
+
+   `TENDO_VERSION` must be an exact release such as `v5.4.0`. If it is `latest` or `v5`, [set the exact release](update.md#choose-a-version) first. Then run the line for your proxy:
+
+   ```sh
+   curl -fsSLO "$examples/Caddyfile"
+   ```
+
+   ```sh
+   curl -fsSLO "$examples/nginx.conf"
+   ```
+
+   ```sh
+   curl -fsSLO "$examples/traefik.yml" && curl -fsSLO "$examples/traefik-dynamic.yml"
+   ```
+
+2. Replace the example host name `tendo.test` with yours, again only for your proxy:
+
+   ```sh
+   sed -i "s/tendo\.test/$host/g" Caddyfile
+   ```
+
+   ```sh
+   sed -i "s/tendo\.test/$host/g" nginx.conf
+   ```
+
+   ```sh
+   sed -i "s/tendo\.test/$host/g" traefik-dynamic.yml
+   ```
+
+3. Put the certificate, with its full chain, and the key into a `certs` directory, under the names the configuration now expects. Replace the two `/path/to` paths:
+
+   ```sh
+   mkdir -m 700 certs
+   cp /path/to/fullchain.pem "certs/$host.crt"
+   cp /path/to/privkey.pem "certs/$host.key"
+   ```
+
+4. Create `compose.override.yaml`. It adds the proxy and a separate network on which both containers have fixed addresses:
+
+   ```yaml
+   services:
+     app:
+       networks:
+         default:
+         proxy:
+           ipv4_address: 172.29.10.20
+     proxy:
+       image: caddy:2.11.9-alpine
+       restart: unless-stopped
+       depends_on:
+         app:
+           condition: service_healthy
+       ports:
+         - "443:443"
+       volumes:
+         - ./certs:/certs:ro
+         - ./Caddyfile:/etc/caddy/Caddyfile:ro
+       networks:
+         proxy:
+           ipv4_address: 172.29.10.10
+   networks:
+     proxy:
+       ipam:
+         config:
+           - subnet: 172.29.10.0/24
+   ```
+
+   For Nginx or Traefik, replace the image and the configuration line under `volumes`:
+
+   | Proxy | `image` | Configuration under `volumes` |
+   | --- | --- | --- |
+   | Caddy | `caddy:2.11.9-alpine` | `./Caddyfile:/etc/caddy/Caddyfile:ro` |
+   | Nginx | `nginx:1.30.9-alpine` | `./nginx.conf:/etc/nginx/nginx.conf:ro` |
+   | Traefik | `traefik:v3.8.2` | `./traefik.yml:/etc/traefik/traefik.yml:ro` and `./traefik-dynamic.yml:/etc/traefik/dynamic.yml:ro` |
+
+   These are the versions the examples are tested with. If `172.29.10.0/24` is already used on your network, choose another private range and change all three addresses and the next step. If `.env` sets `COMPOSE_FILE`, add `:compose.override.yaml` to that line.
+
+5. Tell Tendo its public address and the address of the proxy, in `.env`:
+
+   ```text
+   TENDO_PUBLIC_URL=https://tendo.example.com
+   TENDO_TRUSTED_PROXY_CIDRS=172.29.10.10/32
+   ```
+
+6. Start everything:
+
+   ```sh
+   docker compose up -d --wait
+   ```
+
+If you use OIDC, the callback address changes together with `TENDO_PUBLIC_URL`; [register the new one](oidc.md#set-up-any-provider) at the provider.
+
+## Check it
+
+1. Run this on another device or on this machine. It must print `401`, because you are not signed in:
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code}\n' https://tendo.example.com/api/v1/session
+   ```
+
+   - `421`: `TENDO_PUBLIC_URL` or `TENDO_TRUSTED_PROXY_CIDRS` does not match; see [troubleshooting](troubleshooting.md#the-page-does-not-open). Do not use `/health/ready` for this check: it answers 200 even when these settings are wrong.
+   - `502` or `504`: the proxy cannot reach the app. Check `docker compose ps`.
+   - A certificate error: the certificate does not fit the host name, or its chain is incomplete.
+
+2. Open the address in a browser and sign in.
+3. Check from another device that `http://<address of this machine>:8080` does **not** open.
+
+To use a renewed certificate, replace the files in `certs` and run `docker compose restart proxy`.
 
 ## Trust boundary
 
-`TENDO_TRUSTED_PROXY_CIDRS` is an optional comma-separated list of CIDRs for the immediate TCP peer, not a list of client networks. Empty means no forwarded headers are trusted. Determine the proxy container's actual address on the app's Docker network and use its exact `/32` (IPv4) or `/128` (IPv6), or a deliberately small dedicated subnet containing only that controlled proxy. Do not assume Docker's bridge subnet or trust broad private ranges; inspect the network and reserve/address it so no other workload can join. Keep the proxy and app on a dedicated network, and prevent untrusted containers from reaching the app network.
+Tendo accepts the public address and the client address only from a proxy listed in `TENDO_TRUSTED_PROXY_CIDRS`. Anyone who can connect from a listed address can forge both, so:
 
-All examples match only the configured `tendo.test` DNS hostname. Nginx returns status 421 when the request authority does not match; its default response body is not an app problem document. Traefik returns a router-level 404 for a mismatched host, not the app's RFC 9457 404. Caddy enables the documented global `servers { strict_sni_host }` option, which rejects a TLS SNI/HTTP Host mismatch with 421 before proxying. Caddy's unmatched-host handling can produce an empty 421 response; the smoke test pins TLS SNI to `tendo.test`, sends `Host: attacker.test` to `/not-a-route`, and requires exactly 421 while rejecting the app's JSON 404 (an empty body is valid).
+- List only the proxy's own address, as `/32` (IPv4) or `/128` (IPv6). Never list your home network, a client network, a whole Docker default range, or Docker's gateway address.
+- Keep other containers off the `proxy` network. The proxy is not on the network with PostgreSQL and must not be.
+- Never publish a PostgreSQL port.
+- Do not put a second proxy between this one and Tendo.
 
-The maintained examples and smoke test cover standard external HTTPS port 443 only; they are not configured for a non-default external port. Proxy host matchers select the DNS hostname and do not include ports. To use another external port, explicitly change the proxy's public listener/port mapping and its forwarded authority so it preserves `hostname:port`, then set `TENDO_PUBLIC_URL=https://hostname:port` to that same exact origin. Ensure the host port is published and reachable by clients; the internal TLS listener can remain on 443. Verify the changed configuration end-to-end before deployment; no alternate-port infrastructure or behavior is implied by these examples.
+If you write your own configuration, the proxy must:
 
-The proxy must remove every client-supplied `Forwarded` header and overwrite `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-For` with exactly one known value each. Do not append to client-provided chains or put a second proxy between this sanitizing hop and Tendo. Tendo prefers valid `Forwarded` when present, otherwise requires exactly one proto and host X-Forwarded value; an optional single X-Forwarded-For is accepted. Conflicting formats, duplicates, and chains are rejected. The examples deliberately use X-Forwarded headers only.
+- remove the client's `Forwarded` header;
+- **replace**, not extend, `X-Forwarded-Proto` with `https` and `X-Forwarded-Host` with your public host name, including the port if it is not 443;
+- replace `X-Forwarded-For` with the client's address, or remove it;
+- pass `Origin`, `Authorization` and `Set-Cookie` through unchanged;
+- forward every path, including `/api/`, `/mcp`, `/oauth/` and `/.well-known/`.
 
-## Caddy
+Tendo rejects requests with duplicate, chained or conflicting forwarded headers.
 
-Use `deploy/reverse-proxy/Caddyfile`. Mount a certificate/key at `/certs/tendo.test.crt` and `/certs/tendo.test.key`, and attach Caddy to the dedicated app network. The example explicitly removes `Forwarded` and sets the three X-Forwarded values; configure the app's trust CIDR from Caddy's actual network address. Its global default logger excludes `http.log.error`, whose upstream request objects may include query strings; other startup/runtime diagnostics remain enabled. Access logging is not enabled.
+## About the examples
 
-## Nginx
-
-Use `deploy/reverse-proxy/nginx.conf` as a full `nginx.conf`; it includes the required top-level `events {}` and `http {}` contexts, including the TLS default server block. Mount the certificate/key at the configured paths and attach Nginx to the dedicated app network. Its `proxy_set_header` directives replace incoming forwarded values. Both access and error logging are directed away (`access_log off;`, `error_log /dev/null;`) because the default error sink can also record request URIs, including query strings, on upstream transport failure. This intentionally trades Nginx diagnostics for query-string privacy; inspect app/container health and temporarily enable carefully sanitized Nginx diagnostics only when needed.
-
-## Traefik
-
-Use `deploy/reverse-proxy/traefik.yml` and `deploy/reverse-proxy/traefik-dynamic.yml` with the file provider. Mount the certificate and configure the Traefik TLS certificate in your deployment; the dynamic example defines the HTTPS router and service. Attach Traefik to the dedicated app network and set its actual peer CIDR in the app configuration. `customRequestHeaders` clears `Forwarded` and replaces the forwarded proto/host values. This example deliberately omits optional client-IP forwarding; Tendo does not need it for the documented origin checks.
+- **Logs.** None of the examples writes access logs, because addresses can contain private query strings. The Nginx example also switches off its error log. To find a problem in Nginx, change `error_log /dev/null;` to `error_log stderr;` for a short time.
+- **Unknown host names.** Caddy and Nginx answer 421, Traefik answers 404.
+- **Another port than 443.** The examples are not made or tested for it. You would have to change the published port, the forwarded host including the port, and `TENDO_PUBLIC_URL`.
+- **A proxy on another machine.** Not covered by the examples. Tendo's port must then be reachable from that machine; read [the risks](configuration.md#make-the-app-port-reachable-from-other-devices), trust only that machine's address, and encrypt the connection as described below.
+- **A proxy with its own login page.** Not tested. It must let signed-in browsers load `/manifest.webmanifest` without a redirect to its login page.
 
 ## Verify the app over HTTPS (upstream TLS)
 
-When Tendo serves HTTPS ([configuration](configuration.md#serve-https-between-the-proxy-and-tendo-optional)), the proxy must connect to `https://app:8080` and verify the app certificate. Use the drop-in variants instead of the plain-HTTP files; the originals stay unchanged:
+This optional step encrypts the connection between the proxy and Tendo. First do steps 1 to 3 of [Serve HTTPS between the proxy and Tendo](configuration.md#serve-https-between-the-proxy-and-tendo-optional), which create the `tls` and `tls-ca` directories.
 
-- Caddy: `deploy/reverse-proxy/Caddyfile.upstream-tls`
-- Nginx: `deploy/reverse-proxy/nginx.upstream-tls.conf`
-- Traefik: `deploy/reverse-proxy/traefik-dynamic.upstream-tls.yml` (with the same `traefik.yml`)
+1. Give the proxy the certificate of your internal CA:
 
-Releases before the first one that includes these files do not have them. Download them from the same release tag as your `compose.yaml` (use `main` only for a development checkout):
+   ```sh
+   cp tls-ca/ca.crt certs/tendo-app-ca.crt
+   ```
 
-```text
-https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/Caddyfile.upstream-tls
-https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/nginx.upstream-tls.conf
-https://raw.githubusercontent.com/bigtcze/tendo/vX.Y.Z/deploy/reverse-proxy/traefik-dynamic.upstream-tls.yml
-```
+2. With `host` and `examples` set as in step 1 of the [setup](#set-up-the-proxy), replace the configuration of your proxy with its HTTPS variant. Caddy:
 
-Each variant keeps the same header sanitization and logging as its plain-HTTP file, and differs only in the upstream transport:
+   ```sh
+   curl -fsSL -o Caddyfile "$examples/Caddyfile.upstream-tls" && sed -i "s/tendo\.test/$host/g" Caddyfile
+   ```
 
-- **Trust file.** Mount the CA that signed the app certificate at `/certs/tendo-app-ca.crt` (read-only). Caddy uses `tls_trust_pool file`, Nginx `proxy_ssl_trusted_certificate`, and Traefik a `serversTransport` with `rootCAs`.
-- **Server name.** The proxy verifies the app certificate under the name `app` (`tls_server_name`, `proxy_ssl_name`, `serverName`), so the leaf needs `DNS:app`.
-- **Verification stays on.** None of the variants disable verification (no `tls_insecure_skip_verify`, `proxy_ssl_verify off`, or `insecureSkipVerify`).
-- **Failure is closed.** An app certificate that is untrusted or names another host fails the request at the proxy: Caddy and Nginx answer 502 and Traefik answers 500 (its log shows `x509: certificate signed by unknown authority`). The app itself stays healthy, because its own probe trusts its own certificate.
+   Nginx:
 
-`bash scripts/proxy-smoke.sh` runs an upstream-TLS phase for each proxy. It generates an app leaf signed by the smoke CA, starts the variant, and checks through the proxy: `/health/ready` returns 200 with the usual headers and body, a login made through the verified hop is accepted by `/api/v1/session`, and `Origin` mismatches are refused with 403. It then checks the published app port: plain HTTP gets only Go's TLS refusal, and HTTPS with the smoke CA succeeds. Finally it replaces the app certificate with one from an untrusted CA and confirms the proxy refuses it while the app stays healthy. Log scanning covers this phase. The phase does not check certificate rotation or a server name other than `app`.
+   ```sh
+   curl -fsSL -o nginx.conf "$examples/nginx.upstream-tls.conf" && sed -i "s/tendo\.test/$host/g" nginx.conf
+   ```
 
-## Verification
+   Traefik; `traefik.yml` stays the same:
 
-The proxy smoke test uses Docker Compose, Docker Engine, curl, OpenSSL, and Python 3. From the repository root, run `bash scripts/proxy-smoke.sh`; it independently tests all three maintained images: Caddy `2.11.9-alpine`, Nginx `1.30.9-alpine`, and Traefik `v3.8.2`. To debug one proxy, use `PROXY=caddy bash scripts/proxy-smoke.sh` (also `nginx` or `traefik`). Each run builds the production app and test OIDC provider, starts real PostgreSQL, and issues verified HTTPS requests using the generated local CA; TLS verification is never disabled. It checks OIDC discovery and real link/login callback round trips through the HTTPS proxy, including the `__Host-` Secure flow/session cookies and canonical `redirect_uri`.
+   ```sh
+   curl -fsSL -o traefik-dynamic.yml "$examples/traefik-dynamic.upstream-tls.yml" && sed -i "s/tendo\.test/$host/g" traefik-dynamic.yml
+   ```
 
-The isolated test reserves `172.29.247.10/32` for the proxy and `.20` for Tendo, with an untrusted test peer at `.30`; it also publishes the app's own port on a non-default `TENDO_HOST_IP` (`127.0.0.3`) and checks that a client connecting there directly with forged forwarded headers gets 421; it sends canonical `Host: tendo.test` and configures only the proxy address as trusted. It checks mismatched TLS SNI/Host status (Nginx 421; Traefik router-level 404 distinct from the app's JSON problem response; Caddy strict SNI/Host rejection with exactly 421, allowing an empty body but rejecting the app's JSON 404), normal-path and app-stopped transport-failure requests (Caddy/Traefik 502; Nginx upstream timeout (HTTP 504) containing synthetic query secrets while asserting those secrets are absent from proxy container logs, forwarded-header sanitization including a proxy-stripped malformed forwarded-value 400, origin/status behavior, problem details and headers, request-ID propagation, readiness returning 503 while PostgreSQL is stopped, and readiness returning 200 after recovery. It does not check liveness while PostgreSQL is stopped; liveness checks occur with the database running. PostgreSQL has no published host port. The smoke test mounts these same configuration files, certificates, and paths, so they are directly exercised rather than reconstructed separately.
+3. Apply both changes and [check](#check-it) again:
 
-The browser UI includes onboarding, People and things, items with Repeat and its count-from-completion option, item detail and history, household members and invitations, and account/OIDC sign-in buttons when OIDC is configured. With an `https://` `TENDO_PUBLIC_URL`, the session cookie is named `__Host-tendo_session` and marked `Secure` even though the app listens on plain HTTP; OIDC flow cookies use the same `__Host-` and `Secure` policy. The proxy must not rewrite or drop `Set-Cookie`. The smoke test verifies OIDC link and login callbacks through Caddy, Nginx, and Traefik. First-run setup requires the canonical Origin and operator-generated `TENDO_SETUP_TOKEN` (the browser's "setup code"); it is not public visitor registration.
+   ```sh
+   docker compose up -d --force-recreate --wait
+   ```
 
-## Authenticating proxies
-
-Tendo's web app manifest link (`<link rel="manifest" crossorigin="use-credentials">`) asks the browser to fetch `/manifest.webmanifest` with same-origin credentials. An authenticating proxy in front of Tendo therefore receives its own session cookie for that path, as it does for any other same-origin request. The proxy must accept that cookie for `/manifest.webmanifest` and must not answer an authenticated browser's manifest request with a redirect or an HTML login page. Tendo's Content-Security-Policy is not relaxed for external manifest sources, so the manifest must stay on the Tendo origin. Authenticating proxies are not part of the maintained examples or the smoke test; verify this behaviour with your own proxy.
+The proxy verifies that the app's certificate is signed by your CA and issued for the name `app`. If not, it refuses the connection: Caddy and Nginx answer 502, Traefik 500, while the app itself stays healthy. Fix the certificate; do not switch verification off.
