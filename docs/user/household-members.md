@@ -6,7 +6,7 @@
 
 ### See who is in the household
 
-Select **Members** (Členové) in the household navigation. On a phone, select **More** (Další) first. Each row shows the person's username and whether they are an **Administrator** (Správce) or a **Member** (Člen). Everyone can see the list. Only administrators can change it.
+Select **Members** (Členové) in the household navigation. On phones and tablets, select **More** (Další) first. Each row shows the person's username and whether they are an **Administrator** (Správce) or a **Member** (Člen). Everyone can see the list. Only administrators can change it.
 
 ### Accept an invitation
 
