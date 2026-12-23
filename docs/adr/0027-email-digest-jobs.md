@@ -1,12 +1,12 @@
 # ADR 0027: Daily household email digests
 
-Status: accepted
+Status: accepted. Not in any release as of 2026-12-23.
 
-Implements [Issue #842](https://github.com/bigtcze/tendo/issues/842). Builds on the optional SMTP transport and the shared email template (`internal/platform/email`), and on each account's own notification preferences and verified destination (`internal/identity`).
+Builds on the optional SMTP transport and the shared email template (`internal/platform/email`), and on each account's own notification preferences and verified destination (`internal/identity`).
 
 ## Context
 
-Tendo can send mail, and people can save reminder preferences, but nothing sent the reminders. Issue #842 asks for one email per household per day, to each member who opted in, listing the items that need attention and the items coming up in three days. Several constraints shape the design:
+Tendo can send mail, and people can save reminder preferences, but nothing sent the reminders. The product needs one email per household per day, to each member who opted in, listing the items that need attention and the items coming up in three days. Several constraints shape the design:
 
 - The app runs as one process with one PostgreSQL database. No queue, cron sidecar or web push is added.
 - A slow or failing mail server must not hold database connections or block other requests.
@@ -39,19 +39,16 @@ Tendo can send mail, and people can save reminder preferences, but nothing sent 
 - **A message queue or cron sidecar.** Adds a service and a second source of truth for a job that runs once a day.
 - **Sending from the request path.** Would tie a user request to a slow mail server.
 - **Recording the send before delivery.** Would lose a digest on any crash between the record and the send, which is worse than a rare duplicate for a household reminder.
-- **Replaying missed days.** A late reminder for an old day is noise, and issue #842 rules it out.
+- **Replaying missed days.** A late reminder for an old day is noise, and the product rules it out.
 
-## Verification
+## Test coverage
 
-- Pure rules and planning: `internal/reminder/plan_test.go` (`TestPlanAttentionAndAdvanceRules`, `TestPlanCoalescesOnlyCurrentDue`, `TestPlanRejectsInvalidDate`).
-- Household run and time zones: `internal/reminder/service_test.go` (`TestHouseholdRunDueRules`, `TestHouseholdRunDueAcrossDST`, `TestHouseholdRunDueTwoTimezones`).
-- Retry and backoff: `TestBackoffSchedule`, `TestRetryNeverCrossesLocalDay`.
-- Atomic claim and once-per-day: `internal/reminder/postgres/store_integration_test.go` (`TestClaimRunAndInsertIsAtomicAcrossAFailedInsert`, `TestClaimRunAndInsertIsOncePerDay`).
-- Lease recovery and retry to permanent failure: `TestDigestLeaseExpiryIsRecoveredOnce`, `TestDigestRetryThenPermanentFailure`; sent records and read-back: `TestRecordSentSetBasedManyItemsNullCycleAndUpdate`.
-- Candidate query: `internal/item/postgres/reminder_candidates_states_integration_test.go` (`TestListReminderCandidatesFiltersWorkflowDoneAndArchived`), which also checks the order: undated first, then attention date, then id. The id tie-break is not separately proven: removing `, id ASC` alone does not fail the test.
-- Migration 036 up, down and up, populated upgrade, grants and cascades: `migrate_reminder_test.go` (`TestMigration036UpDownUp`, `TestMigration036UpgradePreservesPopulatedData`, `TestMigration036RuntimeGrantsAreLeastPrivilege`, `TestMigration036CascadesRemoveBookkeeping`).
-- Delivery through the real sender and message builder, in English and Czech: `cmd/tendo/reminder_delivery_test.go`.
-- Startup and shutdown: `cmd/tendo/reminder_startup_test.go`; scan not cut by a total budget: `cmd/tendo/reminder_sweeper_test.go` (`TestReminderScanIsNotCutByAnyTotalBudget`); production wiring with a database timeout far below a slow send: `cmd/tendo/reminder_wiring_test.go` (`TestReminderScanRunsWithoutDBTimeoutOnSends`); fixed-class logging: `TestReminderLogsOnlyWhenThereIsActivity`.
-- End to end, real PostgreSQL and the real store, household, item, subject and identity adapters, injected clock, capture SMTP: `cmd/tendo/reminder_e2e_test.go`, `reminder_e2e_more_test.go`, `reminder_e2e_cycles_test.go`, `reminder_e2e_exclusion_test.go`. Covered: the candidate query excludes every workflow state but open, and every done or archived item (`internal/item/postgres/reminder_candidates_states_integration_test.go`); a paused item is reminded once resumed (`TestReminderPausedItemSendsNothingUntilResumed`); a recurring undo is not resent the next day and is reminded 7 days later in both modes (`TestReminderRecurringUndoRemindsAgainAfterSevenDays`); two concurrent scanners send once (`TestReminderTwoScannersSendOnce`); repeated and restarted scans send nothing twice; lease recovery, a live lease kept, and a lease that expires after local midnight closed without a send (`TestReminderLeaseRecovery`, `TestReminderLiveLeaseIsNotReclaimed`, `TestReminderLeaseExpiringAfterMidnightIsClosedNotSent`); transient then success once; permanent reject ends the day; no retry crosses midnight; exhausted attempts stop (`TestReminderExhaustedAttemptsStopTheDay`); catch-up sends only the current state; 7-day cadence; complete then undo with no duplicate; early and late completion for fixed and after-completion recurrence (`TestReminderEarlyAndLateCompletionFixedAndAfterCompletion`); month-end clamp; date change starts a new cycle; an advance record does not change the cadence; reassignment after the claim and before the candidate read (`TestReminderReassignmentAfterClaimIsRespected`); responsible member not opted in; an instance admin without membership gets nothing (`TestReminderInstanceAdminWithoutMembershipGetsNothing`); a former member who created the item gets nothing (`TestReminderFormerMemberWhoCreatedTheItemGetsNothing`); an item's creator and its subject's linked person are not recipients (`TestReminderCreatorAndLinkedPersonAreNotRecipients`); one user in two households; member, account and household removal; a member removed after their digest was claimed (`TestReminderMemberRemovedInsideTheRunGetsNothing`); disabled preference and unverified address; retention; the restricted role; the 08:00 local boundary (`TestReminderRunStartsAtTheLocalEightOClock`).
+The rules above are covered by the reminder package and its PostgreSQL
+integration tests (`backend/internal/reminder`, its `postgres` subpackage,
+`backend/cmd/tendo/reminder_*_test.go`) and by the migration tests for
+migration 036. Test names are not repeated here.
+
+The candidate query orders by attention date, undated first, then by id. The id
+tie-break is not separately proven: removing it alone does not fail a test.
 
 Not tested: a member removed in the short time between the recipient read and the SMTP send can still get that one digest. A lost or duplicated message in the crash window needs a fault-injecting mail server to test; this ADR documents that window rather than claiming exactly-once delivery.

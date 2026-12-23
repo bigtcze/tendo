@@ -21,7 +21,7 @@ A pull request is merged only when all of these hold:
 4. **Contracts stay in step.** API changes update `api/openapi.yaml` and the generated code ([API conventions](docs/development/api.md)). Database changes are forward-only migrations with an upgrade test. Configuration changes update `.env.example`, `compose.yaml` and the [configuration reference](docs/admin/configuration.md). Behavior changes update the user or admin guide that describes them ([release rules](docs/development/release.md#compatibility-rules-for-every-change)). An intentional change to the Home screen shown in the README regenerates and reviews `docs/images/v5-overview.png` and `docs/images/v5-overview-phone.png` in the same pull request; the `visual` check fails until it does ([README images](docs/development/testing.md#readme-images)).
 5. **Security rules hold.** Authorization is checked on the server for every request; household data never leaks across households; no secrets, tokens or personal data in code, logs, fixtures or screenshots; no telemetry. See [.agents/SECURITY.md](.agents/SECURITY.md).
 6. **Checks pass.** The `required` GitHub check is green on the latest commit, the branch is current with `main`, and review conversations are resolved. Run the complete local gate before you open the pull request when you can.
-7. **Review.** The maintainer reviews contributor pull requests. Changes written by the coding agents are independently reviewed by a reviewer that did not write them, and the verdict is recorded on the pull request. Every Renovate pull request requires independent review and green required CI before protected merge ([Renovate maintenance](docs/development/dependencies.md#renovate-maintenance)). Review depth is proportional to dependency risk and the actual diff; the verdict is recorded on the pull request. Renovate itself never merges PRs. GitHub does not require an approving review; this is a project rule, not a repository setting.
+7. **Review.** The maintainer reviews contributor pull requests. Changes written by the coding agents and every Renovate pull request need independent review by a reviewer that did not write them, before protected merge ([Renovate maintenance](docs/development/dependencies.md#renovate-maintenance)). Review depth follows dependency risk and the actual diff. Record the verdict on the pull request. Renovate never merges pull requests. GitHub does not require an approving review; this is a project rule, not a repository setting.
 
 ## Developer Certificate of Origin (DCO)
 
@@ -41,7 +41,7 @@ The maintainer verifies the applicable sign-offs before accepting a contribution
 
 ## Set up and run the checks
 
-The [development and tests guide](docs/development/testing.md) describes the pinned toolchain (Go, Node.js and sqlc through [mise](https://mise.jdx.dev), checksum-verified) and the dedicated PostgreSQL 19 test service you need to provide. Then run the complete gate:
+The [development and tests guide](docs/development/testing.md) covers the pinned toolchain (managed by [mise](https://mise.jdx.dev)) and the dedicated PostgreSQL 19 test service you need to provide. Then run the complete gate:
 
 ```sh
 mise run verify

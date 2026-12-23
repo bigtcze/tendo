@@ -1,59 +1,155 @@
 # Release process
 
-`main` is always releasable. A release is a `vX.Y.Z` tag on a commit of `main` that passed the `required` workflow. Self-hosters install from the release: the app image `ghcr.io/bigtcze/tendo` plus the `compose.yaml` and `example.env` attached to the GitHub release.
+`main` is always releasable. A release is an annotated `vX.Y.Z` tag on a commit of `main` that passed the `required` workflow. Self-hosters install from the release: the image `ghcr.io/bigtcze/tendo` and the files attached to the GitHub release.
 
 ## How a change reaches `main`
 
-1. Work on a focused branch; `main` is protected and accepts changes only through pull requests.
-2. Run the complete local gate: `mise run verify` (see [testing](testing.md)).
-3. Open a pull request. The `required` GitHub Actions workflow (`.github/workflows/required.yml`) must pass, and the branch must be current with `main`, before merge. It covers backend unit, race, and real-PostgreSQL integration tests; sqlc and API generation drift; OpenAPI validation; frontend checks; and production-image smokes for runtime, setup, database startup, OIDC, all three reverse proxies, backup and restore, the documented quick start, and the Playwright browser journeys.
-4. After merge, the same workflow runs on `main`. A red `main` is fixed before other work.
+1. Work on a focused branch. `main` is protected and accepts changes only through pull requests.
+2. Run the complete local gate, `mise run verify`. See [testing](testing.md).
+3. Open a pull request. The `required` check in [`required.yml`](../../.github/workflows/required.yml) must pass before merge. The jobs behind it are listed in [testing](testing.md#ci-job-map).
+4. After merge, the same workflow runs on `main`. Fix a red `main` before other work.
 
-The deployment smokes build the app from the checkout with `deploy/compose.build.yaml` layered over `compose.yaml`. Use the same override to run a local build: `docker compose -f compose.yaml -f deploy/compose.build.yaml up -d --build --wait`.
+The deployment smokes build the app from the checkout. They layer [`deploy/compose.build.yaml`](../../deploy/compose.build.yaml) over `compose.yaml`. Use the same override for a local build:
+
+```sh
+docker compose -f compose.yaml -f deploy/compose.build.yaml up -d --build --wait
+```
 
 ## Cut a release
 
-Release scheduling, approval and permission to publish are external to the repository. The following is the technical qualification and publication procedure for an authorized release. Never publish an empty or documentation-only release; releases must have meaningful user-facing, dependency, security or compatibility changes. Independently review notes and candidate evidence; review outstanding PRs and document any genuine unresolved prerequisite before publication.
+Release scheduling, approval and permission to publish are decided outside this repository. The steps below are the technical procedure for an authorized release. Do not start them without that authorization.
 
-1. Choose the version with [semantic versioning](https://semver.org/). A change that needs manual action from self-hosters, or breaks `/api/v1` clients, is a new major version.
-2. Prepare the release notes and have them reviewed before tagging. They are not committed to the repository: they become the message of the annotated tag. Write them for the people who run Tendo: what changed for them, anything they must do when updating, and known limitations. Do not paste the commit list. Under a **Security** heading, list every publicly known vulnerability that the release fixes in Tendo's own code or in what the image ships (Go toolchain, modules, npm packages built into the frontend, the runtime base image), by its CVE or Go vulnerability ID, with one line on who is affected. Find them with `govulncheck -mode=binary` on the previous release's binary and a container scanner on its image, and compare with the new build. Development-only tools are not listed.
-3. Once `main` is green, dispatch `Release qualification` on `main` and wait until it succeeds for that exact commit ([release proof](release-qualification.md#release-proof)). Then tag that commit with the reviewed notes as an annotated tag and push it. Use `--cleanup=verbatim` so Git keeps Markdown headings (its default strips lines that start with `#`):
+Do not publish an empty or documentation-only release. A release needs user-facing, dependency, security or compatibility changes. Review the outstanding pull requests, and document any real unresolved prerequisite before you publish.
 
-   ```sh
-   git switch main
-   git pull --ff-only
-   git tag -a vX.Y.Z --cleanup=verbatim -F <reviewed-notes-file>
-   git push origin vX.Y.Z
-   ```
+### 1. Choose the version
 
-   By convention the message starts with the release title, for example `# vX.Y.Z`, followed by the notes; the title is kept as written. A lightweight tag, or a message with no notes beyond headings, a version title, links or placeholders, is refused.
+Use [semantic versioning](https://semver.org/). A change that needs manual action from self-hosters, or that breaks `/api/v1` clients, is a new major version. A breaking change also needs an explicitly authorized compatibility decision before it is released; see [`RELEASE_QUALITY.md`](../../.agents/RELEASE_QUALITY.md).
 
-4. The `Release` workflow (`.github/workflows/release.yml`) then:
-   - runs [release qualification](release-qualification.md) on the tagged commit, including the in-place upgrade from every published release;
-   - refuses the tag unless its commit is on `main`, passed the `required` check, and is an annotated stable tag whose message carries meaningful release notes (`scripts/release-notes.py`), before anything is built or published;
-   - builds the image for `linux/amd64` and `linux/arm64` and pushes it as `vX.Y.Z`, `vX.Y`, `vX`, and `latest`;
-   - signs the image's multi-platform digest with SLSA build provenance (`actions/attest`, keyless Sigstore through the workflow's OIDC token) and pushes the signature to the registry next to the image;
-   - stages `compose.yaml` and `example.env` (`.env.example` under a name GitHub keeps) with `scripts/release-assets.sh` and builds the signed source archive `tendo-vX.Y.Z-source.tar.gz` from the tag with `scripts/release-source.sh`, which refuses unless the tag is the commit being released and the archive embeds that commit;
-   - signs the image, both files and the source archive the same way;
-   - verifies every signature with `gh attestation verify`, pinned to this repository, `.github/workflows/release.yml`, the tag, and GitHub-hosted runners; the source archive is also pinned to the tagged commit (`--source-digest`), and the job fails before publishing if any check fails;
-   - creates the GitHub release with the tag's notes, published verbatim, and attaches the three signed files. GitHub's automatic "Source code" archives are not signed and are not the release source.
+- **Expected result:** the version is `vX.Y.Z`, higher than every existing version tag.
+- **If it fails:** a version that is not higher than an existing tag is refused by the `Release` workflow (step 4). Choose the next version. Never reuse or move a tag.
 
-5. Check the result: `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z` works without signing in, the release page lists the three files, and the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) succeed for the image and the downloaded files.
-6. In the next pull request, make the new release the upgrade source that required CI tests ([After publishing a release](release-qualification.md#after-publishing-a-release)). Release qualification refuses to run while a published release is missing from `scripts/upgrade-sources.tsv`.
+### 2. Write the release notes
+
+The notes are not committed to the repository. They become the message of the annotated tag, so they must be reviewed before tagging.
+
+Write them for the people who run Tendo: what changed for them, what they must do when updating, and known limitations. Do not paste the commit list.
+
+Under a **Security** heading, list every publicly known vulnerability the release fixes in Tendo's own code or in what the image ships. That covers the Go toolchain, Go modules, npm packages built into the frontend and the runtime base image. Give each one its CVE or Go vulnerability ID and one line on who is affected. Development-only tools are not listed.
+
+To find them, run `govulncheck -mode=binary` on the previous release's binary and a container scanner on its image, then compare with the new build.
+
+- **Expected result:** a reviewed notes file with a `# vX.Y.Z` title, the explanation text and a Security section when applicable.
+- **If it fails:** the `verify` job in step 4 runs the notes check in `scripts/release-notes.py` and refuses the tag. If the tag was not pushed, fix the notes and repeat step 3. If it was pushed, use the next version number.
+
+### 3. Qualify the commit and tag it
+
+Once `main` is green, dispatch the `Release qualification` workflow on `main`. The run tests the commit that `main` points to at dispatch time. See [release proof](release-qualification.md#release-proof).
+
+```sh
+gh workflow run release-qualification.yml --ref main --repo bigtcze/tendo
+```
+
+Find the run you dispatched and read its head SHA. Use `--limit 5` if several runs are listed, and pick the one for the commit you will tag:
+
+```sh
+gh run list --repo bigtcze/tendo --workflow release-qualification.yml --branch main --event workflow_dispatch --limit 5 --json databaseId,headSha,conclusion
+gh run watch <run-id> --repo bigtcze/tendo --exit-status
+```
+
+Wait for the run to succeed. Then tag that exact SHA, not whatever `main` points to after a later pull:
+
+```sh
+qualified=<headSha from the successful run>
+git fetch origin main
+git tag -a vX.Y.Z "$qualified" --cleanup=verbatim -F <reviewed-notes-file>
+git push origin vX.Y.Z
+```
+
+Use `--cleanup=verbatim` so Git keeps the Markdown headings. Git's default strips lines that start with `#`.
+
+- **Expected result:** the tag points at the qualified commit, and its message starts with the title `# vX.Y.Z`, followed by the notes.
+- **If it fails:** a lightweight tag, or a message with no notes beyond headings, a version title, links or placeholders, is refused in step 4. If you have not pushed the tag, delete it locally, fix the notes and repeat this step. If the tag was pushed, the refusal stands: use the next version number.
+
+### 4. Let the `Release` workflow verify and build
+
+Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It runs these jobs in order. The `verify` job refuses the tag before anything is built or published. A failure in an earlier job stops the later ones.
+
+1. **Qualification.** Runs [release qualification](release-qualification.md) on the tagged commit, including the in-place upgrade from every published release.
+   - **Expected result:** the reusable workflow succeeds.
+2. **Verify.** Checks that the tag is an ancestor of `origin/main`, that the `required` check on that commit succeeded, that the tag is annotated and carries meaningful notes, that no release with that name exists and that the tag is the highest `vX.Y.Z` tag.
+   - **Expected result:** all checks pass. A tag that fails any of them stops the release here.
+   - **If it fails:** check the reason in the job log. For a missing `required` result, fix `main` first. Never work around the check.
+3. **Image.** Builds the image for `linux/amd64` and `linux/arm64`, pushes it as `vX.Y.Z`, `vX.Y`, `vX` and `latest`, and attests the digest of the multi-platform image. The signature is pushed to the registry next to the image.
+   - **Expected result:** the four tags point at the same index digest, and the image has a signature in the registry.
+   - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step).
+4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature and creates the GitHub release.
+   - **Expected result:** the release has these four attached files:
+     - `compose.yaml`
+     - `example.env`, the copy of `.env.example` (GitHub rewrites asset names that start with a dot)
+     - `tendo-vX.Y.Z-source.tar.gz`, the signed source archive of the tag
+     - `release-provenance.intoto.jsonl`, the SLSA provenance bundle that verifies the other three
+   - The release notes are the tag's message, published verbatim.
+   - GitHub's automatic "Source code" archives are not in the attestation subject list and are not the release source.
+   - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step). Before you re-run a failed `release` job, check whether a release exists, as described there. The image job has already run.
+
+### 5. Check the published release
+
+Run these checks after the `release` job succeeds. They use the published artifacts, which pull requests cannot test.
+
+1. **Anonymous pull.** Run `docker logout ghcr.io` and then `docker pull ghcr.io/bigtcze/tendo:vX.Y.Z`.
+   - **Expected result:** the pull works without signing in, and the four tags in step 3 point at the same index digest.
+   - **If it fails:** the package is not public yet. See [One-time package setup](#one-time-package-setup).
+2. **Release page.** Run `gh release view vX.Y.Z --repo bigtcze/tendo --json assets --jq '.assets[].name'`.
+   - **Expected result:** the four files in step 4 are listed.
+   - **If it fails:** the `release` job is incomplete or failed. See [Recover from a failed signing step](#recover-from-a-failed-signing-step).
+3. **Genuine check.** Run the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) for the image, `compose.yaml` and the source archive.
+   - **Expected result:** each command prints `Verification succeeded!`.
+   - **If it fails:** do not publish a fix over the release. See [Recover from a failed signing step](#recover-from-a-failed-signing-step).
+4. **Clean install from the published files.** In an empty directory, download the `compose.yaml` and `example.env` of `vX.Y.Z` from the release page, as the [install](../admin/install.md) guide does. Its `latest` URLs would test whatever is newest, so use the `vX.Y.Z` download URLs and set `TENDO_VERSION=vX.Y.Z` in `.env`. Then run `docker compose up -d --wait` and `curl --fail --show-error http://localhost:8080/health/ready`. Stop the stack with `docker compose down`.
+   - **Expected result:** the app becomes healthy and `curl` prints `{"status":"ok"}`.
+   - **If it fails:** the release has a defect. Use the next version number to fix it. Do not change the published files.
+5. **Upgrade from the previous release.** Run the in-place upgrade in [update](../admin/update.md#update) from the previous published release to `vX.Y.Z`, with a backup first, as [back up](../admin/backup-restore.md#back-up) describes.
+   - **Expected result:** the app is healthy on `vX.Y.Z`, and password sign-in, OIDC sign-in and the household data work as before.
+   - **If it fails:** go back with [Go back to an earlier version](../admin/update.md#go-back-to-an-earlier-version), restore the backup if the data changed, and report the failure. Use the next version number for the fix.
+6. **Backup and restore.** On the `vX.Y.Z` installation, make a backup and restore it as [back up and restore](../admin/backup-restore.md) describes.
+   - **Expected result:** the app is healthy after the restore, and the household data matches the backup.
+   - **If it fails:** the release has a defect. Report it and use the next version number for the fix.
+
+Release qualification already runs the upgrade from every published source before the tag, so the upgrade check above confirms the published files, not the code path alone.
+
+### 6. Update the upgrade sources
+
+In the next pull request, make the new release the upgrade source that required CI tests. See [After publishing a release](release-qualification.md#after-publishing-a-release).
+
+### One-time package setup
 
 The first push creates the `tendo` package on GitHub Container Registry as private. Once, in the package settings, change its visibility to public and link it to this repository.
 
+### Tags
+
 Tags are never moved or reused. A fix is a new patch release.
 
-### Signing
+## Signing
 
-Signing needs no key or secret: only the `image` and `release` jobs get `id-token: write` and `attestations: write`, and GitHub's OIDC token for that job is exchanged for a short-lived Sigstore certificate. Because the repository is public, signatures go to the public Sigstore transparency log. A signature proves which workflow run built the artifact from which tag; it does not prove that the code is free of defects. An artifact edited or rebuilt after the run, or one built by another workflow, a fork or a self-hosted runner, fails verification. If signing or `gh attestation verify` fails in the workflow, the release is not created, but the `image` job has already moved `vX`, `vX.Y` and `latest` to the new image. When the failure is an infrastructure error (Sigstore, the GitHub attestation API or the registry unavailable), use **Re-run failed jobs** on the same workflow run: it signs and verifies with the same workflow, tag and identity, and `gh release create` refuses a tag that already has a release. Re-running a failed `image` job rebuilds and re-pushes the image under a new digest; only that digest is signed. A real mismatch, such as a wrong identity or digest or a changed file, is fixed in a new pull request and a new patch version. Never upload assets or run `gh release create` by hand, and never move or reuse a tag.
+Signing needs no key or secret. Only the `image` and `release` jobs get `id-token: write` and `attestations: write`. GitHub's OIDC token for the job is exchanged for a short-lived Sigstore certificate. For a public repository, GitHub records attestations in the public Sigstore transparency log. That is an external GitHub and Sigstore property, not something this repository checks.
+
+A signature proves which workflow run built an artifact from which tag. It does not prove that the code is free of defects.
+
+Verification pins each signature to this repository, to `.github/workflows/release.yml`, to the tag and to GitHub-hosted runners. The source archive is also pinned to the tagged commit. An artifact that was edited or rebuilt after the run fails verification. So does an artifact built by another workflow, a fork or a self-hosted runner.
+
+### Recover from a failed signing step
+
+The `image` job moves `vX`, `vX.Y` and `latest` before the `release` job signs anything. If a later step fails, the release is not created, but those tags already point at the new image.
+
+- **Infrastructure failure** (Sigstore, the GitHub attestation API or the registry unavailable): first run `gh release view vX.Y.Z --repo bigtcze/tendo`. If it prints the release, do not re-run the `release` job. If it reports that the release is not found (exit status 1), use **Re-run failed jobs** on the same workflow run. A re-run does not repeat a `verify` job that passed. It signs and verifies with the same workflow, tag and identity. A re-run of a failed `image` job rebuilds and re-pushes the image under a new digest, and only that digest is signed.
+- **Real mismatch** (a wrong identity, a wrong digest or a changed file): fix it in a new pull request and release a new patch version.
+- Never upload assets or run `gh release create` by hand. Never move or reuse a tag.
 
 ## Compatibility rules for every change
 
 - Database migrations are forward-only and must upgrade an existing database without data loss. Each new migration ships with an upgrade test from the previous schema version.
-- The app refuses to start on a database that is older, newer, or partially migrated (see [troubleshooting](../admin/troubleshooting.md#the-database-is-not-ready)).
-- Configuration changes update `.env.example`, `compose.yaml`, and the [configuration reference](../admin/configuration.md) in the same pull request. New settings default to safe behavior when unset.
-- `compose.yaml` is a release asset that self-hosters run unchanged. It must not reference files from the repository; the database role bootstrap and embedded migrations live inside the app image for that reason.
-- Public API changes follow `api/openapi.yaml` and the [API conventions](api.md).
-- Behavior changes update the user or admin guide that describes them.
+- The app refuses to start on a database that is older, newer or partially migrated. See [troubleshooting](../admin/troubleshooting.md#the-database-is-not-ready).
+- A configuration change updates `.env.example`, `compose.yaml` and the [configuration reference](../admin/configuration.md) in the same pull request. New settings default to safe behavior when unset.
+- `compose.yaml` is a release asset that self-hosters run unchanged. It must not reference files from the repository. The database role bootstrap and the embedded migrations live inside the app image for that reason.
+- Public API changes follow [`api/openapi.yaml`](../../api/openapi.yaml) and the [API conventions](api.md).
+- A behavior change updates the user or admin guide that describes it.

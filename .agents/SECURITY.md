@@ -29,7 +29,7 @@
   - a session established via OIDC cannot use this flow, even if the account also has a local password;
   - on success, other sessions and tokens are invalidated as appropriate.
 - Admin CLI password reset:
-  - target command shape `tendo users set-password --login ...`, interactive; the implemented command and its usage are documented in admin docs when shipped;
+  - the command is `tendo users set-password --login <login>`, interactive; its usage is documented in `docs/admin/troubleshooting.md`;
   - no password in argv, `ps`, shell history or logs; no cleartext in logs;
   - admin access is restricted through container/SSH access;
   - resets and revokes sessions and tokens.
@@ -110,7 +110,7 @@
 - No secrets, passwords, OAuth tokens, session tokens, invitation tokens, password hashes or OIDC secrets in logs, audit records or API responses.
 - Audit records for security-sensitive mutations (role changes, deletes, MCP grants, resets) hold minimal facts, not unnecessary household content.
 - No telemetry or external tracking by default.
-- Optional SMTP: TLS verifies certificates and host names with no plaintext downgrade; credentials are sent only over TLS; `none` is for a trusted internal relay only. SMTP passwords, message content, recipients and server reply text never appear in logs or errors (see ARCHITECTURE "platform").
+- Optional SMTP: TLS verifies certificates and host names with no plaintext downgrade; credentials are sent only over TLS; `none` is for a trusted internal relay only. SMTP passwords, message content, recipients and server reply text never appear in logs or errors (see ARCHITECTURE "Backend module boundaries").
 - Email notification destination:
   - Self-service only, with the session cookie; no administrator, household or MCP access.
   - Stored separately from sign-in email provenance. It never authenticates, links an identity, resets a password or grants membership, and is never inferred from a login or name.
@@ -118,8 +118,7 @@
   - The code is random, stored only as a digest, single-use, and expires after 15 minutes or 5 wrong entries. A new address replaces the current one only after confirmation.
   - Mail to an unverified address carries only the verification message: no login, household content or user-supplied text.
   - Verification and test sends are rate limited; responses never reveal whether another account uses an address. Account deletion erases the settings, the address and any pending code.
-
-- Household digest emails (issue #842):
+- Household digest emails:
   - Routing: an item goes to its explicit responsible member alone, if that member has reminders on; an unassigned item goes to every member with reminders on. Routing never uses a subject, linked identity, creator, instance-admin status or default household. A member is re-checked fresh before each send; a removed member, deleted account, turned-off preference or missing destination receives nothing.
   - Destination: the same verified destination rule as above (own verified address, else the verified sign-in address of a still-linked identity). No address is stored with the job.
   - Content: a digest is sent only when it has at least one item, lists at most 50 items, and contains only fixed localized template text, the household name, item titles, subject names, attention dates (or a "no date" text), a count of items not listed, and links to each listed item, to Home and to notification settings. It carries no session, token, login or server reply text. Item and Home links carry `?household=<id>` for the household the email is about; the settings link is the account page and carries no household. The recipient is a member of that household.

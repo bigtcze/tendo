@@ -2,7 +2,8 @@
 
 Status: accepted
 
-Amends [ADR 0007](0007-invitation-admission.md). The other invitation rules
+Amends [ADR 0007](0007-invitation-admission.md) (its `household_conflict` rule is
+superseded here; see that ADR's status line). The other invitation rules
 (token secrecy, admin-only management, seven-day lifetime, single-use atomic
 acceptance, uniform invalid-token response) are unchanged.
 
@@ -79,9 +80,9 @@ every protected operation re-authorizes against membership rows.
   membership. An attacker who convinces a user to "make my household the
   default" gains nothing beyond changing the landing screen; conversely, the
   default must never be accepted in place of a membership check. The signed-in
-  Join confirmation does not yet name the target household, so a user cannot
-  fully verify which household they are joining from that screen; the UX
-  follow-up (#450/#451) will name it.
+  Join confirmation does not name the target household, so a user cannot
+  fully verify which household they are joining from that screen. This is an
+  open gap.
 
 ## Consequences
 

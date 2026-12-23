@@ -9,8 +9,8 @@ replacement write). Builds on [ADR 0001](0001-local-session-model.md),
 
 ## Context
 
-Before 5.0 a person could not replace their own local password, and an operator
-had no way to restore access from the host. Recovery went through an
+A person could not replace their own local password, and an operator had no way
+to restore access from the host. Recovery went through an
 administrator-issued reset link, which needs a second administrator: the only
 administrator of a household could not recover a forgotten password at all, and
 an account whose administrators no longer reach the person stayed locked out.
@@ -181,7 +181,7 @@ drift and one path would eventually keep a session or a reset link alive.
 - The operator command needs an interactive terminal, so unattended automation
   cannot use it with a password. That is deliberate: the alternative is a
   secret in `argv`, an environment variable or a pipe.
-- Outstanding follow-ups not decided here: an authentication audit trail for
-  privileged identity events, MCP OAuth token revocation on credential
-  replacement (the protocol comment names the place), and an email or
-  notification when an operator resets a password.
+- A replacement also revokes every MCP grant of the account, with its codes and
+  tokens, under the audited cause defined in [ADR 0023](0023-mcp-oauth-grant-store.md).
+- Not decided here: an authentication audit trail for privileged identity
+  events, and an email or notification when an operator resets a password.

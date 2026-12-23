@@ -138,7 +138,7 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 Not part of the product unless an explicitly owner-authorized change modifies its scope:
 - AI provider, document upload and extraction, OCR, chat, automation rules, templates marketplace
 - Nextcloud per-user storage, calendar sync, email inbox
-- Other notification channels and push (in scope: the optional SMTP transport, the shared email template, each account's own email notification preferences, verified destination address and test email, and the daily household email digest of issue #842: one digest per household per day, sent only when it has items, with reminders for items that need attention, a 7-day repeat and an optional 3-day advance notice)
+- Other notification channels and push (in scope: the optional SMTP transport, the shared email template, each account's own email notification preferences, verified destination address and test email, and the daily household email digest: one digest per household per day, sent only when it has items, with reminders for items that need attention, a 7-day repeat and an optional 3-day advance notice)
 - Analytics, telemetry, gamification, charts, dashboards
 - Unrelated authentication methods, native mobile app, framework rewrites
 - Future work and release scope are tracked in GitHub issues; see ROADMAP.md. Do not implement deferred capabilities without explicit authorization.

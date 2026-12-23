@@ -150,7 +150,7 @@ Rules:
 ## Repository layout
 backend/
 frontend/
-api/openapi.yaml, api/paths/, api/components/
+api/openapi.yaml
 deploy/
 docs/ (user/, admin/, development/, adr/, images/)
 .agents/
@@ -172,5 +172,4 @@ No ADRs for routine implementation details.
 - Future API or service credentials are scoped principals (household, user, capabilities), never DB credentials or shared admin secrets.
 - Core domain may emit typed internal events at meaningful state changes; handlers may remain synchronous.
 - Do not build a broker, plugin marketplace or outbox before a real integration requires it. When async delivery becomes necessary, add a transactional outbox behind the existing event boundary without changing domain semantics.
-
 - Do not create empty tables, services or plugins to anticipate future features. Preserve seams, not speculative infrastructure.

@@ -122,7 +122,7 @@ Primary journeys:
 17. MCP OAuth consent and token flow against the deterministic test IdP.
 
 ## Coverage discovery and risk boundaries
-- For the affected scope, inspect implemented routes, actionable controls, API boundaries and persistent state against source and existing coverage. Use real production browsers where risk warrants it. Preserve historical coverage matrices and maintainability audits as evidence, not a second work-status ledger; current evidence belongs in the relevant issues and PRs.
+- For the affected scope, inspect implemented routes, actionable controls, API boundaries and persistent state against source and existing coverage. Use real production browsers where risk warrants it. Evidence belongs in the relevant issues and PRs, not in committed coverage matrices or audit reports; Git history keeps the earlier ones.
 - Include first-use and OIDC linking/cancellation/failure/redirects; navigation/back/forward/deep links; dialogs/forms; all subject and item lifecycle states; 401/403/404/409/412/422/429, malformed input, server errors, slow/offline network, interrupted submission, reload/relogin and restart recovery.
 - Validate search/count/pagination/navigation with empty/1/10/30/100/500/1000+ records, Unicode and concurrent changes, using deterministic API/query budgets plus measured production browser evidence.
 - Use risk-based boundaries, state-machine/model/property tests and pairwise combinations for large state spaces; document uncovered risks rather than claim mathematical exhaustiveness. Mutation checks on representative critical assertions strengthen independent test-quality review. Check browser interoperability beyond mandatory Chromium where practical and state unavailable coverage honestly.

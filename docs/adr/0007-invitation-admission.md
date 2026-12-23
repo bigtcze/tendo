@@ -1,6 +1,10 @@
 # ADR 0007: Invitation-based local account admission
 
-Status: accepted; conflict rule amended by ADR 0015
+Status: accepted; the conflict rule is amended by [ADR 0015](0015-multi-household-membership.md).
+The role name in the decisions below is superseded: "owner" is now `admin`
+([ADR 0011](0011-household-admin-role.md)), and the invitation-management rule
+is enforced for admins only. Invitation digest retention is amended by
+[ADR 0024](0024-invitation-digest-retention.md).
 
 ## Context
 

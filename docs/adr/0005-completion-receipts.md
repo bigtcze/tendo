@@ -15,4 +15,4 @@ Status: accepted
 - Clients can safely retry a completion request and receive the same resource/location without advancing the item twice.
 - History reflects the actual completion order even when callers submit historical dates.
 - Future undo and correction behavior must preserve receipt identity and history.
-- Migration 021 adds the `attention_anchor_day` / `cycle_anchor_day` / `next_anchor_day` columns and backfills anchors, including an exact-recovery path for clamped fixed-month/year chains. Its Down migration drops the columns: anchors are lost and recurrence falls back to the old sequential-clamp drift behavior until anchors are rebuilt.
+- Migration 021 adds the `attention_anchor_day` / `cycle_anchor_day` / `next_anchor_day` columns and backfills anchors, including an exact-recovery path for clamped fixed-month/year chains. An item whose original anchor cannot be proven keeps the day of its stored attention date, so an item that had already drifted stays on the drifted day. Its Down migration drops the columns: anchors are lost and recurrence falls back to the old sequential-clamp drift behavior until anchors are rebuilt.

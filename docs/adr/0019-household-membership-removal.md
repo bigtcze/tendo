@@ -1,6 +1,7 @@
 # ADR 0019: Household membership removal and leave
 
-Status: accepted
+Status: accepted; the instance-administrator rule under "Authorization" is amended
+by [ADR 0020](0020-instance-admin-household-accounts.md).
 
 Builds on [ADR 0011](0011-household-admin-role.md),
 [ADR 0015](0015-multi-household-membership.md),
@@ -34,9 +35,9 @@ about what it reveals to a caller who is not authorized.
   listed or stale is `412`.
 - **A plain member reads their version from the household.** The account read
   that carries the membership `ETag` is admin-only (`RequireAdmin`), so a plain
-  member calling it for their own leave received `403` and never sent the
-  `DELETE`. Rather than relax that route and its uniform authorization story,
-  the `Household` representation gains `viewerMembershipVersion`: the caller's
+  member cannot read it for their own leave. Rather than relax that route and
+  its uniform authorization story, the `Household` representation carries
+  `viewerMembershipVersion`: the caller's
   own membership version, read in the same household query as `viewerRole`. The
   client re-reads the household immediately before the `DELETE` and quotes
   `"<viewerMembershipVersion>"` as `If-Match`. An admin removing another member
@@ -51,8 +52,11 @@ about what it reveals to a caller who is not authorized.
   - A non-member, an unknown household, a malformed target, and a target who is
     not a member of this household all return the uniform `404 not_found`, so
     the answer never reveals the caller's role.
-  - An instance administrator gets no extra authority here; household
-    administration is the only grant.
+  - Superseded in part by [ADR 0020](0020-instance-admin-household-accounts.md):
+    the original decision gave an instance administrator no extra authority
+    over memberships. ADR 0020 lets an instance administrator remove members of
+    any household through the same endpoint, under the same transaction and
+    `last_admin` rule. Every other rule in this section still holds.
 - **The last admin cannot disappear.** Under the household lock the transaction
   counts the other admins of the household. Removing an admin when no other
   admin remains is `409 last_admin`, so both self-leave and removal of the sole
@@ -118,7 +122,7 @@ about what it reveals to a caller who is not authorized.
 
 ## Global lock order
 
-Later slices that touch several households or the account itself must keep these
+Any path that touches several households or the account itself must keep these
 lock modes and this order. The removal above is the membership-scoped prefix of
 the same protocol.
 
@@ -147,11 +151,11 @@ the same protocol.
    (step 7) before any MCP row, so it serializes with deletion and password
    replacement.
 
-Slice C (account deletion) must keep exactly these modes and must never run at
-`REPEATABLE READ`: every invariant it checks (last admin, last instance
-administrator) is answered by rows read under these locks, and a snapshot could
-return a stale answer that the locks were meant to prevent. ADR 0022 implements
-it with exactly this order.
+Account deletion ([ADR 0022](0022-global-account-deletion.md)) must keep exactly
+these modes and must never run at `REPEATABLE READ`: every invariant it checks
+(last admin, last instance administrator) is answered by rows read under these
+locks, and a snapshot could return a stale answer that the locks were meant to
+prevent. ADR 0022 implements it with this order plus the OIDC slot noted there.
 
 Household rename and permanent deletion ([ADR 0025](0025-household-rename-and-deletion.md))
 follow this order too. Deletion takes `installation_state` first as its
@@ -178,7 +182,7 @@ so an invitation acceptance in flight is ordered before the deletion's `DELETE`.
   household does not sign the account out of the others; every request
   re-authorizes against current memberships.
 - `household_member_removals.target_user_id` and `actor_user_id` reference
-  `user_accounts` without `ON DELETE`. Account deletion (slice C) must therefore
-  anonymize the account row in place or handle these audit references
-  explicitly; deleting the row would either fail on the foreign key or destroy
-  the removal history.
+  `user_accounts` without `ON DELETE`. Account deletion must therefore anonymize
+  the account row in place or handle these audit references explicitly;
+  deleting the row would either fail on the foreign key or destroy the removal
+  history. ADR 0022 anonymizes the row in place.

@@ -25,7 +25,7 @@ in one household must not grant authority over data in another.
   the actor may reset the target only when the target has no membership in a
   household where the actor is not `admin`, and, when the target is in
   `instance_admins`, the actor is too. There is no instance-admin override for
-  household membership; that belongs to the admin center (#454).
+  household membership; instance-wide account management is out of this rule.
 - Issue: after the self check, the target lock and the membership lookup, and
   before the local-password fact, a failed predicate returns
   `409 password_reset_not_permitted`. No row is written and an outstanding link
@@ -75,7 +75,7 @@ in one household must not grant authority over data in another.
 
 ## Consequences
 
-- Behaviour change for 5.0: an admin who could reset a person in 4.0 gets
+- Behaviour change: an admin who could reset a person before this rule gets
   `409 password_reset_not_permitted` when that person also belongs to a
   household the admin does not administer, or is an instance administrator.
   The release notes must say who can reset such an account (an admin of every
@@ -87,9 +87,8 @@ in one household must not grant authority over data in another.
 - Accepted residual risk: if a resetting admin later becomes an admin of every
   household the person belongs to, a link they issued earlier becomes usable
   again until it expires. The 24-hour lifetime bounds it.
-- The admin center (#454) must keep this predicate when it adds instance-wide
-  account management, and must revoke or re-check outstanding links when it
-  grants instance administrator or changes memberships.
+- Instance-wide account management must keep this predicate, and must revoke or
+  re-check outstanding links when it grants instance administrator or changes
+  memberships.
 - The throttle order, cross-household link visibility and cancel, and the
-  mutual-reset deadlock, left open when this ADR was first accepted, are
-  decided above (#478), each with a real-PostgreSQL or HTTP regression test.
+  mutual-reset deadlock are decided in the Decision section above.

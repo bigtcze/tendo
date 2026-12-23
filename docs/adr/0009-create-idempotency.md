@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Scope: implemented for subjects (migration 12) and items (migration 13).
+Scope: implemented for subjects (migration 012) and items (migration 013).
 
 ## Context
 

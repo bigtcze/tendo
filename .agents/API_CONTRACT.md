@@ -96,7 +96,7 @@ Clients never parse human `detail` text for logic.
 - Never silently overwrite another member's newer edit.
 
 ## Completions
-- `POST .../items/{itemId}/completions` creates or replays a Completion receipt, returns 201 with its canonical Location and no ETag. GET the item for its current state and ETag, as specified in `api/openapi.yaml`; consolidation does not change the public response shape.
+- `POST .../items/{itemId}/completions` creates or replays a Completion receipt, returns 201 with its canonical Location and no ETag. GET the item for its current state and ETag, as specified in `api/openapi.yaml`.
 - It is the only endpoint that advances a repeating item (RECURRENCE.md).
 - Undo or correction of the latest completion uses a documented endpoint or mutation that restores recorded facts (RECURRENCE.md "Completion, idempotency, undo").
 - Completion semantics for MCP are the same as for the API and call the same service.

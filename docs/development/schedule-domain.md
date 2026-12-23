@@ -4,10 +4,10 @@ This repository includes a pure Go schedule package and a persisted household-sc
 
 ## Tooling and checks
 
-The schedule package uses the Go standard library only. Requires Go 1.27.5 and a C compiler for race checks, or Docker. From repository root:
+The schedule package uses the Go standard library only. It needs the pinned Go toolchain from `mise.toml` (see [install the pinned toolchain](testing.md#install-the-pinned-toolchain)) and a C compiler for race checks. From the repository root:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,size=1g --mount "type=bind,src=$PWD/backend,dst=/src" -w /src -e GOCACHE=/tmp/go-build golang:1.27.5-bookworm bash -c 'go version && test -z "$(gofmt -l internal/schedule/*.go)" && go vet ./... && go test -race ./... && go build ./...'
+mise exec -- bash -c 'cd backend && test -z "$(gofmt -l internal/schedule/*.go)" && go vet ./... && go test -race ./... && go build ./...'
 ```
 
 ## Current schedule behavior
@@ -26,3 +26,19 @@ The canonical package is `backend/internal/schedule` (`internal/schedule` from t
 Examples (monthly interval): fixed anchor 2026-01-01 completed 2026-03-15 advances to 2026-04-01; fluid completion on 2026-03-15 advances to 2026-04-15. An anchor of 31 taken through Jan 31 → Feb 28 → completion advances to Mar 31, not Mar 28, because the original anchor day is restored rather than chained from the clamped date.
 
 These functions remain pure calculations and do not persist schedule state or implement lifecycle, completion history, or completion transactions. The items API persists recurrence policy separately from the current attention date; the completion transaction that uses these calculations is described in [ADR 0005](../adr/0005-completion-receipts.md).
+
+## Completion undo contract
+
+Undo of a completion is in `backend/internal/item/completion.go` (`planUndo`, `undoable`, `undoAnchor`). The checks run in this order, and the first failure wins:
+
+1. A receipt that is already undone replays unchanged.
+2. The item version must match the request's `If-Match` value; otherwise the response is 412 (`ErrVersionMismatch`).
+3. An archived item refuses undo (`ErrArchived`).
+4. The receipt must be the item's latest active completion (`ErrCompletionNotLatest`).
+5. The current schedule state must still match what the receipt produced (`ErrCompletionSuperseded`).
+
+Check 5 compares schedule state only, never the workflow state, so chained undo keeps working. For a recurring receipt, the item must not be done, its current attention date must equal the date the completion produced, and, when the receipt holds the resulting anchor, the current anchor must equal it. For a one-off receipt, the item must be done and its attention date must equal the receipt's cycle date.
+
+A failed check 5 returns HTTP 409 with the problem code `completion_superseded`. The item and the receipt are left unchanged, so an intervening schedule edit is never overwritten. The contract is in `api/openapi.yaml`. Tests: `TestUndoRejectsAttentionEditedAfterCompletion` and `TestUndoRejectsAnchorEditedAfterCompletion` in `backend/internal/item/completion_test.go`, and `TestUndoCompletionSupersededLeavesRowUnchanged` in `backend/internal/item/postgres/anchor_recurrence_test.go`.
+
+On a successful undo, the anchor is restored from the receipt's saved anchor. A legacy receipt with no saved anchor keeps the current anchor when that anchor is still valid for the restored date. Otherwise it uses the restored date's day of month.

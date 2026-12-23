@@ -14,7 +14,7 @@ Tendo needs a consumer-friendly, mobile-first web UI (see the UX rules). The UX 
 - The API client is `openapi-fetch`, typed from `api/generated/api.d.ts`, which is generated from `api/openapi.yaml`. API types are never written by hand.
 - Signed-in server reads use TanStack Query (`@tanstack/react-query`, pinned exactly) over that client, with one client per signed-in account and household, no persisted cache and no automatic retries; writes stay imperative. See [frontend development](../development/frontend.md#server-state).
 - Localization (Czech and English) uses i18next and react-i18next with bundled JSON catalogs in `frontend/src/i18n/locales`, plus the i18next-cli `i18n:check` gate, which also checks the generated `resources.d.ts` type file. This supersedes the earlier in-house module, which was retired once Czech plural forms (one, few, many, other) and the plural rules needed for them outgrew it. Both locales must define the same base keys and the plural forms their CLDR categories require; the gate and tests enforce this.
-- The UI font is **Inter Variable**, self-hosted from the pinned `@fontsource-variable/inter` package (SIL Open Font License 1.1) and bundled as same-origin `woff2` assets; no external font CDN or tracking. The font is pinned in [dependencies](../development/dependencies.md).
+- The UI font is **Inter Variable**, self-hosted from the pinned `@fontsource-variable/inter` package (SIL Open Font License 1.1) and bundled as same-origin `woff2` assets; no external font CDN or tracking. The font version is pinned in `frontend/package.json`.
 
 ## Consequences
 

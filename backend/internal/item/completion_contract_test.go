@@ -107,9 +107,9 @@ func TestCompletionContractDaylightSavingLocalDate(t *testing.T) {
 
 // TestCompletionContractUndoRejectsInterveningAttentionEdit is the reproducer for the contract rule
 // "reject undo for an intervening changed state rather than corrupting history". The caller sends the
-// latest ETag, so only the intervening attention edit can justify the rejection. Today's documented
-// policy (api/openapi.yaml completion undo; TestUndoOverwritesAttentionEditedAfterCompletion) overwrites
-// the edit instead; the collision is recorded in docs/development/recurrence-audit.md (R3).
+// latest ETag, so only the intervening attention edit can justify the rejection. The documented undo
+// policy (api/openapi.yaml completion undo) refuses it with 409 completion_superseded and leaves the
+// edit in place; the service-level check is TestUndoRejectsAttentionEditedAfterCompletion.
 func TestCompletionContractUndoRejectsInterveningAttentionEdit(t *testing.T) {
 	monthly := &schedule.Policy{Enabled: true, Interval: schedule.Interval{Value: 1, Unit: schedule.UnitMonth}, Mode: schedule.ModeFixed}
 	e := completionEnv("Europe/Prague", "2026-10-20", item.Item{ID: missingID, AttentionOn: d("2026-10-20"), Recurrence: monthly})
