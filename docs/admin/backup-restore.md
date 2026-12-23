@@ -1,129 +1,174 @@
 # Back up and restore Tendo
 
-All Tendo data lives in PostgreSQL: accounts, households, members, invitations, people and things, items, completion history, installation administrators, connected AI apps with their settings, and the records of administrative changes. A standard PostgreSQL dump is a complete backup. There is no Tendo-specific backup format.
+All Tendo data lives in PostgreSQL, so a standard PostgreSQL dump is a complete backup of the data. Your configuration is separate and needs its own copy.
 
 Run every command from the directory that holds Tendo's `compose.yaml` and `.env`.
 
-## What a backup contains
-
-Store the archive privately. It contains every household record, plus:
-
-- password hashes;
-- digests of login sessions;
-- digests of pending invitation links (accepted, revoked and expired invitations keep no digest; an unfinished single sign-on started from an invitation link keeps a copy until the first cleanup after that sign-on expires, about half an hour while the app runs, and a backup taken with the app stopped can still hold such a copy, which no longer matches a usable invitation once that invitation is accepted, revoked or expired);
-- digests of outstanding password reset links;
-- digests of the access and refresh tokens, unused authorization codes and pending connection requests of connected AI apps (MCP).
-
-Digests are not the original secrets, but they still let a restored copy accept them. Login sessions that had not expired when you took the backup work again after a restore. An invitation link that was still pending also works again until it expires. A password reset link that had not been used or cancelled is usable again after a restore until its 24-hour lifetime ends, so treat every outstanding link as a live credential: cancel links that should not survive, or warn the people who hold them.
-
-An AI app token that was valid when you took the backup is accepted again after a restore until it would have expired: a refresh token after 30 days without use, and every connection 90 days after it was approved. Anyone holding such a token, not only the app, can use it. An app that renewed its tokens after the backup holds tokens the restored copy does not know, so it has to be connected again; disconnect its old entry under **Connected apps** as well.
-
-Keep backups off the server in encrypted, access-controlled storage.
-
-The archive does **not** contain your `.env` file, PostgreSQL role passwords, or the OIDC client secret. Keep a private copy of your configuration separately.
-
-### What a restore undoes
-
-A restore returns the installation to the moment of the backup and undoes everything that happened after it, including security changes:
-
-- AI apps disconnected later are connected again, and sessions that were signed out are valid again;
-- a member removed later, or who left, is a member again, with their role at the time of the backup;
-- an administrator who was demoted later, or whose installation administrator rights were removed, has them again;
-- an account deleted later exists again, with the personal details that the deletion removed, and so do its sessions, sign-in methods and connected apps. Older backups keep those details until you delete the backups themselves;
-- password changes, password resets and AI app settings changed later are back at their earlier values.
-
-After a restore, repeat each of these changes that you still want: disconnect the apps again, remove the members again, delete the accounts again and change the passwords again. Ask everyone to check their **Connected apps** in **Account settings**; installation administrators can also disconnect an account's apps in the Admin center under **Accounts**, **AI apps**.
-
 ## Back up
 
-1. Stop the app so nothing changes during the backup. PostgreSQL keeps running:
+You need free disk space for the dump. Tendo is unavailable while the dump is written.
+
+1. Stop the app so that nothing changes during the backup. PostgreSQL keeps running:
 
    ```sh
    docker compose stop app
    ```
 
-2. Write the backup to a private file:
+2. Write the dump to a new private file:
 
    ```sh
-   umask 077
-   docker compose exec -T postgres pg_dump -U postgres -d tendo --format=custom > tendo-backup.dump
+   backup="tendo-backup-$(date +%Y%m%d-%H%M%S).dump"
+   (umask 077 && set -o noclobber && docker compose exec -T postgres pg_dump -U postgres -d tendo --format=custom > "$backup") && echo "Backup written: $backup"
    ```
 
-3. Check that the file is not empty, then start the app again:
+   The backup is good only if it prints `Backup written`. Otherwise delete the incomplete file and read the error. An existing file is never overwritten.
 
-   ```sh
-   test -s tendo-backup.dump && docker compose up -d
-   ```
-
-Do not publish PostgreSQL on a host or network port to make a backup.
-
-## Restore onto a fresh installation
-
-Use this after losing a server, or when moving Tendo to another one. The target must be a **new, empty** installation, with a new data volume. Never restore over a database that already holds Tendo data.
-
-1. Prepare the new installation as in [install](install.md) steps 1–2, but **do not start it yet**. Use the same Tendo version (`TENDO_VERSION` and that release's `compose.yaml`), and a `.env` with the same `TENDO_PUBLIC_URL`, OIDC settings and `TENDO_MCP_ENABLED` you had before. Connected AI apps are bound to `TENDO_PUBLIC_URL`, and with `TENDO_MCP_ENABLED` unset they cannot connect at all. You can generate new database passwords; the backup does not depend on them. Leave `TENDO_SETUP_TOKEN` empty, because the restored data already has an administrator.
-
-2. Start only PostgreSQL. This creates the empty `tendo` database:
-
-   ```sh
-   docker compose up -d --wait postgres
-   ```
-
-3. Confirm that the database is empty. The command must print `0`:
-
-   ```sh
-   docker compose exec -T postgres psql -U postgres -d tendo -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
-   ```
-
-   If it prints anything else, stop: this is not a fresh installation.
-
-4. Create the restricted runtime role without applying migrations or touching data. The dump does not contain role passwords, so this uses the new `.env` passwords:
-
-   ```sh
-   docker compose run --rm --no-deps app ensure-role
-   ```
-
-5. Restore the backup. On any error, nothing is written:
-
-   ```sh
-   docker compose exec -T postgres pg_restore --exit-on-error --single-transaction -U postgres -d tendo < tendo-backup.dump
-   ```
-
-6. Start Tendo. The app validates the restored schema before it serves HTTP:
+3. Start the app again, whether or not the backup succeeded:
 
    ```sh
    docker compose up -d --wait
    ```
 
-7. Sign in with your usual login and check your household, people and things, items, and history.
+4. Check that PostgreSQL can read the file. It must print `Readable`:
 
-To keep the old installation's data volume untouched while you check the restore on the same machine, give the new installation its own Compose project name, for example `docker compose -p tendo-restored …` in every command above. Stop the old app first, so both installations never use the same port.
+   ```sh
+   docker compose exec -T postgres pg_restore --list < "$backup" > /dev/null && echo "Readable"
+   ```
 
-Restore with the same PostgreSQL image version that `compose.yaml` uses for your Tendo release, or a newer one. PostgreSQL cannot restore into an older major version: a dump taken on a PostgreSQL 19 release cannot be restored into a release that runs PostgreSQL 18. A dump taken on PostgreSQL 18 restores into PostgreSQL 19, which is how [updating from PostgreSQL 18 to 19](update.md#updating-from-postgresql-18-to-19) works.
+   Only a [test restore](#test-a-backup-without-touching-your-installation) proves that the whole backup can be restored. Do one from time to time.
+
+5. Copy the dump off the server to encrypted, access-controlled storage. Copy the [configuration files](#configuration-files-to-keep) too, because the dump does not contain them.
+
+Never publish PostgreSQL on a host or network port to make a backup.
+
+## Configuration files to keep
+
+Keep these from Tendo's directory, as far as you have them:
+
+- `.env` and every `compose*.yaml`;
+- the directories `secrets`, `tls` and `tls-ca`;
+- the reverse proxy's files: the `certs` directory, and `Caddyfile`, `nginx.conf`, or `traefik.yml` and `traefik-dynamic.yml`;
+- anything else that your `compose.override.yaml` mounts.
+
+They contain passwords and private keys, so store them as safely as the dump. `cp -a` keeps their permissions.
+
+## What a backup contains
+
+Treat a dump like a password. It holds every household record, password hashes, and digests of login sessions, pending invitation links, unused password reset links, and the tokens of connected AI apps.
+
+A digest is not the original secret, but a restored copy accepts the secret again:
+
+- **Login sessions** that had not expired work again, up to 30 days after sign-in.
+- **Invitation links** that were pending work again until they expire.
+- **Password reset links** that were unused work again until their 24 hours end.
+- **AI app tokens** work again until they would have expired: 30 days without use, and at most 90 days after the app was approved. Anyone who holds such a token can use it, not only the app. An app that renewed its tokens after the backup has to be connected again; disconnect its old entry under **Connected apps**.
+
+Invitations that were accepted, revoked or expired keep no usable digest.
+
+The dump does **not** contain `.env`, the PostgreSQL role passwords, or the identity provider's client secret.
+
+### What a restore undoes
+
+A restore returns everything to the moment of the backup, including security changes:
+
+- AI apps that were disconnected later are connected again, and sessions that were signed out are valid again.
+- Members who were removed or left are members again, with their earlier role.
+- Administrators who lost their rights later have them again.
+- Accounts and households that were deleted later exist again, with their personal details.
+- Passwords and AI app settings are back at their earlier values.
+
+After a restore, repeat every one of these changes that you still want. Cancel invitation and reset links that should not survive. Ask everyone to check **Connected apps** in **Account settings**; an installation administrator can also disconnect an account's apps in the Admin center under **Accounts**, **AI apps**.
+
+Deleting an account or a household does not remove it from older backups. Delete those backups when the data must be gone for good.
+
+## Restore onto a fresh installation
+
+Use this after losing a server, to move Tendo to another one, or to [go back to an earlier version](update.md#go-back-to-an-earlier-version). Restore only into a **new, empty** installation, never over existing Tendo data.
+
+You need the dump, your saved configuration, and the version you ran when you made the backup. The dump can be restored into the same or a newer PostgreSQL major version, never an older one: a dump from PostgreSQL 19 does not restore into a Tendo release that runs PostgreSQL 18.
+
+To restore on the same machine, first run `docker compose down` in the old directory, so that its ports and networks are free. This keeps the data volume; **never add `--volumes`**. Then use a directory with a different name. Compose names the volume after the directory, so the old data stays untouched. If your `.env` sets `COMPOSE_PROJECT_NAME`, change that value too.
+
+1. Prepare the new directory, but **do not start Tendo yet**. Put in all the saved [configuration files](#configuration-files-to-keep). If a file that `compose.override.yaml` mounts is missing, the proxy cannot start. Without a saved configuration, follow [install](install.md) steps 1 and 2 with the `compose.yaml` of the release you ran.
+
+   In `.env`, check these values:
+
+   - `TENDO_VERSION` is the exact release the backup comes from.
+   - `TENDO_PUBLIC_URL`, the OIDC settings and `TENDO_MCP_ENABLED` are the same as before. Connected AI apps work only at the same address.
+   - `TENDO_SETUP_TOKEN` is empty, because the restored data already has an administrator. In secret-file mode, `secrets/setup_token` is empty.
+   - The two database passwords may be new; the dump does not depend on them.
+
+2. Copy the dump into the directory and set its name:
+
+   ```sh
+   backup=tendo-backup-YYYYMMDD-HHMMSS.dump
+   test -s "$backup" && echo "Found"
+   ```
+
+3. Start only PostgreSQL. This creates an empty database:
+
+   ```sh
+   docker compose up -d --wait postgres
+   ```
+
+4. Confirm that it is empty. The command must print `0`:
+
+   ```sh
+   docker compose exec -T postgres psql -U postgres -d tendo -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
+   ```
+
+   **If it prints anything else, stop.** This volume already holds data; go back to step 1 and use another directory name.
+
+5. Create the app's restricted database role:
+
+   ```sh
+   docker compose run --rm --no-deps app ensure-role
+   ```
+
+6. Restore the dump:
+
+   ```sh
+   docker compose exec -T postgres pg_restore --exit-on-error --single-transaction -U postgres -d tendo < "$backup"
+   ```
+
+   No output means success. On any error nothing is written, so you can fix the cause and run it again.
+
+7. Start Tendo and check that it is ready:
+
+   ```sh
+   docker compose up -d --wait
+   curl --fail --show-error http://localhost:8080/health/ready
+   ```
+
+   It prints `{"status":"ok"}`. If you changed `TENDO_HOST_PORT`, use it instead of `8080`; with [HTTPS on the app port](configuration.md#serve-https-between-the-proxy-and-tendo-optional), check through your proxy instead.
+
+8. Sign in with your usual login, check your households, people and things, items and history, and then work through [what a restore undoes](#what-a-restore-undoes).
+
+`ensure-role` exists since Tendo 4.0. To restore into an older release, follow the guide of that release: `https://github.com/bigtcze/tendo/blob/<tag>/docs/admin/backup-restore.md`, with the release, for example `v3.0.0`, in place of `<tag>`.
 
 ## Test a backup without touching your installation
 
-You can restore a backup into a separate database next to the live one. Tendo does not use that database:
+This restores the dump into a separate database next to the live one, which Tendo does not use. You need free space for a second copy of the data.
 
-```sh
-docker compose exec -T postgres sh -ec 'createdb -U postgres tendo_restore_test && pg_restore --exit-on-error --single-transaction -U postgres -d tendo_restore_test' < tendo-backup.dump
-```
+1. Set the name of the dump and restore it:
 
-`createdb` fails if the name already exists, so the restore never runs over an existing database. Inspect the result with `psql`, then remove the test database:
+   ```sh
+   backup=tendo-backup-YYYYMMDD-HHMMSS.dump
+   docker compose exec -T postgres sh -ec 'createdb -U postgres tendo_restore_test && pg_restore --exit-on-error --single-transaction -U postgres -d tendo_restore_test' < "$backup" && echo "Restored"
+   ```
 
-```sh
-docker compose exec -T postgres dropdb -U postgres tendo_restore_test
-```
+   The backup is good if it prints `Restored`. If the database `tendo_restore_test` already exists, the command stops and changes nothing.
 
-Double-check the database name before running `dropdb`. Never drop `tendo`.
+2. Compare a few numbers with what you expect:
 
-## How this is tested
+   ```sh
+   docker compose exec -T postgres psql -U postgres -d tendo_restore_test -c 'SELECT (SELECT count(*) FROM households) AS households, (SELECT count(*) FROM user_accounts) AS accounts, (SELECT count(*) FROM items) AS items'
+   ```
 
-An automated check runs on every change:
+3. Delete the test database, also after a failed restore. Check the name before you press Enter, and **never drop `tendo`**:
 
-- `bash scripts/household-backup-smoke.sh` follows the steps above end to end. It builds a household through the app: administrator, member, people and things, one-off, fixed, and after-completion items, completion history including an undone completion, archived records, and a pending invitation. It adds the newer installation data too: a revoked invitation, a removed member, a deleted account, installation administrators granted by setup and by the `instance-admin grant` command (one of them revoked by the deletion), connected AI apps (one live, one disconnected, and one disconnected by the account deletion) with their token digests, and an administrator's AI-app override. It backs that household up with the backup command and restores it into a second installation with new database passwords. It then checks that every household, member, subject, item, history, invitation, connected-app, account and AI-app policy response is identical, that Unicode and literal-search list/summary results match before and after restore, that every table has the same rows with the same content, and that the restored app still works. Post-restore item edits and creation also verify search trigger behavior and ACLs; the search extensions, functions, and index are included by PostgreSQL's standard dump.
-- After the restore it checks that sign-in, an existing session, a repeated completion request, undo, new records, and the pending invitation all work; that the restored installation administrator keeps their access, the deleted account cannot sign in, the removed member stays out, and the revoked invitation stays unusable; that a connected AI app keeps working, that replaying a refresh token used before the backup still disconnects it, that the app disconnected by the deletion stays disconnected, and that the administrator's override still turns AI apps off for that account; and that the restricted database role still cannot delete history or a household.
-- Deletion is permanent. Only restoring a backup taken before the deletion brings the household back; that restore also discards every later change. The restricted database role cannot issue a raw `DELETE` on `households`: the database refuses it, and a household is removed only through the audited `public.delete_household` function ([ADR 0025](../adr/0025-household-rename-and-deletion.md)).
-- The same check then verifies restore safety with that real backup: the side-by-side test restore above works, restoring into an existing database is refused without changing it, and a truncated archive fails without leaving partial data behind.
+   ```sh
+   docker compose exec -T postgres dropdb -U postgres tendo_restore_test
+   ```
 
-Neither check covers point-in-time recovery (WAL archiving) or backups of the host itself.
+Tendo has no built-in schedule for backups and no point-in-time recovery.
