@@ -74,7 +74,7 @@ Use `--cleanup=verbatim` so Git keeps the Markdown headings. Git's default strip
 
 Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It runs these jobs in order. The `verify` job refuses the tag before anything is built or published. A failure in an earlier job stops the later ones.
 
-1. **Qualification.** Runs [release qualification](release-qualification.md) on the tagged commit, including the in-place upgrade from every published release.
+1. **Qualification.** Runs [release qualification](release-qualification.md) on the tagged commit, including the in-place upgrade from the newest published release.
    - **Expected result:** the reusable workflow succeeds.
 2. **Verify.** Checks that the tag is an ancestor of `origin/main`, that the `required` check on that commit succeeded, that the tag is annotated and carries meaningful notes, that no release with that name exists and that the tag is the highest `vX.Y.Z` tag.
    - **Expected result:** all checks pass. A tag that fails any of them stops the release here.
@@ -115,11 +115,7 @@ Run these checks after the `release` job succeeds. They use the published artifa
    - **Expected result:** the app is healthy after the restore, and the household data matches the backup.
    - **If it fails:** the release has a defect. Report it and use the next version number for the fix.
 
-Release qualification already runs the upgrade from every published source before the tag, so the upgrade check above confirms the published files, not the code path alone.
-
-### 6. Update the upgrade sources
-
-In the next pull request, make the new release the upgrade source that required CI tests. See [After publishing a release](release-qualification.md#after-publishing-a-release).
+Release qualification already runs the upgrade from the newest published release before the tag, so the upgrade check above confirms the published files, not the code path alone.
 
 ### One-time package setup
 

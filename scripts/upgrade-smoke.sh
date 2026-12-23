@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Prove a published release installation upgrades in place to this checkout without losing data.
-# TENDO_UPGRADE_FROM selects the published source release (default v1.0.0) from scripts/upgrade-sources.tsv;
-# required CI runs the ci=required source, release qualification runs every listed source.
-# This checkout runs PostgreSQL 19. A source that ships PostgreSQL 18 (up to v5.0.0) follows the documented
-# major-version path (docs/admin/update.md): dump on the source release, keep its data files in the volume, and
-# restore the dump into a fresh PostgreSQL 19 cluster before the app migrates; the smoke then proves the documented
-# way back to the source release's data. A source that already ships PostgreSQL 19 (v5.1.1 and later) upgrades its
-# own volume in place.
+# Prove the newest published stable release upgrades in place to this checkout without losing data.
+# The source is TENDO_UPGRADE_FROM when set (a manual test, any v5.0.0 or newer release). Otherwise it is the
+# newest stable release from scripts/latest-release.py, which fails the smoke before any Docker work.
+# The checkout runs PostgreSQL 19 (compose.yaml). A source whose compose file runs PostgreSQL 18 follows the
+# documented major-version path (docs/admin/update.md): dump on the source release, keep its data files in the
+# volume, and restore the dump into a fresh PostgreSQL 19 cluster before the app migrates; the smoke then proves
+# the documented way back to the source release's data. A source on the same PostgreSQL major as the checkout
+# upgrades its own volume in place.
 set -Eeuo pipefail
 umask 077
 
@@ -21,6 +21,10 @@ TENDO_OIDC_ISSUER= TENDO_OIDC_CLIENT_ID= TENDO_OIDC_CLIENT_SECRET= TENDO_OIDC_CL
 TENDO_RESTART_POLICY=no TENDO_DB_TIMEOUT=2 TENDO_SHUTDOWN_TIMEOUT=10
 # Settings of a release that predates TENDO_HOST_IP: the upgrade must not widen the bind.
 unset TENDO_HOST_IP
+# compose.yaml reads TENDO_SMTP_* from this shell. The smoke configures no SMTP, so the reminder sweeper stays off
+# (backend/cmd/tendo startReminderSweeper returns nil without SMTP) and no exported setting may enable it.
+unset TENDO_SMTP_ENABLED TENDO_SMTP_HOST TENDO_SMTP_PORT TENDO_SMTP_SECURITY TENDO_SMTP_USERNAME TENDO_SMTP_PASSWORD \
+  TENDO_SMTP_PASSWORD_FILE TENDO_SMTP_FROM_ADDRESS TENDO_SMTP_FROM_NAME
 TENDO_HOST_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 TENDO_PUBLIC_URL="http://localhost:${TENDO_HOST_PORT}"
 # Both the source release and the upgrade run with the isolated test OIDC provider overlay, so an
@@ -33,10 +37,12 @@ compose_build=(docker compose --env-file /dev/null --project-name "$project" -f 
 # After the in-place upgrade the installation moves to secret-file mode (see compose_secrets below).
 compose_secrets=(env TENDO_SECRETS_DIR="$secrets_dir" docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$oidc_overlay" -f "$secrets_overlay")
 
+docker_started=false
 cleanup() {
   local result=$?
   trap - EXIT
-  if ! docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$oidc_overlay" down --volumes --remove-orphans --rmi local; then
+  # Only a run that reached Docker has anything to tear down; a source that fails to resolve does no Docker work.
+  if [[ $docker_started == true ]] && ! docker compose --env-file /dev/null --project-name "$project" -f "$root/compose.yaml" -f "$root/deploy/compose.build.yaml" -f "$oidc_overlay" down --volumes --remove-orphans --rmi local; then
     printf 'Compose cleanup failed for project %s\n' "$project" >&2
     (( result != 0 )) || result=1
   fi
@@ -72,30 +78,46 @@ wait_ready() {
 migration_max() {
   find "$root/backend/internal/platform/database" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9]+_.*[.]sql' -printf '%f\n' | sed -E 's/^([0-9]+)_.*/\1/' | sort -n | tail -1
 }
-# Last migration shipped by each published source release (asserted against its live ledger below). CI
-# checkouts are shallow and tagless, so the expectations are pinned in scripts/upgrade-sources.tsv rather
-# than read from tags; an unlisted source is refused (exit 2).
-source_version=${TENDO_UPGRADE_FROM:-v1.0.0}
+# Source selection. TENDO_UPGRADE_FROM is an explicit manual source; otherwise the newest published stable release.
+# Resolution runs before any Docker work, so a failed lookup stops the smoke here.
+if [[ -n ${TENDO_UPGRADE_FROM:-} ]]; then
+  source_version=$TENDO_UPGRADE_FROM
+  printf 'Upgrade source %s (from TENDO_UPGRADE_FROM)\n' "$source_version"
+else
+  source_version=$(python3 "$root/scripts/latest-release.py") || { printf 'Could not resolve the newest published release; set TENDO_UPGRADE_FROM to test a specific one\n' >&2; exit 1; }
+  printf 'Upgrade source %s (newest published stable release)\n' "$source_version"
+fi
+[[ $source_version =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]] || { printf 'Upgrade source "%s" is not a vX.Y.Z release\n' "$source_version" >&2; exit 1; }
+# The smoke's supported sources are v5.0.0 (ledger 33) and newer. An older schema is refused, not tested.
+source_major=${source_version#v}
+source_major=${source_major%%.*}
+if (( 10#$source_major < 5 )); then
+  printf 'Upgrade source %s is older than v5.0.0; the smoke supports v5.0.0 and newer (historical schemas: migration tests)\n' "$source_version" >&2
+  exit 2
+fi
 TENDO_VERSION=$source_version
-expected_source=$(python3 "$root/scripts/upgrade-sources.py" last-migration "$TENDO_VERSION") || exit $?
-# Source-specific expectations follow the source schema, not tag names: a source whose ledger
-# ends before 017 predates household admin roles (V4), one ending before 021 predates the
-# V5 schedule anchors, instance administrators, session sign-in methods and membership versions,
-# and one ending before 034 predates household deletion and its deletable/adminCount capabilities.
-pre_v4=false pre_v5=false pre_v5_1=false
-(( 10#$expected_source >= 17 )) || pre_v4=true
-(( 10#$expected_source >= 21 )) || pre_v5=true
-(( 10#$expected_source >= 34 )) || pre_v5_1=true
 # Start the source release from the compose.yaml published with that exact release, not this checkout.
 source_compose="$temp_dir/source-compose.yaml"
 curl -fsSL -o "$source_compose" "https://github.com/bigtcze/tendo/releases/download/${TENDO_VERSION}/compose.yaml"
 grep -qx 'services:' "$source_compose" || { printf 'Published %s compose.yaml is not a Compose file\n' "$TENDO_VERSION" >&2; exit 1; }
-# The PostgreSQL major the source's volume holds, from its own compose file; the upgrade path below depends on it.
-source_postgres_major=$(sed -n 's/^ *image: postgres:\([0-9][0-9]*\)[.].*/\1/p' "$source_compose" | head -1)
-[[ $source_postgres_major == 18 || $source_postgres_major == 19 ]] || { printf 'Published %s runs PostgreSQL "%s"; the smoke knows PostgreSQL 18 and 19 only\n' "$TENDO_VERSION" "$source_postgres_major" >&2; exit 1; }
+# PostgreSQL majors come from the compose files: the source's (its volume) and this checkout's.
+postgres_major() { sed -n 's/^ *image: postgres:\([0-9][0-9]*\)[.].*/\1/p' "$1" | head -1; }
+source_postgres_major=$(postgres_major "$source_compose")
+checkout_postgres_major=$(postgres_major "$root/compose.yaml")
+[[ $source_postgres_major =~ ^[0-9]+$ && $checkout_postgres_major =~ ^[0-9]+$ ]] || { printf 'Could not read the PostgreSQL major from compose.yaml (source "%s", checkout "%s")\n' "$source_postgres_major" "$checkout_postgres_major" >&2; exit 1; }
+# The PostgreSQL major path runs only when the source's major differs from the checkout's. Normal CI (same major)
+# upgrades the volume in place and never pulls the older server. The only documented major change is 18 -> 19
+# (docs/admin/update.md); its paths are hardcoded below, so any other difference is refused rather than guessed.
+postgres_major_change=false
+if [[ $source_postgres_major != "$checkout_postgres_major" ]]; then
+  [[ $source_postgres_major == 18 && $checkout_postgres_major == 19 ]] || {
+    printf 'PostgreSQL %s to %s has no documented upgrade procedure in the smoke; add it to docs/admin/update.md first\n' "$source_postgres_major" "$checkout_postgres_major" >&2
+    exit 1
+  }
+  postgres_major_change=true
+fi
 compose_source=(docker compose --project-name "$project" -f "$source_compose" -f "$oidc_overlay")
 expected_current=$(migration_max)
-(( 10#$expected_current >= expected_source )) || { printf 'Checkout migrations (%s) are older than %s (%s)\n' "$expected_current" "$TENDO_VERSION" "$expected_source" >&2; exit 1; }
 
 # Row counts for every application table; ledger versions are checked separately.
 snapshot_counts() {
@@ -126,14 +148,12 @@ item_column() {
   "${compose_build[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT $1 FROM items WHERE id='${recurrence_item[$2]}'"
 }
 api() {
-  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_PRE_V4="$pre_v4" UPGRADE_SMOKE_PRE_V5="$pre_v5" UPGRADE_SMOKE_PRE_V5_1="$pre_v5_1" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
+  UPGRADE_SMOKE_ORIGIN="$origin" UPGRADE_SMOKE_STATE="$temp_dir/state.json" UPGRADE_SMOKE_RECURRENCE="$temp_dir/recurrence.tsv" UPGRADE_SMOKE_SOURCE="$source_version" UPGRADE_SMOKE_OIDC_PORT="$TENDO_OIDC_HOST_PORT" python3 "$temp_dir/api.py" "$1"
 }
 cat >"$temp_dir/api.py" <<'PY'
 import http.client, json, os, sys, urllib.error, urllib.parse, urllib.request
 origin=os.environ['UPGRADE_SMOKE_ORIGIN']; state_path=os.environ['UPGRADE_SMOKE_STATE']; phase=sys.argv[1]
 source=os.environ['UPGRADE_SMOKE_SOURCE']
-# Derived once by the shell from the source's last migration; see pre_v4/pre_v5/pre_v5_1 there.
-PRE_V4=os.environ['UPGRADE_SMOKE_PRE_V4']=='true'; PRE_V5=os.environ['UPGRADE_SMOKE_PRE_V5']=='true'; PRE_V5_1=os.environ['UPGRADE_SMOKE_PRE_V5_1']=='true'
 # A subject the shared OIDC test overlay accepts; here it is linked to the invited member.
 oidc_subject='owner-subject'
 
@@ -211,33 +231,25 @@ def populate():
     _,invite=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-member'})
     ok(201,'POST','/api/v1/auth/invitations/accept',{'token':invite['token'],'login':'member_upgrade','password':mp})
     _,members=ok(200,'GET',base+'/members',cookie=owner); member=next(m['userId'] for m in members['items'] if m['login']=='member_upgrade')
-    # An OIDC-linked account: every published source links an identity to the signed-in
+    # An OIDC-linked account: every supported source (v5.0.0 and newer) links an identity to the signed-in
     # account through the link purpose with the current password and rotates its session.
     member_session,_=login('member_upgrade',mp)
     status,hs=oidc('link',session=member_session,password=mp)
     assert status==303 and hs['Location']=='/account#oidc=connected',('source OIDC link',status,hs.get('Location'))
     _,linked=ok(200,'GET','/api/v1/auth/oidc/identity',cookie=session_cookie(hs)); assert linked=={'linked':True},linked
-    coadmin=None; cp=os.urandom(18).hex()
-    if not PRE_V4:
-        # A second household administrator, promoted through the account role API (v4.0.0 and later).
-        _,coinvite=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-coadmin'})
-        ok(201,'POST','/api/v1/auth/invitations/accept',{'token':coinvite['token'],'login':'coadmin_upgrade','password':cp})
-        _,members=ok(200,'GET',base+'/members',cookie=owner); coadmin=next(m['userId'] for m in members['items'] if m['login']=='coadmin_upgrade')
-        account_hs,_=ok(200,'GET',f'{base}/accounts/{coadmin}',cookie=owner)
-        _,promoted=ok(200,'PATCH',f'{base}/accounts/{coadmin}',{'role':'admin'},owner,{'If-Match':account_hs['ETag']})
-        assert promoted['role']=='admin',promoted
-    # V1-V3 only describe the person-to-member link, so link the fixture person after
-    # admission. V4 provisions a canonical person for every member at setup and at
-    # invitation acceptance and rejects a second link with 409 member_person_exists,
-    # so there the member's own canonical person is the fixture person.
+    cp=os.urandom(18).hex()
+    # A second household administrator, promoted through the account role API.
+    _,coinvite=ok(201,'POST',base+'/invitations',{},owner,{'Idempotency-Key':'upgrade-coadmin'})
+    ok(201,'POST','/api/v1/auth/invitations/accept',{'token':coinvite['token'],'login':'coadmin_upgrade','password':cp})
+    _,members=ok(200,'GET',base+'/members',cookie=owner); coadmin=next(m['userId'] for m in members['items'] if m['login']=='coadmin_upgrade')
+    account_hs,_=ok(200,'GET',f'{base}/accounts/{coadmin}',cookie=owner)
+    _,promoted=ok(200,'PATCH',f'{base}/accounts/{coadmin}',{'role':'admin'},owner,{'If-Match':account_hs['ETag']})
+    assert promoted['role']=='admin',promoted
+    # Every source v5.0.0 or newer provisions a canonical person for each member at setup and at
+    # invitation acceptance, so the member's own canonical person is the fixture person.
     listed=[item for page in pages(base+'/subjects?archived=false',owner) for item in page['body']['items']]
-    canonical=next((item for item in listed if item.get('linkedUserId')==member),None)
-    if canonical is not None:
-        assert canonical.get('type')=='person' and canonical.get('archived') is False,canonical
-        person=canonical
-    else:
-        ph,_=ok(200,'GET',f'{base}/subjects/{person["id"]}',cookie=owner)
-        _,person=ok(200,'PATCH',f'{base}/subjects/{person["id"]}',{'linkedUserId':member},owner,{'If-Match':ph['ETag']})
+    person=next((item for item in listed if item.get('linkedUserId')==member),None)
+    assert person is not None and person.get('type')=='person' and person.get('archived') is False,('canonical member person',person)
     items={}; keys={}
     def create(name,body):
         key='upgrade-item-'+name; _,b=ok(201,'POST',base+'/items',body,owner,{'Idempotency-Key':key}); items[name]=b['id']; keys[name]=key; return b
@@ -298,43 +310,19 @@ def verify():
     with open(state_path,encoding='utf-8') as f:s=json.load(f)
     after=capture(s); assert after.keys()==s['before'].keys()
     expected=json.loads(json.dumps(s['before']))
-    # The admin-role migration changes only household_memberships.role; the members
-    # API reports that column, so normalize the pre-upgrade snapshot there alone.
-    for page in expected.get('members',[]):
-        for item in page['body']['items']:
-            if item.get('role')=='owner': item['role']='admin'
-    # V4-07 added the caller's viewerRole to the household body without a version bump:
-    # sources before v4.0.0 must not expose it, and v4.0.0 already ships the admin role,
-    # so it must report exactly the value the upgrade keeps. Only the missing field is
-    # normalized; an unexpected source value is a failure, not something to overwrite.
+    # Household fields the checkout adds, with the value this fixture must report. A source that
+    # lacks a field gets the expected value filled in, because its contract never exposed it. A source
+    # that has the field must report exactly that value; anything else fails. No version or ledger key
+    # decides this. The fixture promotes a co-administrator, so the owner sees two admins. The owner's
+    # membership row is never re-versioned (migration 017 defaults version to 1), so the value is 1.
+    expected_household_fields={'viewerRole':'admin','viewerMembershipVersion':1,'deletable':False,'adminCount':2}
     if 'household' in expected:
         household=expected['household']['body']
-        if not PRE_V4:
-            assert household.get('viewerRole')=='admin',('household viewerRole',source,household.get('viewerRole'))
-        else:
-            assert 'viewerRole' not in household,('source release before v4.0.0 already exposed viewerRole',source,household.get('viewerRole'))
-        household['viewerRole']='admin'
-        # V5-10 added the caller's viewerMembershipVersion the same way. Sources before v5.0.0
-        # do not expose it; the owner's membership row is never re-versioned by the populated
-        # fixture (migration 017 defaults version to 1), so every source must report exactly 1.
-        if PRE_V5:
-            assert 'viewerMembershipVersion' not in household,('source release before v5.0.0 already exposed viewerMembershipVersion',source,household.get('viewerMembershipVersion'))
-        else:
-            assert household.get('viewerMembershipVersion')==1,('household viewerMembershipVersion',source,household.get('viewerMembershipVersion'))
-        household['viewerMembershipVersion']=1
-        # deletable (ADR 0025) and adminCount (#721) are shown to the admin caller. Sources before
-        # v5.1.1 (migration 034) never exposed them. A populated source has one household, so the
-        # owner sees deletable false; from v4.0.0 the fixture promotes a co-administrator, so the
-        # owner sees two admins, and older sources one.
-        expected_admin_count=1 if PRE_V4 else 2
-        if PRE_V5_1:
-            assert 'deletable' not in household,('source release before v5.1.1 already exposed deletable',source,household.get('deletable'))
-            assert 'adminCount' not in household,('source release before v5.1.1 already exposed adminCount',source,household.get('adminCount'))
-        else:
-            assert household.get('deletable') is False,('household deletable',source,household.get('deletable'))
-            assert household.get('adminCount')==expected_admin_count,('household adminCount',source,household.get('adminCount'))
-        household['deletable']=False
-        household['adminCount']=expected_admin_count
+        for field,value in expected_household_fields.items():
+            if field not in household:
+                household[field]=value
+            else:
+                assert household[field]==value,(f'household {field}',source,household[field])
     def flatten(groups):
         return [item for page in groups for item in page['body']['items']]
     active_key='subjects archived=false'
@@ -368,22 +356,17 @@ def exercise():
     assert member_session.get('instanceAdmin') is False,('invited member instanceAdmin after upgrade',member_session)
     _,carried=ok(200,'GET','/api/v1/session',cookie=s['v1Session'])
     assert carried.get('instanceAdmin') is True,('source-release session instanceAdmin after upgrade',carried)
-    # Migration 023 classifies every session carried from a source before it as legacy, which
-    # fails closed for the local password change; a v5.0.0 source already recorded the
-    # password sign-in, which the upgrade keeps. Fresh password sign-ins are password.
-    assert carried.get('signInMethod')==('legacy' if PRE_V5 else 'password'),('source-release session signInMethod after upgrade',carried)
+    # A v5.0.0 or newer source already recorded the password sign-in, which the upgrade keeps.
+    assert carried.get('signInMethod')=='password',('source-release session signInMethod after upgrade',carried)
     assert owner_session.get('signInMethod')=='password' and member_session.get('signInMethod')=='password',(owner_session,member_session)
     def refused_password_change(cookie,current):
         status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':current,'newPassword':os.urandom(18).hex()},cookie=cookie)
         assert status==403 and b.get('code')=='local_session_required',('password change refusal',status,b)
-    if PRE_V5:
-        refused_password_change(s['v1Session'],s['ownerPassword'])
-    else:
-        # The carried password session passes the local-session gate; a wrong current
-        # password is refused without changing the password or ending the session.
-        status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':os.urandom(18).hex(),'newPassword':os.urandom(18).hex()},cookie=s['v1Session'])
-        assert status==422 and b.get('field')=='currentPassword' and b.get('code')=='incorrect',('carried password session password change',status,b)
-        ok(200,'GET','/api/v1/session',cookie=s['v1Session'])
+    # The carried password session passes the local-session gate; a wrong current
+    # password is refused without changing the password or ending the session.
+    status,_,b=req('POST','/api/v1/auth/password',{'currentPassword':os.urandom(18).hex(),'newPassword':os.urandom(18).hex()},cookie=s['v1Session'])
+    assert status==422 and b.get('field')=='currentPassword' and b.get('code')=='incorrect',('carried password session password change',status,b)
+    ok(200,'GET','/api/v1/session',cookie=s['v1Session'])
     # The identity linked on the source release signs the member in after the upgrade as an
     # OIDC session, which must not change the local password.
     status,hs=oidc('login')
@@ -452,7 +435,7 @@ def exercise():
     _,exact_again=done('anchor_exact','2025-02-28','upgrade-anchor-exact-again')
     assert exact_again['nextAttentionOn']=='2025-03-31',exact_again
     _,ambiguous_receipt=done('anchor_ambiguous','2025-02-28','upgrade-anchor-ambiguous-next')
-    assert ambiguous_receipt['nextAttentionOn']==('2025-03-28' if PRE_V5 else '2025-03-31'),ambiguous_receipt
+    assert ambiguous_receipt['nextAttentionOn']=='2025-03-31',ambiguous_receipt
     # Yearly: the migrated cycle is completed on its own date, then the next cycles are
     # consumed early with the same past date. A future completedOn is rejected, so early
     # completions are the only way to reach the 2028 leap day; the leap day proves the
@@ -472,23 +455,20 @@ def exercise():
     _,oldmembers=ok(200,'GET',base+'/members',cookie=owner)
     ok(201,'POST','/api/v1/auth/invitations/accept',{'token':s['pendingToken'],'login':'late_upgrade','password':os.urandom(18).hex()})
     _,newmembers=ok(200,'GET',base+'/members',cookie=owner); assert len(newmembers['items'])==len(oldmembers['items'])+1
-    if s['coadminId']:
-        # The promoted co-admin keeps household administration without gaining the
-        # installation authority; the last-admin invariant holds on the upgraded roles.
-        coadmin,coadmin_session=login('coadmin_upgrade',s['coadminPassword'])
-        assert coadmin_session.get('instanceAdmin') is False,coadmin_session
-        roles={a['login']:a['role'] for page in pages(base+'/accounts',coadmin) for a in page['body']['items']}
-        assert roles.get('owner_upgrade')=='admin' and roles.get('coadmin_upgrade')=='admin',roles
-        hs,_=ok(200,'GET',f'{base}/accounts/{s["coadminId"]}',cookie=coadmin)
-        _,demoted=ok(200,'PATCH',f'{base}/accounts/{s["coadminId"]}',{'role':'member'},coadmin,{'If-Match':hs['ETag']})
-        assert demoted['role']=='member',demoted
-        owner_id=owner_session['userId']; hs,_=ok(200,'GET',f'{base}/accounts/{owner_id}',cookie=owner)
-        status,_,refused=req('PATCH',f'{base}/accounts/{owner_id}',{'role':'member'},cookie=owner,headers={'If-Match':hs['ETag']})
-        assert status==409 and refused.get('code')=='last_admin',('last admin self-demotion',status,refused)
-        print('Upgraded co-admin administered the household, demoted itself, and the last admin was kept.')
-    sessions='legacy and OIDC session refusals' if PRE_V5 else 'carried password session and OIDC session refusal'
-    anchors='anchor recovery' if PRE_V5 else 'kept schedule anchors'
-    print(f'Summaries, search, attention pagination, {sessions}, linked OIDC sign-in, password login, completion replay/undo, {anchors}, create/search, and every invitation state passed.')
+    # The promoted co-admin keeps household administration without gaining the
+    # installation authority; the last-admin invariant holds on the upgraded roles.
+    coadmin,coadmin_session=login('coadmin_upgrade',s['coadminPassword'])
+    assert coadmin_session.get('instanceAdmin') is False,coadmin_session
+    roles={a['login']:a['role'] for page in pages(base+'/accounts',coadmin) for a in page['body']['items']}
+    assert roles.get('owner_upgrade')=='admin' and roles.get('coadmin_upgrade')=='admin',roles
+    hs,_=ok(200,'GET',f'{base}/accounts/{s["coadminId"]}',cookie=coadmin)
+    _,demoted=ok(200,'PATCH',f'{base}/accounts/{s["coadminId"]}',{'role':'member'},coadmin,{'If-Match':hs['ETag']})
+    assert demoted['role']=='member',demoted
+    owner_id=owner_session['userId']; hs,_=ok(200,'GET',f'{base}/accounts/{owner_id}',cookie=owner)
+    status,_,refused=req('PATCH',f'{base}/accounts/{owner_id}',{'role':'member'},cookie=owner,headers={'If-Match':hs['ETag']})
+    assert status==409 and refused.get('code')=='last_admin',('last admin self-demotion',status,refused)
+    print('Upgraded co-admin administered the household, demoted itself, and the last admin was kept.')
+    print('Summaries, search, attention pagination, carried password session and OIDC session refusal, linked OIDC sign-in, password login, completion replay/undo, kept schedule anchors, create/search, and every invitation state passed.')
 {'populate':populate,'verify':verify,'exercise':exercise}[phase]()
 PY
 
@@ -496,6 +476,7 @@ POSTGRES_PASSWORD=$(openssl rand -hex 32)
 TENDO_DATABASE_PASSWORD=$(openssl rand -hex 32)
 TENDO_SETUP_TOKEN=$(openssl rand -base64 32)
 source_image="ghcr.io/bigtcze/tendo:${TENDO_VERSION}"
+docker_started=true
 docker pull "$source_image"
 pulled_image_id=$(docker image inspect "$source_image" --format '{{.Id}}')
 "${compose_source[@]}" build oidc-provider
@@ -507,28 +488,24 @@ configured_image=$(docker inspect "$app_container" --format '{{.Config.Image}}')
 running_image_id=$(docker inspect "$app_container" --format '{{.Image}}')
 [[ "$configured_image" == "$source_image" ]] || { printf 'Source app configured image is %s, expected exactly %s\n' "$configured_image" "$source_image" >&2; exit 1; }
 [[ "$running_image_id" == "$pulled_image_id" ]] || { printf 'Source app image ID %s differs from pulled image ID %s\n' "$running_image_id" "$pulled_image_id" >&2; exit 1; }
-ledger=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT max(version)::text || ':' || bool_or(dirty)::text FROM tendo_schema_migrations")
-[[ "$ledger" == "${expected_source}:false" ]] || { printf 'Published %s schema unexpected: %s\n' "$TENDO_VERSION" "$ledger" >&2; exit 1; }
+source_ledger=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT max(version)::text || ':' || bool_or(dirty)::text FROM tendo_schema_migrations")
+[[ "$source_ledger" =~ ^([0-9]+):false$ ]] || { printf 'Published %s schema ledger is dirty or missing: %s\n' "$TENDO_VERSION" "$source_ledger" >&2; exit 1; }
+source_migration=$((10#${BASH_REMATCH[1]}))
+(( source_migration >= 33 )) || { printf 'Published %s ends at migration %s; the smoke supports v5.0.0 (33) and newer\n' "$TENDO_VERSION" "$source_migration" >&2; exit 1; }
+(( 10#$expected_current >= source_migration )) || { printf 'Checkout migrations (%s) are older than the %s ledger (%s)\n' "$expected_current" "$TENDO_VERSION" "$source_migration" >&2; exit 1; }
 api populate
 backdated=$("${compose_source[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "UPDATE household_invitations SET created_at=created_at - interval '8 days', expires_at=now() - interval '1 day' WHERE creation_key='upgrade-expired' AND accepted_at IS NULL AND revoked_at IS NULL RETURNING (expires_at < now())::text")
 [[ "$backdated" == true ]] || { printf 'Could not backdate the expired invitation fixture: %s\n' "$backdated" >&2; exit 1; }
-# Migration 018 provisions one canonical person for every membership without a
-# linked person and unlinks non-canonical duplicates. Compute the exact
-# expected deltas from the source schema before upgrading.
-has_linked_column=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='subjects' AND column_name='linked_user_id')")
-if [[ "$has_linked_column" == "t" ]]; then
-  expected_backfill=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships m WHERE NOT EXISTS (SELECT 1 FROM subjects s WHERE s.household_id=m.household_id AND s.linked_user_id=m.user_id)")
-  expected_unlinks=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM (SELECT row_number() OVER (PARTITION BY household_id, linked_user_id ORDER BY created_at, id) AS position FROM subjects WHERE linked_user_id IS NOT NULL) ranked WHERE position > 1")
-else
-  expected_backfill=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships")
-  expected_unlinks=0
-fi
+# Every v5.0.0+ source has subjects.linked_user_id (migration 018 is historical). Compute the exact
+# expected member-person backfill and duplicate-link unlinks from the source schema before upgrading.
+expected_backfill=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships m WHERE NOT EXISTS (SELECT 1 FROM subjects s WHERE s.household_id=m.household_id AND s.linked_user_id=m.user_id)")
+expected_unlinks=$("${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM (SELECT row_number() OVER (PARTITION BY household_id, linked_user_id ORDER BY created_at, id) AS position FROM subjects WHERE linked_user_id IS NOT NULL) ranked WHERE position > 1")
 "${compose_source[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT id::text FROM subjects ORDER BY id" >"$temp_dir/subject-ids-before.txt"
 "${compose_source[@]}" stop app
 snapshot_counts "${compose_source[@]}" >"$temp_dir/counts-before.txt"
 snapshot_ledger "${compose_source[@]}" >"$temp_dir/ledger-before.txt"
 snapshot_recurrence "${compose_source[@]}" >"$temp_dir/recurrence-before.txt"
-[[ $pre_v5 == true ]] || snapshot_anchors "${compose_source[@]}" >"$temp_dir/anchors-before.txt"
+snapshot_anchors "${compose_source[@]}" >"$temp_dir/anchors-before.txt"
 declare -A recurrence_item
 while IFS=$'\t' read -r recurrence_name recurrence_id; do recurrence_item[$recurrence_name]=$recurrence_id; done <"$temp_dir/recurrence.tsv"
 
@@ -548,7 +525,7 @@ refuse_untouched_18() {
 }
 
 "${compose_source[@]}" stop
-if [[ $source_postgres_major == 18 ]]; then
+if [[ $postgres_major_change == true ]]; then
 # Documented PostgreSQL 18 -> 19 path (docs/admin/update.md, troubleshooting): prove the refusal on the untouched
 # 18 data, then restart the source release on that data (the same recovery an operator runs).
 refuse_untouched_18
@@ -633,9 +610,7 @@ if ! cmp -s "$temp_dir/recurrence-before.txt" "$temp_dir/recurrence-after.txt"; 
   printf 'Migration 021 rewrote item attention dates, versions or completion receipts\n' >&2
   exit 1
 fi
-ambiguous_anchor=28
-[[ $pre_v5 == true ]] || ambiguous_anchor=31
-for entry in anchor_exact:31:2025-02-28:2 "anchor_ambiguous:${ambiguous_anchor}:2025-02-28:3" anchor_yearly:29:2025-02-28:2; do
+for entry in anchor_exact:31:2025-02-28:2 anchor_ambiguous:31:2025-02-28:3 anchor_yearly:29:2025-02-28:2; do
   IFS=: read -r recurrence_name expected_anchor expected_attention expected_version <<<"$entry"
   actual_anchor=$(item_column attention_anchor_day "$recurrence_name")
   actual_attention=$(item_column attention_on "$recurrence_name")
@@ -645,27 +620,22 @@ for entry in anchor_exact:31:2025-02-28:2 "anchor_ambiguous:${ambiguous_anchor}:
   [[ "$actual_version" == "$expected_version" ]] || { printf 'Item %s version is %s, expected %s (migration must not bump versions)\n' "$recurrence_name" "$actual_version" "$expected_version" >&2; exit 1; }
 done
 receipt_anchors=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM item_completions WHERE cycle_anchor_day IS NOT NULL OR next_anchor_day IS NOT NULL")
-if [[ $pre_v5 == true ]]; then
-  [[ "$receipt_anchors" == 0 ]] || { printf 'Migration 021 invented anchors on %s legacy receipts\n' "$receipt_anchors" >&2; exit 1; }
-else
-  # Receipts written by the source carry their own anchors: every item and receipt anchor
-  # must be unchanged, and the fixture must actually have anchored receipts to compare.
-  snapshot_anchors "${compose_secrets[@]}" >"$temp_dir/anchors-after.txt"
-  if ! cmp -s "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt"; then
-    diff -u "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt" >&2 || true
-    printf 'The upgrade changed item or receipt schedule anchors written by %s\n' "$source_version" >&2
-    exit 1
-  fi
-  (( receipt_anchors > 0 )) || { printf 'Source %s fixture has no anchored receipts to compare\n' "$source_version" >&2; exit 1; }
-  printf 'All %s anchored receipts and every item anchor written by %s are unchanged.\n' "$receipt_anchors" "$source_version"
+# Receipts written by the source carry their own anchors: every item and receipt anchor must be
+# unchanged, and the fixture must actually have anchored receipts to compare.
+snapshot_anchors "${compose_secrets[@]}" >"$temp_dir/anchors-after.txt"
+if ! cmp -s "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt"; then
+  diff -u "$temp_dir/anchors-before.txt" "$temp_dir/anchors-after.txt" >&2 || true
+  printf 'The upgrade changed item or receipt schedule anchors written by %s\n' "$source_version" >&2
+  exit 1
 fi
+(( receipt_anchors > 0 )) || { printf 'Source %s fixture has no anchored receipts to compare\n' "$source_version" >&2; exit 1; }
+printf 'All %s anchored receipts and every item anchor written by %s are unchanged.\n' "$receipt_anchors" "$source_version"
 anchor_invariant=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM items WHERE (attention_on IS NULL) <> (attention_anchor_day IS NULL) OR attention_anchor_day < extract(day FROM attention_on)")
 [[ "$anchor_invariant" == 0 ]] || { printf 'Migration 021 left %s items with an inconsistent anchor\n' "$anchor_invariant" >&2; exit 1; }
-printf 'Schedule anchors 31, %s and 29 hold after the upgrade, which rewrote no attention date, receipt or version.\n' "$ambiguous_anchor"
+printf 'Schedule anchors 31 (exact and edited monthly) and 29 (yearly) hold after the upgrade, which rewrote no attention date, receipt or version.\n'
 instance_admins=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(u.login || ':' || a.grant_source, ',' ORDER BY u.login) FROM instance_admins a JOIN user_accounts u ON u.id = a.user_id")
-# Migration 022 converts the setup account of an older source; a v5.0.0 source granted it at setup.
-expected_admins=owner_upgrade:v4_bootstrap_migration
-[[ $pre_v5 == true ]] || expected_admins=owner_upgrade:setup
+# A v5.0.0 source granted the setup account its instance administrator at setup; the upgrade keeps it.
+expected_admins=owner_upgrade:setup
 [[ "$instance_admins" == "$expected_admins" ]] || { printf 'Instance administrators unexpected: %s (expected %s)\n' "$instance_admins" "$expected_admins" >&2; exit 1; }
 printf 'The setup account is the only instance administrator (%s).\n' "$instance_admins"
 # ADR 0024: accepted, revoked and expired invitations keep their row but no token digest;
@@ -674,8 +644,7 @@ printf 'The setup account is the only instance administrator (%s).\n' "$instance
 # startup retention sweep, which this end state cannot tell apart (031's expiry clause has
 # its own migration test).
 invitation_digests=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT string_agg(creation_key || ':' || (token_hash IS NOT NULL)::text, ',' ORDER BY creation_key) FROM household_invitations")
-expected_digests="upgrade-expired:false,upgrade-member:false,upgrade-pending:true,upgrade-revoked:false"
-[[ $pre_v4 == true ]] || expected_digests="upgrade-coadmin:false,$expected_digests"
+expected_digests="upgrade-coadmin:false,upgrade-expired:false,upgrade-member:false,upgrade-pending:true,upgrade-revoked:false"
 [[ "$invitation_digests" == "$expected_digests" ]] || { printf 'Invitation digests after upgrade unexpected: %s\n' "$invitation_digests" >&2; exit 1; }
 printf 'Accepted, revoked and expired invitations hold no token digest after the upgrade (migration 031 / startup retention sweep); the pending one kept its digest.\n'
 # Migration 032 (ADR 0023 "Slice B1a"): the installation policy row holds the
@@ -698,7 +667,7 @@ unlinks_after=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STO
 memberships_without_single=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM household_memberships m WHERE (SELECT count(*) FROM subjects s WHERE s.household_id=m.household_id AND s.linked_user_id=m.user_id AND s.type='person') <> 1")
 "${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT id::text FROM subjects ORDER BY id" >"$temp_dir/subject-ids-after.txt"
 accounts_with_email=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts WHERE email IS NOT NULL OR email_verified_at IS NOT NULL")
-PRE_V5="$pre_v5" ACCOUNTS_WITH_EMAIL="$accounts_with_email" EXPECTED_BACKFILL="$expected_backfill" EXPECTED_UNLINKS="$expected_unlinks" SUBJECTS_AFTER="$subjects_after" UNLINKS_AFTER="$unlinks_after" MEMBERSHIPS_WITHOUT_SINGLE="$memberships_without_single" \
+ACCOUNTS_WITH_EMAIL="$accounts_with_email" EXPECTED_BACKFILL="$expected_backfill" EXPECTED_UNLINKS="$expected_unlinks" SUBJECTS_AFTER="$subjects_after" UNLINKS_AFTER="$unlinks_after" MEMBERSHIPS_WITHOUT_SINGLE="$memberships_without_single" \
   python3 - "$temp_dir/counts-before.txt" "$temp_dir/counts-after.txt" "$temp_dir/subject-ids-before.txt" "$temp_dir/subject-ids-after.txt" <<'PY'
 import os
 import sys
@@ -730,13 +699,10 @@ for name, migration in (('household_role_changes', '017'), ('oidc_pending_logins
     if name not in before:
         assert after[name] == '0', (f'migration {migration} must create {name} empty', name, after[name])
 assert 'member_person_migration_unlinks' in after, ('migration 018 table missing after upgrade', sorted(after))
-# Every published source created its single household, the setup account and its
-# local credential in one setup transaction, so migration 022 must grant exactly one
-# instance administrator (identity asserted by SQL and the session API below). A v5.0.0
-# source already has that row, which the preservation check above keeps.
-if os.environ['PRE_V5'] == 'true':
-    assert 'instance_admins' not in before, ('source release already had instance_admins', sorted(before))
-assert after.get('instance_admins') == '1', ('migration 022 bootstrap instance administrator count', after.get('instance_admins'))
+# Every v5.0.0+ source created its single household, the setup account and its local
+# credential in one setup transaction, and already has its instance administrator row,
+# which the preservation check above keeps. Exactly one must exist after the upgrade.
+assert after.get('instance_admins') == '1', ('instance administrator count after upgrade', after.get('instance_admins'))
 assert os.environ['ACCOUNTS_WITH_EMAIL'] == '0', ('migration 019 must never infer an email for pre-existing accounts', os.environ['ACCOUNTS_WITH_EMAIL'])
 assert int(os.environ['UNLINKS_AFTER']) == expected_unlinks, ('member person unlink log count', expected_unlinks, os.environ['UNLINKS_AFTER'])
 assert os.environ['MEMBERSHIPS_WITHOUT_SINGLE'] == '0', ('membership without exactly one linked person', os.environ['MEMBERSHIPS_WITHOUT_SINGLE'])
@@ -760,7 +726,7 @@ api exercise
 # Accounts created after the upgrade (exercise) get their default policy row from the trigger.
 mcp_policy_after=$("${compose_secrets[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -At -c "SELECT count(*) FROM user_accounts u WHERE (SELECT count(*) FROM mcp_account_policies p WHERE p.user_id=u.id AND p.admin_enabled IS NULL AND p.admin_max_scopes IS NULL AND p.user_enabled AND p.user_scopes @> ARRAY['tendo:read','tendo:write']) <> 1")
 [[ "$mcp_policy_after" == "0" ]] || { printf 'Migration 032: %s accounts lack exactly one default MCP policy row after exercise\n' "$mcp_policy_after" >&2; exit 1; }
-if [[ $source_postgres_major == 18 ]]; then
+if [[ $postgres_major_change == true ]]; then
 # Documented way back (docs/admin/update.md): stop the checkout stack, keep the volume, move the PostgreSQL 18
 # files back, and start the source release's PostgreSQL. Its tables must equal the pre-upgrade snapshot.
 "${compose_build[@]}" down

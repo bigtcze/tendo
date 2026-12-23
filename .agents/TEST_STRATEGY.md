@@ -38,7 +38,7 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 Real PostgreSQL, never a mocked repository, for persistence and API integration.
 
 Must cover:
-- Migrations from an empty database and from populated upgrade fixtures (v1 through the current release, including v4).
+- Migrations from an empty database and from populated historical-schema fixtures on the current PostgreSQL (see "Migration tests"). Required CI runs the populated upgrade smoke from the newest published release.
 - Household name and timezone first-run persistence.
 - Many-to-many household memberships and household boundary enforcement.
 - Repository constraints, transactions and rollback.
@@ -69,7 +69,7 @@ Real backend. Each item needs a negative case.
 - Log and audit checks: no passwords, tokens or secrets in output.
 
 ## Migration tests
-- Empty-database migrations and populated fixtures from every released version that is an upgrade source. Keep the populated released v4.0.0 migration regression fixture.
+- Empty-database migrations and populated fixtures of representative historical schemas, restored to the current PostgreSQL. Keep the populated released v4.0.0 migration regression fixture.
 - Data preservation: stable user, household, OIDC binding and item and subject IDs; ledger entries; history.
 - Legacy accounts without email; V4 OIDC email provenance backfill; household role mapping from owner to admin.
 - Invitation purge: existing cancelled and revoked secret-bearing rows removed; audit history retained.
@@ -135,7 +135,7 @@ Primary journeys:
 
 ## Deployment, reverse-proxy and smoke tests
 - Compose: exactly two services; no `migrate` or `postgres-init` container; readiness gating; restricted runtime role; named PostgreSQL volume preserved on upgrade.
-- Startup: fresh install; populated upgrade from published v3 and v4 fixtures; repeated and concurrent startup; migration failure, dirty and newer schema; admin credential failure and recovery. No readiness on a broken schema.
+- Startup: fresh install; populated upgrade from the newest published release, with historical schemas covered under "Migration tests"; repeated and concurrent startup; migration failure, dirty and newer schema; admin credential failure and recovery. No readiness on a broken schema.
 - Host IP: default binds to 127.0.0.1; explicit `TENDO_HOST_IP` opt-in is tested; OIDC callback and public origin tested with a non-default host IP.
 - Reverse proxy: untrusted forged `X-Forwarded-*` ignored; configured trusted proxy headers produce correct public-origin behavior; secure session and OIDC callback follow `TENDO_PUBLIC_URL`; health endpoints work behind proxy assumptions.
 - Backup and restore smoke.

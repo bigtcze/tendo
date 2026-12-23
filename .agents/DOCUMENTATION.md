@@ -77,7 +77,7 @@ Never tell users to expose PostgreSQL publicly.
 
 ## Writing quality
 - write for a human who does not know past issues, pull requests or agents: plain short sentences, the task first, then prerequisites, exact commands, expected result and what to do on failure
-- keep one canonical place for each fact and link to it from elsewhere; versions, lists, schemas and settings belong to their source file (`mise.toml`, manifests and lockfiles, workflows, `api/openapi.yaml`, `scripts/upgrade-sources.tsv`), not to prose
+- keep one canonical place for each fact and link to it from elsewhere; versions, lists, schemas and settings belong to their source file (`mise.toml`, manifests and lockfiles, workflows, `api/openapi.yaml`), not to prose
 - do not hardcode the current release; name a release only for a fact that stays true, such as the first release with a change, and date every measurement
 - do not commit per-issue, per-PR or per-release diaries, audit reports, evidence logs or archives; Git history is the archive, and evidence belongs in the issue or PR; link an immutable commit, tag or PR where old evidence is still needed
 - before removing text, keep every rule, guarantee, limitation and unresolved gap that is still true and stated nowhere else

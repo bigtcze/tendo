@@ -75,7 +75,7 @@ mise run verify
 Expected result: the task prints `==> <stage>` for each stage and exits 0. Stages run in order and stop at the first failure. In order, they cover:
 
 1. Locked engineering contracts: `sha256sum -c .agents/LOCKED_SHA256SUMS`.
-2. Policy tests for upgrade sources, release notes and release source.
+2. Policy tests for the latest-release resolver, release notes and release source.
 3. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
 4. Go formatting (`gofmt -l` over every `.go` file under `backend/`).
 5. Go lint: `golangci-lint run ./...` (`go vet`, `staticcheck`, `gosec` and structure checks).
@@ -136,13 +136,13 @@ The [required workflow](../../.github/workflows/required.yml) has one branch-pro
 
 | Job | Runs |
 |---|---|
-| `backend` | Locked-contract checksums; upgrade-source, release-notes and release-source policy tests; actionlint; gofmt; `golangci-lint run ./...`; unit race tests; `go build ./...` |
+| `backend` | Locked-contract checksums; latest-release resolver, release-notes and release-source policy tests; actionlint; gofmt; `golangci-lint run ./...`; unit race tests; `go build ./...` |
 | `api` | `npm ci`, moderate audit, `npm run check` |
 | `frontend` | `npm ci`, moderate audit, `npm run check` |
 | `postgres` | PostgreSQL service, `tendo` role bootstrap, race-enabled integration suite, sqlc drift check |
 | `e2e` | Five matrix legs, one per [native suite group](#native-suite-invocations); fail-fast off. Each leg has its own PostgreSQL service and runs the production-build browser suite for its group |
 | `visual` | Visual regression suite and README image check; never writes snapshots or images |
-| `deployment` | Eight matrix entries, fail-fast off: `setup-smoke.sh`, `compose-startup-smoke.sh`, `oidc-smoke.sh`, `mcp-smoke.sh`, `proxy-smoke.sh`, `household-backup-smoke.sh`, `upgrade-smoke.sh` and `quickstart-smoke.sh` |
+| `deployment` | Eight matrix entries, fail-fast off: `setup-smoke.sh`, `compose-startup-smoke.sh`, `oidc-smoke.sh`, `mcp-smoke.sh`, `proxy-smoke.sh`, `household-backup-smoke.sh`, `upgrade-smoke.sh` and `quickstart-smoke.sh`. The upgrade smoke upgrades from the newest published release |
 | `required` | Runs `if: always()`, needs every other job, and fails unless all seven succeed |
 
 The native suite does not replace the deployment smokes. Its browser checks use a runner-built app, not the Compose stack or proxies.
@@ -155,7 +155,7 @@ Scope of the deployment smokes, briefly. The setup and proxy smokes run disposab
 - `mcp-smoke.sh`: MCP discovery, registration, consent, tokens, tools, household isolation and the kill switch, driven by a scripted public client (`scripts/mcp_smoke_driver.py`), not a real AI client.
 - `proxy-smoke.sh`: Caddy, Nginx and Traefik with the checked-in configs and a temporary local CA. It checks mismatched TLS SNI and Host, malformed forwarded chains, schema-valid health responses, readiness recovery when PostgreSQL stops, and that no query secret reaches proxy logs. An upstream-TLS phase verifies the app certificate and refuses an untrusted one. A direct HTTPS client with forged forwarded headers gets 421. Set `PROXY=caddy`, `PROXY=nginx` or `PROXY=traefik` to run one.
 - `household-backup-smoke.sh`: backup and restore into a fresh installation, with refusals for an existing target and a truncated archive.
-- `upgrade-smoke.sh`: upgrades data from a published release to this checkout. CI uses the source marked `ci=required` in [`scripts/upgrade-sources.tsv`](../../scripts/upgrade-sources.tsv). Locally, `TENDO_UPGRADE_FROM=<version>` selects any listed source; the default is `v1.0.0`. Release qualification runs every listed source ([upgrade sources](release-qualification.md#upgrade-sources)).
+- `upgrade-smoke.sh`: upgrades data from the newest published stable release to this checkout. The source is resolved by [`scripts/latest-release.py`](../../scripts/latest-release.py). Locally, `TENDO_UPGRADE_FROM=<version>` selects another release, v5.0.0 or newer ([upgrade source](release-qualification.md#upgrade-source)).
 - `quickstart-smoke.sh`: runs the install commands from the installation guide in an empty directory.
 
 The proxy and OIDC smokes also need the loopback addresses `127.0.0.2` and `127.0.0.3`. Linux has them by default; macOS does not.
