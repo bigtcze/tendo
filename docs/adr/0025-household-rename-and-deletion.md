@@ -6,9 +6,8 @@ Builds on [ADR 0016](0016-instance-administrator.md),
 [ADR 0019](0019-household-membership-removal.md),
 [ADR 0020](0020-instance-admin-household-accounts.md),
 [ADR 0021](0021-instance-admin-household-creation.md) and
-[ADR 0022](0022-global-account-deletion.md). Slice A2 of Issue #717: backend,
-API contract and documentation. Storage and the deletion function are slice A1
-(migration 034).
+[ADR 0022](0022-global-account-deletion.md). Storage and the deletion function
+are in migration 034.
 
 ## Context
 
@@ -83,7 +82,7 @@ this order, and every check that depends on a lock runs under that lock:
    serialization point for deletions: two deletions, of the same or different
    households, queue here. The `setup_required` flag is read under this lock, so
    an instance administrator is refused while setup is required, as the Go gate
-   refuses it (`ADR 0020`).
+   refuses it ([ADR 0020](0020-instance-admin-household-accounts.md)).
 2. The household row, `FOR NO KEY UPDATE` (ADR 0019 step 2). A missing row is
    `TD404`. `NO KEY UPDATE` is deliberate: a `FOR UPDATE` here would block the
    `KEY SHARE` that an invitation acceptance takes when it inserts the
@@ -106,8 +105,8 @@ this order, and every check that depends on a lock runs under that lock:
    which take the invitation and the account before the `DELETE`. Item, subject
    and completion inserts take `KEY SHARE` on the household through their
    foreign key and wait on no lock the deletion holds, so they do not form a
-   cycle. The regression test covers the acceptance cycle; the item and subject
-   case is argued from the lock modes, not separately tested.
+   cycle. The acceptance cycle is covered by a PostgreSQL test; the item and
+   subject case is argued from the lock modes and is not separately tested.
 
 Rename runs in `household_lifecycle.go`. It checks authority through the shared
 `RequireAdmin` protocol, which takes the household row `FOR NO KEY UPDATE`

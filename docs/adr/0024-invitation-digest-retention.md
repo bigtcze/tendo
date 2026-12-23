@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Amends [ADR 0007](0007-invitation-admission.md). Slice B of Issue #455 (V5-11).
+Amends [ADR 0007](0007-invitation-admission.md).
 
 ## Context
 
@@ -13,11 +13,10 @@ comes with member removal and account deletion), and after expiry. Each of those
 rows still bore a value that identifies a once-valid token, in the live
 database and in every backup. ADR 0007 said there was no cleanup job.
 
-V5 requires that cancelled or revoked invitations do not persist as
-secret-bearing rows, that expired invitations are cleaned up by a bounded
-policy that is safe against concurrent acceptance and revocation, that the v4
-migration purges the existing secret-bearing rows, and that history is kept
-without secrets.
+The decision: cancelled, revoked and expired invitations must not persist as
+secret-bearing rows; expired invitations are cleaned up by a bounded policy that
+is safe against concurrent acceptance and revocation; the migration purges the
+existing secret-bearing rows; and history is kept without secrets.
 
 The rows themselves cannot simply be deleted. The owner's invitation list shows
 accepted and revoked invitations; an idempotent create retry must find the

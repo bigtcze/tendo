@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Relates to [Issue #795](https://github.com/bigtcze/tendo/issues/795). Extends
+Extends
 [ADR 0001](0001-local-session-model.md), [ADR 0007](0007-invitation-admission.md),
 [ADR 0017](0017-password-reset-account-authority.md) and [ADR 0024](0024-invitation-digest-retention.md).
 

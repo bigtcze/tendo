@@ -1,19 +1,22 @@
 # ADR 0016: Instance administrator
 
-Status: accepted
+Status: accepted; the "no revoke path" and "no `DELETE` privilege" parts of the
+"Least privilege" decision are superseded by
+[ADR 0022](0022-global-account-deletion.md), which grants the runtime role
+`DELETE` for account deletion only.
 
 Builds on [ADR 0011](0011-household-admin-role.md) and
 [ADR 0015](0015-multi-household-membership.md). Household roles are unchanged.
 
 ## Context
 
-Tendo 1.0–4.0 had exactly one installation-wide authority, the person who ran
+Earlier Tendo releases had exactly one installation-wide authority, the person who ran
 first-time setup, but never stored it. "Administrator" always meant a household
 role. With accounts able to belong to several households (ADR 0015), a
 household admin role can no longer stand in for authority over the whole
 installation: inviting someone as admin of a second household must not make
 them able to manage every account and household. The installation-wide
-administration surface (#454) therefore needs an explicit, separately granted
+administration surface therefore needs an explicit, separately granted
 capability, and existing installations need a safe way to carry the setup
 authority over without guessing.
 
@@ -27,25 +30,28 @@ authority over without guessing.
   1. the first-time setup transaction grants the account it creates
      (`setup`), in the same transaction as the account, credential and
      household;
-  2. migration 022 grants the provable v4 setup account once
-     (`v4_bootstrap_migration`, below);
+  2. migration 022 grants the provable setup account of an upgraded
+     installation once (`v4_bootstrap_migration` is the stored source name, below);
   3. the recovery command `tendo instance-admin grant --login <login>` run
      inside the app container (`cli`).
   Invitation acceptance, OIDC sign-in and just-in-time accounts, identity
   provider claims, household role changes and every HTTP route never grant.
 - **Least privilege.** The runtime role `tendo` receives `SELECT` and `INSERT`
-  only. There is no revoke path and no `UPDATE`/`DELETE` privilege yet.
-  `ON DELETE RESTRICT` makes deleting an instance administrator's account fail
-  instead of silently removing the grant.
-- **v4 bootstrap evidence rule.** Earlier releases created the setup account,
+  only, and no `UPDATE`. `ON DELETE RESTRICT` makes deleting an instance
+  administrator's account fail instead of silently removing the grant.
+  *Superseded in part:* the runtime role later received `DELETE` for account
+  deletion ([ADR 0022](0022-global-account-deletion.md)). Account deletion is
+  the only path that removes a grant; no HTTP or CLI revoke exists.
+- **Bootstrap evidence rule.** Earlier releases created the setup account,
   its local credential and the only household in one transaction, so all three
   share `created_at` (the transaction start time); setup was the only code path
   that ever created a household, and invited or OIDC accounts are created in
   other transactions. Migration 022 grants an account only when **all** hold:
   setup is complete; exactly one household exists; exactly one account has that
   household's `created_at`; that account has a local credential with the same
-  `created_at` that was never replaced (`credential_version = 1`; the v4 admin
-  password reset is the only path that rewrites a password and it increments
+  `created_at` that was never replaced (`credential_version = 1`; the
+  administrator password reset ([ADR 0014](0014-admin-password-reset.md)) is a
+  path that rewrites a password and it increments
   the version, so a co-admin who reset the setup account's password cannot
   inherit the authority); and it is still an `admin` member of that household.
   Anything else (setup incomplete or the installation row missing, several or
@@ -86,15 +92,18 @@ authority over without guessing.
   transaction and reads the table only to resolve `Principal.InstanceAdmin`;
   it never exposes another write path.
 
-## Duties for the admin center (#454)
+## Duties for future grant and revoke paths
 
-- Grant, revoke and account deletion must serialize on one fixed lock (for
-  example the `installation_state` singleton row) so two concurrent revokes or a
-  revoke racing a delete cannot remove the last instance administrator.
-- Add an append-only grant/revoke audit before any `DELETE` privilege on
-  `instance_admins` is granted to the runtime role.
+- Grant, revoke and account deletion must serialize on one fixed lock (the
+  `installation_state` singleton row, see [ADR 0019](0019-household-membership-removal.md)
+  lock order) so two concurrent revokes or a revoke racing a delete cannot
+  remove the last instance administrator.
+- Any revoke must write the append-only revocation audit first. The audit
+  exists: `instance_admin_revocations` ([ADR 0022](0022-global-account-deletion.md)),
+  written when an account deletion removes a grant.
 - Account deletion must handle the `RESTRICT` foreign key explicitly (refuse or
-  revoke first under the lock), never by relaxing it to `CASCADE`.
+  revoke first under the lock), never by relaxing it to `CASCADE`. ADR 0022
+  does this.
 
 ## Consequences
 
@@ -104,6 +113,6 @@ authority over without guessing.
 - Down migration 022 drops the table and every grant, including recovery
   grants. Upgrading again re-derives only the bootstrap grant from unchanged
   evidence. A backup restored from before the upgrade behaves like any other
-  v4 database and is converted by the same rule.
+  database of an earlier release and is converted by the same rule.
 - An older app container started against the upgraded schema refuses the newer
   schema as before; it cannot bypass the table.

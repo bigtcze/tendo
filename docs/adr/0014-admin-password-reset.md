@@ -4,7 +4,7 @@ Status: accepted; amended by [ADR 0017](0017-password-reset-account-authority.md
 
 ## Context
 
-Before 4.0 a household member who forgot the local password had no recovery path: an administrator could not set or hand out a password, and there was no email delivery to send a self-service link. V4 adds an administrator-issued reset link. The design, threat model and rejected alternatives are in section 3 of the [V4 baseline audit](https://github.com/bigtcze/tendo/blob/09e36b809c5c6727f419b9ad84d1a33b07c19bfe/docs/design/v4-baseline-audit.md#3-admin-password-reset-v4-08); this ADR records the decision only.
+A household member who forgot the local password had no recovery path: an administrator could not set or hand out a password, and there was no email delivery to send a self-service link. This ADR adds an administrator-issued reset link. The design, threat model and rejected alternatives are in section 3 of the [V4 baseline audit](https://github.com/bigtcze/tendo/blob/09e36b809c5c6727f419b9ad84d1a33b07c19bfe/docs/design/v4-baseline-audit.md#3-admin-password-reset-v4-08); this ADR records the decision only.
 
 ## Decision
 

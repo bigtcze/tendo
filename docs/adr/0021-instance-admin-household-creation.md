@@ -3,8 +3,7 @@
 Status: accepted
 
 Builds on [ADR 0016](0016-instance-administrator.md) and
-[ADR 0020](0020-instance-admin-household-accounts.md). Slice B3a of the admin
-center (Issue #454).
+[ADR 0020](0020-instance-admin-household-accounts.md).
 
 ## Context
 
@@ -89,12 +88,13 @@ any existing household:
 5. the membership insert;
 6. the member-person `subjects` row.
 
-## Slice C note
+## Account deletion
 
-Global account deletion (slice C) must anonymize `actor_user_id` **in place**
+Global account deletion must anonymize `actor_user_id` **in place**
 rather than delete or cascade the creation record, because the actor reference
 is `NO ACTION` like the other membership audit tables. The household and its
-membership stay in effect; only the actor identity is replaced.
+membership stay in effect; only the actor identity is replaced. [ADR 0022](0022-global-account-deletion.md)
+does this.
 
 ## Consequences
 
@@ -104,5 +104,5 @@ membership stay in effect; only the actor identity is replaced.
   is lost: the invariant is committed with the household.
 - The replay record is an audit fact as well as an idempotency record; it names
   which administrator created which household under which key.
-- Account deletion must respect the creation reference (slice C), and the
+- Account deletion must respect the creation reference (see above), and the
   existing last-instance-administrator guard continues to apply to the actor.

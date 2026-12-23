@@ -13,7 +13,7 @@ an instance administrator gets no extra authority over memberships.
 ADR 0016 created the instance-administrator grant but gave it no API. A
 household whose only admin left the installation, or an account that should
 join a household without an invitation link, still needed manual database work.
-The admin center (Issue #454) needs an installation-wide view of households and
+The admin center needs an installation-wide view of households and
 accounts and must let the instance administrator assign existing accounts and
 manage memberships of any household, including one the administrator does not
 belong to.
@@ -131,5 +131,6 @@ the household row. None of these paths runs at `REPEATABLE READ`.
   audit row says which.
 - The account directory reveals logins of all accounts to instance
   administrators only; it never reveals memberships, sessions or credentials.
-- Global account deletion and the last-instance-administrator guard (slice C)
-  will extend this center and must take `installation_state FOR UPDATE` first.
+- Global account deletion and the last-instance-administrator guard extend this
+  center and take `installation_state FOR UPDATE` first; see
+  [ADR 0022](0022-global-account-deletion.md).

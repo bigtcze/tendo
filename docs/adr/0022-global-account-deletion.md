@@ -5,9 +5,7 @@ Status: accepted
 Builds on [ADR 0016](0016-instance-administrator.md),
 [ADR 0019](0019-household-membership-removal.md),
 [ADR 0020](0020-instance-admin-household-accounts.md) and
-[ADR 0021](0021-instance-admin-household-creation.md). Slice C1 of the admin
-center (Issue #454): backend and API contract. The CZ/EN deletion UI is slice
-C2.
+[ADR 0021](0021-instance-admin-household-creation.md).
 
 ## Context
 
