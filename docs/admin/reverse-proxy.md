@@ -99,7 +99,7 @@ Keep `TENDO_HOST_IP=127.0.0.1`, so that nobody can reach the app without the pro
    | --- | --- | --- |
    | Caddy | `caddy:2.11.9-alpine` | `./Caddyfile:/etc/caddy/Caddyfile:ro` |
    | Nginx | `nginx:1.30.9-alpine` | `./nginx.conf:/etc/nginx/nginx.conf:ro` |
-   | Traefik | `traefik:v3.8.2` | `./traefik.yml:/etc/traefik/traefik.yml:ro` and `./traefik-dynamic.yml:/etc/traefik/dynamic.yml:ro` |
+   | Traefik | `traefik:v3.8.3` | `./traefik.yml:/etc/traefik/traefik.yml:ro` and `./traefik-dynamic.yml:/etc/traefik/dynamic.yml:ro` |
 
    These are the versions the examples are tested with. If `172.29.10.0/24` is already used on your network, choose another private range and change all three addresses and the next step. If `.env` sets `COMPOSE_FILE`, add `:compose.override.yaml` to that line.
 
