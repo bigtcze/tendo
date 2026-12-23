@@ -104,7 +104,7 @@ Tendo checks each household once a day, at 08:00 in the household's time zone, a
 - An unassigned item goes to everyone in the household who has reminders on.
 - An item that still needs attention is included in the next run.
 - Emails are sent in English or Czech, following your **Language** setting.
-- Your first reminders start with the next 08:00 run after you turn them on. A reminder is not sent for a day that has already passed.
+- A household sends nothing on the day it was created. Missed days are never sent later.
 
 #### Confirm your address
 
