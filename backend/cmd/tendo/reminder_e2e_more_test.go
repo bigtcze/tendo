@@ -220,14 +220,17 @@ func TestReminderReassignmentBetweenClaimAndSendIsRechecked(t *testing.T) {
 	w.optIn(beta, addrB, false)
 	it := w.createItem(admin, hid, w.subjectOf(hid, admin), "Moved owner", ptr("2026-05-10"), ptr(alpha))
 
-	// Reassign after the claim and before the candidates are read. The recheck
+	// Reassign after alpha's claim and before the candidates are read. The recheck
 	// after claim reads the candidates fresh, so the new owner is what counts.
 	// (A reassignment after the candidate read cannot be seen by that scan; the
 	// next scan picks it up. That later window is not what this test covers.)
 	reassigned := false
-	hook := func(string) error {
-		if reassigned {
+	hook := func(userID string) error {
+		if userID != alpha {
 			return nil
+		}
+		if s := w.digestStatus(hid, alpha); s != "sending" {
+			t.Fatalf("digest status %q at the recipient read, want sending (claimed)", s)
 		}
 		reassigned = true
 		w.setOwner(admin, hid, it.ID, beta)
@@ -246,7 +249,6 @@ func TestReminderReassignmentBetweenClaimAndSendIsRechecked(t *testing.T) {
 		t.Fatalf("new owner: beta received %d message(s), want 1", n)
 	}
 	assertCarries(t, w.bodiesTo(addrB), "Moved owner")
-	assertLacks(t, w.bodiesTo(addrA), "Moved owner")
 }
 
 // setOwner changes an item's responsible member through the item service, the

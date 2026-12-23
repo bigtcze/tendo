@@ -703,12 +703,8 @@ func TestReminderOneUserInTwoHouseholdsGetsSeparateDigests(t *testing.T) {
 		t.Fatalf("one user in two households: %d messages, want 2", n)
 	}
 	// Each message carries exactly one household's item, never both.
-	bodies := w.bodiesTo(addr)
-	if len(bodies) != 2 {
-		t.Fatalf("got %d bodies, want 2", len(bodies))
-	}
 	alpha, beta := 0, 0
-	for _, b := range bodies {
+	for _, b := range w.bodiesTo(addr) {
 		hasAlpha, hasBeta := strings.Contains(b, "Alpha item"), strings.Contains(b, "Beta item")
 		if hasAlpha == hasBeta {
 			t.Fatalf("a digest carries %s; want exactly one household's title per message", map[bool]string{true: "both titles", false: "neither title"}[hasAlpha])
