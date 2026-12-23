@@ -1267,6 +1267,7 @@ const (
 	QueryProblemParameterCursor            QueryProblemParameter = "cursor"
 	QueryProblemParameterDone              QueryProblemParameter = "done"
 	QueryProblemParameterId                QueryProblemParameter = "id"
+	QueryProblemParameterIncludeExpired    QueryProblemParameter = "includeExpired"
 	QueryProblemParameterLimit             QueryProblemParameter = "limit"
 	QueryProblemParameterOrder             QueryProblemParameter = "order"
 	QueryProblemParameterQ                 QueryProblemParameter = "q"
@@ -1291,6 +1292,8 @@ func (e QueryProblemParameter) Valid() bool {
 	case QueryProblemParameterDone:
 		return true
 	case QueryProblemParameterId:
+		return true
+	case QueryProblemParameterIncludeExpired:
 		return true
 	case QueryProblemParameterLimit:
 		return true
@@ -1932,7 +1935,7 @@ type CompletionList struct {
 
 // CompletionProblem defines model for CompletionProblem.
 type CompletionProblem struct {
-	// Code Stable machine-readable code, for example admin_required, instance_admin_required, cannot_delete_self, last_admin, last_instance_admin, not_found, invalid_request, invalid_query, invalid_value, precondition_required, precondition_failed, unauthenticated, forbidden_origin, unavailable.
+	// Code Stable machine-readable code, for example admin_required, instance_admin_required, cannot_delete_self, last_admin, last_instance_admin, not_found, invalid_request, invalid_query, invalid_value, precondition_required, precondition_failed, unauthenticated, unavailable.
 	Code                 *string                 `json:"code,omitempty"`
 	Detail               *string                 `json:"detail,omitempty"`
 	Field                *CompletionProblemField `json:"field,omitempty"`
@@ -2860,7 +2863,7 @@ type PasswordResetRedeemed struct {
 
 // Problem defines model for Problem.
 type Problem struct {
-	// Code Stable machine-readable code, for example admin_required, instance_admin_required, cannot_delete_self, last_admin, last_instance_admin, not_found, invalid_request, invalid_query, invalid_value, precondition_required, precondition_failed, unauthenticated, forbidden_origin, unavailable.
+	// Code Stable machine-readable code, for example admin_required, instance_admin_required, cannot_delete_self, last_admin, last_instance_admin, not_found, invalid_request, invalid_query, invalid_value, precondition_required, precondition_failed, unauthenticated, unavailable.
 	Code                 *string        `json:"code,omitempty"`
 	Detail               *string        `json:"detail,omitempty"`
 	Instance             *string        `json:"instance,omitempty"`
@@ -2872,7 +2875,7 @@ type Problem struct {
 
 // QueryProblem defines model for QueryProblem.
 type QueryProblem struct {
-	// Code Stable machine-readable code, for example admin_required, instance_admin_required, cannot_delete_self, last_admin, last_instance_admin, not_found, invalid_request, invalid_query, invalid_value, precondition_required, precondition_failed, unauthenticated, forbidden_origin, unavailable.
+	// Code Stable machine-readable code, for example admin_required, instance_admin_required, cannot_delete_self, last_admin, last_instance_admin, not_found, invalid_request, invalid_query, invalid_value, precondition_required, precondition_failed, unauthenticated, unavailable.
 	Code                 *string                `json:"code,omitempty"`
 	Detail               *string                `json:"detail,omitempty"`
 	Instance             *string                `json:"instance,omitempty"`
