@@ -2,11 +2,9 @@
 
 An item is something your household needs to do, with or without a date: a bill to pay, a boiler service, a pet's vaccination.
 
-The guide has three parts: what everyone can do, how repeating works, and how to find and change items. Each step names the label you will see.
+Everyone in the household can do everything in this guide.
 
-## Everyone
-
-### Add an item
+## Add an item
 
 1. On **Home** (Přehled), select **Add item** (Přidat položku).
 2. Type what needs doing under **What needs doing?** (Co je potřeba udělat?).
@@ -19,7 +17,7 @@ The guide has three parts: what everyone can do, how repeating works, and how to
 - **Assigned to** appears only when the household has more than one member, or when the item is already assigned. Any member can be chosen. You can change it later with **Edit** (Upravit).
 - An item with a date waits under **Coming up** (Naplánováno) until then.
 
-### Home
+## Home
 
 Home lists your active items in these groups, in this order:
 
@@ -31,9 +29,9 @@ Home lists your active items in these groups, in this order:
 
 Each heading shows how many items the group holds.
 
-Each group shows its first items. Select **Show more** (Zobrazit další) to load the rest. When a group has loaded 100 items and more exist, **View all** (Zobrazit všechny položky) appears too. It opens the full list in **All items** (Všechny položky).
+Each group shows its first items. Select **Show more** (Zobrazit další) to load the rest. When a group has loaded 100 items and more exist, **View all … items** (Zobrazit všechny položky) appears too. It opens the full list in **All items** (Všechny položky).
 
-### Mark an item done
+## Mark an item done
 
 Select **Done** (Hotovo) on the item.
 
@@ -41,14 +39,13 @@ Select **Done** (Hotovo) on the item.
 - A repeating item stays, with its next attention date. The notice shows that date.
 - If the request fails because of a connection problem, select **Try again** (Zkusit znovu). Retrying does not complete the item twice.
 
-**Undo** (Vrátit zpět) reverses the latest completion. It appears beside the notice and on the item screen.
+To reverse it, select **Undo** (Vrátit zpět) in the notice that appears after you mark the item done. **Undo** is offered only with that notice.
 
 - Only the latest completion can be undone.
-- Undo is refused once the item's date has changed since that completion. The item is up to date, and the message says so.
-- Undo is refused while the item is archived. Restore it first.
+- If the item's date or state has changed since that completion, or the item is archived, it can no longer be undone.
 - An undone completion stays in the history, marked as undone.
 
-### Start, wait, pause or resume
+## Start, wait, pause or resume
 
 Open the item by its title and select **More actions** (Další akce). Choose:
 
@@ -60,7 +57,7 @@ A paused item offers **Resume** (Pokračovat). The menu lists only the actions t
 
 These changes do not move the next attention date. Only marking a repeating item **Done** moves it to its next date.
 
-### Edit an item
+## Edit an item
 
 Open the item, select **More actions** (Další akce), then **Edit** (Upravit). Change what you need and select **Save changes** (Uložit změny).
 
@@ -70,24 +67,24 @@ Open the item, select **More actions** (Další akce), then **Edit** (Upravit). 
 - A finished item cannot be edited. An archived item cannot be edited until you restore it.
 - If someone else changed the item while you were editing, Tendo shows the latest saved version and keeps what you typed. Check it, then save again.
 
-### Archive and restore
+## Archive and restore
 
 To keep an item out of the way without deleting it, open **More actions** (Další akce) and select **Archive** (Archivovat). The item shows the notice **This item was archived.** (Položka byla archivována.) with an **Undo** (Vrátit zpět) button.
 
 An archived item keeps its details and history. To bring it back, select **Restore** (Obnovit) on the item.
 
-### History
+## History
 
 Open the item to see **History** (Historie). Completions are listed from newest to oldest. Undone completions are marked.
 
-### Find items in All items
+## Find items in All items
 
 Open **All items** (Všechny položky) from the navigation.
 
 - Type words into **Search items** (Hledat položky) and select **Search** (Hledat). The search covers titles and notes.
 - Use **Show** (Zobrazit) to choose a status: **Active** (Aktivní), **Needs attention** (K vyřízení), **In progress** (Probíhá), **Waiting** (Čeká), **Coming up** (Naplánováno), **Paused** (Pozastaveno), **Done** (Hotovo) or **Archived** (Archivované). Finished items are found under **Done**.
 - On a computer, the filters are always visible. On a narrow screen, select **Filters** (Filtry) to open them.
-- Filters narrow the list by the person or thing, by who it is assigned to (**Anyone** (Kdokoli) or **Unassigned** (Nepřiřazeno)), and by whether it repeats: **Repeating** (Opakující se) or **One-off** (Jednorázové).
+- Filters narrow the list by the person or thing, by who it is assigned to (**Anyone** (Kdokoli), **Unassigned** (Nepřiřazeno) or one member), and by whether it repeats: **Repeating** (Opakující se) or **One-off** (Jednorázové).
 
 The number beside each status shows how many matching items it holds.
 

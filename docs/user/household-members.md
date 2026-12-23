@@ -2,8 +2,6 @@
 
 **Members** (Členové) lists the people in your household. Tendo does not send invitations by email. An administrator creates a private link and shares it.
 
-The guide has four parts: what everyone can do, how to remove someone or leave, what household administrators do, and what installation administrators do.
-
 ## Everyone
 
 ### See who is in the household
@@ -14,8 +12,8 @@ Select **Members** (Členové) in the household navigation. Each row shows the p
 
 Open the link you were sent.
 
-1. **No account yet:** choose a **Username** (Uživatelské jméno) of at least 3 characters. Use lowercase letters, numbers, dots, underscores or hyphens. Choose a password of 15 to 128 characters. Select **Create account and join** (Vytvořit účet a připojit se). Tendo signs you in and opens the household.
-2. **Already signed in:** select **Join household** (Připojit se k domácnosti). Your other households stay as they are. Tendo opens the household you just joined.
+- **No account yet:** choose a **Username** (Uživatelské jméno) of at least 3 characters. Use lowercase letters, numbers, dots, underscores or hyphens. Choose a password of 15 to 128 characters. Select **Create account and join** (Vytvořit účet a připojit se). Tendo signs you in and opens the household.
+- **Already signed in:** select **Join household** (Připojit se k domácnosti). Your other households stay as they are. Tendo opens the household you just joined.
 
 If sign-in fails right after you create the account, the account is ready. Sign in with the same username and password.
 
@@ -27,9 +25,9 @@ An administrator may send you a private reset link. Open it in your browser.
 
 1. Type a new password of 15 to 128 characters. Type it again under **Confirm new password** (Potvrzení nového hesla).
 2. Select **Save new password** (Uložit nové heslo).
-3. The link works once. After you use it, it stops working.
-4. Using the link signs you out on every device. Every browser or phone that was signed in must sign in again.
-5. Sign in with your username and the new password. Your items and household are unchanged.
+3. Sign in with your username and the new password.
+
+The link works once. Using it signs you out on every device. Your items and household are unchanged.
 
 If the page says **This reset link can’t be used**, the link has expired, been cancelled or replaced, or has already been used. Ask an administrator for a new one.
 
@@ -89,7 +87,7 @@ If the link cannot be shown, for example because the connection dropped:
 
 Each person's row has an **Actions for** (Akce pro: jméno) menu.
 
-- **Make administrator** (Nastavit jako správce) gives the person the same abilities you have: inviting people, managing invitations, changing roles and resetting passwords.
+- **Make administrator** (Nastavit jako správce) gives the person the same abilities you have: inviting and removing people, changing roles, resetting passwords, and renaming or deleting the household.
 - **Make member** (Nastavit jako člena) removes those abilities. The person keeps using the household and its items.
 
 Tendo asks you to confirm and names the person. A household always needs at least one administrator, so the last administrator cannot be made a member. Make someone else an administrator first. If you make yourself a member while another administrator exists, you lose the ability to manage members straight away.
@@ -183,7 +181,7 @@ Deleting an account:
 - stops reset links that were sent to them or created by them, in every household;
 - keeps household history, without their account;
 - keeps their entry in **People and things** in each household. A household administrator can rename or archive it;
-- frees their username, so it no longer belongs to any account.
+- frees their username for a new account.
 
 This cannot be undone.
 

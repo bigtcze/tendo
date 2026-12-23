@@ -4,9 +4,9 @@
 
 Open it from the household navigation under **People and things** (Lidé a věci).
 
-## Everyone
+Everyone in the household can do everything in this guide.
 
-### Add a person or thing
+## Add a person or thing
 
 1. Select **Add** (Přidat).
 2. Type a **Name** (Jméno nebo název). Use 1 to 100 characters of plain text.
@@ -17,21 +17,21 @@ The new entry appears in the list. If Tendo cannot confirm that the entry was sa
 
 A person does not need an account. Adding a child creates an entry in your household, not a login.
 
-### Household members
+## Household members
 
 Everyone who belongs to the household is already in the list, marked **Household member** (Člen domácnosti). You never need to add a member yourself.
 
-### Open the items for an entry
+## Open the items for an entry
 
 Select an entry's name. Tendo opens **All items** (Všechny položky) with the items for that person or thing.
 
-### Rename an entry
+## Rename an entry
 
 Open the entry's **Actions for** (Akce pro: jméno) menu and select **Edit** (Upravit). Change the name or type, then select **Save** (Uložit).
 
 If someone else changed the entry while you were editing, Tendo shows the latest version of the entry. Your previous entry stays in the dialog, so you can compare the two. Review the latest version, then save again.
 
-### Archive and restore
+## Archive and restore
 
 To archive an entry, open its **Actions for** (Akce pro: jméno) menu and select **Archive** (Archivovat). Archiving does not delete the entry. Tendo confirms with **{name} was archived.** ({name}: archivováno.) and offers **Undo** (Vrátit zpět).
 
@@ -41,9 +41,7 @@ To archive an entry, open its **Actions for** (Akce pro: jméno) menu and select
 
 An entry linked to a household member cannot be archived while that member is in the household. For that entry, only the name can be changed.
 
-## Household administrators
-
-### Connect an existing entry to a member
+## Connect an existing entry to a member
 
 If you already had a separate entry for a member, you can connect it to the member. This option appears only for entries of type **Person** (Osoba) that are not already a member's entry.
 
@@ -51,7 +49,3 @@ If you already had a separate entry for a member, you can connect it to the memb
 2. Choose the member, read what will happen, then select **Connect** (Propojit).
 
 Nothing is merged or deleted. The older entry becomes the member's entry and keeps its items. The member's previous entry stays as a separate person with its own items. To keep them apart, select **Keep separate** (Ponechat samostatně).
-
-## Language
-
-To change the language, open **Account settings** and choose **Language** (Jazyk). See [your account](account.md#appearance-and-language).
