@@ -29,15 +29,14 @@ Tendo is a self-hosted shared list for the things a household needs to remember,
 
 ## What Tendo does
 
-- Shows what needs attention first on Home, then what you are already handling or waiting on, then what is coming up. Each group shows how many items it has.
-- Keeps one-off tasks visible until someone actually does them. Nothing disappears just because a date passed.
-- Repeats a task when you turn on **Repeat**: on a fixed schedule, or counted from the day you last did it.
-- Finds any item with **All items**: search titles and notes, and filter by status, by person or thing, by who is looking after it, and by whether it repeats. Search and counts cover every matching item, even in a household with thousands of items.
-- Connects each item to the person or thing it is for, such as a family member, your home, a vehicle, or a pet, and to the household member looking after it.
-- Keeps a history of completions, and lets you undo a completion you marked by mistake.
-- Lets an administrator invite the rest of the household with a private link, and change roles or create a one-time password reset link on **Members**. This needs no email or outside service.
+- Shows what needs attention first on Home, then what is in progress or waiting, then what is coming up. Each group shows how many items it holds.
+- Keeps one-off tasks on the list until someone marks them done. Repeating tasks come back on a fixed schedule, or are counted from the day they were last done.
+- Finds items in **All items** by words in the title or notes, by status, by the person or thing they are for, by who they are assigned to, and by whether they repeat.
+- Connects each item to the person or thing it is for, such as a family member, your home, a vehicle or a pet, and to the household member it is assigned to.
+- Keeps a history of completions and lets you undo the latest one.
+- Lets administrators invite members with a private link and create one-time password reset links, with no email or outside service.
 
-The interface is available in English and Czech, follows your device's light or dark appearance (or the one you choose in **Account**), and works in a web browser on phones, tablets, and computers, with a keyboard, and with browser zoom.
+The interface is available in English and Czech. It follows your device's light or dark setting, or the one you choose in **Account settings**.
 
 ## Quick start
 
@@ -67,7 +66,14 @@ Show your one-time setup code:
 grep '^TENDO_SETUP_TOKEN=' .env | cut -d= -f2-
 ```
 
-Open `http://localhost:8080` and enter the setup code, a name for your household, a login and password, and your time zone. Tendo creates your household and signs you in. If automatic sign-in fails, sign in with the account you just created. Then switch setup off:
+Open `http://localhost:8080` (or your `TENDO_PUBLIC_URL`) and enter:
+
+1. the setup code;
+2. a name for your household;
+3. a login (at least 3 characters) and a password (at least 15 characters);
+4. your time zone.
+
+Select **Create household**. Tendo creates your account and household and signs you in. If the sign-in screen appears instead, sign in with the account you just created. Then switch setup off:
 
 ```sh
 sed -i 's/^TENDO_SETUP_TOKEN=.*/TENDO_SETUP_TOKEN=/' .env
@@ -76,21 +82,21 @@ docker compose up -d --force-recreate --wait app
 
 ## Use it from other devices
 
-By default Tendo serves plain HTTP. To use it from phones or other computers, put it behind a reverse proxy that provides HTTPS, and set `TENDO_PUBLIC_URL` to your HTTPS address. Tested examples for Caddy, Nginx, and Traefik are in [reverse proxy](docs/admin/reverse-proxy.md). Never expose PostgreSQL.
+By default Tendo serves plain HTTP and is reachable only from this machine. To use it from phones or other computers, put it behind a reverse proxy that provides HTTPS, and set `TENDO_PUBLIC_URL` to your HTTPS address. Examples for Caddy, Nginx, and Traefik are in [reverse proxy](docs/admin/reverse-proxy.md). Never expose PostgreSQL.
 
 ## Update and back up
 
-- [Update Tendo](docs/admin/update.md) — back up first, then pull the new image.
+- [Update Tendo](docs/admin/update.md): back up first, then choose the version and pull the new image.
 - [Back up and restore](docs/admin/backup-restore.md)
 
 ## Documentation
 
 For households:
 
-- [Items, Repeat, and history](docs/user/items.md)
-- [People and things](docs/user/people-and-things.md)
-- [Household members and invitations](docs/user/household-members.md)
-- [Your account and sign-in](docs/user/account.md)
+- [Items](docs/user/items.md): adding, repeating, finishing and finding items
+- [People and things](docs/user/people-and-things.md): the people and things items are about
+- [Household members](docs/user/household-members.md): invitations, administrators, removing people and password resets
+- [Your account and sign-in](docs/user/account.md): passwords, AI apps, and signing in with an identity provider
 
 For whoever runs Tendo:
 
@@ -108,4 +114,4 @@ Report problems in [GitHub issues](https://github.com/bigtcze/tendo/issues). Rep
 
 ## Project status and license
 
-Tendo 5.0 is the current release ([v5.0.0](https://github.com/bigtcze/tendo/releases/tag/v5.0.0)). It fixes repeating items so Done always moves them on and month-end dates keep their day, lets one account belong to several households, adds an installation administrator who creates households and manages accounts, lets people change their own password and connect AI apps through MCP, and refreshes every screen. It keeps your data and changes the database schema; to update from 4.x, follow [Updating from 4.x to 5.0](docs/admin/update.md#updating-from-4x-to-50). Images are published at `ghcr.io/bigtcze/tendo` for `linux/amd64` and `linux/arm64` with the tags `latest`, `v5`, `v5.0`, and the exact version; `v4` and `v4.0` stay on 4.0.0, `v3` and `v3.0` stay on 3.0.0, `v2` and `v2.1` stay on 2.1.0, `v2.0` stays on 2.0.0, and `v1` stays on 1.0.0. Releases from 5.0 on are signed; see [check that a release is genuine](docs/admin/update.md#check-that-a-release-is-genuine). See [releases](https://github.com/bigtcze/tendo/releases) for changes. Tendo is licensed under the [Apache License 2.0](LICENSE).
+Release notes for each version are on the [releases page](https://github.com/bigtcze/tendo/releases). To choose a version and update, follow [Update Tendo](docs/admin/update.md); to check that a release is genuine, see [check that a release is genuine](docs/admin/update.md#check-that-a-release-is-genuine). Tendo is licensed under the [Apache License 2.0](LICENSE).
