@@ -162,7 +162,7 @@ services:
     networks:
       - proxy-net
   proxy:
-    image: $([[ "$proxy" == caddy ]] && printf 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0' || ([[ "$proxy" == nginx ]] && printf 'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce' || printf 'traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968'))
+    image: $([[ "$proxy" == caddy ]] && printf 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0' || ([[ "$proxy" == nginx ]] && printf 'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce' || printf 'traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09'))
     depends_on:
       app:
         condition: service_started
