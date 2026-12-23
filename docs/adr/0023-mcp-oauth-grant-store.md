@@ -95,7 +95,8 @@ saving change would shorten the limit by an hour.
   enforcement".
 - `mcp_policy_events`: append-only policy audit (see "Audit").
 
-The grant and token digests are stored in every table that holds them. Consumed
+Codes, access tokens, refresh tokens, consent handles and browser bindings are
+stored only as digests. Consumed
 refresh digests are kept until the grant ends, so replay of a rotated token is
 still detected while the grant is live.
 
@@ -483,10 +484,11 @@ refused but not audited. This is an accepted gap.
   gate fault is the `303` redirect, which carries `Referrer-Policy: no-referrer`
   (`backend/internal/identity/httpapi/mcp_authorize.go`) and is described by its own
   operation. The CORS preflights have no contract entry of their own; their fault shape
-  is described under `/oauth/register`.
+  is the problem 503 `unavailable`.
 - Exempt while the installation switch is off: the owner's connected-apps routes,
-  the owner's settings route, the administrator account policy, the installation
-  policy and the policy audit list. These are signed-in browser operations, so
+  the owner's settings route, the administrator account policy, the
+  administrator grant list and revocations, the installation policy and the policy
+  audit list. These are signed-in browser operations, so
   the administrator can always read and restore the switch.
 - Installation off answers the same 404 on every MCP route, which is read as the
   route set and body of `TENDO_MCP_ENABLED` off. Reading it as a 404 on the owner and
@@ -800,8 +802,8 @@ AND (account maximum ∩ user scopes ∩ grant scopes)
   MCP on, accounts on by default and a `tendo:read` and `tendo:write` default
   maximum. An upgrade therefore keeps every grant's effective scopes.
   `TENDO_MCP_ENABLED` stays the operator's opt-in. The runtime role may only
-  update the `enabled`, `default_account_enabled`, `default_max_scopes` and
-  `version` columns.
+  update the `enabled`, `default_account_enabled`, `default_max_scopes`,
+  `version` and `updated_at` columns.
 - `mcp_account_policies`: one row per account. Migration 032 backfills a row for
   every existing account, and an `AFTER INSERT` trigger on `user_accounts` adds one
   for every new account, whichever path creates it. The administrator columns are

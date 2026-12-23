@@ -16,7 +16,7 @@ This page states the rules that apply across `/api/v1`. The contract is [`api/op
 - The two MCP metadata `GET` routes and the health probes `/health/live` and `/health/ready` also skip the check.
 - An authority that does not match the configured public origin returns `421`.
 - Trusted forwarded metadata that is malformed returns `400`.
-- Request bodies are strictly decoded. Unknown, duplicate or null keys, wrong value types and an empty patch return `400 invalid_request`. Wrong media types return `415`. Oversized bodies return `413`. The limits are 4 KiB for subjects, 4 KiB for completions, 4 KiB for password changes and 64 KiB for items.
+- `/api/v1` request bodies are strictly decoded. Unknown or duplicate keys, `null` where the field does not allow it, wrong value types and an empty patch return `400 invalid_request`. Wrong media types return `415`. Oversized bodies return `413`. The limit is 64 KiB for items, 8 KiB for first-run setup and 4 KiB for every other `/api/v1` body. The MCP routes have their own limits and error shapes; see [ADR 0023](../adr/0023-mcp-oauth-grant-store.md).
 
 ## Evaluation order
 
@@ -29,14 +29,15 @@ The first failing check wins. The general order is:
 5. Household membership and target existence. A non-member gets `404` (see [Errors](#errors)).
 6. Replay lookup, for idempotent creates.
 7. Field and reference validation (`422`).
-8. Conflicts that depend on stored state (`409`).
-9. Stale version (`412`).
+8. Stored state: conflicts (`409`) and a stale version (`412`). Their order depends on the operation, as described below.
+
+Instance-administrator routes check the grant right after the session, before steps 3 to 8.
 
 Consequences that clients may depend on:
 
 - A forbidden origin is rejected before session lookup.
-- An authenticated member with a malformed body or key sees the syntax error before admin authorization.
-- Subject and item PATCH validate against the stored row, and `422` and `409` results take precedence over a stale version. The service never runs the version-guarded `UPDATE` after a failed semantic check.
+- An authenticated member with a malformed body or key sees the syntax error before household-admin authorization.
+- Subject and item PATCH report `422`, and for subjects `409`, before a stale version. Completion create and undo, account role changes, member removal and household deletion check the version first, so a stale version returns `412` before any state conflict. The service never runs the version-guarded `UPDATE` after a failed semantic check.
 - A non-member who omits `If-Match` on PATCH gets `428`. A non-member who sends a well-formed `If-Match` gets the uniform `404`. A lookup outage returns `503`.
 - Completion undo validates the `undone` body before membership and item lookup. `undone: false` returns `422` before resource existence checks. Already-undone receipts replay unchanged after syntax validation, and the version comparison is skipped for them.
 - Password-reset issuance counts an attempt before a malformed body is rejected. Password change spends its per-client attempt before authentication, so an unauthenticated caller uses that bucket. Forbidden-origin requests are rejected before any limiter.
@@ -80,9 +81,9 @@ Validation of subject names is 1 to 100 characters after trimming. It rejects co
 ## Concurrency
 
 - Single-resource `GET` responses and the create and update responses for items and subjects return a strong `ETag` such as `"3"`. The value is the stored version, and the version is not in the body. The account read's `ETag` is the membership version. It covers role changes only and not the `passwordReset` field in the same response, so a client must not use it to decide whether a reset link is still outstanding. The contract states which operations carry an `ETag`.
-- Writes to a versioned resource require exactly one strong `If-Match`. That covers `PATCH`, `PUT` and `DELETE` on such resources, and the completion `POST`. A missing header returns `428`. A malformed, weak, wildcard (`*`), list or stale value returns `412`. The accepted form matches `^"[1-9][0-9]*"$`.
+- Writes to a versioned resource require exactly one strong `If-Match`. That covers `PATCH`, `PUT` and `DELETE` on such resources, and the completion `POST`. The instance-administrator `PUT` that assigns an account to a household is the exception: it takes no `If-Match`. A missing header returns `428`. A malformed, weak, wildcard (`*`), list or stale value returns `412`. The accepted form matches `^"[1-9][0-9]*"$`.
 - List responses carry no per-item `ETag` and no resource version. A caller cannot use a list as a concurrency token.
-- Every successful update increments the version. A no-op does not. An unchanged account role is a no-op with no version bump and no audit row.
+- An item, subject or household-name update increments the version even when the submitted values equal the stored ones. An unchanged account role or MCP policy or setting is a no-op: the version stays and no audit row is written.
 - Completion `POST` returns a receipt without an `ETag`. Fetch the item for its current `ETag`.
 - Session `ETag` identifies the session record, not the response body. A default-household change on another device does not change it, so clients must not use it to decide whether to resend a default-household selection.
 - Admin writes run in one transaction. They lock the household row `FOR NO KEY UPDATE` and then re-read the caller's membership and role. `FOR NO KEY UPDATE` avoids a deadlock with the `KEY SHARE` locks that foreign keys take on the household. Two admins who demote each other concurrently leave exactly one admin. A demoted admin's in-flight admin write fails with `admin_required`.
@@ -90,10 +91,10 @@ Validation of subject names is 1 to 100 characters after trimming. It rejects co
 ## Idempotency
 
 - Creates that take `Idempotency-Key` (invitations, instance-admin household creation, subjects, items and completions) require exactly one key. It is case-sensitive, 1 to 128 visible ASCII bytes (`0x21` to `0x7E`), and is not normalized.
-- A key is scoped to the resource kind, the household, the authenticated actor and the key value. Another user cannot replay it.
-- Membership authorization runs on every retry. Replay lookup runs after membership and before domain validation. A key stays bound to its original intent, so a retry that sends the same intent returns the original result even if later edits have changed the resource.
+- A subject, item or invitation key is scoped to the resource kind, the household, the authenticated actor and the key value. A household-creation key is scoped to the actor across the installation. A completion key is scoped to the item, so another user who sends the same key for that item gets `422 idempotency_key_reused`. No user can replay another user's key.
+- Authorization runs on every retry: household membership or, for household creation, the instance-administrator grant. Replay lookup runs after it and before domain validation. A key stays bound to its original intent, so a retry that sends the same intent returns the original result even if later edits have changed the resource.
 - The intent is the decoded creation input, with canonical UUIDs and canonical recurrence. Explicit `null` and an omitted field are different intents only where the route documents it. Subject intents include the linked person ID only when it is non-null, so the earlier fingerprint still replays.
-- A matching retry returns the current representation, the `ETag` and the original `Location`. It does not bump the version.
+- A matching retry returns the current representation and the original `Location`, with the `ETag` where the create response has one. It does not bump the version. An invitation retry returns `200` without the token; the other creates return `201` again.
 - A different intent with the same key returns `422 idempotency_key_reused`.
 - Invalid or rejected requests do not reserve a key.
 - For completion create, the replay lookup runs under the item lock, before the `completedOn` check, the version check, the archived and done checks and the recurrence overflow check. The fingerprint binds the actor and whether and which `completedOn` was submitted. It excludes `If-Match` and the resolved today, so a retry after local midnight replays the same receipt.
@@ -105,9 +106,13 @@ Collections return `{"items": [...], "nextCursor": string | null}`. `nextCursor`
 
 - **Cursor pagination is live keyset traversal, not a snapshot.** Each page continues from the last returned sort key and ID. Rows that do not change keep their order and are not duplicated. A row whose sort key or matching state changes between pages can move across the page boundary. Clients must not treat a multi-page walk as one consistent view.
 - Cursors are opaque, versioned and unsigned. Do not build or parse them.
-- A cursor binds the request it came from. Changing the household, filters, sort, archived partition, search text or the attention guard invalidates it with `400 invalid_query`, normally naming `cursor`. Changing `limit` is allowed.
+- Use a cursor only with the household, filters, sort and search text of the request that returned it. The server does not detect every mismatch:
+  - Item lists that use a structured filter, `sort=attention_on`, `attentionDate` or `q`, and subject lists filtered by `id`, bind the cursor to the household and the query. A mismatch returns `400 invalid_query`, normally naming `cursor`.
+  - Completion cursors are bound to `order`.
+  - Other cursors hold only a position, so a changed filter is not refused. An invitation cursor may be reused with either `includeExpired` value.
+  - Changing `limit` is always allowed.
 - A cursor from a request with an attention filter or an `attentionDate` guard expires at household-local midnight. Cursors that sort only by attention do not expire that way.
-- Every list operation uses these rules. Its sort order, filters and cursor binding are in the contract.
+- Each list's sort order, filters and cursor binding are in the contract.
 
 ## Authentication, sessions and CSRF
 
@@ -168,7 +173,7 @@ These rules hold across the invitation, account and reset routes. The routes, th
 - Starting a flow sets a short-lived, `HttpOnly` flow cookie. The callback consumes the flow once.
 - The callback always answers `303` with an empty body. It redirects to a fixed application route. Failures expose only stable `oidcError` codes in the redirect fragment.
 - First-login routing (signed in, identity conflict, or a continuation at `/login#oidc=continue`) follows [ADR 0012](../adr/0012-oidc-jit-and-verified-email.md). A continuation uses an `HttpOnly` pending cookie.
-- Continuation routes that write require the canonical `Origin`. They share the sign-in throttle. A caller who already has a valid session gets `409 already_signed_in`.
+- Continuation routes that write require the canonical `Origin`. They share one limit of 10 requests per client address per minute, separate from the password sign-in limit. A caller who already has a valid session gets `409 already_signed_in`, except when cancelling the continuation. Discarding a just-created account requires a session.
 - The manual account-linking start (`purpose: link`) is deprecated. Its callback still returns to `/account#oidc=connected`, so existing clients keep working.
 
 ## Subjects, items and completions
