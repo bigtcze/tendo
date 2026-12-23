@@ -131,7 +131,7 @@ Some of these advisories are missing from the GitHub advisory database, so `npm 
 
 ### npm audit findings
 
-`npm audit --audit-level=moderate` is a required gate. It must pass for `api/` and `frontend/`. The frontend has two low-severity findings in the nested `minimatch` under `i18next-cli`, GHSA-3924-r96c-gp9w. They are dev-only and below the gate's level. npm's offered fix is a downgrade, which is not taken. Revisit when a fixed `i18next-cli` release ships.
+`npm audit --audit-level=moderate` is a required gate. It must pass for `api/` and `frontend/`. On 2026-12-23, `npm audit` reports two low-severity entries for the frontend, both from one advisory, GHSA-3924-r96c-gp9w: the nested `minimatch` under `i18next-cli`, and `i18next-cli` itself because it depends on that copy. They are dev-only and below the gate's level. `i18next-cli` 1.99.0 and later require a fixed `minimatch`. Remove this entry when the frontend moves to one of those releases.
 
 ## Held upgrades
 

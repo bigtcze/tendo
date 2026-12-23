@@ -44,7 +44,7 @@ Consequences that clients may depend on:
 
 ## Errors
 
-Errors use `application/problem+json` with `type`, `title` and `status`. Errors from a route's own checks also carry a stable `code`. Origin, authority and forwarded-metadata failures, unknown paths, unsupported methods and the `404` of a disabled MCP route carry no `code`. Clients must branch on `code` and on `field` or `parameter` when they are present, and on `status` otherwise. They must not parse `detail`.
+Errors use `application/problem+json` with `type`, `title` and `status`, except the OAuth and MCP protocol errors, whose shapes are in [ADR 0023](../adr/0023-mcp-oauth-grant-store.md). Errors from a route's own checks also carry a stable `code`. These carry no `code`: origin, authority and forwarded-metadata failures, unknown paths, unsupported methods, the `404` of a disabled MCP route and the `503` of `/health/ready`. The one exception is the `405` of an enabled `/mcp`, which carries `method_not_allowed`. Clients must branch on `code` and on `field` or `parameter` when they are present, and on `status` otherwise. They must not parse `detail`.
 
 These codes are shared across routes. The contract documents the responses of each operation.
 
