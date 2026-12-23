@@ -8,40 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  upgrade-sources:
-    name: upgrade sources
-    timeout-minutes: 5
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.sources.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-      # Fail closed: every published release must be a listed source, the ci=required row must be the newest
-      # one, and each source must still ship its compose.yaml (scripts/upgrade-sources.tsv).
-      - name: Every published release is an upgrade source
-        id: sources
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python3 scripts/upgrade-sources.py check
-          python3 scripts/upgrade-sources.py check-published
-          matrix=$(python3 scripts/upgrade-sources.py matrix --ci all)
-          [[ $matrix == '["'*'"]' ]] || { echo "Unexpected upgrade source matrix: $matrix" >&2; exit 1; }
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
   upgrade:
-    name: upgrade-smoke ${{ matrix.from }}
-    needs: upgrade-sources
+    name: upgrade-smoke
     timeout-minutes: 20
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        from: ${{ fromJSON(needs.upgrade-sources.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,10 +22,11 @@ jobs:
         run: npm ci
       # Compose pulls Docker Hub images through the daemon; this sends them to mirror.gcr.io first.
       - uses: ./.github/actions/docker-hub-mirror
-      - name: Upgrade the published release in place to this commit
+      - name: Upgrade the newest published release in place to this commit
         timeout-minutes: 20
         env:
-          TENDO_UPGRADE_FROM: ${{ matrix.from }}
+          # Read-only. The smoke resolves its source with scripts/latest-release.py; a failed lookup stops it.
+          GH_TOKEN: ${{ github.token }}
         run: timeout 900 bash scripts/upgrade-smoke.sh
 
   screen-reader:

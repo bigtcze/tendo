@@ -22,10 +22,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Locked engineering contracts
         run: sha256sum -c .agents/LOCKED_SHA256SUMS
-      - name: Upgrade source policy
-        run: |
-          python3 scripts/test_upgrade_sources.py
-          python3 scripts/upgrade-sources.py check
+      - name: Latest release resolver
+        run: python3 scripts/test_latest_release.py
       - name: Release notes policy
         run: python3 scripts/test_release_notes.py
       - name: Release source policy
@@ -329,7 +327,7 @@ jobs:
           include-hidden-files: false
 
   deployment:
-    name: deployment (${{ matrix.smoke }}${{ matrix.from && format(' {0}', matrix.from) || '' }})
+    name: deployment (${{ matrix.smoke }})
     timeout-minutes: 20
     runs-on: ubuntu-latest
     strategy:
@@ -345,10 +343,8 @@ jobs:
             timeout: 720
           - smoke: household-backup-smoke
             timeout: 900
-          # Only the ci=required row of scripts/upgrade-sources.tsv (the newest published release); release
-          # qualification runs every listed source. `upgrade-sources.py check` keeps the two in step.
+          # Resolves the newest published stable release (scripts/latest-release.py); no version is listed here.
           - smoke: upgrade-smoke
-            from: v5.3.0
             timeout: 900
           - smoke: quickstart-smoke
     steps:
@@ -362,7 +358,8 @@ jobs:
       - name: Run Docker deployment smoke
         timeout-minutes: 20
         env:
-          TENDO_UPGRADE_FROM: ${{ matrix.from }}
+          # Read-only; only the upgrade smoke resolves its source from the API.
+          GH_TOKEN: ${{ matrix.smoke == 'upgrade-smoke' && github.token || '' }}
         run: timeout ${{ matrix.timeout || 1200 }} bash scripts/${{ matrix.smoke }}.sh
 
   required:

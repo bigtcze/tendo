@@ -33,7 +33,7 @@ stage() {
 }
 
 stage "Locked engineering contracts" sha256sum -c .agents/LOCKED_SHA256SUMS
-stage "Upgrade source policy" bash -c 'set -euo pipefail; python3 scripts/test_upgrade_sources.py; python3 scripts/upgrade-sources.py check'
+stage "Latest release resolver" python3 scripts/test_latest_release.py
 stage "Release notes policy" python3 scripts/test_release_notes.py
 stage "Release source policy" python3 scripts/test_release_source.py
 stage "Workflow lint (actionlint with shellcheck)" actionlint
