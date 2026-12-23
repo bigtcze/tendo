@@ -2,7 +2,7 @@
 
 **People and things** (Lidé a věci) is the list of who and what your household looks after: a child, your home, the car, a pet. Items are attached to them. See [Items](items.md) for adding and finishing items.
 
-Open it from the household navigation under **People and things** (Lidé a věci).
+Open it from the household navigation. On a phone, it is called **People** (Lidé).
 
 Everyone in the household can do everything in this guide.
 

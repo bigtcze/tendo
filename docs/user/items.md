@@ -43,7 +43,7 @@ Select **Done** (Hotovo) on the item.
 To reverse it, select **Undo** (Vrátit zpět) in the notice that appears after you mark the item done. **Undo** is offered only with that notice.
 
 - Only the latest completion can be undone.
-- If the item's date or state has changed since that completion, or the item is archived, it can no longer be undone.
+- If the item's date has changed since that completion, or the item is archived, it can no longer be undone.
 - An undone completion stays in the history, marked as undone.
 
 ## Start, wait, pause or resume

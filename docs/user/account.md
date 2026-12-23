@@ -19,6 +19,7 @@ Under **Sign-in and security** (Přihlášení a zabezpečení), select **Change
 
 - Every other browser and device signed in to your account is signed out and must sign in again with the new password.
 - The browser where you made the change stays signed in.
+- Connected AI apps are disconnected. Connect them again if you still want to use them.
 - You can change your password only from a session that you started with your password. If you signed in with **Sign in with …**, sign out and sign in with your password first.
 - An account that signs in only through an identity provider has no Tendo password to change.
 
@@ -39,9 +40,9 @@ You can let an AI app that supports MCP read and change your Tendo items. Only d
 
 1. The app opens a Tendo page in your browser. If you are not signed in, sign in first. Tendo then returns you to the same request.
 2. The page shows **Connect …?** with the name the app gave itself. Tendo does not check that name.
-3. The page shows **Signed in as {username}.** and **Not you? Sign out** (Nejste to vy? Odhlásit se). If the account is not yours, select that link and sign in as yourself.
-4. The page shows where you will be sent back. If that is an app on this device, another app could claim the same address, so allow it only if you started the connection yourself.
-5. Read what the app will be able to do. The connection covers all your current and future households until you disconnect it.
+3. The page shows where you will be sent back. If that is an app on this device, another app could claim the same address, so allow it only if you started the connection yourself.
+4. Read what the app will be able to do. The connection covers all your current and future households until you disconnect it.
+5. Check the account under **Signed in as {username}.** If it is not yours, select **Not you? Sign out** (Nejste to vy? Odhlásit se) and sign in as yourself.
 6. Select **Allow** (Povolit) to connect, or **Deny** (Zamítnout) to refuse.
 
 - **Allow** becomes available a moment after the page opens, so that a stray click cannot approve the request.
@@ -59,7 +60,7 @@ The app cannot invite or remove people, change roles, or change your account.
 
 If the app asks for more than your account allows, the page lists the extra permissions separately under **Your account does not allow these additional permissions:**. **Allow** does not grant them. If your account allows none of what the app asked for, the page says **… can’t be connected** and offers only **Back to the app** (Zpět do aplikace). To fix this:
 
-1. Ask the administrator to set the maximum permissions for your account.
+1. Ask an installation administrator to set the maximum permissions for your account.
 2. Check your own AI app settings in **Account settings** (see below).
 3. Start again in the app.
 
@@ -69,7 +70,7 @@ If the app asks for more than your account allows, the page lists the extra perm
 
 - **Allow my AI apps to access Tendo** (Povolit mým AI aplikacím přístup k Tendu) pauses all your apps when turned off: no app can be connected, and connected apps stop working. They stay listed and work again when you turn it back on.
 - **Allowed permissions** (Povolená oprávnění) has **Read** (Čtení) and **Change** (Změny). Choose at least one.
-- You can allow less than your administrator, never more. Each app stays limited to the permissions you approved when connecting it, even if you later allow more.
+- You can allow less than the installation administrator allows, never more. Each app stays limited to the permissions you approved when connecting it, even if you later allow more.
 - Only you can change these settings.
 
 Select **Save** (Uložit). Nothing changes before that. If your settings changed elsewhere, for example in another tab, Tendo shows the current settings and asks you to make your change again.
@@ -82,7 +83,7 @@ Select **Save** (Uložit). Nothing changes before that. If your settings changed
 - To use Tendo again, the app must connect again.
 - A request already in progress may still finish.
 - If AI apps are switched off for the installation, your connected apps stop working but stay listed. You can still disconnect them.
-- To stop new connections for your account, your administrator can set AI apps for this account to **Not allowed** (Nepovoleno). Until then, connected apps can be reconnected.
+- To stop new connections for your account, an installation administrator can set AI apps for this account to **Not allowed** (Nepovoleno). Until then, connected apps can be reconnected.
 
 ## Email notifications
 

@@ -6,7 +6,7 @@
 
 ### See who is in the household
 
-Select **Members** (Členové) in the household navigation. Each row shows the person's username and whether they are an **Administrator** (Správce) or a **Member** (Člen). Everyone can see the list. Only administrators can change it.
+Select **Members** (Členové) in the household navigation. On a phone, select **More** (Další) first. Each row shows the person's username and whether they are an **Administrator** (Správce) or a **Member** (Člen). Everyone can see the list. Only administrators can change it.
 
 ### Accept an invitation
 
@@ -17,7 +17,7 @@ Open the link you were sent.
 
 If sign-in fails right after you create the account, the account is ready. Sign in with the same username and password.
 
-If Tendo shows **That invitation is no longer valid. Ask a household administrator for a new link.**, the link has expired, been revoked or already been used. Ask an administrator for a new one.
+If Tendo shows **This invitation link may have expired, been revoked or already been used. Ask for a new one.**, ask an administrator for a new link.
 
 ### Use a password reset link
 
@@ -27,7 +27,7 @@ An administrator may send you a private reset link. Open it in your browser.
 2. Select **Save new password** (Uložit nové heslo).
 3. Sign in with your username and the new password.
 
-The link works once. Using it signs you out on every device. Your items and household are unchanged.
+The link works once. Using it signs you out on every device and disconnects your AI apps. Your items and household are unchanged.
 
 If the page says **This reset link can’t be used**, the link has expired, been cancelled or replaced, or has already been used. Ask an administrator for a new one.
 
@@ -43,9 +43,12 @@ An administrator opens the person's **Actions for** (Akce pro: jméno) menu and 
 
 ### Leave a household
 
-A member can leave. An administrator can leave when another administrator exists. Select **Leave household** (Opustit domácnost) in your own row on **Members**. Tendo asks you to confirm.
+- **Member:** select **Leave household** (Opustit domácnost) in your own row on **Members**.
+- **Administrator:** open the **Actions for** (Akce pro: jméno) menu in your own row and select **Leave household**. This works only when the household has another administrator.
 
-If you are the last administrator, Tendo does not let you leave. It says **A household always needs at least one administrator. Make someone else an administrator before you leave.** The same applies to removing the last administrator.
+Tendo asks you to confirm.
+
+If you are the last administrator, **Leave household** is unavailable and Tendo says **A household needs at least one administrator. Make someone else an administrator first.** The last administrator cannot be removed either.
 
 ### What happens when someone is removed or leaves
 
