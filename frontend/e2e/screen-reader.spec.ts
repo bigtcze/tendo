@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
+import { speechUtterances } from './orcaSpeech';
 
 const dir = process.env.E2E_SR_AUDIT_DIR ? resolve(process.env.E2E_SR_AUDIT_DIR) : '';
 const debugPath = process.env.E2E_SR_DEBUG_FILE ? resolve(process.env.E2E_SR_DEBUG_FILE) : '';
@@ -18,10 +19,7 @@ const redactText = (value: string) => secretValues.reduce((text, secret) => secr
   .replace(/https?:\/\/[^\s'"<>]+/g, '[redacted-url]')
   .replace(/(?:set-cookie|cookie):\s*[^\r\n]*/gi, '[redacted-cookie]');
 function speechSince(offset: number) {
-  return readFileSync(debugPath).subarray(offset).toString('utf8').split(/\r?\n/)
-    .filter((line) => line.includes('SPEECH OUTPUT:'))
-    .map((line) => line.match(/SPEECH OUTPUT:\s*'((?:\\.|[^'])*)'/)?.[1]?.replace(/\\'/g, "'").trim() ?? '')
-    .filter(Boolean);
+  return speechUtterances(readFileSync(debugPath).subarray(offset).toString('utf8'));
 }
 function sanitizeCatalogText(value: string) {
   return value;
