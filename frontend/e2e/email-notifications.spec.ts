@@ -137,6 +137,8 @@ test('n34a. a local account confirms its own address, opts in, and changes the a
   expect(czechMail.to).toEqual([second]);
   expect(czechMail.html).toContain('lang="cs"');
   await chooseLocale(page, 'en');
+  // Leaving Account before the save commits aborts it, and a commit that lands late makes the next switch save stale.
+  await expect.poll(async () => (await storedSettings(page)).language).toBe('en');
 
   // At 320 px nothing overflows, and opting out keeps the address and the 3-day choice.
   await page.setViewportSize({ width: 320, height: 700 });
