@@ -1474,9 +1474,7 @@ earlier draft of the design, stated with its reason.
 - **Administrator 400 examples.** The administrator policy and settings `400`
   examples in `api/openapi.yaml` (`getAdminAccountMcpPolicy`, `getMcpSettings`) say
   "The problem carries no code". The origin middleware's forwarded-metadata 400 has
-  no code, so no MCP route emits `invalid_forwarded_request`. Other operations in
-  `api/openapi.yaml` (those not in the administrator policy or settings) still carry that
-  example and need a separate change.
+  no code, so no MCP route emits `invalid_forwarded_request`.
 - **Installation switch reading.** Installation off is read as the route set and body of
   `TENDO_MCP_ENABLED` off (see "Installation switch").
 - **Settings version precondition.** `If-Match` uses version 1 for a missing row,

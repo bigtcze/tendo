@@ -586,3 +586,28 @@ test('subject fixtures enforce Location, ETag, list envelope, concurrency proble
     }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+test('error examples name only codes the server sends and listInvitations documents every query parameter', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { parse } = await import('yaml')
+  const { httpMethods, operationParameters, resolve } = await import('./openapi-doc.mjs')
+  const contract = parse(await readFile(new URL('./openapi.yaml', import.meta.url), 'utf8'))
+  const unsentCodes = new Set(['invalid_forwarded_request', 'forbidden_origin', 'origin_not_allowed', 'invalid_timezone'])
+  const offenders = []
+  for (const [path, pathItem] of Object.entries(contract.paths)) {
+    for (const method of httpMethods.filter(method => pathItem[method])) {
+      for (const [status, rawResponse] of Object.entries(pathItem[method].responses)) {
+        if (!/^[45]/.test(status)) continue
+        for (const media of Object.values(resolve(contract, rawResponse).content ?? {})) {
+          const examples = [media.example, ...Object.values(media.examples ?? {}).map(example => resolve(contract, example)?.value)]
+          for (const example of examples) if (unsentCodes.has(example?.code)) offenders.push(`${method.toUpperCase()} ${path} ${status} example code ${example.code}`)
+        }
+      }
+    }
+  }
+  const listing = contract.paths['/api/v1/households/{householdId}/invitations']
+  const queryNames = [...operationParameters(contract, listing, listing.get).values()].filter(parameter => parameter.in === 'query').map(parameter => parameter.name)
+  const enumValues = contract.components.schemas.QueryProblem.allOf[1].properties.parameter.enum
+  const undocumentedQueryParameters = queryNames.filter(name => !enumValues.includes(name))
+  assert.deepEqual({ unsentCodes: offenders, undocumentedQueryParameters }, { unsentCodes: [], undocumentedQueryParameters: [] })
+})
