@@ -24,7 +24,7 @@ describe('Orca speech transcript parsing', () => {
   });
 
   it('rejects a malformed line of escapes with no closing quote without backtracking', () => {
-    const malformed = `SPEECH OUTPUT:'${'\\&'.repeat(28)}`;
+    const malformed = `SPEECH OUTPUT:'${'\\&'.repeat(30)}`;
     expect(speechUtterances(malformed)).toEqual([]);
   }, 1_000);
 });
