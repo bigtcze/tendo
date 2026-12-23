@@ -31,6 +31,7 @@ func upstreamIDToken(t *testing.T, f *mcpEndpointFixture, p *testoidc.Provider, 
 	verifier := "upstream_verifier_" + strings.Repeat("v", 40)
 	sum := sha256.Sum256([]byte(verifier))
 	redirect := p.Issuer() + "/callback"
+	p.RedirectURI = redirect
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	query := url.Values{
 		"client_id": {p.ClientID}, "response_type": {"code"}, "redirect_uri": {redirect},

@@ -192,12 +192,31 @@ func (p *Provider) keys(w http.ResponseWriter) {
 	e := big.NewInt(int64(signing.E))
 	_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": "test", "n": base64.RawURLEncoding.EncodeToString(n.Bytes()), "e": base64.RawURLEncoding.EncodeToString(e.Bytes())}}})
 }
+
+// callbackURL parses the registered callback. Every /authorize redirect is built
+// from this value, never from the request. An unregistered, relative,
+// non-HTTP(S), hostless or fragment-bearing registration fails closed. It parses
+// fresh on each call, so callers may modify the result. url.Parse drops an empty
+// fragment marker ("cb#"), so the raw string is checked for "#" as well.
+func (p *Provider) callbackURL() (*url.URL, bool) {
+	if strings.Contains(p.RedirectURI, "#") {
+		return nil, false
+	}
+	u, err := url.Parse(p.RedirectURI)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return nil, false
+	}
+	return u, true
+}
+
+// validAuthorizationRequest requires the requested redirect_uri to equal the
+// registered callback exactly. The caller must already have validated the
+// registration with callbackURL.
 func validAuthorizationRequest(p *Provider, r *http.Request) bool {
 	q := r.URL.Query()
-	redirect := q.Get("redirect_uri")
 	return q.Get("client_id") == p.ClientID && q.Get("response_type") == "code" &&
-		q.Get("code_challenge_method") == "S256" && q.Get("code_challenge") != "" && redirect != "" &&
-		(p.RedirectURI == "" || redirect == p.RedirectURI)
+		q.Get("code_challenge_method") == "S256" && q.Get("code_challenge") != "" &&
+		q.Get("redirect_uri") == p.RedirectURI
 }
 
 func authorizationSubject(p *Provider, r *http.Request) (string, bool) {
@@ -217,24 +236,23 @@ func authorizationSubject(p *Provider, r *http.Request) (string, bool) {
 	return sub, len(p.Subjects) == 0 && sub == p.Subject
 }
 
-func redirectAuthorizationError(w http.ResponseWriter, r *http.Request, redirect string) {
-	u, _ := url.Parse(redirect)
-	v := u.Query()
+func redirectAuthorizationError(w http.ResponseWriter, r *http.Request, callback *url.URL) {
+	v := callback.Query()
 	v.Set("error", "access_denied")
 	v.Set("state", r.URL.Query().Get("state"))
-	u.RawQuery = v.Encode()
-	http.Redirect(w, r, u.String(), http.StatusFound)
+	callback.RawQuery = v.Encode()
+	http.Redirect(w, r, callback.String(), http.StatusFound)
 }
 
 func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	redirect := q.Get("redirect_uri")
-	if !validAuthorizationRequest(p, r) {
+	callback, ok := p.callbackURL()
+	if !ok || !validAuthorizationRequest(p, r) {
 		http.Error(w, "invalid request", 400)
 		return
 	}
 	if p.Faults.Deny || q.Get("deny") == "1" {
-		redirectAuthorizationError(w, r, redirect)
+		redirectAuthorizationError(w, r, callback)
 		return
 	}
 	sub, valid := authorizationSubject(p, r)
@@ -246,14 +264,13 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	_, _ = rand.Read(b)
 	codeval := base64.RawURLEncoding.EncodeToString(b)
 	p.mu.Lock()
-	p.codes[codeval] = code{challenge: q.Get("code_challenge"), redirect: redirect, nonce: q.Get("nonce"), subject: sub, expires: time.Now().Add(2 * time.Minute)}
+	p.codes[codeval] = code{challenge: q.Get("code_challenge"), redirect: p.RedirectURI, nonce: q.Get("nonce"), subject: sub, expires: time.Now().Add(2 * time.Minute)}
 	p.mu.Unlock()
-	u, _ := url.Parse(redirect)
-	v := u.Query()
+	v := callback.Query()
 	v.Set("code", codeval)
 	v.Set("state", q.Get("state"))
-	u.RawQuery = v.Encode()
-	http.Redirect(w, r, u.String(), http.StatusFound)
+	callback.RawQuery = v.Encode()
+	http.Redirect(w, r, callback.String(), http.StatusFound)
 }
 func (p *Provider) validTokenRequest(r *http.Request) (code, bool, string) {
 	if r.Method != "POST" {

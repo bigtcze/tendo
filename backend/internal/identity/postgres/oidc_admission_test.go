@@ -161,6 +161,8 @@ func TestOIDCPostgresServiceAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fake.Close()
+	// Must equal the service callback: public URL plus the fixed callback path.
+	fake.RedirectURI = "http://tendo.test/api/v1/auth/oidc/callback"
 	repo := New(app, nil)
 	sessions, err := identity.NewSessionService(repo, time.Now)
 	if err != nil {
