@@ -37,9 +37,20 @@ You need free disk space for the dump. Tendo is unavailable while the dump is wr
 
    Only a [test restore](#test-a-backup-without-touching-your-installation) proves that the whole backup can be restored. Do one from time to time.
 
-5. Copy the dump off the server to encrypted, access-controlled storage. Copy your configuration too, because the dump does not contain it: `.env`, every `compose*.yaml`, and the `secrets` and `tls` directories if you use them.
+5. Copy the dump off the server to encrypted, access-controlled storage. Copy the [configuration files](#configuration-files-to-keep) too, because the dump does not contain them.
 
 Never publish PostgreSQL on a host or network port to make a backup.
+
+## Configuration files to keep
+
+Keep these from Tendo's directory, as far as you have them:
+
+- `.env` and every `compose*.yaml`;
+- the directories `secrets`, `tls` and `tls-ca`;
+- the reverse proxy's files: the `certs` directory, and `Caddyfile`, `nginx.conf`, or `traefik.yml` and `traefik-dynamic.yml`;
+- anything else that your `compose.override.yaml` mounts.
+
+They contain passwords and private keys, so store them as safely as the dump. `cp -a` keeps their permissions.
 
 ## What a backup contains
 
@@ -76,9 +87,9 @@ Use this after losing a server, to move Tendo to another one, or to [go back to 
 
 You need the dump, your saved configuration, and the version you ran when you made the backup. The dump can be restored into the same or a newer PostgreSQL major version, never an older one: a dump from PostgreSQL 19 does not restore into a Tendo release that runs PostgreSQL 18.
 
-To restore on the same machine, first run `docker compose stop` in the old directory so that the port is free. Then use a directory with a different name. Compose names the volume after the directory, so the old data stays untouched. If your `.env` sets `COMPOSE_PROJECT_NAME`, change that value too.
+To restore on the same machine, first run `docker compose down` in the old directory, so that its ports and networks are free. This keeps the data volume; **never add `--volumes`**. Then use a directory with a different name. Compose names the volume after the directory, so the old data stays untouched. If your `.env` sets `COMPOSE_PROJECT_NAME`, change that value too.
 
-1. Prepare the new directory, but **do not start Tendo yet**. Put in the saved `compose*.yaml` files, `.env`, and the `secrets` and `tls` directories if you use them. Without a saved configuration, follow [install](install.md) steps 1 and 2 with the `compose.yaml` of the release you ran.
+1. Prepare the new directory, but **do not start Tendo yet**. Put in all the saved [configuration files](#configuration-files-to-keep). If a file that `compose.override.yaml` mounts is missing, the proxy cannot start. Without a saved configuration, follow [install](install.md) steps 1 and 2 with the `compose.yaml` of the release you ran.
 
    In `.env`, check these values:
 

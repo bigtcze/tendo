@@ -47,16 +47,16 @@ The log shows `there appears to be PostgreSQL data in`. You started a release wi
    docker compose stop
    ```
 
-2. Put back the `compose.yaml` of the release you ran before, for example 5.0.0, and set the same exact release in `.env`:
+2. Put back the `compose.yaml` of the exact release you ran before, and set the same release in `.env`. Replace `vX.Y.Z`; do not guess, because a newer release would change the database:
 
    ```sh
-   previous=v5.0.0
+   previous=vX.Y.Z
    curl -fsSLO "https://github.com/bigtcze/tendo/releases/download/$previous/compose.yaml"
    sed -i "s|^TENDO_VERSION=.*|TENDO_VERSION=$previous|" .env
    grep '^TENDO_VERSION=' .env
    ```
 
-   If the last command prints nothing, add the line `TENDO_VERSION=v5.0.0` to `.env`.
+   If the last command prints nothing, add the line `TENDO_VERSION=` with that release to `.env`. If you followed the update guide, `.env` in the `before-…` directory shows the version you had set.
 
 3. Start it and check that your data is there:
 

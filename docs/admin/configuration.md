@@ -121,7 +121,7 @@ Use this when `.env` should not hold the database passwords and the setup code. 
    curl -fsSLO "https://raw.githubusercontent.com/bigtcze/tendo/$version/deploy/compose.secrets.yaml"
    ```
 
-   `TENDO_VERSION` must be an exact release such as `v5.4.0`. With `latest` or `v5` the download fails; [set the exact release](update.md#choose-a-version) first.
+   `TENDO_VERSION` must be an exact release such as `v5.4.0`. With `latest` or `v5` the download fails; first [pin the version you run now](update.md#pin-the-version-you-run-now), and do not enter a newer one.
 
 2. Copy the current values into files:
 
@@ -175,14 +175,14 @@ A database password is stored in two places: in PostgreSQL, and in `.env` or its
    NEW_POSTGRES=$(openssl rand -hex 32)
    ```
 
-   Keep this terminal open until you are done.
+   Keep this terminal open until you are done. If you lose it, start again with this step; the commands below do nothing without the two values.
 
 2. Stop the app and change both passwords in PostgreSQL. They are passed on standard input, so they do not appear in process lists or logs:
 
    ```sh
    docker compose stop app
-   printf '%s\n%s\n' "$NEW_TENDO" "$NEW_TENDO" | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -c '\password tendo'
-   printf '%s\n%s\n' "$NEW_POSTGRES" "$NEW_POSTGRES" | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -c '\password postgres'
+   test -n "$NEW_TENDO" && printf '%s\n%s\n' "$NEW_TENDO" "$NEW_TENDO" | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -c '\password tendo'
+   test -n "$NEW_POSTGRES" && printf '%s\n%s\n' "$NEW_POSTGRES" "$NEW_POSTGRES" | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d tendo -c '\password postgres'
    ```
 
    To rotate only one password, leave out the other line here and in step 3.
@@ -190,15 +190,16 @@ A database password is stored in two places: in PostgreSQL, and in `.env` or its
 3. Write the same values where Compose reads them. With passwords in `.env`:
 
    ```sh
-   sed -i -e "s/^TENDO_DATABASE_PASSWORD=.*/TENDO_DATABASE_PASSWORD=$NEW_TENDO/" -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_POSTGRES/" .env
+   test -n "$NEW_TENDO" && sed -i "s/^TENDO_DATABASE_PASSWORD=.*/TENDO_DATABASE_PASSWORD=$NEW_TENDO/" .env
+   test -n "$NEW_POSTGRES" && sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_POSTGRES/" .env
    ```
 
    In secret-file mode, use this instead:
 
    ```sh
    chmod 644 secrets/tendo_database_password secrets/postgres_password
-   printf '%s' "$NEW_TENDO" > secrets/tendo_database_password
-   printf '%s' "$NEW_POSTGRES" > secrets/postgres_password
+   test -n "$NEW_TENDO" && printf '%s' "$NEW_TENDO" > secrets/tendo_database_password
+   test -n "$NEW_POSTGRES" && printf '%s' "$NEW_POSTGRES" > secrets/postgres_password
    chmod 444 secrets/tendo_database_password secrets/postgres_password
    ```
 
@@ -246,7 +247,7 @@ You need a working reverse proxy setup, and a certificate for the name `app`. Th
 
    The app does not run as root, so the key is readable for everyone, and the directory with mode `700` protects it on the host. Keep `tls-ca/ca.key` private; only you need it, for renewals.
 
-2. Download the overlay of the release you run. `TENDO_VERSION` must be an exact release:
+2. Download the overlay of the release you run. `TENDO_VERSION` must be an exact release; if it is not, first [pin the version you run now](update.md#pin-the-version-you-run-now):
 
    ```sh
    version=$(grep '^TENDO_VERSION=' .env | cut -d= -f2- | cut -d@ -f1)

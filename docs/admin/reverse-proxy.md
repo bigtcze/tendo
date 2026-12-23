@@ -27,7 +27,7 @@ Keep `TENDO_HOST_IP=127.0.0.1`, so that nobody can reach the app without the pro
    examples="https://raw.githubusercontent.com/bigtcze/tendo/$version/deploy/reverse-proxy"
    ```
 
-   `TENDO_VERSION` must be an exact release such as `v5.4.0`. If it is `latest` or `v5`, [set the exact release](update.md#choose-a-version) first. Then run the line for your proxy:
+   `TENDO_VERSION` must be an exact release such as `v5.4.0`. If it is `latest` or `v5`, first [pin the version you run now](update.md#pin-the-version-you-run-now); do not enter a newer one. Then run the line for your proxy:
 
    ```sh
    curl -fsSLO "$examples/Caddyfile"

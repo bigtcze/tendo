@@ -26,6 +26,18 @@ Some starting versions need extra care. Every row that matches the version you r
 | 1.x | The update rewrites every item once, so the first start takes longer. If you run your own PostgreSQL instead of the one in `compose.yaml`, the administrator role must be allowed to install the extensions `unaccent` and `pg_trgm` in the `public` schema. If either is already installed in another schema, move it first; otherwise the app does not start. |
 | A Git checkout from before 1.0 | Start with [Moving from a Git checkout](#moving-from-a-git-checkout). |
 
+### Pin the version you run now
+
+Some guides need an exact release in `TENDO_VERSION`. If yours is `latest`, `vX` or `vX.Y`, set it to the release that is already running:
+
+```sh
+running=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$(docker compose images -q app)")
+test -n "$running" && sed -i "s|^TENDO_VERSION=.*|TENDO_VERSION=$running|" .env
+grep '^TENDO_VERSION=' .env
+```
+
+The last command must print an exact release. If it prints nothing, add the line `TENDO_VERSION=` with the output of `echo "$running"`. **Do not enter a newer release here:** the next start would update the app and the database without a backup. To change the version, follow [Update](#update).
+
 ## Update
 
 You need free disk space for a database dump, and a few minutes in which nobody uses Tendo.
@@ -249,15 +261,17 @@ If you moved from PostgreSQL 18 to 19, use [Return to PostgreSQL 18](#return-to-
 
 Whether you lose data depends on the database schema. An older app refuses to start on a newer schema and changes nothing, so it is safe to try:
 
-1. Put back the configuration you saved before the update. Set `target` to the release you are leaving if you opened a new terminal:
+1. Save the current configuration, then put back the one from before the update. If you opened a new terminal, first set `target` again to the release you are leaving:
 
    ```sh
    docker compose stop
-   cp -p "before-$target"/compose*.yaml "before-$target/.env" .
+   (umask 077 && mkdir "after-$target" && cp -p compose*.yaml .env "after-$target"/) && cp -p "before-$target"/compose*.yaml "before-$target/.env" .
    grep '^TENDO_VERSION=' .env
    ```
 
-   `TENDO_VERSION` must be the exact release you ran before, as you wrote it down. If it is `latest`, `vX` or missing, set the exact release now.
+   If `after-…` exists from an earlier attempt, nothing is copied. Rename it and run the step again.
+
+   `TENDO_VERSION` must be the exact release you ran before, as you wrote it down. If it is `latest`, `vX` or missing, set the exact release now. If you changed settings or [rotated the database passwords](configuration.md#rotate-database-passwords) after the update, copy those values from `after-…/.env`; PostgreSQL keeps the new passwords.
 
 2. Start it:
 
@@ -266,11 +280,16 @@ Whether you lose data depends on the database schema. An older app refuses to st
    ```
 
    - **The app becomes healthy:** you are back, and no data is lost.
-   - **The app stops, and `docker compose logs --tail 20 app` shows `database schema is newer than this application`:** the update changed the schema. Continue with step 3, or put the newer release back; your data is unchanged.
+   - **The start fails, and `docker compose logs --tail 20` shows `database schema is newer than this application`:** the update changed the schema. Your data is unchanged. Continue with step 3, or return to the newer release:
+
+     ```sh
+     cp -p "after-$target"/compose*.yaml "after-$target/.env" .
+     docker compose up -d --wait --remove-orphans
+     ```
 
 3. Restore the backup from before the update into a new installation. **Everything changed after that backup is lost**, including security changes such as removed members and disconnected apps; see [what a restore undoes](backup-restore.md#what-a-restore-undoes).
 
-   Run `docker compose stop` here, then create a directory with a different name, so that Compose gives it a new, empty volume and the current data stays untouched. Follow [Restore onto a fresh installation](backup-restore.md#restore-onto-a-fresh-installation) there, with the saved `compose*.yaml`, `.env` and `tendo.dump`.
+   Run `docker compose down` here. It keeps the data volume; **never add `--volumes`**. Then create a directory with a different name, so that Compose gives it a new, empty volume and the current data stays untouched. Follow [Restore onto a fresh installation](backup-restore.md#restore-onto-a-fresh-installation) there, with `compose*.yaml`, `.env` and `tendo.dump` from `before-…`, and the [other configuration files](backup-restore.md#configuration-files-to-keep) from this directory.
 
    Releases before 4.0 restore differently. Use the guide of that release: `https://github.com/bigtcze/tendo/blob/<tag>/docs/admin/backup-restore.md`, with the release, for example `v3.0.0`, in place of `<tag>`.
 
