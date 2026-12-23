@@ -55,7 +55,7 @@ This section argues how Tendo applies the Saltzer and Schroeder principles and r
 | Least privilege | The app serves as a PostgreSQL role that is not a superuser and holds no memberships. The container runs as `65532` with a read-only root filesystem, no capabilities and `no-new-privileges`. MCP scopes are the intersection of what the app asked for and what the instance allows. Pull-request and `main` CI jobs get `contents: read` only; only the tag-triggered release jobs get write, package and signing permissions. | [database role and startup](#database-role-and-startup); [container](#container); [release signing](#release-signing) |
 | Least common mechanism | Households share one database and one set of tables, so every household-scoped query carries the household and membership filter itself rather than relying on a shared cache or session state. A non-member gets the same 404 as for a missing household, so the shared mechanism does not reveal which households exist. | [household isolation](#household-isolation) |
 | Psychological acceptability | Safe choices are the defaults: the install guide gives exact, CI-tested commands, cookie security needs no configuration, and the reverse proxy guide has tested Caddy, Nginx and Traefik examples. Errors say what to do next without exposing internals. | [install](../admin/install.md); [reverse proxy](../admin/reverse-proxy.md) |
-| Limited attack surface | From 5.0.0, the image ships the static binary on `static-debian13` (CA certificates, user and network files, time-zone data, no C library, OpenSSL or shell); 4.0.0 and earlier ran on `base-debian13`. PostgreSQL publishes no host port. With MCP off, its routes answer like unknown paths. | [container](#container); `cmd/tendo/mcp_installation_composition_test.go` `TestInstallationOffAnswersEveryMCPPathAsTheUnknownPath` |
+| Limited attack surface | Since 5.0.0 the image ships the static binary on `static-debian13` (CA certificates, user and network files, time-zone data, no C library, OpenSSL or shell); 4.0.0 and earlier ran on `base-debian13`. PostgreSQL publishes no host port. With MCP off, its routes answer like unknown paths. | [container](#container); `cmd/tendo/mcp_installation_composition_test.go` `TestInstallationOffAnswersEveryMCPPathAsTheUnknownPath` |
 | Input validation with allowlists | JSON bodies are decoded against a fixed field list: valid UTF-8, known keys only, exact types and size limits. List parameters, enums, redirect URIs, `TENDO_PUBLIC_URL` and the OIDC issuer are checked against allowed forms, not denylists. | `internal/platform/httpx/jsonapi_test.go`; `internal/identity/mcp_client_test.go` `TestValidateRedirectURIPolicy`; `internal/platform/config/config_test.go` |
 
 ## Common implementation weaknesses
@@ -80,8 +80,8 @@ This section maps the [OWASP Top 10](https://owasp.org/Top10/) and the most rele
 | Sensitive data in logs (CWE-532) | Route templates without query strings; fixed fault classes; no credentials in startup errors. | [secrets in logs](#secrets-in-logs) |
 | Resource exhaustion (CWE-400, CWE-770) | Header, read, write and idle timeouts; body and header size limits; bounded password hashing; paginated lists capped at 100. | [HTTP hardening](#http-hardening); [local passwords and rate limits](#local-passwords-and-rate-limits) |
 | Race conditions (CWE-362) | Row locks, advisory locks and a global lock order. Concurrency tests prove a single outcome for OIDC account creation, invitation acceptance, refresh, demotion and removal, and the race detector runs on every unit test. | [roles and administration](#roles-and-administration); [invitations and password-reset links](#invitations-and-password-reset-links) |
-| Vulnerable and outdated components | Dependabot alerts, Renovate updates, `npm audit` in the gate, and, from the next release, a static distroless runtime base without a C library or OpenSSL. | [dependencies](dependencies.md); [container](#container) |
-| Software and data integrity failures | Toolchains pinned with checksums, base images pinned by digest, signed release artifacts since v5.0.0, and a signed source archive from the next release. | [release signing](#release-signing) |
+| Vulnerable and outdated components | Dependabot alerts, Renovate updates, `npm audit` in the gate, and, since v5.0.0, a static distroless runtime base without a C library or OpenSSL. | [dependencies](dependencies.md); [container](#container) |
+| Software and data integrity failures | Toolchains pinned with checksums, base images pinned by digest, signed release artifacts since v5.0.0, and a signed source archive since v5.2.0. | [release signing](#release-signing) |
 
 ## Properties and evidence
 
@@ -125,7 +125,7 @@ Enforcement: `internal/platform/httpx/origin.go` refuses a wrong scheme or autho
 
 ### Sessions and cookies
 
-Enforcement: `internal/identity/httpapi/session.go`, `oidc.go`, `oidc_pending.go` and `mcp_authorize.go` set every cookie `HttpOnly` and `SameSite=Lax`. When `TENDO_PUBLIC_URL` is https they also set `Secure`, the session and OIDC cookies use the `__Host-` prefix, and the path-scoped MCP consent cookie uses `__Secure-`. The session token is stored only as a digest, SHA-256 by default or SHA3-256 under `TENDO_TOKEN_DIGEST` ([ADR 0026](../adr/0026-token-digest-agility.md); [ADR 0001](../adr/0001-local-session-model.md)).
+Enforcement: `internal/identity/httpapi/session.go`, `oidc.go`, `oidc_pending.go` and `mcp_authorize.go` set every cookie `HttpOnly` and `SameSite=Lax`. When `TENDO_PUBLIC_URL` is https they also set `Secure`, the session and OIDC cookies use the `__Host-` prefix, and the path-scoped MCP consent cookie uses `__Secure-`. The session token is stored only as a digest, SHA-256 by default or SHA3-256 under `TENDO_TOKEN_DIGEST`, which is released in v5.2.0 ([ADR 0026](../adr/0026-token-digest-agility.md); [ADR 0001](../adr/0001-local-session-model.md)).
 
 | Claim | Test | Layer |
 |---|---|---|
@@ -151,6 +151,8 @@ Enforcement: `internal/platform/security/password.go` hashes with Argon2id (64 M
 | A wrong current password changes nothing; concurrent changes have one winner | `internal/identity/postgres/password_change_test.go` `TestPasswordChangePostgresRejectsWithoutWriting`, `TestPasswordChangePostgresConcurrentChangesHaveOneWinner` | PG |
 
 ### Email digests
+
+> **Unreleased as of 2026-12-23.** The email digest and SMTP delivery code is on `main` but in no release tag, including `v5.4.0`. The claims below describe `main` and are not evidence about any published artifact.
 
 Enforcement: `internal/reminder` plans digests from pure rules and records each send in durable, lease-claimed job state; the restricted runtime role has only the grants the store needs. A household's run and its digest rows are claimed in one transaction. Delivery is at least once in the crash window ([ADR 0027](../adr/0027-email-digest-jobs.md)).
 
@@ -187,6 +189,8 @@ Enforcement: `internal/reminder` plans digests from pure rules and records each 
 Not covered by a test: a member removed in the short time between the recipient read and the SMTP send, who can still get that one digest. Delivery in the crash window (a lost or duplicated message) is documented in ADR 0027 and is not claimed as exactly once.
 
 ### SMTP transport
+
+> **Unreleased as of 2026-12-23:** this transport is on `main` only and in no release tag.
 
 Enforcement: `internal/platform/email/sender.go` refuses a server without STARTTLS in `starttls` mode and, when credentials are set, one without AUTH PLAIN, both before any envelope, and sends credentials only over TLS; `internal/platform/config/smtp.go` validates settings without dialing at startup. Transport tests use an in-process SMTP server on 127.0.0.1, never a live mail service. Rendered links are absolute URLs built from root-relative paths and the public origin given to the renderer.
 
@@ -311,9 +315,9 @@ Enforcement: `.github/workflows/release.yml` signs the published multi-platform 
 
 | Claim | Test | Layer |
 |---|---|---|
-| A release is published only when the image and both files carry valid signatures from this workflow and tag | `release.yml` job `release`, step `Verify signatures before publishing` | release |
+| A release is published only when the image and both files carry valid signatures from this workflow and tag. Since v5.2.0 the source archive is included in that check. Checked on `v5.4.0`: each of the four artifacts verifies with `gh attestation verify` (exit 0) on 2026-12-23 | `release.yml` job `release`, step `Verify signatures before publishing`; [`update.md`](../admin/update.md#check-that-a-release-is-genuine) | release |
 
-Releases up to 4.0.0 were published before signing and carry no signatures. The release workflow runs only for a pushed tag; pull requests cannot run it, but they lint it with actionlint ([static analysis](#static-analysis)). Residual risk: the third-party build actions in the `image` job run in a job that may request a signing certificate, so a compromised build action could have its own output signed; the actions are pinned to the full commit SHAs of exact release tags (tag kept as a comment) and updated through reviewed Renovate pull requests ([immutable pins](dependencies.md#immutable-pins)).
+Releases up to 4.0.0 were published before signing and carry no signatures. Releases 5.0.0 and 5.1.1 sign the image and the two release files but have no source archive, and the source archive is signed from v5.2.0 on. The release workflow runs only for a pushed tag; pull requests cannot run it, but they lint it with actionlint ([static analysis](#static-analysis)). Residual risk: the third-party build actions in the `image` job run in a job that may request a signing certificate, so a compromised build action could have its own output signed; the actions are pinned to the full commit SHAs of exact release tags (tag kept as a comment) and updated through reviewed Renovate pull requests ([immutable pins](dependencies.md#immutable-pins)).
 
 ### Frontend
 
@@ -333,7 +337,7 @@ Every pull request and the local gate run these checks; a finding fails the buil
 - [actionlint](https://github.com/rhysd/actionlint) with ShellCheck for every GitHub Actions workflow, including the tag-only release workflow;
 - `npm audit --audit-level=moderate` for the API tooling and the frontend.
 
-Outside the build, Dependabot alerts and Renovate updates track vulnerable and outdated dependencies ([dependencies](dependencies.md)).
+Outside the build, Dependabot alerts and Renovate updates track vulnerable and outdated dependencies ([dependencies](dependencies.md)). CodeQL default setup is configured in GitHub but is not a required check; it is not part of the `required` gate ([openssf](openssf.md)).
 
 In tests and the test-only OIDC provider (`internal/testoidc`, `test/oidc-provider`, never linked into `cmd/tendo`), only the gosec rules inherent to fixtures are accepted, such as fixed credentials and seeded `math/rand`; every other rule still fails. Each accepted production finding is an exclusion rule in `backend/.golangci.yml` that names the gosec rule, the file and, where possible, the exact source line, with the reason it cannot be exploited and the owning module. The configuration is the canonical list; the table below summarizes it. `exclusions.warn-unused` reports a rule that no longer matches anything.
 
