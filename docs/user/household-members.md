@@ -1,144 +1,190 @@
 # Household members
 
-**Members** (Členové) lists the people in your household. An administrator can invite someone with a private link. Tendo does not send invitations by email: you share the link yourself.
+**Members** (Členové) lists the people in your household. Tendo does not send invitations by email. An administrator creates a private link and shares it.
 
-Everyone in a household can see the member list. Only administrators can invite people, change roles or manage passwords.
+The guide has four parts: what everyone can do, how to remove someone or leave, what household administrators do, and what installation administrators do.
 
-## Everyone: see who is in the household
+## Everyone
 
-Select **Members** (Členové) in the household navigation. The list shows each person's login and whether they are an administrator or a member. Long lists are split into pages.
+### See who is in the household
 
-## Administrators: invite someone
+Select **Members** (Členové) in the household navigation. Each row shows the person's username and whether they are an **Administrator** (Správce) or a **Member** (Člen). Everyone can see the list. Only administrators can change it.
 
-1. Select **Members**.
-2. Select **Create invitation link** (Vytvořit odkaz na pozvánku).
-3. Copy the link and send it to the person through a private channel, such as a direct message.
+### Accept an invitation
 
-**What to expect:** the link is shown only once. Anyone with the link can join as a member, so do not post it anywhere shared. Each link works once, expires after 7 days, and always joins the person as a member, never as an administrator.
+Open the link you were sent.
 
-Under **Invitations** (Pozvánky), each invitation is listed as **Pending** (Čeká na přijetí), **Accepted** (Přijata), **Revoked** (Zrušena) or **Expired** (Vypršela). Expired links are not listed. To revoke an invitation that should no longer be used, select **Revoke** (Zrušit) and then **Yes** (Ano) to confirm. Revoking an accepted invitation does not remove the member.
+1. **No account yet:** choose a **Username** (Uživatelské jméno) of at least 3 characters. Use lowercase letters, numbers, dots, underscores or hyphens. Choose a password of 15 to 128 characters. Select **Create account and join** (Vytvořit účet a připojit se). Tendo signs you in and opens the household.
+2. **Already signed in:** select **Join household** (Připojit se k domácnosti). Your other households stay as they are. Tendo opens the household you just joined.
 
-If the link cannot be shown, for example because the connection dropped, select **Check again** (Zkontrolovat znovu). If the invitation was created, Tendo cannot show its link again. Revoke it and create a new one.
+If sign-in fails right after you create the account, the account is ready. Sign in with the same username and password.
 
-## Administrators: manage members
+If Tendo shows **That invitation is no longer valid. Ask a household administrator for a new link.**, the link has expired, been revoked or already been used. Ask an administrator for a new one.
 
-Each person's row has an **Actions for** (Akce pro) menu.
+### Use a password reset link
 
-- **Make administrator** (Nastavit jako správce) gives the person the same abilities you have: inviting people, managing invitations, changing roles and helping with passwords.
-- **Make member** (Nastavit jako člena) removes those abilities. The person keeps using the household and its items.
+An administrator may send you a private reset link. Open it in your browser.
 
-Tendo asks you to confirm and names the person. A household always needs at least one administrator, so the last administrator cannot be made a member. Make someone else an administrator first. If you make yourself a member while another administrator exists, you lose access to managing members straight away.
+1. Type a new password of 15 to 128 characters. Type it again under **Confirm new password** (Potvrzení nového hesla).
+2. Select **Save new password** (Uložit nové heslo).
+3. The link works once. After you use it, it stops working.
+4. Using the link signs you out on every device. Every browser or phone that was signed in must sign in again.
+5. Sign in with your username and the new password. Your items and household are unchanged.
+
+If the page says **This reset link can’t be used**, the link has expired, been cancelled or replaced, or has already been used. Ask an administrator for a new one.
+
+### Switch between households
+
+If you belong to more than one household, select the household name in the top bar and choose another one. Tendo opens its Home and remembers your choice at your next sign-in. Switching changes only which household you are looking at, never who belongs or what they may do.
 
 ## Remove someone or leave the household
 
-**Remove someone:** an administrator opens the person's **Actions for** menu and selects **Remove from household** (Odebrat z domácnosti).
+### Remove someone (administrators)
 
-**Leave:** a member, or an administrator when another administrator exists, selects **Leave household** (Opustit domácnost) in their own row on **Members**.
+An administrator opens the person's **Actions for** (Akce pro: jméno) menu and selects **Remove from household** (Odebrat z domácnosti). Tendo asks you to confirm.
 
-Tendo asks for confirmation and explains the effects:
+### Leave a household
+
+A member can leave. An administrator can leave when another administrator exists. Select **Leave household** (Opustit domácnost) in your own row on **Members**. Tendo asks you to confirm.
+
+If you are the last administrator, Tendo does not let you leave. It says **A household always needs at least one administrator. Make someone else an administrator before you leave.** The same applies to removing the last administrator.
+
+### What happens when someone is removed or leaves
 
 - The person loses access to this household.
-- Their items stay, but no one is assigned to them.
+- Items assigned to them stay, but no one is assigned to them.
 - Completed items stay in the history.
-- Invitations and password reset links for this household stop working.
+- Their entry in **People and things** stays, but it is no longer linked to their account.
+- Invitations they created that nobody has accepted yet stop working.
+- Password reset links for this household that involve them stop working.
 - They keep their other households, and their account keeps working.
 
-Removal affects only this household. Deleting an account from Tendo is a separate action for installation administrators (see [Delete an account](#delete-an-account-installation-administrators)).
+Removal affects only this household. To delete an account, see [Delete an account](#delete-an-account-installation-administrators), which is for installation administrators.
 
-The last administrator of a household cannot be removed or leave. Tendo shows the action as unavailable and explains that another administrator must be made first.
+### After you leave
 
-After you leave, Tendo opens Home in another household you belong to. If you belong to none, it explains how to join one with an invitation.
+Tendo shows Home for another household you belong to, with the message **You left {household}. Choose another household in the menu above.** If you belong to no other household, it shows **You left {household}. Join another household with an invitation link.** Home then shows **Join a household by invitation** (Připojte se k domácnosti pomocí pozvánky).
 
-## Administrators: rename or delete the household
+## Household administrators
+
+### Invite someone
+
+1. Select **Members** (Členové).
+2. Select **Create invitation link** (Vytvořit odkaz na pozvánku).
+3. Copy the link and send it to the person through a private channel, such as a direct message. Tendo shows the link only once.
+
+- Anyone with the link can join as a member. Do not post it anywhere shared.
+- Each link works once, expires after 7 days, and always makes the person a member, never an administrator.
+
+Under **Invitations** (Pozvánky), each invitation is listed as **Pending** (Čeká na přijetí), **Accepted** (Přijata) or **Revoked** (Zrušena). Expired invitations are never listed. Create a new link if needed.
+
+To revoke an invitation that should no longer be used, select **Revoke** (Zrušit) and then **Yes** (Ano). Revoking an accepted invitation does not remove the member.
+
+If the link cannot be shown, for example because the connection dropped:
+
+1. Select **Check again** (Zkontrolovat).
+2. If the invitation was created, Tendo cannot show its link again. Select **Revoke that invitation** (Zrušit pozvánku), then create a new link.
+
+### Manage members
+
+Each person's row has an **Actions for** (Akce pro: jméno) menu.
+
+- **Make administrator** (Nastavit jako správce) gives the person the same abilities you have: inviting people, managing invitations, changing roles and resetting passwords.
+- **Make member** (Nastavit jako člena) removes those abilities. The person keeps using the household and its items.
+
+Tendo asks you to confirm and names the person. A household always needs at least one administrator, so the last administrator cannot be made a member. Make someone else an administrator first. If you make yourself a member while another administrator exists, you lose the ability to manage members straight away.
+
+### Rename or delete the household
 
 Both actions are in **Household settings** (Nastavení domácnosti), at the end of the **Members** page.
 
-- **Rename household** (Přejmenovat domácnost) changes only the name, which must be 1 to 100 characters. Members, items and history stay as they are.
-- **Delete household** (Smazat domácnost) permanently deletes the household, including its items, history, people and things, and invitations. Members keep their accounts and their other households.
+- **Rename household** (Přejmenovat domácnost) changes only the name. It must be 1 to 100 characters. Members, items and history stay as they are.
+- **Delete household** (Smazat domácnost) permanently deletes the household, including:
+  - its items, history, people and things;
+  - its invitations and password reset links.
+- Members keep their accounts and their other households. People whose default household was this one move to another of their households, or to none.
 
-Tendo cannot undo a deletion. The last remaining household cannot be deleted. The only way back after a deletion is a backup taken before it (see [Back up and restore](../admin/backup-restore.md)).
+Tendo cannot undo a deletion. The only household in an installation cannot be deleted. The only way back after a deletion is a backup taken before it (see [Back up and restore](../admin/backup-restore.md)).
 
-## Reset a password (administrators)
+### Reset a password (administrators)
 
-**What to expect:** you cannot reset your own password through this path. Use **Change password** in your account, or ask another administrator.
+Use this when a person has forgotten their password. Only accounts with a local password can be reset.
 
-1. On **Members**, open the **Actions for** menu of a person who signs in with a password.
+1. On **Members**, open the **Actions for** (Akce pro: jméno) menu of the person.
 2. Select **Reset password** (Obnovit heslo).
-3. Copy the private link Tendo shows and send it to the person through a private channel. It is shown only once.
+3. Read the dialog. The current password keeps working until the link is used. Using the link signs the person out on every device. The link works once and expires after 24 hours.
+4. Select **Create link** (Vytvořit odkaz).
+5. Copy the private link Tendo shows and send it to the person through a private channel. Tendo shows it only once.
 
-Each reset link:
-
-- works once and expires after 24 hours,
-- signs the person out everywhere when they use it, so they must sign in again,
-- is replaced if you reset the same person again. Only one link can be active.
-
-To stop an outstanding link from working, select **Cancel reset link** (Zrušit odkaz pro obnovení hesla) in the person's menu. You can also cancel a reset link created by another administrator of this household.
+Creating a new link replaces the old one. Only one link can be active for a person at a time. To stop an outstanding link, select **Cancel reset link** (Zrušit odkaz pro obnovení hesla) in the person's menu. You can also cancel a reset link created by another administrator of this household.
 
 **Limits:**
 
-- Only accounts with a local password can be reset. A person who signs in only through an identity provider cannot use a reset link.
-- A password belongs to the person, not to one household. If the person belongs to another household, only an administrator of every household they belong to can reset it.
+- You cannot reset your own password here. Use **Change password** (Změnit heslo) in your account, or ask another administrator.
+- Only accounts with a local password can be reset. A person who signs in only through an identity provider (**Sign in with …**) has no password to reset.
+- A password belongs to the person, not to one household. Only an administrator of every household they belong to can reset it.
 - Only an installation administrator can reset the password of another installation administrator.
+- A link stops working if, before it is used, the person joins a household you do not administer, or becomes an installation administrator while you are not one, or you stop administering this household.
 
 If the only administrator forgets their password, whoever runs the installation can set a new one from the host (see [Restore a forgotten password from the host](../admin/troubleshooting.md#restore-a-forgotten-password-from-the-host)).
 
-## Households (installation administrators)
+## Installation administrators
 
 The account that completed first-time setup administers the whole installation. Other accounts can be granted this from the host. An installation administrator sees **Admin center** (Správa) in the navigation, with **Households** (Domácnosti), **Accounts** (Účty) and **AI apps** (AI aplikace). Without it, an administrator manages their household on **Members** and sees no installation-wide list (see [No instance administrator](../admin/troubleshooting.md#no-instance-administrator)).
+
+### Households (installation administrators)
 
 **Households** lists every household with its time zone and creation date. It does not show what a household contains.
 
 - Select a household's name to see its accounts, their roles and how they sign in. Opening a household does not make you a member.
-- On that page you can use **Make administrator**, **Make member** and **Remove from household** for any account, and **Add an account**.
-- **Add an account** (Přidat účet) adds an existing account to the household. Search by login, choose **Role** (Role), and select **Add to household** (Přidat do domácnosti). No new account or invitation is created. A household without an administrator must receive an administrator first.
-- **Create household** (Vytvořit domácnost) needs a **Household name** (1 to 100 characters), a **Time zone** (Časové pásmo) and a **First administrator** (První správce), who must be an existing account. Tendo never creates a household without an administrator.
+- On that page you can use **Make administrator** (Nastavit jako správce), **Make member** (Nastavit jako člena) and **Remove from household** (Odebrat z domácnosti) for any account.
+- You can also rename or delete the household from its page, with the same rules as for a household administrator (see [Rename or delete the household](#rename-or-delete-the-household)).
+- **Add an account** (Přidat účet) adds an existing account to the household. Search by username, choose **Role** (Role), and select **Add to household** (Přidat do domácnosti). No new account or invitation is created. A household without an administrator must receive an administrator first.
+- **Create household** (Vytvořit domácnost) needs a **Household name** (Název domácnosti) of 1 to 100 characters, a **Time zone** (Časové pásmo) and a **First administrator** (První správce). The first administrator must be an existing account. Tendo never creates a household without an administrator.
 
-## AI apps (installation administrators)
+### AI apps (installation administrators)
 
-**AI apps** decides whether people can connect AI apps (see [Connect an AI app](account.md#connect-an-ai-app)) and what those apps may do. Nothing changes until you select **Save** (Uložit).
+**AI apps** (AI aplikace) decides whether people can connect AI apps (see [Connect an AI app](account.md#connect-an-ai-app)) and what those apps may do. Nothing changes until you select **Save** (Uložit).
 
-- **Allow AI apps in Tendo** (Povolit AI aplikace v Tendu) turns AI apps on or off for the whole installation. Turning it off pauses every connected app without disconnecting it.
+- **Allow AI apps in Tendo** (Povolit AI aplikace v Tendu) turns AI apps on or off for the whole installation.
+  - Turning it off pauses every connected app. The apps stay connected, and they resume when you turn it on again.
+  - If AI apps are disabled in the server configuration, Tendo says so. Enable them there before people can connect an app.
 - **Allow accounts to use AI apps** (Povolit AI aplikace uživatelům) applies to every account unless an account is set differently.
-- **Maximum permissions** (Nejvyšší povolená oprávnění) is the most an app may do by default: **Read** (Čtení) or **Change** (Změny). Choose at least one. People can allow less for themselves, never more.
+- **Maximum permissions** (Nejvyšší povolená oprávnění) is the most an app may do by default. Choose at least one:
+  - **Read** (Čtení): view households, items, people and things.
+  - **Change** (Změny): add and edit items, add people and things, complete items and undo completions. Change does not include reading, so choose both if apps need to read too.
+- People can allow less for themselves, never more.
 
-**Recent changes** (Poslední změny) lists every change to these settings, newest first. Show more (Zobrazit další) loads older ones.
+**Recent changes** (Poslední změny) lists changes to these settings. **Show more** (Zobrazit další) loads older ones.
 
-To set one account differently, open **Accounts** (Účty) and choose **AI apps** on its row. Under **AI apps for this account** (AI aplikace tohoto účtu), choose **Use account defaults** (Podle výchozího nastavení účtů), **Allowed** (Povoleno) or **Not allowed** (Nepovoleno). Under **Maximum permissions** for the account, choose **Use account defaults**, **Read**, **Change** or **Read and change** (Čtení i změny). **Not allowed** pauses the account's apps without disconnecting them.
+To set one account differently, open **Accounts** (Účty) and choose **AI apps** on its row.
 
-On the same page, **Connected apps** lists the apps the person has connected. **Disconnect** ends one app's access after you confirm. **Disconnect all** (Odpojit všechny aplikace) does the same for every app of the account.
+- Under **AI apps for this account** (AI aplikace pro tento účet), choose **Use account defaults** (Podle výchozího nastavení účtů), **Allowed** (Povoleno) or **Not allowed** (Nepovoleno).
+- **Not allowed** pauses the account's apps and prevents new connections. It does not disconnect them.
+- Under **Maximum permissions** (Nejvyšší povolená oprávnění) for the account, choose **Use account defaults**, **Read** (Čtení), **Change** (Změny) or **Read and change** (Čtení i změny).
+
+Only the person can change their **User preferences** (Nastavení uživatele) in **Account settings**. Their choices cannot go beyond these limits.
+
+On the same page, **Connected apps** (Připojené aplikace) lists the apps the person has connected. **Disconnect** (Odpojit) ends one app's access after you confirm. **Disconnect all** (Odpojit všechny aplikace) does the same for every app of the account.
 
 If someone else changed these settings while you were editing, Tendo shows the current settings and keeps nothing of yours. Make your change again.
 
-## Delete an account (installation administrators)
+### Delete an account (installation administrators)
 
-**Accounts** lists every account, including people in no household. Search by login.
+**Accounts** (Účty) lists every account, including people in no household. Search by username.
 
-Select **Delete account** (Smazat účet) on the person's row. Tendo asks you to type their login exactly before anything is deleted. Deleting an account:
+Select **Delete account** (Smazat účet) on the person's row. Tendo asks you to type their username to confirm. Nothing is deleted before that.
 
-- signs the person out and stops them signing in with a password or identity provider,
-- removes them from every household; their assigned items stay, unassigned,
-- keeps household history, and keeps their entry in People and things in each household,
-**What to expect:** this cannot be undone. You cannot delete your own account here; another installation administrator must do it. If the person is the only administrator of a household, Tendo refuses and changes nothing until you make someone else an administrator there.
+Deleting an account:
 
-## Use a password reset link
+- signs the person out and stops them signing in with a password or single sign-on;
+- removes them from every household. Their assigned items stay, but become unassigned;
+- cancels invitations they created that nobody has accepted yet;
+- stops reset links that were sent to them or created by them, in every household;
+- keeps household history, without their account;
+- keeps their entry in **People and things** in each household. A household administrator can rename or archive it;
+- frees their username, so it no longer belongs to any account.
 
-An administrator may send you a private reset link. Open it in your browser.
+This cannot be undone.
 
-1. Type a new password of 15 to 128 characters and save it. The link stops working after use.
-2. Tendo signs you out everywhere, so every browser or phone that was signed in must sign in again. Your items and household are unchanged.
-3. Sign in with your login and the new password.
-
-If the page says the link can’t be used, it has expired, been cancelled or replaced, or has already been used. Ask an administrator for a new one.
-
-## Accept an invitation
-
-Open the link you were sent.
-
-- **No account yet:** choose a login and a password (at least 15 characters), then select **Create account and join** (Vytvořit účet a připojit se). Tendo signs you in and opens the household.
-- **Already signed in:** select **Join household** (Připojit se k domácnosti). If your account already belongs to another household, you keep that membership. Tendo opens the household you just joined.
-
-If the page says the link can’t be used, it has expired, been revoked or already been used. Ask an administrator for a new one.
-
-## Switch between households
-
-If you belong to more than one household, select the household name in the top bar and choose another one. Tendo opens its Home and remembers your choice at your next sign-in. Switching changes only which household you are looking at, never who belongs or what they may do.
+You cannot delete your own account here. Another installation administrator must do it. If the person is the only administrator of a household, Tendo refuses and changes nothing. Make someone else an administrator there first. The last installation administrator cannot be deleted.

@@ -23,7 +23,7 @@
 
 Tendo is a self-hosted shared list for the things a household needs to remember, without forcing everything into a calendar.
 
-![Tendo Home on a computer for a sample household: a top bar with the Tendo name, the household name with a menu to switch households, and the signed-in account; a sidebar with Home, All items, Archive, People and things, Members, Account, and Admin center; the Home heading with an Add item button; and items grouped under Needs attention, In progress, Waiting, and Coming up, each group with its item count and each row with a Done button, the title, who or what it is for, its date, who it is assigned to, and how it repeats](docs/images/v5-overview.png)
+![Tendo Home on a computer, with the household sidebar and items grouped under Needs attention, In progress, Waiting and Coming up](docs/images/v5-overview.png)
 
 <img src="docs/images/v5-overview-phone.png" width="260" alt="The same Home on a phone: the household name in the top bar, the Home heading with an Add item button, items under Needs attention and In progress with a check button to mark each done, and Home, Items, People, Account, and More in a bar at the bottom of the screen">
 
@@ -70,7 +70,7 @@ Open `http://localhost:8080` (or your `TENDO_PUBLIC_URL`) and enter:
 
 1. the setup code;
 2. a name for your household;
-3. a login (at least 3 characters) and a password (at least 15 characters);
+3. a username (at least 3 characters) and a password (at least 15 characters);
 4. your time zone.
 
 Select **Create household**. Tendo creates your account and household and signs you in. If the sign-in screen appears instead, sign in with the account you just created. Then switch setup off:
@@ -114,4 +114,4 @@ Report problems in [GitHub issues](https://github.com/bigtcze/tendo/issues). Rep
 
 ## Project status and license
 
-Release notes for each version are on the [releases page](https://github.com/bigtcze/tendo/releases). To choose a version and update, follow [Update Tendo](docs/admin/update.md); to check that a release is genuine, see [check that a release is genuine](docs/admin/update.md#check-that-a-release-is-genuine). Tendo is licensed under the [Apache License 2.0](LICENSE).
+Release notes for each version are on the [releases page](https://github.com/bigtcze/tendo/releases). To choose a version and update, follow [Update Tendo](docs/admin/update.md), which also explains how to [check that a release is genuine](docs/admin/update.md#check-that-a-release-is-genuine). Tendo is licensed under the [Apache License 2.0](LICENSE).

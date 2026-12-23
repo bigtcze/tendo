@@ -2,42 +2,53 @@
 
 An item is something your household needs to do, with or without a date: a bill to pay, a boiler service, a pet's vaccination.
 
-## Add an item
+The guide has three parts: what everyone can do, how repeating works, and how to find and change items. Each step names the label you will see.
+
+## Everyone
+
+### Add an item
 
 1. On **Home** (Přehled), select **Add item** (Přidat položku).
 2. Type what needs doing under **What needs doing?** (Co je potřeba udělat?).
 3. Choose the person or thing it is for under **For** (Osoba nebo věc).
-4. Under **When does this need attention?** (Od kdy je potřeba položku řešit?), pick a date, or leave it empty.
+4. Under **When does this need attention?** (Od kdy je potřeba položku řešit?), pick a date, or leave it empty. An empty date means the item needs attention now.
 5. Optional: select **Add notes (optional)** (Přidat poznámky (volitelné)) and write notes.
-6. Optional: choose a household member under **Assigned to** (Přiřazeno). Leave it as **Unassigned** (Nepřiřazeno) otherwise.
-7. Select **Add item** to save.
+6. Optional: choose a member under **Assigned to** (Přiřazeno). Leave it as **Unassigned** (Nepřiřazeno) otherwise.
+7. Select **Add item** (Přidat položku) to save.
 
-An empty date means the item needs attention now. An item with a date waits under **Coming up** until then.
+- **Assigned to** appears only when the household has more than one member, or when the item is already assigned. Any member can be chosen. You can change it later with **Edit** (Upravit).
+- An item with a date waits under **Coming up** (Naplánováno) until then.
 
-### Repeat
+### Home
 
-Turn on **Repeat** (Opakovat) and set the interval under **Repeat every** (Interval opakování) and the unit under **Repeat interval** (Jednotka opakování). By default the planned dates stay on their schedule, even if you finish late.
+Home lists your active items in these groups, in this order:
 
-To count the next date from the day you finish, turn on **Count the next repeat from when I complete this** (Počítat další termín od dokončení). For example, a yearly item planned for 1 September 2026 and finished on 20 September 2026 is next due on 20 September 2027. With the switch off, it is next due on 1 September 2027.
+- **Needs attention** (K vyřízení)
+- **In progress** (Probíhá)
+- **Waiting** (Čeká)
+- **Coming up** (Naplánováno)
+- **Paused** (Pozastaveno)
 
-When adding a repeating item, you can select **Add a previous completion** (Zadat poslední dokončení) and enter **Last completed on** (Datum posledního dokončení). Tendo uses that date to set the first attention date. This option appears only when adding an item.
+Each heading shows how many items the group holds.
 
-## Home
+Each group shows its first items. Select **Show more** (Zobrazit další) to load the rest. When a group has loaded 100 items and more exist, **View all** (Zobrazit všechny položky) appears too. It opens the full list in **All items** (Všechny položky).
 
-Home lists your active items in these groups, in this order: **Needs attention** (K vyřízení), **In progress** (Probíhá), **Waiting** (Čeká), **Coming up** (Naplánováno) and **Paused** (Pozastaveno). Each heading shows how many items the group holds.
-
-Each group shows its first items. Select **Show more** (Zobrazit další) to see the rest, or **View all** (Zobrazit všechny položky) to open the full list in **All items**.
-
-## Mark an item done
+### Mark an item done
 
 Select **Done** (Hotovo) on the item.
 
 - A one-off item leaves the active list.
 - A repeating item stays, with its next attention date. The notice shows that date.
+- If the request fails because of a connection problem, select **Try again** (Zkusit znovu). Retrying does not complete the item twice.
 
-**Undo** (Vrátit zpět) reverses the latest completion. It is available only for the latest one. An undone completion stays in the history, marked as undone.
+**Undo** (Vrátit zpět) reverses the latest completion. It appears beside the notice and on the item screen.
 
-## Start, wait, pause or resume
+- Only the latest completion can be undone.
+- Undo is refused once the item's date has changed since that completion. The item is up to date, and the message says so.
+- Undo is refused while the item is archived. Restore it first.
+- An undone completion stays in the history, marked as undone.
+
+### Start, wait, pause or resume
 
 Open the item by its title and select **More actions** (Další akce). Choose:
 
@@ -49,29 +60,46 @@ A paused item offers **Resume** (Pokračovat). The menu lists only the actions t
 
 These changes do not move the next attention date. Only marking a repeating item **Done** moves it to its next date.
 
-## Edit an item
+### Edit an item
 
-Open the item, select **More actions**, then **Edit** (Upravit). Change what you need and select **Save changes** (Uložit změny).
+Open the item, select **More actions** (Další akce), then **Edit** (Upravit). Change what you need and select **Save changes** (Uložit změny).
 
+- Clearing the date makes the item need attention now.
+- Turning **Repeat** off keeps the history. The next **Done** finishes the item.
 - Changes to repeat settings apply the next time you mark the item done. The current date and completion history stay the same.
+- A finished item cannot be edited. An archived item cannot be edited until you restore it.
 - If someone else changed the item while you were editing, Tendo shows the latest saved version and keeps what you typed. Check it, then save again.
 
-## History
+### Archive and restore
 
-Open the item to see **History** (Historie). Completions are listed from newest to oldest, with **Next page** (Další stránka), **Previous page** (Předchozí stránka) and **First page** (První stránka) to move through them. Undone completions are marked.
-
-## Archive and restore
-
-To keep an item out of the way without deleting it, open **More actions** and select **Archive** (Archivovat). The item shows the notice **This item was archived.** (Položka byla archivována.) with an **Undo** (Vrátit zpět) button.
+To keep an item out of the way without deleting it, open **More actions** (Další akce) and select **Archive** (Archivovat). The item shows the notice **This item was archived.** (Položka byla archivována.) with an **Undo** (Vrátit zpět) button.
 
 An archived item keeps its details and history. To bring it back, select **Restore** (Obnovit) on the item.
 
-## Find items in All items
+### History
 
-Open **All items** (Všechny položky) from the navigation, or from the link on Home.
+Open the item to see **History** (Historie). Completions are listed from newest to oldest. Undone completions are marked.
+
+### Find items in All items
+
+Open **All items** (Všechny položky) from the navigation.
 
 - Type words into **Search items** (Hledat položky) and select **Search** (Hledat). The search covers titles and notes.
-- Use **Show** to choose a status: **Active** (Aktivní), **Needs attention**, **In progress**, **Waiting**, **Coming up**, **Paused**, **Done** (Hotovo) or **Archived** (Archivované).
-- Use **Filters** (Filtry) to narrow the list by the person or thing, by who it is assigned to (**Anyone** (Kdokoli) or **Unassigned**), or by whether it repeats (**Repeating** (Opakující se)).
+- Use **Show** (Zobrazit) to choose a status: **Active** (Aktivní), **Needs attention** (K vyřízení), **In progress** (Probíhá), **Waiting** (Čeká), **Coming up** (Naplánováno), **Paused** (Pozastaveno), **Done** (Hotovo) or **Archived** (Archivované). Finished items are found under **Done**.
+- On a computer, the filters are always visible. On a narrow screen, select **Filters** (Filtry) to open them.
+- Filters narrow the list by the person or thing, by who it is assigned to (**Anyone** (Kdokoli) or **Unassigned** (Nepřiřazeno)), and by whether it repeats: **Repeating** (Opakující se) or **One-off** (Jednorázové).
 
 The number beside each status shows how many matching items it holds.
+
+## Repeating items
+
+### Set a repeat
+
+Turn on **Repeat** (Opakovat), then set the interval under **Repeat every** (Interval opakování) and the unit under **Repeat interval** (Jednotka opakování).
+
+- By default the planned dates stay on their schedule, even if you finish late.
+- To count the next date from the day you finish, turn on **Count the next repeat from when I complete this** (Počítat další termín od dokončení). For example, a yearly item planned for 1 September 2026 and finished on 20 September 2026 is next due on 20 September 2027. With the switch off, it is next due on 1 September 2027.
+
+### Add a previous completion
+
+When adding a repeating item, you can select **Add a previous completion** (Zadat poslední dokončení) and enter **Last completed on** (Datum posledního dokončení). Tendo uses that date to set the first attention date. This option appears only when adding an item.
