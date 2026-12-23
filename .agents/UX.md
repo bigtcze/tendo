@@ -17,7 +17,7 @@ Complexity belongs in the system, not in the interface. Tendo is a household too
 - Practical sidebar on desktop (~220–240px). Navigation: Home, All items, Archive, People and things, Members, Account, and Admin center when authorized.
 - Phones: Archive must stay discoverable without overloading the bottom bar. Core destinations stay reachable on narrow and wide layouts alike.
 - Main content insets: 24–32px on desktop, 16px on phones. No buttons flush against panel edges. No random huge voids.
-- Compact page title with the primary action on the same line. Remove the existing promotional "DOMOV POD KONTROLOU.", "VÁŠ DOMOV · PŘEHLED", oversized household heading, decorative period and marketing tagline from Home; do not add replacements. Household identity belongs in the practical header selector.
+- Compact page title with the primary action on the same line. Home has no promotional line (such as "DOMOV POD KONTROLOU." or "VÁŠ DOMOV · PŘEHLED"), oversized household heading, decorative period or marketing tagline, and no replacement for them. Household identity belongs in the practical header selector.
 - Apply this same professional visual language across EVERY route and state: Home, lists, forms/detail/history, people/things, members/invitations, setup/login/OIDC, account/password, household selector, admin center, MCP settings, dialogs and error/empty/loading/permission/offline states. No old unstyled corners.
 
 ## Home
@@ -86,7 +86,7 @@ Default path: 1 title, 2 subject, 3 optional attention date, 4 Repeat toggle, 5 
 
 ## Production screenshot workflow
 - Screenshots are evidence of the IMPLEMENTED production build only, using synthetic fixture data. Never concept art, AI mockups or generated UI.
-- Before the broad design implementation, audit the real current production UI at 320/390/768/1024/1440/1920px, in Czech and English, light and dark.
+- Before a broad design implementation, audit the real current production UI at 320/390/768/1024/1440/1920px, in Czech and English, light and dark.
 - Build at least two distinct, FUNCTIONAL, interactive directions in the real frontend covering Home, create/edit/detail, navigation, the admin screen and a phone width.
 - Evaluate each direction independently for usefulness, accessible density, professional polish and responsive behavior. Record the comparison and the reasoned choice in the relevant GitHub issue or pull request, not a committed file.
 - AI-only critique is not human approval. Do not claim human approval, real household testing or aesthetic certainty without a human action.
