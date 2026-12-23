@@ -39,7 +39,7 @@ stage "Release source policy" python3 scripts/test_release_source.py
 stage "Workflow lint (actionlint with shellcheck)" actionlint
 stage "Go formatting" bash -c 'set -euo pipefail; files=$(find backend -name "*.go" -type f -exec gofmt -l {} +); if [[ -n "$files" ]]; then printf "Go files need formatting:\n%s\n" "$files" >&2; exit 1; fi'
 stage "Go lint (go vet, staticcheck, gosec, structure)" bash -c 'cd backend && golangci-lint run ./...'
-stage "Go unit tests with race detector" bash -c 'set -euo pipefail; cd backend; packages=$(go list ./... | grep -v -e "/internal/identity/postgres$" -e "/internal/household/postgres$" -e "/internal/subject/postgres$" -e "/internal/item/postgres$"); [[ -n "$packages" ]]; mapfile -t package_list <<< "$packages"; go test -race "${package_list[@]}"'
+stage "Go unit tests with race detector" bash -c 'set -euo pipefail; cd backend; packages=$(go list ./... | grep -v -e "/internal/identity/postgres$" -e "/internal/household/postgres$" -e "/internal/subject/postgres$" -e "/internal/item/postgres$" -e "/internal/reminder/postgres$"); [[ -n "$packages" ]]; mapfile -t package_list <<< "$packages"; go test -race "${package_list[@]}"'
 stage "PostgreSQL integration tests" bash scripts/setup-integration.sh
 stage "sqlc generated output" bash scripts/check-sqlc.sh
 stage "Go build" bash -c 'cd backend && go build ./...'

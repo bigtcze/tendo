@@ -148,6 +148,43 @@ func (q *Queries) GetSubject(ctx context.Context, arg GetSubjectParams) (GetSubj
 	return i, err
 }
 
+const listSubjectNamesByIDs = `-- name: ListSubjectNamesByIDs :many
+SELECT id::text AS id, name FROM subjects
+WHERE household_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ListSubjectNamesByIDsParams struct {
+	HouseholdID pgtype.UUID
+	Ids         []pgtype.UUID
+}
+
+type ListSubjectNamesByIDsRow struct {
+	ID   string
+	Name string
+}
+
+// Names of the subjects a reminder mentions, scoped to one household. Only the
+// id and name are read; the subject is never routed to as a recipient.
+func (q *Queries) ListSubjectNamesByIDs(ctx context.Context, arg ListSubjectNamesByIDsParams) ([]ListSubjectNamesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listSubjectNamesByIDs, arg.HouseholdID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSubjectNamesByIDsRow{}
+	for rows.Next() {
+		var i ListSubjectNamesByIDsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSubjects = `-- name: ListSubjects :many
 SELECT id::text AS id, household_id::text AS household_id, type, name, archived, created_at, updated_at, version, linked_user_id
 FROM subjects

@@ -38,3 +38,9 @@ SET name = COALESCE(sqlc.narg('name')::text, name),
     updated_at = now()
 WHERE household_id = sqlc.arg('household_id') AND id = sqlc.arg('id') AND version = sqlc.arg('expected_version')
 RETURNING id::text AS id, household_id::text AS household_id, type, name, archived, created_at, updated_at, version, linked_user_id;
+
+-- name: ListSubjectNamesByIDs :many
+-- Names of the subjects a reminder mentions, scoped to one household. Only the
+-- id and name are read; the subject is never routed to as a recipient.
+SELECT id::text AS id, name FROM subjects
+WHERE household_id = sqlc.arg('household_id') AND id = ANY(sqlc.arg('ids')::uuid[]);

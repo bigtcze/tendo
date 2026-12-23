@@ -519,6 +519,64 @@ func (q *Queries) ListItemsByAttention(ctx context.Context, arg ListItemsByAtten
 	return items, nil
 }
 
+const listReminderCandidates = `-- name: ListReminderCandidates :many
+SELECT id::text AS id, subject_id::text AS subject_id, title, attention_on
+FROM items
+WHERE household_id = $1
+  AND archived = false
+  AND done = false
+  AND workflow_state = 'open'
+  AND (attention_on IS NULL OR attention_on <= $2::date OR attention_on = $3::date)
+  AND (responsible_user_id = $4::uuid OR responsible_user_id IS NULL)
+ORDER BY attention_on ASC NULLS FIRST, id ASC
+`
+
+type ListReminderCandidatesParams struct {
+	HouseholdID pgtype.UUID
+	Today       pgtype.Date
+	AdvanceOn   pgtype.Date
+	RecipientID pgtype.UUID
+}
+
+type ListReminderCandidatesRow struct {
+	ID          string
+	SubjectID   string
+	Title       string
+	AttentionOn pgtype.Date
+}
+
+// Every reminder candidate for one recipient on one household day (#842), read
+// in one statement so all of them come from one snapshot.
+func (q *Queries) ListReminderCandidates(ctx context.Context, arg ListReminderCandidatesParams) ([]ListReminderCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listReminderCandidates,
+		arg.HouseholdID,
+		arg.Today,
+		arg.AdvanceOn,
+		arg.RecipientID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReminderCandidatesRow{}
+	for rows.Next() {
+		var i ListReminderCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectID,
+			&i.Title,
+			&i.AttentionOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const summarizeItems = `-- name: SummarizeItems :one
 WITH classified AS (
   SELECT CASE

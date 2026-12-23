@@ -21,6 +21,7 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/platform/database"
 	"github.com/bigtcze/tendo/backend/internal/platform/httpx"
 	"github.com/bigtcze/tendo/backend/internal/platform/webui"
+	"github.com/bigtcze/tendo/backend/internal/reminder"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -42,6 +43,9 @@ type startupSteps struct {
 	// invitationSweep replaces the production invitation retention pass in
 	// tests. Nil uses the production repository.
 	invitationSweep func(context.Context) (identityapp.InvitationSweepReport, error)
+	// reminderScan replaces the production digest job in tests. Nil uses the
+	// production job, which runs only when SMTP is configured.
+	reminderScan func(context.Context) (reminder.Report, error)
 }
 
 func defaultStartupSteps() startupSteps {
@@ -132,7 +136,22 @@ func (s startupSteps) serve(ctx context.Context, cfg config.Config, pool *pgxpoo
 	stopInvitations := startSweeper(ctx, invitationSweeper{
 		sweep: invitationSweep, interval: invitationSweepInterval, timeout: cfg.DBTimeout, logger: slog.Default(),
 	}.run)
-	return serveWithSweeper(ctx, listener, runtimeResources{server: srv, pool: pool}, draining, cfg.ShutdownTimeout, stopAll(stopMCP, stopInvitations))
+	stops := []func(time.Duration) bool{stopMCP, stopInvitations}
+	reminderScan := s.reminderScan
+	if reminderScan == nil && cfg.SMTP != nil {
+		scan, err := defaultReminderScan(cfg, pool)
+		if err != nil {
+			stopAll(stops...)(cfg.ShutdownTimeout)
+			_ = listener.Close()
+			pool.Close()
+			return err
+		}
+		reminderScan = scan
+	}
+	if stopReminders := startReminderSweeper(ctx, cfg, reminderScan); stopReminders != nil {
+		stops = append(stops, stopReminders)
+	}
+	return serveWithSweeper(ctx, listener, runtimeResources{server: srv, pool: pool}, draining, cfg.ShutdownTimeout, stopAll(stops...))
 }
 
 // defaultMCPSweep runs the retention pass of the production MCP service. The

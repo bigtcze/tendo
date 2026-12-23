@@ -40,3 +40,13 @@ sql:
         sql_package: "pgx/v5"
         emit_interface: true
         emit_empty_slices: true
+  - engine: "postgresql"
+    schema: ["internal/platform/database/036_email_reminders.sql"]
+    queries: "internal/reminder/postgres/queries"
+    gen:
+      go:
+        package: "dbgen"
+        out: "internal/reminder/postgres/dbgen"
+        sql_package: "pgx/v5"
+        emit_interface: true
+        emit_empty_slices: true

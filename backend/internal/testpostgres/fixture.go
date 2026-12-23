@@ -161,15 +161,20 @@ var RevertVersion18SQL = revertVersion18SQL()
 // forward again.
 var RevertVersion19SQL = revertVersion19SQL()
 
-// RevertVersion35SQL reverses migration 035 and removes its ledger row so an
-// upgrade fixture can present the exact version 34 schema before migrating
+// RevertVersion36SQL reverses migration 036 and removes its ledger row so an
+// upgrade fixture can present the exact version 35 schema before migrating
 // forward again.
-var RevertVersion35SQL = revertVersion35SQL()
+var RevertVersion36SQL = revertVersion36SQL()
 
-// RevertVersion34SQL reverses migrations 035 and 034 and removes both ledger
-// rows so an upgrade fixture can present the exact version 33 schema before
+// RevertVersion35SQL reverses migrations 036 and 035 and removes both ledger
+// rows so an upgrade fixture can present the exact version 34 schema before
 // migrating forward again. Every RevertVersionN includes the later migrations,
 // because the chain runs in one transaction and the ledger must match.
+var RevertVersion35SQL = RevertVersion36SQL + " ; " + revertVersion35SQL()
+
+// RevertVersion34SQL reverses migrations 036, 035 and 034 and removes their ledger
+// rows so an upgrade fixture can present the exact version 33 schema before
+// migrating forward again.
 var RevertVersion34SQL = RevertVersion35SQL + " ; " + revertVersion34SQL()
 
 // RevertVersion33SQL reverses migrations 034 and 033 and removes both ledger
@@ -241,6 +246,14 @@ var RevertVersion21SQL = RevertVersion22SQL + " ; " + revertVersion21SQL()
 // 022, 021 and then 020, removing their ledger rows so fixtures written before
 // 021 keep presenting the exact version 19 schema.
 var RevertVersion20SQL = RevertVersion21SQL + " ; " + revertVersion20SQL()
+
+func revertVersion36SQL() string {
+	down, err := database.MigrationDownSQL(36)
+	if err != nil {
+		panic("revert version 36 SQL unavailable: " + err.Error())
+	}
+	return down + " DELETE FROM tendo_schema_migrations WHERE version=36"
+}
 
 func revertVersion35SQL() string {
 	down, err := database.MigrationDownSQL(35)

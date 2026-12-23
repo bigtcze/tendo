@@ -22,6 +22,9 @@ type Querier interface {
 	ListCompletionsNewest(ctx context.Context, arg ListCompletionsNewestParams) ([]ListCompletionsNewestRow, error)
 	ListItems(ctx context.Context, arg ListItemsParams) ([]ListItemsRow, error)
 	ListItemsByAttention(ctx context.Context, arg ListItemsByAttentionParams) ([]ListItemsByAttentionRow, error)
+	// Every reminder candidate for one recipient on one household day (#842), read
+	// in one statement so all of them come from one snapshot.
+	ListReminderCandidates(ctx context.Context, arg ListReminderCandidatesParams) ([]ListReminderCandidatesRow, error)
 	LockItemForCompletion(ctx context.Context, arg LockItemForCompletionParams) (LockItemForCompletionRow, error)
 	MarkCompletionUndone(ctx context.Context, arg MarkCompletionUndoneParams) (int64, error)
 	// Removing a member releases their responsibility on every item of the

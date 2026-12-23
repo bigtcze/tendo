@@ -113,3 +113,16 @@ SET title = COALESCE(sqlc.narg('title')::text, title),
     updated_at = now()
 WHERE items.household_id = sqlc.arg('household_id') AND items.id = sqlc.arg('id') AND version = sqlc.arg('expected_version')
 RETURNING id::text AS id, household_id::text AS household_id, subject_id::text AS subject_id, responsible_user_id AS responsible_user_id, title, notes, attention_on, attention_anchor_day, recurrence_interval_value, recurrence_interval_unit, recurrence_mode, workflow_state, archived, done, (SELECT completed_on FROM item_completions c WHERE c.household_id = items.household_id AND c.item_id = items.id AND c.undone_at IS NULL ORDER BY c.item_version_before DESC LIMIT 1) AS last_completed_on, created_at, updated_at, version;
+
+-- name: ListReminderCandidates :many
+-- Every reminder candidate for one recipient on one household day (#842), read
+-- in one statement so all of them come from one snapshot.
+SELECT id::text AS id, subject_id::text AS subject_id, title, attention_on
+FROM items
+WHERE household_id = sqlc.arg('household_id')
+  AND archived = false
+  AND done = false
+  AND workflow_state = 'open'
+  AND (attention_on IS NULL OR attention_on <= sqlc.arg('today')::date OR attention_on = sqlc.arg('advance_on')::date)
+  AND (responsible_user_id = sqlc.arg('recipient_id')::uuid OR responsible_user_id IS NULL)
+ORDER BY attention_on ASC NULLS FIRST, id ASC;

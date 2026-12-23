@@ -10,5 +10,16 @@
   "notification.test.heading": "Delivery test",
   "notification.test.body.1": "This message shows that Tendo can deliver mail to this address. Nothing else changed.",
   "notification.test.body.2": "If you did not ask for this, you can ignore this message.",
-  "notification.test.action": "Open account settings"
+  "notification.test.action": "Open account settings",
+  "digest.subject": "Tendo: attention reminders for %s",
+  "digest.heading": "Attention reminders for %s",
+  "digest.body": "These household items need your attention or are coming up. Open Tendo for the details.",
+  "digest.section.needs": "Needs attention",
+  "digest.section.upcoming": "Coming up",
+  "digest.date.none": "No date",
+  "digest.action": "Open Home",
+  "digest.settings": "Notification settings",
+  "digest.more.one": "and %d more item in Tendo. Open Home to see the rest.",
+  "digest.more.few": "and %d more items in Tendo. Open Home to see the rest.",
+  "digest.more.many": "and %d more items in Tendo. Open Home to see the rest."
 }

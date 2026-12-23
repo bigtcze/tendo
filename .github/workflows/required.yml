@@ -54,7 +54,7 @@ jobs:
         working-directory: backend
         run: |
           set -euo pipefail
-          packages="$(go list ./... | grep -v -e '/internal/identity/postgres$' -e '/internal/household/postgres$' -e '/internal/subject/postgres$' -e '/internal/item/postgres$')"
+          packages="$(go list ./... | grep -v -e '/internal/identity/postgres$' -e '/internal/household/postgres$' -e '/internal/subject/postgres$' -e '/internal/item/postgres$' -e '/internal/reminder/postgres$')"
           [[ -n "$packages" ]]
           mapfile -t package_list <<< "$packages"
           go test -race "${package_list[@]}"

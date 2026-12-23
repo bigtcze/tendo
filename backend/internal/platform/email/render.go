@@ -26,6 +26,12 @@ type Content struct {
 	// Action is the primary button. The zero value is the localized "Open Tendo"
 	// link to the home page.
 	Action Action
+	// FooterLink is an optional link shown after the footer copy. The zero value
+	// adds nothing, so messages without it render exactly as before.
+	FooterLink Action
+	// Footnote is an optional line after the sections, such as a count of entries
+	// that are not listed. The zero value adds nothing.
+	Footnote string
 }
 
 // Section is a titled group of entries, such as "Needs attention".
@@ -131,6 +137,7 @@ func (r *Renderer) Render(c Content) (Rendered, error) {
 // here, so the HTML and text versions always agree on the URL.
 type view struct {
 	Lang, Subject, Heading, Brand, Footer, ActionLabel, ActionURL string
+	FooterLabel, FooterURL, Footnote                              string
 	Body                                                          []string
 	Sections                                                      []viewSection
 }
@@ -161,6 +168,13 @@ func (r *Renderer) view(c Content, strs map[string]string) (view, error) {
 		Lang: c.Lang, Subject: c.Subject, Heading: c.Heading, Body: c.Body,
 		Brand: "Tendo", Footer: strs["layout.footer"],
 		ActionLabel: actionLabel, ActionURL: actionURL,
+		Footnote: c.Footnote,
+	}
+	if c.FooterLink.Path != "" {
+		v.FooterLabel = c.FooterLink.Label
+		if v.FooterURL, err = r.absolute(c.FooterLink.Path); err != nil {
+			return view{}, err
+		}
 	}
 	for _, s := range c.Sections {
 		vs := viewSection{Title: s.Title}

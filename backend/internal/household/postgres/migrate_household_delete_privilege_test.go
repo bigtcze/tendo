@@ -61,13 +61,13 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatal(err)
 	}
-	requireSchemaVersion(t, ctx, admin, 35)
+	requireSchemaVersion(t, ctx, admin, 36)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	// The list is complete: every direct ON DELETE CASCADE reference to
 	// households is in it (item_completions cascades through items).
 	direct := migrationString(t, ctx, admin, `SELECT string_agg(conrelid::regclass::text, ',' ORDER BY conrelid::regclass::text)
 		FROM pg_constraint WHERE contype='f' AND confrelid='households'::regclass AND confdeltype='c'`)
-	if want := "household_creations,household_invitations,household_member_assignments,household_member_removals,household_memberships,household_role_changes,items,password_reset_tokens,subjects"; direct != want {
+	if want := "household_creations,household_invitations,household_member_assignments,household_member_removals,household_memberships,household_role_changes,items,password_reset_tokens,reminder_household_runs,subjects"; direct != want {
 		t.Fatalf("households cascade references=%s want %s", direct, want)
 	}
 
@@ -151,7 +151,7 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 033: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 35)
+	requireSchemaVersion(t, ctx, admin, 36)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	final := householdCascadeCounts(t, ctx, admin, house)
 	for table, count := range before {

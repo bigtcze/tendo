@@ -1,0 +1,15 @@
+1 item needs attention
+
+These items need your attention.
+
+Needs attention
+- Car insurance (Due 15 Jan 2027)
+  https://tendo.example.test/items/123?tab=history#last
+
+Coming up
+- Boiler service (Due 2 Feb 2027)
+  https://tendo.example.test/items/456
+
+Open Tendo: https://tendo.example.test/reminders/1
+
+Sent by Tendo for your household.

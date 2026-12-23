@@ -101,6 +101,7 @@ Default path: 1 title, 2 subject, 3 optional attention date, 4 Repeat toggle, 5 
 - Settings are secondary and quiet but reachable.
 - Empty, loading and error states are simple and actionable.
 - Advanced functionality is quiet, not unreachable.
+- Digest email links carry `?household=<id>` on Home and item pages. A signed-in member of that household is switched to it; otherwise the current household stays, and an item link shows the normal unavailable state. A signed-out reader lands on Home after sign-in.
 
 ## Starter and components
 - Extend the existing React, Tailwind and shadcn-style foundation. No wholesale component-library replacement for a fresh look.

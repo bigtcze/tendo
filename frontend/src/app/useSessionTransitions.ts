@@ -80,6 +80,13 @@ function landOnHome(deps: Deps, session: Session, notice: NoticeMessage): void {
   enterHome(deps.transitionedRef, deps.navigate);
 }
 
+/** A household the address named is adopted in place: the same person, the same route, a new generation. */
+function adoptHousehold(deps: Deps, session: Session): void {
+  if (!deps.isCurrentSession()) return;
+  deps.advanceSessionGeneration();
+  deps.setState({ kind: 'signedIn', session });
+}
+
 type LeaveOptions = { path: string; expired?: boolean; sessionEnded?: boolean };
 
 /**
@@ -195,6 +202,12 @@ export function useSessionTransitions(deps: Deps) {
     landOnHome(depsRef.current, session, { key: deletedNoticeKey(Boolean(session.defaultHouseholdId)), params: { household } });
   }, []);
 
+  /**
+   * A `household` address named another household of the reader's: the session the server stored for it becomes the
+   * live one in place. The route stays where it is; a new generation makes callbacks of the household left behind inert.
+   */
+  const householdAdopted = useCallback((session: Session) => adoptHousehold(depsRef.current, session), []);
+
   const signedIn = useCallback((session: Session, notice: PlainKey | null = null) => {
     advanceSessionGeneration();
     clearContinue();
@@ -212,6 +225,6 @@ export function useSessionTransitions(deps: Deps) {
 
   return {
     inviteSignedOut, accountReady, signedOut, sessionEnded, pendingSignedOut, continueCancelled, continueExpired,
-    passwordResetCompleted, signedIn, householdLeft, householdDeleted, connectSignedOut,
+    passwordResetCompleted, signedIn, householdLeft, householdDeleted, householdAdopted, connectSignedOut,
   };
 }

@@ -1,0 +1,15 @@
+Máte k vyřízení 1 položku
+
+Tyto položky vyžadují pozornost.
+
+K vyřízení
+- Pojištění auta (Termín 15. 1. 2027)
+  https://tendo.example.test/items/123?tab=history#last
+
+Naplánováno
+- Kontrola kotle (Termín 2. 2. 2027)
+  https://tendo.example.test/items/456
+
+Otevřít položku: https://tendo.example.test/reminders/1
+
+Odesláno aplikací Tendo pro vaši domácnost.
