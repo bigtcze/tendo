@@ -43,7 +43,7 @@ Renovate keeps these pins current. `helpers:pinGitHubActionDigests` updates acti
 
 ## Renovate maintenance
 
-[`renovate.json`](../../renovate.json) uses Mend-hosted Renovate with `config:recommended` and the Dependency Dashboard. It opens at most three regular pull requests and branches, and one new regular pull request per hour. Ordinary releases wait three days. Sources without a release timestamp stay eligible rather than being silently disabled. GitHub vulnerability-alert fixes skip the normal queue and the age delay. They carry the `security` label and need review.
+[`renovate.json`](../../renovate.json) uses Mend-hosted Renovate with `config:recommended` and the Dependency Dashboard. It opens at most five regular pull requests and branches at a time, with no hourly creation limit. Ordinary releases wait three days. Sources without a release timestamp stay eligible rather than being silently disabled. GitHub vulnerability-alert fixes skip the normal queue and the age delay. They carry the `security` label and need review.
 
 Dependabot alerts are enabled for this repository. Dependabot's separate update bot is not used. Alert delivery also needs the Renovate app's permission to read alerts. `npm audit` stays a required gate that does not depend on Renovate or Dependabot.
 
@@ -51,7 +51,7 @@ Dependabot alerts are enabled for this repository. Dependabot's separate update 
 
 Renovate automerge is disabled for every dependency. Every dependency pull request needs independent review and green required CI. Review depth scales with the change and its risk.
 
-Renovate only proposes and updates pull requests. Protection on `required` is strict and applies to administrators too. It needs an up-to-date branch and resolved conversations. `rebaseWhen` is `behind-base-branch`, so proposals stay current with `main`. The rate limits control how many new pull requests open. They do not limit rebases.
+Renovate only proposes and updates pull requests. Protection on `required` is strict and applies to administrators too. It needs an up-to-date branch and resolved conversations. `rebaseWhen` is `behind-base-branch`, so proposals stay current with `main`. The concurrency limits control how many new pull requests open. They do not limit rebases.
 
 The `required` check covers lockfile-verified toolchain installation in every job, generated-output drift, audits, integration and E2E tests, and deployment and backup checks. A version-only toolchain proposal is not complete while any of them fails. Never merge a proposal to test Renovate.
 
