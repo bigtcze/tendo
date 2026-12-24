@@ -1,21 +1,21 @@
 # Your account and sign-in
 
-**Account settings** (Nastavení účtu) shows the username you are signed in with and how you sign in. Select **Account** (Účet) in the household navigation to open it.
+**Account settings** shows the username you are signed in with and how you sign in. Select **Account** in the household navigation to open it.
 
 ## Sign out
 
-Select the account button at the top right, then **Sign out** (Odhlásit se).
+Select the account button at the top right, then **Sign out**.
 
 If your session ends while you are using Tendo, it returns you to the sign-in screen and says so. Unsaved drafts are not kept.
 
 ## Change your password
 
-Under **Sign-in and security** (Přihlášení a zabezpečení), select **Change password** (Změnit heslo).
+Under **Sign-in and security**, select **Change password**.
 
-1. Type your **Current password** (Současné heslo).
-2. Type a **New password** (Nové heslo) of 15 to 128 characters.
-3. Type it again under **Confirm new password** (Potvrzení nového hesla).
-4. Select **Save new password** (Uložit nové heslo). To leave without changing anything, select **Cancel** (Zrušit).
+1. Type your **Current password**.
+2. Type a **New password** of 15 to 128 characters.
+3. Type it again under **Confirm new password**.
+4. Select **Save new password**. To leave without changing anything, select **Cancel**.
 
 - Every other browser and device signed in to your account is signed out and must sign in again with the new password.
 - The browser where you made the change stays signed in.
@@ -31,8 +31,8 @@ See [Remove someone or leave the household](household-members.md#remove-someone-
 
 ## Appearance and language
 
-- **Appearance** (Vzhled): choose **Use device setting** (Podle zařízení), **Light** (Světlý) or **Dark** (Tmavý). An explicit choice is saved in this browser only.
-- **Language** (Jazyk): choose English or Čeština. You can also change the language in the footer.
+- **Appearance**: choose **Use device setting**, **Light** or **Dark**. An explicit choice is saved in this browser only.
+- **Language**: choose English or Czech. You can also change the language in the footer.
 
 ## Connect an AI app
 
@@ -42,8 +42,8 @@ You can let an AI app that supports MCP read and change your Tendo items. Only d
 2. The page shows **Connect …?** with the name the app gave itself. Tendo does not check that name.
 3. The page shows where you will be sent back. If that is an app on this device, another app could claim the same address, so allow it only if you started the connection yourself.
 4. Read what the app will be able to do. The connection covers all your current and future households until you disconnect it.
-5. Check the account under **Signed in as {username}.** If it is not yours, select **Not you? Sign out** (Nejste to vy? Odhlásit se) and sign in as yourself.
-6. Select **Allow** (Povolit) to connect, or **Deny** (Zamítnout) to refuse.
+5. Check the account under **Signed in as {username}.** If it is not yours, select **Not you? Sign out** and sign in as yourself.
+6. Select **Allow** to connect, or **Deny** to refuse.
 
 - **Allow** becomes available a moment after the page opens, so that a stray click cannot approve the request.
 - A request can be answered once. It expires after 5 minutes, and the page shows when. If it expires, start connecting again in the app.
@@ -58,7 +58,7 @@ An app connected only for reading must be connected again to make changes.
 
 The app cannot invite or remove people, change roles, or change your account.
 
-If the app asks for more than your account allows, the page lists the extra permissions separately under **Your account does not allow these additional permissions:**. **Allow** does not grant them. If your account allows none of what the app asked for, the page says **… can’t be connected** and offers only **Back to the app** (Zpět do aplikace). To fix this:
+If the app asks for more than your account allows, the page lists the extra permissions separately under **Your account does not allow these additional permissions:**. **Allow** does not grant them. If your account allows none of what the app asked for, the page says **… can’t be connected** and offers only **Back to the app**. To fix this:
 
 1. Ask an installation administrator to set the maximum permissions for your account.
 2. Check your own AI app settings in **Account settings** (see below).
@@ -66,31 +66,31 @@ If the app asks for more than your account allows, the page lists the extra perm
 
 ### Limit your own AI apps
 
-**Account settings** shows an **AI apps** (AI aplikace) section when at least one permission is allowed for your account, or when your own settings are not the default (on, with **Read** and **Change**).
+**Account settings** shows an **AI apps** section when at least one permission is allowed for your account, or when your own settings are not the default (on, with **Read** and **Change**).
 
-- **Allow my AI apps to access Tendo** (Povolit mým AI aplikacím přístup k Tendu) pauses all your apps when turned off: no app can be connected, and connected apps stop working. They stay listed and work again when you turn it back on.
-- **Allowed permissions** (Povolená oprávnění) has **Read** (Čtení) and **Change** (Změny). Choose at least one.
+- **Allow my AI apps to access Tendo** pauses all your apps when turned off: no app can be connected, and connected apps stop working. They stay listed and work again when you turn it back on.
+- **Allowed permissions** has **Read** and **Change**. Choose at least one.
 - You can allow less than the installation administrator allows, never more. Each app stays limited to the permissions you approved when connecting it, even if you later allow more.
 - Only you can change these settings.
 
-Select **Save** (Uložit). Nothing changes before that. If your settings changed elsewhere, for example in another tab, Tendo shows the current settings and asks you to make your change again.
+Select **Save**. Nothing changes before that. If your settings changed elsewhere, for example in another tab, Tendo shows the current settings and asks you to make your change again.
 
 ### Connected apps
 
-**Connected apps** (Připojené aplikace) lists the apps you have connected, with when each was connected and when its access ends at the latest. Access can end sooner, for example after 30 days without use. Tendo does not check the name each app gives itself.
+**Connected apps** lists the apps you have connected, with when each was connected and when its access ends at the latest. Access can end sooner, for example after 30 days without use. Tendo does not check the name each app gives itself.
 
-- Select **Disconnect** (Odpojit) and confirm. The app loses access at once.
+- Select **Disconnect** and confirm. The app loses access at once.
 - To use Tendo again, the app must connect again.
 - A request already in progress may still finish.
 - If AI apps are switched off for the installation, your connected apps stop working but stay listed. You can still disconnect them.
-- To stop new connections for your account, an installation administrator can set AI apps for this account to **Not allowed** (Nepovoleno). Until then, connected apps can be reconnected.
+- To stop new connections for your account, an installation administrator can set AI apps for this account to **Not allowed**. Until then, connected apps can be reconnected.
 
 ## Email notifications
 
-**Email notifications** (E-mailová upozornění) in **Account settings** holds your own email reminder choices. Nobody else can change them for you. Everything is off until you turn it on.
+**Email notifications** in **Account settings** holds your own email reminder choices. Nobody else can change them for you. Everything is off until you turn it on.
 
-- **Send me email reminders** (Posílat mi e-mailové připomínky) sends an email when an item needs attention. While the item still needs attention, you get a reminder every 7 days.
-- **Also remind me 3 days before** (Připomenout mi také 3 dny předem) adds one earlier email, sent 3 days before the item's date. It is available only while email reminders are on.
+- **Send me email reminders** sends an email when an item needs attention. While the item still needs attention, you get a reminder every 7 days.
+- **Also remind me 3 days before** adds one earlier email, sent 3 days before the item's date. It is available only while email reminders are on.
 
 Tendo checks each household once a day, at 08:00 in the household's time zone, and sends an email only when there is something to show.
 
@@ -103,45 +103,45 @@ Tendo checks each household once a day, at 08:00 in the household's time zone, a
 
 Reminders are sent only to a confirmed address. If your identity provider verified your email address and it is linked to your account, Tendo uses that address without asking. Otherwise:
 
-1. Enter the address and select **Send code** (Poslat kód).
-2. Type the 8-character code from the message in **Code** (Kód) and select **Confirm address** (Potvrdit adresu). Spaces and hyphens are ignored.
+1. Enter the address and select **Send code**.
+2. Type the 8-character code from the message in **Code** and select **Confirm address**. Spaces and hyphens are ignored.
 
 - A code lasts 15 minutes and stops working after 5 wrong entries.
-- Select **Send a new code** (Poslat nový kód) to replace it. The earlier code no longer works.
+- Select **Send a new code** to replace it. The earlier code no longer works.
 - Your current address stays in use until the new one is confirmed.
 - The address is only for notifications. It cannot be used to reset a password.
 - If you ask for too many codes or test emails, Tendo asks you to wait before trying again.
 
-**Send a test email** (Poslat zkušební e-mail) sends one message to your confirmed address. It contains no household details.
+**Send a test email** sends one message to your confirmed address. It contains no household details.
 
 If the section says email reminders aren’t available, whoever runs your installation has not turned email on. Your choices are kept.
 
 ## Sign in with an identity provider
 
-Some installations offer a shared sign-in service, such as Pocket ID. When it is turned on, the sign-in screen shows **Sign in with …** (Přihlásit se přes …) below the password form. If you have a Tendo password, it keeps working.
+Some installations offer a shared sign-in service, such as Pocket ID. When it is turned on, the sign-in screen shows **Sign in with …** below the password form. If you have a Tendo password, it keeps working.
 
 ### The first time
 
 1. Select **Sign in with …** and approve the request at the identity provider.
 2. If the sign-in is already connected to your account, you go straight in. Tendo also goes straight in when the provider confirms an address that Tendo already trusts for exactly one account.
-3. Otherwise Tendo shows **Finish signing in** (Dokončete přihlášení) with two choices:
-   - **Use my existing account** (Použít stávající účet): enter your Tendo username and password, then select **Connect and sign in** (Propojit a přihlásit se). Tendo connects the sign-in to that account, so you are recognized next time. If the account has no email address yet, Tendo also saves the one your provider verified, unless another account uses it.
-   - **Create a new Tendo account** (Vytvořit účet): Tendo creates an account with a generated username and no password. You can then sign in only with **Sign in with …**.
+3. Otherwise Tendo shows **Finish signing in** with two choices:
+   - **Use my existing account**: enter your Tendo username and password, then select **Connect and sign in**. Tendo connects the sign-in to that account, so you are recognized next time. If the account has no email address yet, Tendo also saves the one your provider verified, unless another account uses it.
+   - **Create a new Tendo account**: Tendo creates an account with a generated username and no password. You can then sign in only with **Sign in with …**.
 
-**Finish signing in** lasts 10 minutes in the browser where you started. It also ends after 5 wrong passwords. To leave without choosing, select **Cancel and sign in another way** (Zrušit a přihlásit se jinak).
+**Finish signing in** lasts 10 minutes in the browser where you started. It also ends after 5 wrong passwords. To leave without choosing, select **Cancel and sign in another way**.
 
 After this one-time confirmation, **Sign in with …** takes you straight in.
 
 ### Joining a household
 
-A new account does not belong to a household. Tendo shows **Join a household by invitation** (Připojte se k domácnosti pomocí pozvánky). Ask an administrator for an invitation link and open it while signed in.
+A new account does not belong to a household. Tendo shows **Join a household by invitation**. Ask an administrator for an invitation link and open it while signed in.
 
-- If you open the link first, select **Continue with …** (Pokračovat přes …). You join once sign-in is complete.
+- If you open the link first, select **Continue with …**. You join once sign-in is complete.
 - If the invitation is no longer valid, Tendo says so and you stay signed in.
 
 ### Created a new account by mistake?
 
-While the new account has no household, select **Connect to my existing account** (Propojit se stávajícím účtem), then **Remove and continue** (Odstranit a pokračovat). Tendo removes the new account and asks you to choose **Use my existing account** again. Once the new account has joined a household, this is no longer possible. Tendo never merges accounts.
+While the new account has no household, select **Connect to my existing account**, then **Remove and continue**. Tendo removes the new account and asks you to choose **Use my existing account** again. Once the new account has joined a household, this is no longer possible. Tendo never merges accounts.
 
 ### What signing in with an identity provider does not do
 
