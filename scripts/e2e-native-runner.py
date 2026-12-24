@@ -382,9 +382,6 @@ def run_opt_in(root, app_path, inherited, log, artifact_dir, readme=False, audit
     if sr_audit_dir is not None:
         sr_audit_dir = sr_audit_dir.resolve()
         env.update({"E2E_SR_AUDIT_DIR": str(sr_audit_dir), "E2E_SR_DEBUG_FILE": str(sr_audit_dir / "orca-debug.out"), "E2E_SR_RUN_DIR": str(sr_audit_dir / "runtime"), "E2E_TEST_CLOCK_NOW": env["TENDO_TEST_CLOCK_NOW"], "TENDO_SR_AUDIT_DIR": str(sr_audit_dir)})
-        command = ["bash", "scripts/dev-exec.sh", "--", "bash", "scripts/e2e-smoke.sh"]
-        env["TENDO_SR_COMMAND"] = " ".join(f"{key}={value}" for key, value in sorted(os.environ.items()) if key in {"TENDO_SR_AUDIT_DIR", "TENDO_SR_ITEM_PROBE"} and value) + " " + " ".join(command)
-        env["TENDO_SR_COMMAND"] = env["TENDO_SR_COMMAND"].strip()
         run_screen_reader(root, env, log, sr_audit_dir)
     elif audit_dir is not None:
         env["E2E_AUDIT_DIR"] = str(audit_dir.resolve())

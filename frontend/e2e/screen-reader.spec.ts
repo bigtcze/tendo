@@ -260,7 +260,7 @@ test('Orca speaks localized screen-reader evidence', async ({ page }) => {
   const manifest = {
     commit: process.env.GIT_COMMIT ?? 'unknown', dirty: process.env.GIT_DIRTY === 'true',
     versions: { orca: version('orca', ['--version']), atSpi: packageVersionOrFallback('libatspi2.0-0t64', 'libatspi2.0-0'), speechDispatcher: version('speech-dispatcher', ['--version']), espeakNg: packageVersionOrFallback('libespeak-ng1', 'espeak-ng'), chromium: version(version('node', ['-p', "require('@playwright/test').chromium.executablePath()"], process.cwd()), ['--version']), playwright: version('node', ['-p', "require('./node_modules/@playwright/test/package.json').version"], process.cwd()) },
-    command: process.env.TENDO_SR_COMMAND ?? 'TENDO_SR_AUDIT_DIR=... bash scripts/dev-exec.sh -- bash scripts/e2e-smoke.sh',
+    command: "mise exec -- bash -c 'cd frontend && npm ci && npx --no-install playwright install chromium' && TENDO_SR_AUDIT_DIR=\"$(mktemp -d)\" mise exec -- bash scripts/e2e-smoke.sh",
     orcaSettings: 'Orca defaults in a private -u directory; orca-customizations.py only switches the debug file to line buffering; audio to file-backed ALSA',
     display: { size: '1280x900', display: process.env.DISPLAY },
     testClock: TEST_CLOCK, locale: 'en+cs', startedAt: start, finishedAt: new Date().toISOString(),
