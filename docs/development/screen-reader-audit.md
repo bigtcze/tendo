@@ -37,7 +37,7 @@ Chromium registers with AT-SPI within 15 seconds of the first page load.
 The audit directory receives:
 
 - `transcript.json` and `transcript.md`: per-step expected and spoken text;
-- `manifest.json`: the run manifest, including the versions of the tools used.
+- `manifest.json`: the run manifest, including the versions of the tools used and the command that repeats the audit from a clean checkout, given the PostgreSQL service and host prerequisites on this page.
 
 Only these three files are sanitized. The following are unsanitized,
 owner-only local outputs and may contain sensitive data: `orca-debug.out`, the
