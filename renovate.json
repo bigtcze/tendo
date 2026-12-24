@@ -20,9 +20,9 @@
   "ignoreDeps": [
     "ghcr.io/bigtcze/tendo"
   ],
-  "prConcurrentLimit": 3,
-  "branchConcurrentLimit": 3,
-  "prHourlyLimit": 1,
+  "prConcurrentLimit": 5,
+  "branchConcurrentLimit": 5,
+  "prHourlyLimit": 0,
   "dependencyDashboard": {
     "enabled": true
   },
