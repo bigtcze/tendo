@@ -14,7 +14,7 @@
   },
   "overrides": {
     "@redocly/openapi-core": {
-      "minimatch": "11.0.19"
+      "minimatch": "11.0.20"
     }
   }
 }
