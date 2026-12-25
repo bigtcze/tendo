@@ -123,7 +123,7 @@ The override is build-time only. The shipped bundle and server do not use it.
 
 ### minimatch and @isaacs/nonrecursive-glob-match in the frontend
 
-The frontend does not carry an override. Its `minimatch` dependents require the 11.x line, so the lockfile's single `minimatch` copy meets the fix for [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). The single `@isaacs/nonrecursive-glob-match` copy meets the fix for [GHSA-5r2g-5pfx-4x5m](https://github.com/isaacs/nonrecursive-glob-match/security/advisories/GHSA-5r2g-5pfx-4x5m). Check the resolved versions in that lockfile. Both are dev-only. Neither is shipped.
+The frontend does not carry an override. The dependents' ranges still admit affected versions, so the lockfile is what holds the fixed ones. [`frontend/package-lock.json`](../../frontend/package-lock.json) must resolve `minimatch` 11.0.23 or newer and `@isaacs/nonrecursive-glob-match` 1.1.11 or newer, the fixed versions for [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). The `@isaacs/nonrecursive-glob-match` fix also covers [GHSA-5r2g-5pfx-4x5m](https://github.com/isaacs/nonrecursive-glob-match/security/advisories/GHSA-5r2g-5pfx-4x5m), which is fixed in 1.1.4. Both are dev-only. Neither is shipped.
 
 Some of these advisories are missing from the GitHub advisory database, so `npm audit` cannot report them. It also does not audit copies bundled inside a package.
 
