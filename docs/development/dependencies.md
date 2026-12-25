@@ -117,15 +117,13 @@ Each override is a package-manager setting that forces a transitive dependency t
 
 `@redocly/cli` 2.x bundles its own core and is not affected by this override. [`api/package-lock.json`](../../api/package-lock.json) gives `@redocly/cli` no dependencies, and the override applies only to `@redocly/openapi-core` 1.x.
 
-**Removal condition:** remove the override once a released `@redocly/openapi-core` 1.x depends on `minimatch` 11.0.1 or newer. Then confirm that `npm audit` is still clean.
-
-**Known caveat, unresolved:** the `minimatch` bundle loaded by the override inlines its own copy of `brace-expansion`. That inlined copy was identified as 5.0.12, which predates the fix for [GHSA-6jwq-xf8q-xcwh](https://github.com/juliangruber/brace-expansion/security/advisories/GHSA-6jwq-xf8q-xcwh) (CPU denial of service on crafted brace patterns). The identification comes from the bundle's source map, which matches the published 5.0.12 source exactly and differs from 5.0.13. The copy is reached only through glob patterns, and Tendo never passes untrusted glob patterns. Keep this caveat until an upstream `minimatch` release bundles `brace-expansion` 5.0.13 or newer, then remove it.
+**Removal condition:** remove the override once a released `@redocly/openapi-core` 1.x depends on `minimatch` 11.0.23 or newer, the fixed version for [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). Then confirm that `npm audit` is still clean.
 
 The override is build-time only. The shipped bundle and server do not use it.
 
 ### minimatch and @isaacs/nonrecursive-glob-match in the frontend
 
-The frontend does not carry an override. The ESLint packages require `minimatch` 11.0.1 or newer, so the root copy in `frontend/package-lock.json` meets the fix. The lockfile also resolves `@isaacs/nonrecursive-glob-match` at or above the fixed version for [GHSA-5r2g-5pfx-4x5m](https://github.com/isaacs/nonrecursive-glob-match/security/advisories/GHSA-5r2g-5pfx-4x5m). Check the resolved versions in that lockfile. Both are dev-only. Neither is shipped.
+The frontend does not carry an override. The dependents' ranges still admit affected versions, so the lockfile is what holds the fixed ones. [`frontend/package-lock.json`](../../frontend/package-lock.json) must resolve `minimatch` 11.0.23 or newer and `@isaacs/nonrecursive-glob-match` 1.1.11 or newer, the fixed versions for [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). The `@isaacs/nonrecursive-glob-match` fix also covers [GHSA-5r2g-5pfx-4x5m](https://github.com/isaacs/nonrecursive-glob-match/security/advisories/GHSA-5r2g-5pfx-4x5m), which is fixed in 1.1.4. Both are dev-only. Neither is shipped.
 
 Some of these advisories are missing from the GitHub advisory database, so `npm audit` cannot report them. It also does not audit copies bundled inside a package.
 
