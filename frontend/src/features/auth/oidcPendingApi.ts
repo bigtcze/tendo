@@ -58,6 +58,8 @@ export async function createOidcPendingAccount(): Promise<PendingAccountResult> 
 export type PendingLinkResult =
   | { kind: 'ok'; session: Session; invitation: OidcInvitationOutcome; emailSaved: boolean }
   | { kind: 'invalidCredentials' }
+  /** The account exists but has not created its household yet; nothing was linked, so sign in there first. */
+  | { kind: 'onboardingRequired' }
   | { kind: 'expired' }
   | { kind: 'conflict' }
   | { kind: 'alreadySignedIn' }
@@ -77,6 +79,7 @@ export async function confirmOidcPendingLink(login: string, password: string): P
     }
     const code = await problemCode(response, error);
     if (response.status === 401) return { kind: 'invalidCredentials' };
+    if (response.status === 403 && code === 'onboarding_required') return { kind: 'onboardingRequired' };
     if (response.status === 404) return { kind: 'expired' };
     if (response.status === 409) return code === 'already_signed_in' ? { kind: 'alreadySignedIn' } : { kind: 'conflict' };
     if (response.status === 429) return { kind: 'rateLimited' };

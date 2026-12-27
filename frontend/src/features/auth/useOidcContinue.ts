@@ -8,7 +8,7 @@ import { useOidcPendingStatus } from './useOidcPendingStatus';
 import type { Session } from './sessionApi';
 
 export type { ContinueLoad } from './useOidcPendingStatus';
-export type ContinueFailure = 'invalid' | 'rateLimited' | 'unavailable' | 'conflict' | null;
+export type ContinueFailure = 'invalid' | 'rateLimited' | 'unavailable' | 'conflict' | 'onboardingRequired' | null;
 export type ContinueAction = 'create' | 'link' | 'cancel' | null;
 
 type Callbacks = {
@@ -83,6 +83,7 @@ export function useOidcContinue(callbacks: Callbacks) {
     if (result.kind === 'alreadySignedIn') { setLoad('alreadySignedIn'); return; }
     if (result.kind === 'invalidCredentials') setPassword('');
     setFailure(result.kind === 'invalidCredentials' ? 'invalid' : result.kind);
+    // A pending account refused here is not a wrong password: nothing was linked, so the form stays open with the username.
   }
 
   async function cancel() {

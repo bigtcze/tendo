@@ -8,6 +8,10 @@ export type FormError =
   | { kind: 'setupCode' }
   | { kind: 'field'; field: SetupField }
   | { kind: 'empty'; field: 'setupCode' | EmptyField }
+  /** Self-registration only: the username is taken, so the login field is the one to change. */
+  | { kind: 'loginTaken' }
+  /** Self-registration only: the installation no longer accepts new accounts. */
+  | { kind: 'registrationClosed' }
   | { kind: 'setupDisabled' | 'rateLimited' | 'unavailable' };
 
 export type FocusTarget = 'setupCode' | SetupField;
@@ -39,6 +43,8 @@ export function errorKey(error: FormError): PlainKey {
     case 'field': return fieldErrorKeys[error.field];
     case 'empty':
       return error.field === 'setupCode' ? 'onboarding.error.setupCodeEmpty' : emptyFieldKeys[error.field];
+    case 'loginTaken': return 'invite.error.loginTaken';
+    case 'registrationClosed': return 'registration.error.closed';
     case 'setupDisabled': return 'onboarding.error.setupDisabled';
     case 'rateLimited': return 'onboarding.error.rateLimited';
     case 'unavailable': return 'onboarding.error.unavailable';
@@ -48,6 +54,7 @@ export function errorKey(error: FormError): PlainKey {
 export function errorTarget(error: FormError): FocusTarget | null {
   if (error.kind === 'setupCode') return 'setupCode';
   if (error.kind === 'field' || error.kind === 'empty') return error.field;
+  if (error.kind === 'loginTaken') return 'login';
   return null;
 }
 

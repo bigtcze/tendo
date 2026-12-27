@@ -1,5 +1,8 @@
+import type { RefObject } from 'react';
 import { BrowserRouter } from 'react-router';
 import { InviteScreen } from '../features/members/InviteScreen';
+import { RegistrationHouseholdScreen } from '../features/auth/RegistrationHouseholdScreen';
+import type { Session } from '../features/auth/sessionApi';
 import { ConnectRoute } from './ConnectRoute';
 import { ResetRoute } from './ResetRoute';
 import { useConnectVisit } from './useConnectVisit';
@@ -24,6 +27,24 @@ export function App() {
   return <BrowserRouter useTransitions={false}><AppRoutes /></BrowserRouter>;
 }
 
+/** A pending account's whole app: the household step, under the same screen-transition context as every other screen. */
+function PendingAccount({ session, transitioned, actions }: {
+  session: Session;
+  transitioned: RefObject<boolean>;
+  actions: ReturnType<typeof useAppSession>;
+}) {
+  return (
+    <ScreenTransitionContext value={transitioned}>
+      <RegistrationHouseholdScreen
+        session={session}
+        onCompleted={actions.updateSession}
+        onSessionEnded={actions.sessionEnded}
+        onSignedOut={actions.signedOut}
+      />
+    </ScreenTransitionContext>
+  );
+}
+
 function AppRoutes() {
   const [oidcOutcome, setOidcOutcome] = useOidcOutcome();
   const entry = useOidcEntry();
@@ -46,6 +67,10 @@ function AppRoutes() {
     state: session.state,
   });
   const { state } = session;
+
+  // A self-registered account with no household yet may reach nothing else, whatever address it opened. The household
+  // step is the whole app until it completes; an invitation it followed is still there afterwards.
+  if (state.kind === 'signedIn' && state.session.onboardingRequired) return <PendingAccount session={state.session} transitioned={routeState.screenTransitions} actions={session} />;
 
   if (routeState.route.kind === 'resetPassword') {
     return <ResetRoute token={resetToken} signedIn={state.kind === 'signedIn'} transitioned={routeState.screenTransitions} onRedeemed={session.passwordResetCompleted} />;

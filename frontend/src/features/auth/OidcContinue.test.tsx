@@ -159,6 +159,22 @@ describe('OIDC continue interstitial', () => {
     expect(password).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('an account still creating its household is explained, not reported as a wrong password', async () => {
+    installFakeServer({
+      ...signedOut, ...provider,
+      'GET /api/v1/auth/oidc/pending': pendingStatus(),
+      'POST /api/v1/auth/oidc/pending/link': problem(403, 'onboarding_required'),
+    });
+    renderApp();
+    await userEvent.click(await screen.findByRole('button', { name: en['oidc.continue.link.action'] }));
+    await userEvent.type(screen.getByLabelText(en['oidc.continue.link.login']), 'anna');
+    await userEvent.type(screen.getByLabelText(en['oidc.continue.link.password']), 'correct horse battery');
+    await userEvent.click(screen.getByRole('button', { name: en['oidc.continue.link.submit'] }));
+    expect(await screen.findByText(en['oidc.continue.error.onboardingRequired'], { exact: true })).toBeVisible();
+    expect(screen.queryByText(en['oidc.continue.error.invalid'], { exact: true })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(en['oidc.continue.link.login'])).toHaveValue('anna');
+  });
+
   it('a rate-limited attempt keeps the form and explains the wait', async () => {
     installFakeServer({
       ...signedOut, ...provider,

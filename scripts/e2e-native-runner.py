@@ -429,6 +429,8 @@ def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir
         "TENDO_OIDC_DISPLAY_NAME": "OIDC Smoke Provider", "TENDO_OIDC_CLIENT_SECRET_FILE": "",
         # Journey 17 (n32) needs the MCP routes; a loopback HTTP origin is allowed with MCP on.
         "TENDO_MCP_ENABLED": "true",
+        # Only the items group opens self-registration (self-registration.spec.ts); every other group keeps the default.
+        "TENDO_REGISTRATION_ENABLED": "true" if group == "items" else "false",
         # Nothing listens here except while email-notifications.spec.ts (n34) runs its own local SMTP server.
         "TENDO_SMTP_ENABLED": "true", "TENDO_SMTP_HOST": "127.0.0.1", "TENDO_SMTP_PORT": str(smtp_port),
         "TENDO_SMTP_SECURITY": "none", "TENDO_SMTP_FROM_ADDRESS": "tendo@example.test",

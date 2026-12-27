@@ -30,7 +30,7 @@ type TextFieldProps = {
   hintId?: string;
 };
 
-function TimezoneField({ value, onChange, invalid, zones, locale }: {
+export function TimezoneField({ value, onChange, invalid, zones, locale }: {
   value: string;
   onChange: (value: string) => void;
   invalid: boolean;
@@ -58,7 +58,7 @@ function TimezoneField({ value, onChange, invalid, zones, locale }: {
   );
 }
 
-function TextField({
+export function TextField({
   id, name, label, type, autoComplete, value, invalid, onChange,
   autoCapitalize, spellCheck, placeholder, hint, hintId,
 }: TextFieldProps) {
@@ -84,7 +84,7 @@ function TextField({
   );
 }
 
-function OnboardingError({ error }: { error: FormError | null }) {
+export function OnboardingError({ error }: { error: FormError | null }) {
   const { t } = useTranslation();
   return (
     <div
@@ -97,7 +97,7 @@ function OnboardingError({ error }: { error: FormError | null }) {
   );
 }
 
-function OnboardingSubmit({ pending }: { pending: boolean }) {
+export function OnboardingSubmit({ pending }: { pending: boolean }) {
   const { t } = useTranslation();
   return (
     <Button type="submit" disabled={pending} className="w-full sm:w-auto">

@@ -2,6 +2,16 @@
 
 **Account settings** shows the username you are signed in with and how you sign in. Select **Account** in the household navigation to open it.
 
+## Create an account
+
+If the Tendo you use allows it, the sign-in screen has a **Create an account** button. If you do not see it, the installation does not accept new accounts; ask your household administrator for an invitation link.
+
+1. Choose a username and a password of 15 to 128 characters.
+2. Select **Create account**.
+3. Name your household and check its time zone, then select **Create household**.
+
+Until you create a household, that is the only thing you can do in Tendo. Signing out and back in brings you back to this step. If you followed an invitation link while you were creating your account, open it again after your household exists.
+
 ## Sign out
 
 Select the account button at the top right, then **Sign out**.

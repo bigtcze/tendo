@@ -104,6 +104,79 @@ export async function login(loginName: string, password: string): Promise<LoginR
   return { kind: 'unavailable' };
 }
 
+/** Whether the sign-in screen may offer account creation. A failed read answers no, so sign-in is never blocked. */
+export async function fetchRegistrationEnabled(): Promise<boolean> {
+  try {
+    const { data, response } = await api.GET('/api/v1/auth/registration');
+    if (data && response.status === 200) return data.enabled;
+  } catch {
+    // Network failure: the sign-in screen simply has no create-account entry.
+  }
+  return false;
+}
+
+export type RegistrationField = 'login' | 'password';
+
+export type RegistrationResult =
+  | { kind: 'ok'; session: Session }
+  | { kind: 'invalidField'; field: RegistrationField }
+  | { kind: 'loginTaken' }
+  | { kind: 'disabled' }
+  | { kind: 'rateLimited' }
+  | { kind: 'unavailable' };
+
+/** Creates a self-registered account and signs it in; the session reports onboardingRequired until a household exists. */
+export async function registerAccount(loginName: string, password: string): Promise<RegistrationResult> {
+  try {
+    const { data, error, response } = await api.POST('/api/v1/auth/registration', {
+      body: { login: loginName, password },
+      // Browsers set Origin themselves and ignore this value; it only satisfies the generated type.
+      params: { header: { Origin: window.location.origin } },
+    });
+    if (data && response.status === 201) return { kind: 'ok', session: data };
+    if (response.status === 404) return { kind: 'disabled' };
+    if (response.status === 409) return { kind: 'loginTaken' };
+    if (response.status === 429) return { kind: 'rateLimited' };
+    if (response.status === 422) {
+      const { field } = (error ?? {}) as { field?: unknown };
+      if (field === 'login' || field === 'password') return { kind: 'invalidField', field };
+    }
+  } catch {
+    // fall through
+  }
+  return { kind: 'unavailable' };
+}
+
+export type HouseholdField = 'householdName' | 'timezone';
+
+export type HouseholdResult =
+  | { kind: 'ok'; session: Session }
+  | { kind: 'invalidField'; field: HouseholdField }
+  | { kind: 'alreadyComplete' }
+  | { kind: 'unauthenticated' }
+  | { kind: 'unavailable' };
+
+/** Creates the first household of a pending account; the answer is the session that now reports onboarding complete. */
+export async function completeRegistrationHousehold(householdName: string, timezone: string): Promise<HouseholdResult> {
+  try {
+    const { data, error, response } = await api.PUT('/api/v1/auth/registration/household', {
+      body: { householdName, timezone },
+      // Browsers set Origin themselves and ignore this value; it only satisfies the generated type.
+      params: { header: { Origin: window.location.origin } },
+    });
+    if (data && response.status === 200) return { kind: 'ok', session: data };
+    if (response.status === 401) return { kind: 'unauthenticated' };
+    if (response.status === 409) return { kind: 'alreadyComplete' };
+    if (response.status === 422) {
+      const { field } = (error ?? {}) as { field?: unknown };
+      if (field === 'householdName' || field === 'timezone') return { kind: 'invalidField', field };
+    }
+  } catch {
+    // fall through
+  }
+  return { kind: 'unavailable' };
+}
+
 export type LogoutResult = 'ok' | 'error';
 
 export async function logout(): Promise<LogoutResult> {
