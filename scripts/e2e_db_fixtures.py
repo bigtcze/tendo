@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 import urllib.parse
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 
 
 UUID_PATTERN = re.compile(
@@ -359,7 +359,7 @@ def cleanup_large_paging_household(inherited: dict[str, str], household_id: str)
 @contextlib.contextmanager
 def large_paging_household_cleanup(
     inherited: dict[str, str], household_id: str, cancelled: Callable[[], bool] = lambda: False
-) -> Iterator[None]:
+) -> Generator[None]:
     """Always remove the large fixture; a cleanup error never hides the suite's primary failure. A cancelled run
     skips it because the wrapper drops the whole isolated database within its own grace period."""
     try:

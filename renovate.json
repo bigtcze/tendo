@@ -67,6 +67,31 @@
     },
     {
       "customType": "regex",
+      "description": "govulncheck pin used by mise run audit and the scheduled audit workflow (run with go run, not a mise tool)",
+      "managerFilePatterns": [
+        "/^mise\\.toml$/"
+      ],
+      "matchStrings": [
+        "GOVULNCHECK_VERSION = \"(?<currentValue>v[^\"\\s]+)\""
+      ],
+      "depNameTemplate": "golang.org/x/vuln",
+      "datasourceTemplate": "go",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "BuildKit builder image pinned in the release workflow (docker/setup-buildx-action driver-opts)",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/release\\.yml$/"
+      ],
+      "matchStrings": [
+        "image=(?<depName>moby/buildkit):(?<currentValue>v[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
       "description": "Docker image tags embedded in the proxy smoke shell script",
       "managerFilePatterns": [
         "/^scripts/proxy-smoke\\.sh$/"

@@ -1,0 +1,92 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Go is formatted by gofmt (tabs). Makefiles, backend/go.mod and the reverse-proxy Caddyfiles are tab-indented too.
+[*.go]
+indent_style = tab
+
+[Makefile]
+indent_style = tab
+
+[backend/go.mod]
+indent_style = tab
+
+[deploy/reverse-proxy/Caddyfile*]
+indent_style = tab
+
+# Generator-owned output is 4-space.
+[api/generated/**]
+indent_size = 4
+
+# Upgrade fixtures and the subject query source are 4-space. This sets the editor default only; no bytes are reindented.
+[backend/internal/platform/database/testdata/upgrade/*.sql]
+indent_size = 4
+
+[backend/internal/subject/postgres/queries/subject.sql]
+indent_size = 4
+
+# Byte-compared fixtures (TestExistingMessagesAreByteIdentical): do not add a final newline and do not trim whitespace.
+[backend/internal/platform/email/testdata/**]
+insert_final_newline = false
+trim_trailing_whitespace = false
+
+# Binary assets: no text rules apply.
+[*.{png,ttf,ico}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset
+
+# Markdown: two trailing spaces are a hard line break.
+[*.md]
+trim_trailing_whitespace = false
+
+[*.py]
+indent_size = 4
+
+# shfmt reads these keys (its formatting defaults are Google-style: 2 spaces, indented case, binary operators at line start).
+# Legacy scripts are listed below with ignore = true; see docs/development/testing.md "Formatting baseline".
+[*.sh]
+indent_size = 2
+case_indent = true
+binary_next_line = true
+space_redirects = true
+
+# Legacy scripts that shfmt would reformat (baseline). Remove a section in the change that formats its script.
+[scripts/check-api-generation.sh]
+ignore = true
+[scripts/check-sqlc.sh]
+ignore = true
+[scripts/compose-startup-smoke.sh]
+ignore = true
+[scripts/e2e-smoke.sh]
+ignore = true
+[scripts/go-coverage.sh]
+ignore = true
+[scripts/household-backup-smoke.sh]
+ignore = true
+[scripts/mcp-smoke.sh]
+ignore = true
+[scripts/oidc-smoke.sh]
+ignore = true
+[scripts/proxy-smoke.sh]
+ignore = true
+[scripts/quickstart-smoke.sh]
+ignore = true
+[scripts/setup-smoke.sh]
+ignore = true
+[scripts/smoke-log-search.sh]
+ignore = true
+[scripts/sr-orca-session.sh]
+ignore = true
+[scripts/upgrade-smoke.sh]
+ignore = true

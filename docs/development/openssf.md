@@ -40,7 +40,7 @@ Most criteria are met. The table lists every criterion that is not fully met, an
 | Release tags are not signed | `version_tags_signed` (SUGGESTED, not met) | Tag signing is the maintainer's choice |
 | Earlier release notes did not name fixed CVEs | `release_notes_vulns` (MUST, not met for v2.0.0) | Historical; the release process requires a Security section since v5.0.0 |
 | DCO is documented but not consistently applied or enforced: no workflow checks sign-offs, and 11 of the 43 non-merge commits on `main` after `ceb8cd6f` carry a `Signed-off-by` line (counted 2026-12-23) | `dco` (SHOULD, partly met) | Maintainer verifies sign-offs by hand ([CONTRIBUTING](../../CONTRIBUTING.md#developer-certificate-of-origin-dco)) |
-| Code-scanning results do not gate merges, and not every one is claimed to be triaged | `warnings_fixed` (MUST, partly met) | Maintainer's choice |
+| New CodeQL alerts that are error-level or high or critical block pull requests through the `security` job in `required`; lower-severity and existing alerts do not, and not every one is claimed to be triaged | `warnings_fixed` (MUST, partly met) | Lower-severity and existing alerts are the maintainer's triage choice |
 | The byte-identical rebuild was last checked on `v4.0.0` | `build_repeatable` (MUST, met for v4.0.0) | Rebuild check not repeated for later releases |
 | Plain HTTP by default on loopback; PostgreSQL on the private Compose network without TLS; the proxy-to-app hop is plain HTTP unless the operator enables `deploy/compose.tls.yaml` | `crypto_used_network` (SHOULD, partly met) | Design choice for local installations; the opt-in HTTPS hop is documented in [configuration](../admin/configuration.md#serve-https-between-the-proxy-and-tendo-optional) |
 | Knowledge of secure design and common errors, and whether any vulnerability report arrived by email | `know_secure_design`, `know_common_errors` (MUST, owner attestation), `vulnerability_report_response` (MUST, N/A pending owner attestation) | Maintainer statement |
@@ -110,7 +110,7 @@ Most criteria are met. The table lists every criterion that is not fully met, an
 | `tests_are_added` | MUST | Met | Major features add tests: Go `_test.go` and frontend `.test`/`.spec` files grew from 143 at v3.0.0 to 180 at v4.0.0 and 405 at v5.4.0. Of those 405, 80 have `mcp` in their path (69 Go, 11 frontend); the bug-fix ratio is under `regression_tests_added50` |
 | `tests_documented_added` | SUGGESTED | Met | CONTRIBUTING item 2 |
 | `warnings` | MUST | Met | `go vet` (all analyzers), staticcheck, gosec, ESLint, `tsc --strict` |
-| `warnings_fixed` | MUST | Partly met | Golangci-lint, ESLint and `tsc` fail the build. CodeQL default setup is configured but is not a required check. Code-scanning results do not gate merges, and this inventory does not claim that every one is triaged. |
+| `warnings_fixed` | MUST | Partly met | Golangci-lint, ESLint and `tsc` fail the build. CodeQL default setup analyses each pull request head, and the `security` job in `required` fails a pull request that adds an open alert which is error-level or has high or critical security severity. Lower-severity alerts and alerts already open on `main` do not block a merge, and this inventory does not claim that every one is triaged. |
 | `warnings_strict` | SUGGESTED | Met | ESLint `--max-warnings=0`; every `go vet` analyzer except two style-only ones |
 
 ### Security
@@ -182,7 +182,7 @@ Most criteria are met. The table lists every criterion that is not fully met, an
 | `installation_standard_variables` | MUST | N/A | Installed as a container; nothing is written to host paths |
 | `installation_development_quick` | MUST | Met | mise with checksum-verified pins and native tasks ([development and tests](testing.md)) |
 | `external_dependencies` | MUST | Met | `backend/go.mod`, `frontend/package.json`, `api/package.json` and their lock files; toolchains in `mise.toml` and `mise.lock` |
-| `dependency_monitoring` | MUST | Met | Dependabot alerts enabled (1 open, low, development scope: `minimatch`, alert #3, created 2026-12-07; 2026-12-23), Renovate, `npm audit` in the gate, gosec; scanner runs recorded below |
+| `dependency_monitoring` | MUST | Met | Dependabot alerts enabled (1 open, low, development scope: `minimatch`, alert #3, created 2026-12-07; 2026-12-23), Renovate, dependency review on pull requests, weekly `mise run audit` (npm audit and govulncheck), gosec; scanner runs recorded below |
 | `updateable_reused_components` | MUST | Met | Everything comes through Go modules, npm and pinned images, with no vendored copies |
 | `interfaces_current` | SHOULD | Met | staticcheck reports deprecated APIs; Renovate keeps dependencies current |
 | `automated_integration_testing` | MUST | Met | `required.yml` runs unit, PostgreSQL, E2E, visual and deployment tests on every pull request and push to `main` |
@@ -214,8 +214,8 @@ Scans on 2026-12-23 of `v5.4.0`, the latest release on that date:
 - **Go code, `govulncheck` 1.9.0:** source mode reports 0 vulnerabilities in code Tendo calls and 0 in packages it imports. It lists one advisory for a required module, GO-2026-5932, public since 2026-07-07: `golang.org/x/crypto` v0.58.0 still contains the unmaintained `openpgp` package. Tendo does not import or link that package, so the advisory does not affect it. Binary mode and Trivy report the same advisory because they match the module version only. `golang.org/x/crypto` v0.59.0 and v0.62.0 do not contain the package (checked 2026-12-23). The [dependency guide](dependencies.md#go-2026-5932-in-golangorgxcryptoopenpgp) has the rule that applies until the module is updated.
 - **Operating-system packages, Trivy 0.69.3:** 0 findings in `ghcr.io/bigtcze/tendo:v5.4.0` (digest `sha256:94a4461f9a02c3c8c70235568c5a37cd4a023f77860d7f235fa97d77f7a38ef1`, Debian 13.8). The image's package list has six packages (`base-files`, `ca-certificates`, `media-types`, `netbase`, `tzdata`, `tzdata-legacy`) and no C library or OpenSSL package. Its one Go binary finding is GO-2026-5932, as above.
 - **Go standard library:** the image is built with `golang:1.27.5`, which is past the fixed versions of GO-2026-6859 (`net/http`, fixed in Go 1.27.4) and GO-2026-6809 (`crypto/x509`, fixed in Go 1.27.3 and 1.26.10), as the advisories state.
-- **npm, Dependabot 2026-12-23:** 1 open alert, `minimatch` (GHSA-3924-r96c-gp9w, low, development scope, `frontend/package-lock.json`, created 2026-12-07). It is a development-only dependency and is not in the shipped application. `npm audit --audit-level=moderate` is a required gate.
-- **Code scanning:** CodeQL default setup is configured but is not a required check, and code-scanning results do not gate merges.
+- **npm, Dependabot 2026-12-23:** 1 open alert, `minimatch` (GHSA-3924-r96c-gp9w, low, development scope, `frontend/package-lock.json`, created 2026-12-07). It is a development-only dependency and is not in the shipped application. `npm audit --audit-level=moderate` runs in the weekly `mise run audit`, not in the pull request gate.
+- **Code scanning:** CodeQL default setup analyses each pull request head. The `security` job in `required` fails a pull request that adds an open error-level or high or critical alert. Other alerts do not block merges.
 
 ## Security Baseline level 1
 
@@ -246,7 +246,7 @@ Scans on 2026-12-23 of `v5.4.0`, the latest release on that date:
 | OSPS-QA-05.02 No unreviewable binaries | Met | The tracked binary files are not code: PNG screenshots and visual baselines, `favicon.ico`, and 12 Liberation TTF fonts for visual tests, which are byte-identical to Debian `fonts-liberation` 1:2.1.5-3 (checked with `cmp`) and come with their [license](../../frontend/e2e/visual/fonts/OFL-LICENSE.txt). `ci/e2e-artifact-recipient.asc` is an ASCII-armored public key |
 | OSPS-VM-02.01 Security contacts | Met | [Security policy](../../.github/SECURITY.md): info@veselarodina.cz and GitHub private reporting |
 
-Not part of level 1: GitHub code scanning (CodeQL default setup) is configured but is not a required check. Static analysis in required CI is separate.
+Not part of level 1: the CodeQL gate, which blocks only new serious alerts, is one part of the `security` job in `required`. Static analysis in required CI (golangci-lint, ESLint and `tsc`) is separate.
 
 ## Maintainer-only steps
 

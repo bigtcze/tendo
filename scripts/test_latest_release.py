@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts' / 'latest-release.py'
 spec = importlib.util.spec_from_file_location('latest_release', SCRIPT)
+assert spec is not None and spec.loader is not None
 latest = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(latest)
 
@@ -119,17 +120,22 @@ class Cli(unittest.TestCase):
 class UpgradeSmokeSourceSelection(unittest.TestCase):
     """Runs the real upgrade-smoke.sh up to its first Docker or download step, with fake gh, curl and docker."""
 
-    def run_smoke(self, gh_behaviour, extra_env=None):
+    def run_smoke(self, gh_behaviour, extra_env=None, attest_behaviour='exit 0'):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             fake_bin, scratch, calls = base / 'bin', base / 'tmp', base / 'calls.log'
             fake_bin.mkdir()
             scratch.mkdir()
             fakes = {
-                # gh serves the release listing; its behaviour is supplied per test.
-                'gh': f'#!/bin/sh\n{gh_behaviour}\n',
-                # curl records the URL; the compose download writes no file, so the smoke stops at its own check.
-                'curl': f'#!/bin/sh\necho "curl $*" >> "{calls}"\nexit 0\n',
+                # gh serves the release listing; `gh attestation verify` succeeds unless the test says otherwise.
+                'gh': (f'#!/bin/sh\ncase "$1" in attestation) echo "gh $*" >> "{calls}"; {attest_behaviour} ;;\n'
+                       f'*) {gh_behaviour}\n;; esac\n'),
+                # curl records the URL and writes a minimal Compose file for the -o target, so the smoke reaches its
+                # attestation checks; the Docker calls that follow are the fake docker's and end the smoke.
+                'curl': (f'#!/bin/sh\necho "curl $*" >> "{calls}"\n'
+                         'out=\nwhile [ $# -gt 0 ]; do if [ "$1" = -o ]; then out=$2; shift; fi; shift; done\n'
+                         'if [ -n "$out" ]; then printf "services:\\n  postgres:\\n    image: postgres:19.0-bookworm\\n" > "$out"; fi\n'
+                         'exit 0\n'),
                 'docker': f'#!/bin/sh\necho "docker $*" >> "{calls}"\nexit 0\n',
             }
             for tool, body in fakes.items():
@@ -151,7 +157,7 @@ class UpgradeSmokeSourceSelection(unittest.TestCase):
         self.assertIn('Upgrade source v5.4.0 (newest published stable release)', result.stdout)
         self.assertIn('https://github.com/bigtcze/tendo/releases/download/v5.4.0/compose.yaml', log)
         self.assertNotIn('releases/download/v5.3.0', log)
-        # The compose download is the first network step; the smoke stops there because no file was written.
+        # The fake docker ends the smoke after the attestation checks; this test only covers which file was requested.
         self.assertNotEqual(result.returncode, 0)
 
     def test_a_later_release_is_the_next_source(self):
@@ -179,6 +185,32 @@ class UpgradeSmokeSourceSelection(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('no published stable vX.Y.Z release', result.stderr)
         self.assertEqual(log, '')
+
+    def test_unverified_source_compose_stops_before_docker(self):
+        listing = json.dumps(CURRENT)
+        result, log = self.run_smoke(f"cat <<'JSON'\n{listing}\nJSON", attest_behaviour='echo "no match" >&2; exit 1')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('has no valid build provenance', result.stderr)
+        self.assertIn('gh attestation verify', log)
+        self.assertNotIn('docker', log)
+
+    def test_unverified_source_image_stops_before_docker(self):
+        listing = json.dumps(CURRENT)
+        # Only the image check fails: the compose file verifies, so the smoke reaches the image check before Docker.
+        attest = 'case "$*" in *oci://*) echo "no match" >&2; exit 1 ;; *) exit 0 ;; esac'
+        result, log = self.run_smoke(f"cat <<'JSON'\n{listing}\nJSON", attest_behaviour=attest)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('image has no valid build provenance', result.stderr)
+        self.assertNotIn('docker', log)
+
+    def test_source_artifacts_are_verified_with_the_release_identity(self):
+        listing = json.dumps(CURRENT)
+        result, log = self.run_smoke(f"cat <<'JSON'\n{listing}\nJSON")
+        self.assertIn('gh attestation verify', log)
+        self.assertIn('--signer-workflow bigtcze/tendo/.github/workflows/release.yml', log)
+        self.assertIn('--source-ref refs/tags/v5.4.0', log)
+        self.assertIn('oci://ghcr.io/bigtcze/tendo:v5.4.0', log)
+        self.assertLess(log.index('gh attestation verify'), log.index('docker'))
 
     def test_older_than_v5_explicit_source_is_refused_before_docker(self):
         result, log = self.run_smoke('exit 9', {'TENDO_UPGRADE_FROM': 'v4.0.0'})

@@ -20,5 +20,5 @@ runs:
           ~/go/pkg/mod
           ~/.cache/go-build
           ~/.npm
-        key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('mise.lock', 'backend/go.sum', 'api/package-lock.json', 'frontend/package-lock.json') }}
+        key: deps-${{ github.job }}-${{ runner.os }}-${{ hashFiles('mise.lock', 'backend/go.sum', 'api/package-lock.json', 'frontend/package-lock.json', 'package-lock.json') }}
         restore-keys: deps-${{ github.job }}-${{ runner.os }}-

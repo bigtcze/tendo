@@ -16,6 +16,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from typing import Any
 
 SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if SCRIPTS_DIR not in sys.path:
@@ -176,7 +177,7 @@ LAST_CLOCK = {"before": "2026-01-15T22:59:59Z", "after": "2026-01-15T23:00:00Z"}
 # `checks` names the post-suite assertions that only this group's specs need. The foreign-household and large-paging
 # fixture checks run in every group (see run_seeded_suite and verify_suite_fixtures), because the fixtures are seeded in
 # every group and their state is cheap to verify.
-GROUPS = {
+GROUPS: dict[str, dict[str, Any]] = {
     "items": {"invocations": [("e2e-items", None)], "checks": []},
     "layout": {"invocations": [("e2e-layout", None)], "checks": []},
     "identity-accounts": {"invocations": [("e2e-identity-accounts", None)], "checks": ["existing"]},

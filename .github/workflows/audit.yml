@@ -1,0 +1,74 @@
+name: Audit
+
+# Weekly dependency and Go vulnerability audit. It is not a pull request gate: new advisories appear without any change
+# to the repository, so a scheduled run is the place to see them. Pull requests get dependency review in required.yml.
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: audit
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - name: Install API and frontend dependencies
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          (cd api && npm ci --ignore-scripts)
+          (cd frontend && npm ci --ignore-scripts)
+      - name: Dependency and Go vulnerability audit
+        run: mise run audit
+      # The published image is what users run, so its Go binary is scanned too (the source scan above covers the code
+      # this checkout builds). The image is the newest stable release, resolved by scripts/latest-release.py, and must
+      # pass the same build-provenance check as the upgrade smoke before anything is pulled or extracted.
+      - name: Scan the published image binary
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(python3 scripts/latest-release.py) || { echo 'Could not resolve the newest published release' >&2; exit 1; }
+          image="ghcr.io/bigtcze/tendo:$tag"
+          gh attestation verify "oci://$image" --repo bigtcze/tendo --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
+            --source-ref "refs/tags/$tag" --deny-self-hosted-runners --limit 100 >/dev/null \
+            || { echo "Published $tag image has no valid build provenance; not scanning it" >&2; exit 1; }
+          work=$(mktemp -d)
+          container=""
+          cleanup() {
+            if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null; fi
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          docker pull "$image"
+          container=$(docker create "$image")
+          docker cp "$container:/tendo" "$work/tendo"
+          # govulncheck -format json exits 0 even when it finds vulnerabilities, so the findings are read from the JSON.
+          # GO-2026-5932 is the one accepted hold (docs/development/dependencies.md): a module-level match on
+          # golang.org/x/crypto, whose openpgp package Tendo does not import. Any other finding fails the step.
+          # A scanner error, empty output or output without a config message fails it too, so an empty finding list
+          # is trusted only when the scanner actually ran.
+          accepted='["GO-2026-5932"]'
+          # Only a zero exit from the scanner counts as a scan. The JSON can hold a config record even when the scanner
+          # then fails, so the exit status is checked as well as the config message.
+          if ! mise exec -- bash -c 'cd backend && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -mode=binary -format json "$1"' _ "$work/tendo" > "$work/govulncheck.json"; then
+            echo 'govulncheck failed on the published image binary; the image scan did not complete' >&2
+            exit 1
+          fi
+          if ! jq -e -s 'any(.[]; has("config"))' "$work/govulncheck.json" >/dev/null; then
+            echo 'govulncheck produced no scan output; the image scan did not run' >&2
+            exit 1
+          fi
+          unexpected=$(jq -c -s --argjson accepted "$accepted" '[.[] | .finding | select(.) | .osv] | unique - $accepted' "$work/govulncheck.json")
+          if [[ $unexpected != '[]' ]]; then
+            echo "Published $tag image has unexpected Go vulnerabilities: $unexpected" >&2
+            exit 1
+          fi
+          echo "Published $tag image: only the accepted hold $(jq -c -s '[.[] | .finding | select(.) | .osv] | unique' "$work/govulncheck.json") is reported"

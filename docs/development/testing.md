@@ -66,6 +66,16 @@ mise exec -- bash scripts/e2e-smoke.sh          # full production-build browser 
 
 Expected result: each command exits 0. A failing test or check prints its failure and exits non-zero. Fix it and rerun the same command.
 
+### Format, lint and check
+
+```sh
+mise run format   # writes: gofmt, Prettier, Ruff format, shfmt (only non-baseline files)
+mise run lint     # actionlint, golangci-lint, ty, frontend and API lint and typecheck
+mise run check    # fast local gate: contracts, formatting and lint; no database, Docker or browsers
+```
+
+`check` and `lint` need no PostgreSQL, Docker or browsers. They do need the npm packages installed first: run `npm ci` in the repository root, `frontend/` and `api/` (`mise run verify` does this). `check` is a fast subset of `verify`. `verify` is not a superset of CI: see the [CI job map](#ci-job-map).
+
 ### Complete pre-PR gate
 
 ```sh
@@ -75,23 +85,53 @@ mise run verify
 Expected result: the task prints `==> <stage>` for each stage and exits 0. Stages run in order and stop at the first failure. In order, they cover:
 
 1. Locked engineering contracts: `sha256sum -c .agents/LOCKED_SHA256SUMS`.
-2. Policy tests for the latest-release resolver, release notes and release source.
-3. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
-4. Go formatting (`gofmt -l` over every `.go` file under `backend/`).
-5. Go lint: `golangci-lint run ./...` (`go vet`, `staticcheck`, `gosec` and structure checks).
-6. Go unit tests with the race detector, excluding five PostgreSQL-dependent packages (identity, household, subject, item and reminder `postgres`).
-7. PostgreSQL integration tests (`scripts/setup-integration.sh`).
-8. sqlc generated-output drift (`scripts/check-sqlc.sh`).
-9. `go build ./...`.
-10. API checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `api/`.
-11. Frontend checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `frontend/`.
-12. Playwright browsers for the locked `@playwright/test` version.
-13. Production E2E (`scripts/e2e-smoke.sh`).
-14. Visual regression and README image checks (`TENDO_VISUAL_MODE=1 scripts/e2e-smoke.sh`).
+2. Policy tests for the latest-release resolver, release notes, release source and the CodeQL gate (`scripts/test_codeql_pr_gate.py`, with a fake `gh`).
+3. Formatting check: Prettier (`frontend/` and `api/` TS, JS and CSS), Ruff format (`scripts/`) and shfmt (`scripts/`). Go formatting is stage 6.
+4. Python type check: `ty check scripts`.
+5. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
+6. Go formatting (`gofmt -l` over every `.go` file under `backend/`).
+7. Go lint: `golangci-lint run ./...` (`go vet`, `staticcheck`, `gosec` and structure checks).
+8. Go unit tests with the race detector, excluding five PostgreSQL-dependent packages (identity, household, subject, item and reminder `postgres`).
+9. PostgreSQL integration tests (`scripts/setup-integration.sh`).
+10. sqlc generated-output drift (`scripts/check-sqlc.sh`).
+11. `go build ./...`.
+12. API checks: `npm ci`, `npm run check` in `api/`.
+13. Frontend checks: `npm ci`, `npm run check` in `frontend/`.
+14. Playwright browsers for the locked `@playwright/test` version.
+15. Production E2E (`scripts/e2e-smoke.sh`).
+16. Visual regression and README image checks (`TENDO_VISUAL_MODE=1 scripts/e2e-smoke.sh`).
 
 `npm run check` in `frontend/` runs lint, typecheck, `i18n:check`, unit tests and the production build. `npm run check` in `api/` runs `make check`: Redocly OpenAPI lint, six Node test suites (health, contract, OIDC middleware, dependency overrides, structure and compatibility), the health and generation checks, then `scripts/check-api-generation.sh` for generated-code drift.
 
-The gate does not run the deployment smokes, which CI runs. Run one locally with `bash scripts/<name>.sh`; the names are in the [CI job map](#ci-job-map). A local pass does not replace the required GitHub checks.
+`mise run audit` is not part of `verify`. It runs `npm audit --audit-level=moderate` for the root, `api/` and `frontend/`, and `govulncheck` (version `GOVULNCHECK_VERSION` in `mise.toml`) over the backend source. The [audit workflow](../../.github/workflows/audit.yml) runs it weekly and also scans the published image's binary, which fails on any Go advisory except the one accepted hold GO-2026-5932 ([dependencies](dependencies.md#go-2026-5932-in-golangorgxcryptoopenpgp)); release qualification runs it before each release. New advisories appear without a repository change, so it is not a pull request gate.
+
+`verify` is not a superset of CI. It does not run the deployment smokes, which run only in the CI `deployment` job. Run one locally when you change its area, with `bash scripts/<name>.sh`; the names are in the [CI job map](#ci-job-map). A local pass does not replace the required GitHub checks.
+
+## Formatting baseline
+
+Formatting is checked, not reformatted wholesale. Each tool's own ignore mechanism lists the existing files that do not match its style yet. New files and already-conforming files are checked automatically. Editors that honor the same settings leave listed files alone.
+
+| Tool | Scope | Config | Baseline |
+|---|---|---|---|
+| Prettier 3 (root devDependency, pinned in `package.json`) | `frontend/**/*.{ts,tsx,js,mjs,css}`, `api/**/*.{mjs,js,ts}` | `.prettierrc.json` (`api/**/*.{mjs,js,ts}` uses no semicolons) | `.prettierignore`: a permanent section (`node_modules/`, `api/openapi.yaml`, `api/compat/`, `api/generated/`) and a shrinkable legacy section |
+| Ruff format (`mise.toml`) | `scripts/*.py` | `ruff.toml` (`force-exclude`, `extend-exclude`) | `extend-exclude` in `ruff.toml` |
+| shfmt (`mise.toml`) | `scripts/*.sh` | `.editorconfig` (`[*.sh]`) | `[scripts/…] ignore = true` sections in `.editorconfig` |
+| gofmt (Go toolchain) | `backend/**/*.go` | none (gofmt has no config) | none; the whole backend already conforms |
+
+Go and Makefile indentation are set in `.editorconfig`. Formatter flags are not passed on the command line, so `.editorconfig` and the config files stay the only sources of style. `mise run format` writes changes; `mise run check` and `mise run verify` only check them.
+
+Rules for the baseline:
+
+- Never add a file to a baseline for a new change. A new file must conform.
+- To move a file out of a baseline, run the formatter on that one file in the same change (`npx --no-install prettier --write <file>`, `ruff format <file>`, `shfmt -w <file>`), remove its entry, and review the diff: formatting-only, no behavior change.
+- Each baseline entry is reviewed in the change that removes it; no bulk reformat is accepted in a feature or fix pull request.
+- Remove any entry whose file has been deleted or renamed.
+
+## Type checks
+
+- Python scripts: `ty check scripts` (pinned in `mise.toml`, `mise lock` checksums). It runs in `lint`, `check`, `verify` and the `required` backend job.
+- Frontend: `tsc` in strict mode (`npm run typecheck` in `frontend/`).
+- Go: the compiler and `golangci-lint`.
 
 ## Test coverage
 
@@ -132,18 +172,19 @@ Exceptions are explicit and reviewed. Go has no per-function exceptions; refacto
 
 ## CI job map
 
-The [required workflow](../../.github/workflows/required.yml) has one branch-protection aggregate check, `required`. It needs seven jobs to succeed: `backend`, `api`, `frontend`, `postgres`, `e2e`, `visual` and `deployment`. Most jobs install their tools through [`.github/actions/toolchain`](../../.github/actions/toolchain) (`mise install --locked`), so CI and local tasks use the same verified archives. The `required` job itself installs nothing; it only checks the results of the others.
+The [required workflow](../../.github/workflows/required.yml) has one branch-protection aggregate check, `required`. It needs eight jobs to succeed: `backend`, `api`, `frontend`, `postgres`, `e2e`, `visual`, `deployment` and `security`. `security` runs only on pull requests; on a push to `main` it is skipped, and `required` accepts that skip for it alone. Most jobs install their tools through [`.github/actions/toolchain`](../../.github/actions/toolchain) (`mise install --locked`), so CI and local tasks use the same verified archives. The `required` job itself installs nothing; it only checks the results of the others.
 
 | Job | Runs |
 |---|---|
-| `backend` | Locked-contract checksums; latest-release resolver, release-notes and release-source policy tests; actionlint; gofmt; `golangci-lint run ./...`; unit race tests; `go build ./...` |
-| `api` | `npm ci`, moderate audit, `npm run check` |
-| `frontend` | `npm ci`, moderate audit, `npm run check` |
+| `backend` | Locked-contract checksums; latest-release resolver, release-notes, release-source and CodeQL gate policy tests; actionlint; gofmt; Ruff format check and shfmt check on `scripts/`; `ty check scripts`; `golangci-lint run ./...`; unit race tests; `go build ./...` |
+| `api` | `npm ci`, `npm run check` |
+| `frontend` | `npm ci`, `npm run check`; then root `npm ci --ignore-scripts` and a Prettier check over `frontend/` and `api/` (`api/**/*.{mjs,js,ts}`) |
 | `postgres` | PostgreSQL service, `tendo` role bootstrap, race-enabled integration suite, sqlc drift check |
 | `e2e` | Five matrix legs, one per [native suite group](#native-suite-invocations); fail-fast off. Each leg has its own PostgreSQL service and runs the production-build browser suite for its group |
 | `visual` | Visual regression suite and README image check; never writes snapshots or images |
 | `deployment` | Eight matrix entries, fail-fast off: `setup-smoke.sh`, `compose-startup-smoke.sh`, `oidc-smoke.sh`, `mcp-smoke.sh`, `proxy-smoke.sh`, `household-backup-smoke.sh`, `upgrade-smoke.sh` and `quickstart-smoke.sh`. The upgrade smoke upgrades from the newest published release |
-| `required` | Runs `if: always()`, needs every other job, and fails unless all seven succeed |
+| `security` | Pull requests only. Dependency review (`actions/dependency-review-action`, fails at moderate or higher in runtime, development or unknown scope). CodeQL gate (`scripts/codeql_pr_gate.py`): waits for the default-setup CodeQL run on the head commit, then fails on a new open alert that is error-level or has high or critical security severity. It runs no second analysis. A missing, failed or timed-out run fails it |
+| `required` | Runs `if: always()`, needs every other job, and fails unless all of them succeed (`security` may be skipped on push) |
 
 The native suite does not replace the deployment smokes. Its browser checks use a runner-built app, not the Compose stack or proxies.
 
@@ -311,6 +352,7 @@ Other failure points:
 
 - A failed `mise run verify` stage prints its name after `==>`. Re-run that stage's command alone.
 - A `--check-groups` failure means a spec file is not in exactly one group project, or a group name does not match `required.yml`.
+- `no completed CodeQL default-setup run` in the `security` job means GitHub produced no analysis for the pull request head. Some heads have had none, for an unknown reason. Pushing a new commit should start a new analysis (not yet tried for this case).
 - A `TENDO_TEST_POSTGRES_ADMIN_URL` error means the variable is unset or does not point to the dedicated test service. Check the URL shape in the setup section; do not print the value.
 
 ## Related guides

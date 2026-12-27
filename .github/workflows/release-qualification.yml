@@ -29,6 +29,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: timeout 900 bash scripts/upgrade-smoke.sh
 
+  audit:
+    name: audit
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/toolchain
+      - name: Install API and frontend dependencies
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          (cd api && npm ci --ignore-scripts)
+          (cd frontend && npm ci --ignore-scripts)
+      - name: Dependency and Go vulnerability audit
+        run: mise run audit
+
   screen-reader:
     name: screen-reader (Orca)
     timeout-minutes: 45
@@ -59,18 +77,16 @@ jobs:
           # git must exist before checkout so the job has a real repository for commit/dirty metadata.
           apt-get update
           apt-get install -y --no-install-recommends at-spi2-core ca-certificates curl dbus-x11 espeak-ng git gnupg jq libatomic1 libstdc++6 orca openbox speech-dispatcher xz-utils xvfb xdotool
-          install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg
-          . /etc/os-release
-          echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" > /etc/apt/sources.list.d/pgdg.list
-          apt-get update
-          apt-get install -y postgresql-client-19
-          psql --version | grep -E 'PostgreSQL\) 19([.]|$)'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
       - name: Trust containerized checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # The script comes from the checkout, so it runs after it. Verifies the PGDG signing key fingerprint before
+      # trusting it, and checks the client major version.
+      - name: Install native PostgreSQL 19 client
+        shell: bash
+        run: bash scripts/install-postgresql-client.sh
       - uses: ./.github/actions/toolchain
       - name: Install pinned Playwright browser and project dependencies
         working-directory: frontend

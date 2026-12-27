@@ -100,6 +100,12 @@ TENDO_VERSION=$source_version
 source_compose="$temp_dir/source-compose.yaml"
 curl -fsSL -o "$source_compose" "https://github.com/bigtcze/tendo/releases/download/${TENDO_VERSION}/compose.yaml"
 grep -qx 'services:' "$source_compose" || { printf 'Published %s compose.yaml is not a Compose file\n' "$TENDO_VERSION" >&2; exit 1; }
+# Both source artifacts must carry this release's signed build provenance before anything runs (docs/admin/update.md
+# "Check that a release is genuine"). A failed check stops the smoke here, before any Docker work.
+attest=(--repo bigtcze/tendo --signer-workflow bigtcze/tendo/.github/workflows/release.yml
+  --source-ref "refs/tags/$TENDO_VERSION" --deny-self-hosted-runners --limit 100)
+gh attestation verify "$source_compose" "${attest[@]}" >/dev/null || { printf 'Published %s compose.yaml has no valid build provenance\n' "$TENDO_VERSION" >&2; exit 1; }
+gh attestation verify "oci://ghcr.io/bigtcze/tendo:$TENDO_VERSION" "${attest[@]}" >/dev/null || { printf 'Published %s image has no valid build provenance\n' "$TENDO_VERSION" >&2; exit 1; }
 # PostgreSQL majors come from the compose files: the source's (its volume) and this checkout's.
 postgres_major() { sed -n 's/^ *image: postgres:\([0-9][0-9]*\)[.].*/\1/p' "$1" | head -1; }
 source_postgres_major=$(postgres_major "$source_compose")

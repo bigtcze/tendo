@@ -105,7 +105,7 @@ def send(method, url, template=None, json_body=None, form=None, raw=None, header
     if template:
         fixture = {
             'path': template, 'url': url.split('?', 1)[0], 'method': method.lower(), 'status': status,
-            'headers': {k.lower(): (h.get_all(k) if k.lower() == 'set-cookie' else h.get_all(k)[0]) for k in h.keys()},
+            'headers': {k.lower(): (h.get_all(k) if k.lower() == 'set-cookie' else (h.get_all(k) or [])[0]) for k in h.keys()},
         }
         if payload:
             fixture['body'] = body

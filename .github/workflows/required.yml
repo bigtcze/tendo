@@ -28,6 +28,8 @@ jobs:
         run: python3 scripts/test_release_notes.py
       - name: Release source policy
         run: python3 scripts/test_release_source.py
+      - name: CodeQL gate policy
+        run: python3 scripts/test_codeql_pr_gate.py
       - uses: ./.github/actions/toolchain
       # release.yml runs only for a pushed tag; this is the only check of its syntax, expressions and scripts before a
       # tag runs it. actionlint silently skips ShellCheck when it is not on PATH, so fail first if it is missing.
@@ -35,7 +37,7 @@ jobs:
         run: |
           shellcheck --version
           actionlint
-      - name: Check Go formatting
+      - name: Check formatting (gofmt, Ruff, shfmt)
         shell: bash
         run: |
           set -euo pipefail
@@ -44,6 +46,10 @@ jobs:
             printf 'Go files need formatting:\n%s\n' "$files"
             exit 1
           fi
+          ruff format --check scripts
+          shfmt -d scripts
+      - name: Python type check (ty)
+        run: ty check scripts
       - name: Go lint (go vet, staticcheck, gosec, structure)
         working-directory: backend
         run: golangci-lint run ./...
@@ -67,13 +73,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
-      - name: Validate, audit, and check generated API artifacts
+      - name: Validate and check generated API artifacts
         shell: bash
         working-directory: api
         run: |
           set -euo pipefail
           npm ci
-          npm audit --audit-level=moderate
           npm run check
 
   frontend:
@@ -83,14 +88,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/toolchain
-      - name: Frontend install, audit, and check
+      - name: Frontend install and check
         shell: bash
         working-directory: frontend
         run: |
           set -euo pipefail
           npm ci
-          npm audit --audit-level=moderate
           npm run check
+      - name: Check TypeScript and JavaScript formatting (Prettier)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/**/*.{mjs,js,ts}'
 
   postgres:
     name: postgres
@@ -119,17 +129,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y ca-certificates curl gnupg
-          sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg
-          . /etc/os-release
-          echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-19
-          psql_version=$(psql --version)
-          if [[ ! "$psql_version" =~ PostgreSQL\)\ 19([.]|$) ]]; then
-            printf 'PostgreSQL client major 19 is required; found %s\n' "$psql_version" >&2
-            exit 1
-          fi
+          # Verifies the PGDG signing key fingerprint before trusting it, and checks the client major version.
+          bash scripts/install-postgresql-client.sh
       - name: Bootstrap PostgreSQL 19 integration service
         shell: bash
         run: |
@@ -200,17 +201,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y ca-certificates curl gnupg
-          sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg
-          . /etc/os-release
-          echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-19
-          psql_version=$(psql --version)
-          if [[ ! "$psql_version" =~ PostgreSQL\)\ 19([.]|$) ]]; then
-            printf 'PostgreSQL client major 19 is required; found %s\n' "$psql_version" >&2
-            exit 1
-          fi
+          # Verifies the PGDG signing key fingerprint before trusting it, and checks the client major version.
+          bash scripts/install-postgresql-client.sh
       - name: Bootstrap PostgreSQL 19 E2E service
         shell: bash
         run: |
@@ -286,13 +278,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y ca-certificates curl gnupg
-          sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg
-          . /etc/os-release
-          echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-19
-          [[ "$(psql --version)" =~ PostgreSQL\)\ 19([.]|$) ]]
+          # Verifies the PGDG signing key fingerprint before trusting it, and checks the client major version.
+          bash scripts/install-postgresql-client.sh
       - name: Bootstrap PostgreSQL 19 visual service
         shell: bash
         run: |
@@ -362,6 +349,33 @@ jobs:
           GH_TOKEN: ${{ matrix.smoke == 'upgrade-smoke' && github.token || '' }}
         run: timeout ${{ matrix.timeout || 1200 }} bash scripts/${{ matrix.smoke }}.sh
 
+  # Pull requests only: dependency review and the CodeQL gate need a pull request base and head. Push runs of main
+  # report this job as skipped, which `required` accepts.
+  security:
+    name: security
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          fail-on-scopes: runtime, development, unknown
+          license-check: false
+      - name: CodeQL default-setup gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 scripts/codeql_pr_gate.py "$GITHUB_REPOSITORY" "$PR_HEAD_SHA" "$PR_NUMBER" "$DEFAULT_BRANCH" --timeout-seconds 1200 --poll-seconds 30
+
   required:
     name: required
     if: always()
@@ -369,7 +383,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    needs: [backend, api, frontend, postgres, e2e, visual, deployment]
+    needs: [backend, api, frontend, postgres, e2e, visual, deployment, security]
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
     steps:
@@ -378,4 +392,5 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"'
-          jq -e 'length == 7 and all(.[]; .result == "success")' <<<"$NEEDS_JSON" >/dev/null
+          # `security` is pull-request-only: it may be skipped on push and nowhere else.
+          jq -e --arg event "$GITHUB_EVENT_NAME" 'length == 8 and all(to_entries[]; .value.result == "success" or (.key == "security" and .value.result == "skipped" and $event == "push"))' <<<"$NEEDS_JSON" >/dev/null

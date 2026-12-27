@@ -147,6 +147,20 @@
 - Release artifacts require verified build provenance as specified in RELEASE_QUALITY.md. Never expose signing credentials or grant remote permissions without explicit owner authorization.
 - Report vulnerabilities privately using `.github/SECURITY.md`; never disclose exploitable details in public issues or PRs before coordinated disclosure. Follow the documented maintainer response and release process.
 
+### Supply chain automation
+Controls in place: pull request dependency review (moderate and higher fails); a CodeQL gate on each pull request that reads the default-setup analysis of the head commit and fails on new serious alerts; a weekly `mise run audit` (npm audit for three trees, govulncheck for source) and the same audit in release qualification; a weekly scan of the newest attested published image binary that fails on any Go advisory except the one accepted hold, GO-2026-5932; PostgreSQL client packages installed only after the signing-key fingerprint is checked (`scripts/install-postgresql-client.sh`); the BuildKit builder image pinned by digest; the source `compose.yaml` and image of an upgrade smoke checked with `gh attestation verify` before any Docker work; and `SHA256SUMS` attached to each release and included in its attestation. Details: [assurance-case](../docs/development/assurance-case.md).
+
+Controls that do not apply, and why they are not enforced:
+- Compose and the project's own image stay tag-only, by design (see above): operators pin `TENDO_VERSION`, and digest pinning would not match release tags.
+- Playwright browser downloads are not checksum-verified by this repository; `playwright install` fetches them and the locked `@playwright/test` version controls their revision.
+- Apt packages rely on the repository signatures of the PGDG and Debian archives; the job does not pin package versions or hashes.
+- Base-image OS packages are not scanned: the audit scans the published image's Go binary with govulncheck, not its operating-system packages. The base is a distroless image with no C library or OpenSSL (see assurance-case).
+- Immutable GitHub releases are disabled; enabling them needs repository owner action.
+
+Scope of the Docker Hub mirror (`.github/actions/docker-hub-mirror`): it only makes the daemon try `mirror.gcr.io` first for Docker Hub pulls, and falls back to Docker Hub. It does not change what is pulled. Digest-pinned references stay pinned by digest: the Dockerfile base images, the CI job and service images (referenced as `mirror.gcr.io` with a digest) and the BuildKit builder. Tag-only references are pulled by tag and are not digest-checked: `compose.yaml`'s `postgres:19.0-bookworm` and the published `ghcr.io/bigtcze/tendo` tags. Digest pins for `compose.yaml` are excluded by design (see above).
+
+The CodeQL gate on fork pull requests is unverified. A fork pull request gets a read-only token and no repository secrets, and its token may not be able to read the Actions run or code-scanning results. The gate fails closed in that case: a fork pull request whose token cannot read those results, or whose default-setup run never starts, fails the `security` job. Nothing here grants fork tokens more access. No workaround for fork contributors is documented, because none has been verified.
+
 ## Required review
 - A security design review is required before any schema or OAuth change. It documents trust boundaries, refusal cases and the no-surprise migration from released v4.0.0.
 

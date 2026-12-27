@@ -5,7 +5,7 @@
 ## How a change reaches `main`
 
 1. Work on a focused branch. `main` is protected and accepts changes only through pull requests.
-2. Run the complete local gate, `mise run verify`. See [testing](testing.md).
+2. Run the local gate, `mise run verify`. It is not a superset of CI. See [testing](testing.md).
 3. Open a pull request. The `required` check in [`required.yml`](../../.github/workflows/required.yml) must pass before merge. The jobs behind it are listed in [testing](testing.md#ci-job-map).
 4. After merge, the same workflow runs on `main`. Fix a red `main` before other work.
 
@@ -83,11 +83,12 @@ Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It 
    - **Expected result:** the four tags point at the same index digest, and the image has a signature in the registry.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step).
 4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature and creates the GitHub release.
-   - **Expected result:** the release has these four attached files:
+   - **Expected result:** the release has these five attached files:
      - `compose.yaml`
      - `example.env`, the copy of `.env.example` (GitHub rewrites asset names that start with a dot)
      - `tendo-vX.Y.Z-source.tar.gz`, the signed source archive of the tag
-     - `release-provenance.intoto.jsonl`, the SLSA provenance bundle that verifies the other three
+     - `SHA256SUMS`, the `sha256sum` checksums of `compose.yaml`, `example.env` and the source archive, attested with the others
+     - `release-provenance.intoto.jsonl`, the SLSA provenance bundle that verifies the other four
    - The release notes are the tag's message, published verbatim.
    - GitHub's automatic "Source code" archives are not in the attestation subject list and are not the release source.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step). Before you re-run a failed `release` job, check whether a release exists, as described there. The image job has already run.
@@ -100,7 +101,7 @@ Run these checks after the `release` job succeeds. They use the published artifa
    - **Expected result:** the pull works without signing in, and the four tags in step 3 point at the same index digest.
    - **If it fails:** the package is not public yet. See [One-time package setup](#one-time-package-setup).
 2. **Release page.** Run `gh release view vX.Y.Z --repo bigtcze/tendo --json assets --jq '.assets[].name'`.
-   - **Expected result:** the four files in step 4 are listed.
+   - **Expected result:** the five files in step 4 are listed.
    - **If it fails:** the `release` job is incomplete or failed. See [Recover from a failed signing step](#recover-from-a-failed-signing-step).
 3. **Genuine check.** Run the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) for the image, `compose.yaml` and the source archive.
    - **Expected result:** each command prints `Verification succeeded!`.
@@ -140,6 +141,7 @@ The `image` job moves `vX`, `vX.Y` and `latest` before the `release` job signs a
 - **Infrastructure failure** (Sigstore, the GitHub attestation API or the registry unavailable): first run `gh release view vX.Y.Z --repo bigtcze/tendo`. If it prints the release, do not re-run the `release` job. If it reports that the release is not found (exit status 1), use **Re-run failed jobs** on the same workflow run. A re-run does not repeat a `verify` job that passed. It signs and verifies with the same workflow, tag and identity. A re-run of a failed `image` job rebuilds and re-pushes the image under a new digest, and only that digest is signed.
 - **Real mismatch** (a wrong identity, a wrong digest or a changed file): fix it in a new pull request and release a new patch version.
 - Never upload assets or run `gh release create` by hand. Never move or reuse a tag.
+- **Advisory published after qualification:** the `audit` job in `release-qualification.yml` runs before `verify`, `image` and `release`. An advisory that appears after the tag is pushed fails the `audit` job, so the pipeline stops before the `image` job moves any tag and before the `release` job creates a release. Check first: `gh release view vX.Y.Z --repo bigtcze/tendo`. If it prints a release, do not re-run anything. Otherwise, fix the advisory in a new pull request and release a new patch version, as in the real-mismatch case. Do not re-run a failed `audit` job for an advisory, because it fails again. Never move or reuse the tag.
 
 ## Compatibility rules for every change
 

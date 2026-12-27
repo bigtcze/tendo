@@ -6,8 +6,9 @@ ca = os.environ['OIDC_SMOKE_CA']
 context = ssl.create_default_context(cafile=ca)
 class VerifiedConnection(http.client.HTTPSConnection):
     def connect(self):
-        sock = self._create_connection(('127.0.0.1', self.port), self.timeout, self.source_address)
-        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        # typeshed omits these CPython HTTPSConnection internals; the stdlib defines them at runtime.
+        sock = self._create_connection(('127.0.0.1', self.port), self.timeout, self.source_address)  # ty: ignore[missing-attribute]
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # ty: ignore[missing-attribute]
 
 def record_query_secrets(value):
     try:
