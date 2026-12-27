@@ -102,7 +102,7 @@ func (h *SessionHandler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SessionHandler) get(w http.ResponseWriter, r *http.Request) {
-	info, ok := h.authenticate(w, r)
+	info, ok := h.authenticateAllowingOnboarding(w, r)
 	if !ok {
 		return
 	}
@@ -115,7 +115,7 @@ func (h *SessionHandler) get(w http.ResponseWriter, r *http.Request) {
 // caller's membership, and every protected operation re-authorizes on its own.
 // There is no ETag and no If-Match; the last write wins.
 func (h *SessionHandler) update(w http.ResponseWriter, r *http.Request) {
-	info, ok := h.authenticate(w, r)
+	info, ok := h.authenticateAllowingOnboarding(w, r)
 	if !ok {
 		return
 	}
@@ -142,7 +142,27 @@ func (h *SessionHandler) update(w http.ResponseWriter, r *http.Request) {
 
 // authenticate resolves the session cookie. Only a definite 401 clears the
 // cookie; a persistence outage answers 503 and leaves the cookie intact.
+//
+// An account whose registration onboarding is pending is refused with 403
+// onboarding_required. This is the default for every caller of authenticate,
+// including the OIDC continuation and discard paths that do not use
+// RequireSession. Only the session and onboarding routes opt out through
+// authenticateAllowingOnboarding.
 func (h *SessionHandler) authenticate(w http.ResponseWriter, r *http.Request) (identity.SessionInfo, bool) {
+	info, ok := h.authenticateAllowingOnboarding(w, r)
+	if !ok {
+		return identity.SessionInfo{}, false
+	}
+	if info.Principal.OnboardingRequired {
+		problem(w, 403, "onboarding_required")
+		return identity.SessionInfo{}, false
+	}
+	return info, true
+}
+
+// authenticateAllowingOnboarding resolves the session without the onboarding
+// refusal. It is used only by the routes that a pending account must reach.
+func (h *SessionHandler) authenticateAllowingOnboarding(w http.ResponseWriter, r *http.Request) (identity.SessionInfo, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	token, ok := h.sessionToken(r)
 	if !ok {
@@ -210,13 +230,16 @@ type sessionJSON struct {
 	// InstanceAdmin is always emitted, including false, so clients never infer
 	// the capability from a missing field.
 	InstanceAdmin bool `json:"instanceAdmin"`
+	// OnboardingRequired is always emitted so a client knows whether the
+	// account must still create its first household.
+	OnboardingRequired bool `json:"onboardingRequired"`
 	// SignInMethod is always emitted so a client can tell a local session from
 	// an OIDC one and offer the local password change only where it applies.
 	SignInMethod string `json:"signInMethod"`
 }
 
 func sessionResponse(p identity.Principal, expires time.Time, method identity.SignInMethod) sessionJSON {
-	return sessionJSON{UserID: p.UserID, Login: p.Login, DefaultHouseholdID: p.DefaultHouseholdID, ExpiresAt: expires.UTC().Format(time.RFC3339), InstanceAdmin: p.InstanceAdmin, SignInMethod: string(method)}
+	return sessionJSON{UserID: p.UserID, Login: p.Login, DefaultHouseholdID: p.DefaultHouseholdID, ExpiresAt: expires.UTC().Format(time.RFC3339), InstanceAdmin: p.InstanceAdmin, OnboardingRequired: p.OnboardingRequired, SignInMethod: string(method)}
 }
 
 // recordCredentialFault marks a corrupt stored password hash on the request's

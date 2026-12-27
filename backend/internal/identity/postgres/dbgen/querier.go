@@ -21,6 +21,7 @@ type Querier interface {
 	// Append-only. The target is NULL for the installation level, which also sets
 	// default_account_enabled; the table checks keep the two shapes apart.
 	AppendMCPPolicyEvent(ctx context.Context, arg AppendMCPPolicyEventParams) error
+	ClearOnboardingPending(ctx context.Context, id pgtype.UUID) (int64, error)
 	CompletePasswordReset(ctx context.Context, arg CompletePasswordResetParams) (int64, error)
 	CompleteSetup(ctx context.Context) error
 	// Single use: the delete and the return are one statement. A wrong binding or an
@@ -47,6 +48,10 @@ type Querier interface {
 	CreateMCPGrant(ctx context.Context, arg CreateMCPGrantParams) (pgtype.UUID, error)
 	CreateMCPRefreshToken(ctx context.Context, arg CreateMCPRefreshTokenParams) error
 	CreatePasswordReset(ctx context.Context, arg CreatePasswordResetParams) (CreatePasswordResetRow, error)
+	// A self-registered account starts with the onboarding obligation set. The flag
+	// is cleared only by CompleteRegistrationOnboarding, in the same transaction
+	// that creates the first household.
+	CreateRegisteredUser(ctx context.Context, login string) (string, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (string, error)
 	CreateUser(ctx context.Context, login string) (string, error)
 	// The local password goes first, in the ADR 0018 replacement order, so no
@@ -212,6 +217,9 @@ type Querier interface {
 	// change deadlock (ADR 0018). A deleted account is not found: no reset is ever
 	// issued against a tombstone.
 	LockPasswordResetTarget(ctx context.Context, id pgtype.UUID) (LockPasswordResetTargetRow, error)
+	// Locks the account row for the onboarding transaction. A deleted account is
+	// not found, so it cannot create a household.
+	LockPendingOnboarding(ctx context.Context, id pgtype.UUID) (LockPendingOnboardingRow, error)
 	LockSetupState(ctx context.Context) (bool, error)
 	// The accept path only serializes writes to this account row (joining, default
 	// household) and never touches its credential or reset links, so it needs no
@@ -219,7 +227,7 @@ type Querier interface {
 	// UPDATE keeps concurrent acceptances and account deletion serialized without
 	// that conflict (ADR 0018). A deleted account is not found, so an invitation
 	// never revives a tombstone.
-	LockUserForInvitation(ctx context.Context, id pgtype.UUID) (string, error)
+	LockUserForInvitation(ctx context.Context, id pgtype.UUID) (LockUserForInvitationRow, error)
 	// Clamped to created_at against clock skew between instances.
 	MarkMCPAuthorizationCodeUsed(ctx context.Context, arg MarkMCPAuthorizationCodeUsedParams) (int64, error)
 	MemberLogins(ctx context.Context, dollar_1 []pgtype.UUID) ([]MemberLoginsRow, error)

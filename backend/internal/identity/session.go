@@ -70,9 +70,15 @@ const (
 // instance_admins on every request and is never cached in the session row. In
 // responses it is a UI hint only; backend authorization must inspect this field
 // instead of re-implementing the grant lookup.
+//
+// OnboardingRequired reports that the account was self-registered and has not
+// yet created its first household. It is read from the account on every request.
+// While it is set the account may only read and end its session, and complete
+// onboarding; every other API surface refuses it (see RequireSession).
 type Principal struct {
 	UserID, Login, DefaultHouseholdID string
 	InstanceAdmin                     bool
+	OnboardingRequired                bool
 }
 
 // Session is the result of a successful login. Token is the only copy of the

@@ -75,7 +75,10 @@ type OIDCPendingAccountOutcome struct {
 	// InstanceAdmin mirrors the persisted grant of a pre-existing account; a
 	// freshly created JIT account never has one.
 	InstanceAdmin bool
-	Invitation    OIDCInvitationOutcome
+	// OnboardingRequired mirrors a self-registered account that has not yet
+	// created its first household.
+	OnboardingRequired bool
+	Invitation         OIDCInvitationOutcome
 }
 
 type OIDCPendingLinkParams struct {
@@ -94,8 +97,10 @@ type OIDCPendingLinkOutcome struct {
 	UserID, Login, DefaultHouseholdID string
 	// InstanceAdmin mirrors the target account's persisted grant.
 	InstanceAdmin bool
-	Invitation    OIDCInvitationOutcome
-	EmailSaved    bool
+	// OnboardingRequired mirrors the target account's pending onboarding.
+	OnboardingRequired bool
+	Invitation         OIDCInvitationOutcome
+	EmailSaved         bool
 }
 
 type OIDCDiscardParams struct {
@@ -169,7 +174,7 @@ func (s *OIDCService) CreatePendingAccount(ctx context.Context, token string) (O
 				Token: sessionToken,
 				Principal: Principal{
 					UserID: outcome.UserID, Login: outcome.Login, DefaultHouseholdID: outcome.DefaultHouseholdID,
-					InstanceAdmin: outcome.InstanceAdmin,
+					InstanceAdmin: outcome.InstanceAdmin, OnboardingRequired: outcome.OnboardingRequired,
 				},
 				ExpiresAt: session.ExpiresAt, SignInMethod: session.Method,
 			},
@@ -221,7 +226,7 @@ func (s *OIDCService) LinkPendingAccount(ctx context.Context, token, login, pass
 			Token: sessionToken,
 			Principal: Principal{
 				UserID: outcome.UserID, Login: outcome.Login, DefaultHouseholdID: outcome.DefaultHouseholdID,
-				InstanceAdmin: outcome.InstanceAdmin,
+				InstanceAdmin: outcome.InstanceAdmin, OnboardingRequired: outcome.OnboardingRequired,
 			},
 			ExpiresAt: session.ExpiresAt, SignInMethod: session.Method,
 		},

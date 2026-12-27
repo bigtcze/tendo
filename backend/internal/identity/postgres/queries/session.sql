@@ -2,6 +2,7 @@
 -- A deleted account cannot sign in: its tombstone login is not found.
 SELECT u.id::text AS user_id, u.login, COALESCE(u.default_household_id::text, '')::text AS default_household_id,
   EXISTS(SELECT 1 FROM instance_admins a WHERE a.user_id=u.id) AS instance_admin,
+  u.registration_onboarding_pending AS onboarding_required,
   c.password_hash, c.credential_version
 FROM user_accounts u JOIN local_credentials c ON c.user_id=u.id WHERE u.login=$1 AND u.deleted_at IS NULL;
 
@@ -26,6 +27,7 @@ INSERT INTO user_sessions(user_id,token_hash,created_at,expires_at,sign_in_metho
 -- name: FindActiveSession :one
 SELECT s.id::text AS id, u.id::text AS user_id, u.login, COALESCE(u.default_household_id::text, '')::text AS default_household_id,
   EXISTS(SELECT 1 FROM instance_admins a WHERE a.user_id=u.id) AS instance_admin,
+  u.registration_onboarding_pending AS onboarding_required,
   s.expires_at, s.sign_in_method
 -- A session of a deleted account is inert even if a racing insert survived.
 FROM user_sessions s JOIN user_accounts u ON u.id=s.user_id

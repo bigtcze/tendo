@@ -18,7 +18,7 @@ import (
 //go:embed *.sql
 var migrations embed.FS
 
-const currentVersion int64 = 36
+const currentVersion int64 = 37
 const advisoryLock int64 = 784193214
 
 type migrationConn interface {

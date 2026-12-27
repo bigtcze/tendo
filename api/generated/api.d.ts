@@ -25,6 +25,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read whether public self-registration is open
+         * @description Reports only whether TENDO_REGISTRATION_ENABLED is set to true on this installation. Reports false while first-run setup is still required.
+         */
+        get: operations["getRegistrationStatus"];
+        put?: never;
+        /**
+         * Register a new local account
+         * @description Creates a local account and signs it in. The account must then create its first household through PUT /api/v1/auth/registration/household before any other operation succeeds; until then every protected operation returns 403 onboarding_required.
+         *     Refused with 404 registration_disabled unless TENDO_REGISTRATION_ENABLED is true, and refused the same way while first-run setup is required. Requires the canonical Origin header. Login and password rules match setup and sign-in. A login that is already taken returns 409 login_unavailable.
+         *     Rate limited per client address.
+         */
+        post: operations["createRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/registration/household": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create the first household of a self-registered account
+         * @description Completes registration onboarding. Creates the household, makes it the default, grants the caller household admin, and clears the onboarding obligation in one transaction. The caller is never granted instance administration.
+         *     Requires a session whose account is awaiting onboarding; a session for an account that has already completed onboarding returns 409 onboarding_complete. Works whether or not public registration is currently open, so an account registered earlier can always finish. Requires the canonical Origin header.
+         */
+        put: operations["completeRegistrationOnboarding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/oidc": {
         parameters: {
             query?: never;
@@ -1716,6 +1763,21 @@ export interface components {
              */
             defaultHouseholdId: string;
         };
+        RegistrationStatus: {
+            /** @description True only when TENDO_REGISTRATION_ENABLED is true and first-run setup is complete. */
+            enabled: boolean;
+        };
+        RegistrationRequest: {
+            login: string;
+            /** @description 15–128 Unicode scalar values; maximum 512 UTF-8 bytes */
+            password: string;
+        };
+        RegistrationHouseholdRequest: {
+            /** @description Trimmed value must be nonempty and contain no control, format (zero-width and bidirectional), or line or paragraph separator characters. */
+            householdName: string;
+            /** @description Valid named IANA timezone; UTC accepted; Local and fixed offsets are not accepted. */
+            timezone: string;
+        };
         Session: {
             /** Format: uuid */
             userId: string;
@@ -1729,6 +1791,8 @@ export interface components {
             expiresAt: string;
             /** @description Whether the account currently holds the installation-wide administrator capability. Resolved on every request; a display hint only, never an authorization input for clients. The GET /api/v1/session ETag identifies the session row and does not change when this value changes. */
             instanceAdmin: boolean;
+            /** @description True while a self-registered account still has to create its first household. Every operation other than session reads and logout, and the household completion route, returns 403 onboarding_required while this is true. */
+            onboardingRequired: boolean;
             /**
              * @description How this session was established. A client offers the local password change only for password; legacy marks a session that predates the recording of the kind, whose flows are restricted to those that need no local credential.
              * @enum {string}
@@ -2662,6 +2726,491 @@ export interface operations {
             };
         };
     };
+    getRegistrationStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registration availability. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationStatus"];
+                };
+            };
+            /** @description Malformed trusted forwarded metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authority mismatch. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Setup state unavailable. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+                /**
+                 * @description Must match the configured canonical public origin.
+                 * @example https://tendo.example
+                 */
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "login": "anna",
+                 *       "password": "a-long-unique-passphrase"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Account created and signed in. The cookie carries the only copy of the session secret. The session reports onboardingRequired=true. */
+            201: {
+                headers: {
+                    Location?: "/api/v1/session";
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "userId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63",
+                     *       "login": "anna",
+                     *       "expiresAt": "2026-11-05T10:00:00Z",
+                     *       "instanceAdmin": false,
+                     *       "onboardingRequired": true,
+                     *       "signInMethod": "password"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Malformed JSON, unknown or duplicate keys, null values, or trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "invalid_request"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Origin is missing or does not match the configured canonical public origin. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Registration is closed, or first-run setup is still required. Indistinguishable from an unknown route. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "registration_disabled"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The login is already taken. */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "login_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB. */
+            413: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported request media type. */
+            415: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Field validation failed. */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Validation Failed",
+                     *       "status": 422,
+                     *       "code": "invalid_length",
+                     *       "field": "password"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Registration admission limit or password-work limit exceeded. */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "rate_limited"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence unavailable; no account was created. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    completeRegistrationOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+                /**
+                 * @description Must match the configured canonical public origin.
+                 * @example https://tendo.example
+                 */
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "householdName": "Veselí",
+                 *       "timezone": "Europe/Prague"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RegistrationHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description Household created and onboarding complete. The session now reports onboardingRequired=false. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "userId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63",
+                     *       "login": "anna",
+                     *       "defaultHouseholdId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b64",
+                     *       "expiresAt": "2026-11-05T10:00:00Z",
+                     *       "instanceAdmin": false,
+                     *       "onboardingRequired": false,
+                     *       "signInMethod": "password"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Malformed JSON, unknown or duplicate keys, or malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "invalid_request"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie. A stale single cookie is cleared. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Origin is missing or does not match the configured canonical public origin. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account has already completed onboarding. */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "onboarding_complete"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB. */
+            413: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported request media type. */
+            415: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Household name or timezone failed validation. */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Validation Failed",
+                     *       "status": 422,
+                     *       "code": "invalid_iana_timezone",
+                     *       "field": "timezone"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Persistence unavailable; no household was created. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getOidcStatus: {
         parameters: {
             query?: never;
@@ -3542,6 +4091,7 @@ export interface operations {
                      *         "login": "member-4f2a9c1b",
                      *         "expiresAt": "2026-12-10T12:30:00Z",
                      *         "instanceAdmin": false,
+                     *         "onboardingRequired": false,
                      *         "signInMethod": "oidc"
                      *       },
                      *       "invitation": "none"
@@ -3718,6 +4268,7 @@ export interface operations {
                      *         "defaultHouseholdId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61",
                      *         "expiresAt": "2026-12-10T12:30:00Z",
                      *         "instanceAdmin": false,
+                     *         "onboardingRequired": false,
                      *         "signInMethod": "oidc"
                      *       },
                      *       "invitation": "none",
@@ -4133,6 +4684,7 @@ export interface operations {
                      *       "defaultHouseholdId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61",
                      *       "expiresAt": "2026-11-05T10:00:00Z",
                      *       "instanceAdmin": true,
+                     *       "onboardingRequired": false,
                      *       "signInMethod": "password"
                      *     }
                      */
@@ -4281,6 +4833,7 @@ export interface operations {
                      *       "defaultHouseholdId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61",
                      *       "expiresAt": "2026-11-05T10:00:00Z",
                      *       "instanceAdmin": true,
+                     *       "onboardingRequired": false,
                      *       "signInMethod": "password"
                      *     }
                      */
@@ -4584,6 +5137,7 @@ export interface operations {
                      *       "defaultHouseholdId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62",
                      *       "expiresAt": "2026-11-05T10:00:00Z",
                      *       "instanceAdmin": true,
+                     *       "onboardingRequired": false,
                      *       "signInMethod": "password"
                      *     }
                      */
@@ -5009,6 +5563,7 @@ export interface operations {
                      *       "defaultHouseholdId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61",
                      *       "expiresAt": "2026-11-05T10:00:00Z",
                      *       "instanceAdmin": true,
+                     *       "onboardingRequired": false,
                      *       "signInMethod": "password"
                      *     }
                      */

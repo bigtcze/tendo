@@ -173,9 +173,14 @@ func TestComposedRoutesEnforceContractSecurity(t *testing.T) {
 		"POST /api/v1/auth/oidc/pending/account": {"", http.StatusNotFound, "pending_not_found"},
 		"POST /api/v1/auth/oidc/pending/link":    {`{"login":"owner_contract","password":"correct horse battery"}`, http.StatusNotFound, "pending_not_found"},
 		"POST /api/v1/session":                   {`{"login":"owner_contract","password":"correct horse battery"}`, http.StatusServiceUnavailable, "unavailable"},
-		"DELETE /api/v1/session":                 {"", http.StatusNoContent, ""},
-		"POST /api/v1/auth/invitations/accept":   {`{"token":"` + strings.Repeat("A", 43) + `","login":"member_contract","password":"correct horse battery"}`, http.StatusServiceUnavailable, "unavailable"},
-		"POST /api/v1/auth/password-reset":       {`{"token":"` + strings.Repeat("A", 43) + `","password":"correct horse battery"}`, http.StatusServiceUnavailable, "unavailable"},
+		// Registration is closed in this test config, so the create route answers
+		// the same 404 as an unknown route and the status route reports closed
+		// without reading persistence.
+		"GET /api/v1/auth/registration":        {"", http.StatusOK, ""},
+		"POST /api/v1/auth/registration":       {`{"login":"member_contract","password":"correct horse battery"}`, http.StatusNotFound, "registration_disabled"},
+		"DELETE /api/v1/session":               {"", http.StatusNoContent, ""},
+		"POST /api/v1/auth/invitations/accept": {`{"token":"` + strings.Repeat("A", 43) + `","login":"member_contract","password":"correct horse battery"}`, http.StatusServiceUnavailable, "unavailable"},
+		"POST /api/v1/auth/password-reset":     {`{"token":"` + strings.Repeat("A", 43) + `","password":"correct horse battery"}`, http.StatusServiceUnavailable, "unavailable"},
 	}
 	client := 0
 

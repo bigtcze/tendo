@@ -11,7 +11,8 @@ import urllib.request
 
 COVERAGE_SCOPE = ','.join((
     'getInitialSetup', 'createInitialOwner', 'createSession', 'getSession',
-    'deleteSession', 'changePassword', 'createInvitation', 'listInvitations', 'revokeInvitation',
+    'deleteSession', 'changePassword', 'getRegistrationStatus', 'createRegistration',
+    'completeRegistrationOnboarding', 'createInvitation', 'listInvitations', 'revokeInvitation',
     'acceptInvitationWithNewAccount', 'acceptInvitation', 'listMembers',
     'getHousehold', 'renameHousehold', 'deleteHousehold', 'createSubject', 'listSubjects', 'getSubject', 'getMemberPerson',
     'listHouseholds', 'updateSession',

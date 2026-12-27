@@ -100,14 +100,14 @@ func (r *Repository) CreatePendingAccount(ctx context.Context, params identity.O
 	if err = createSessionTx(ctx, tx, params.Session, userID); err != nil {
 		return identity.OIDCPendingAccountOutcome{}, err
 	}
-	login, defaultHousehold, instanceAdmin, err := readLoginPrincipal(ctx, tx, userID)
+	login, defaultHousehold, instanceAdmin, onboardingRequired, err := readLoginPrincipal(ctx, tx, userID)
 	if err != nil {
 		return identity.OIDCPendingAccountOutcome{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return identity.OIDCPendingAccountOutcome{}, err
 	}
-	return identity.OIDCPendingAccountOutcome{UserID: userID, Login: login, DefaultHouseholdID: defaultHousehold, InstanceAdmin: instanceAdmin, Invitation: invitation}, nil
+	return identity.OIDCPendingAccountOutcome{UserID: userID, Login: login, DefaultHouseholdID: defaultHousehold, InstanceAdmin: instanceAdmin, OnboardingRequired: onboardingRequired, Invitation: invitation}, nil
 }
 
 // createJITAccount creates the account and its identity under a savepoint. A
@@ -167,15 +167,16 @@ func (r *Repository) recordPendingEmail(ctx context.Context, tx pgx.Tx, userID s
 	return err
 }
 
-func readLoginPrincipal(ctx context.Context, tx pgx.Tx, userID string) (login, defaultHousehold string, instanceAdmin bool, err error) {
+func readLoginPrincipal(ctx context.Context, tx pgx.Tx, userID string) (login, defaultHousehold string, instanceAdmin, onboardingRequired bool, err error) {
 	id, err := uuidOrNull(userID)
 	if err != nil {
-		return "", "", false, err
+		return "", "", false, false, err
 	}
 	err = tx.QueryRow(ctx, `SELECT login, COALESCE(default_household_id::text,''),
-		EXISTS(SELECT 1 FROM instance_admins a WHERE a.user_id=user_accounts.id)
-		FROM user_accounts WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&login, &defaultHousehold, &instanceAdmin)
-	return login, defaultHousehold, instanceAdmin, err
+		EXISTS(SELECT 1 FROM instance_admins a WHERE a.user_id=user_accounts.id),
+		registration_onboarding_pending
+		FROM user_accounts WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&login, &defaultHousehold, &instanceAdmin, &onboardingRequired)
+	return login, defaultHousehold, instanceAdmin, onboardingRequired, err
 }
 
 func (r *Repository) LinkPendingAccount(ctx context.Context, params identity.OIDCPendingLinkParams) (identity.OIDCPendingLinkOutcome, error) {
@@ -263,7 +264,7 @@ func (r *Repository) bindPendingAccount(ctx context.Context, tx pgx.Tx, params i
 	if err = createSessionTx(ctx, tx, params.Session, params.UserID); err != nil {
 		return identity.OIDCPendingLinkOutcome{}, err
 	}
-	login, defaultHousehold, instanceAdmin, err := readLoginPrincipal(ctx, tx, params.UserID)
+	login, defaultHousehold, instanceAdmin, onboardingRequired, err := readLoginPrincipal(ctx, tx, params.UserID)
 	if err != nil {
 		return identity.OIDCPendingLinkOutcome{}, err
 	}
@@ -272,7 +273,7 @@ func (r *Repository) bindPendingAccount(ctx context.Context, tx pgx.Tx, params i
 	}
 	return identity.OIDCPendingLinkOutcome{
 		UserID: params.UserID, Login: login, DefaultHouseholdID: defaultHousehold, InstanceAdmin: instanceAdmin,
-		Invitation: invitation, EmailSaved: emailSaved,
+		OnboardingRequired: onboardingRequired, Invitation: invitation, EmailSaved: emailSaved,
 	}, nil
 }
 

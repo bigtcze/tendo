@@ -77,7 +77,7 @@ func (h *OIDCHandler) pendingGuard(w http.ResponseWriter, r *http.Request, limit
 }
 
 func pendingSession(p identity.Principal, expires time.Time, method identity.SignInMethod) apimodel.Session {
-	session := apimodel.Session{UserId: p.UserID, Login: p.Login, ExpiresAt: expires.UTC(), InstanceAdmin: p.InstanceAdmin, SignInMethod: apimodel.SessionSignInMethod(method)}
+	session := apimodel.Session{UserId: p.UserID, Login: p.Login, ExpiresAt: expires.UTC(), InstanceAdmin: p.InstanceAdmin, OnboardingRequired: p.OnboardingRequired, SignInMethod: apimodel.SessionSignInMethod(method)}
 	if p.DefaultHouseholdID != "" {
 		household := p.DefaultHouseholdID
 		session.DefaultHouseholdId = &household

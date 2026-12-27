@@ -85,8 +85,10 @@ func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
 		t.Helper()
 		out := make(map[string]string, len(tables))
 		for _, table := range tables {
+			// Migration 037 adds user_accounts.registration_onboarding_pending. It is
+			// checked on its own below, so it is removed from the row comparison.
 			var body string
-			if err := admin.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]')::text FROM `+table+` r`).Scan(&body); err != nil {
+			if err := admin.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(j ORDER BY j::text),'[]')::text FROM (SELECT to_jsonb(r) - 'registration_onboarding_pending' AS j FROM `+table+` r) s`).Scan(&body); err != nil {
 				t.Fatalf("snapshot %s: %v", table, err)
 			}
 			if body == "[]" {
@@ -101,8 +103,8 @@ func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("upgrade: %v", err)
 	}
-	if v := version(); v != 36 {
-		t.Fatalf("schema version after the upgrade=%d, want 36", v)
+	if v := version(); v != 37 {
+		t.Fatalf("schema version after the upgrade=%d, want 37", v)
 	}
 	if err := database.ValidateSchema(ctx, admin); err != nil {
 		t.Fatalf("schema invalid after the upgrade: %v", err)
@@ -112,6 +114,15 @@ func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
 		if before[table] != after[table] {
 			t.Fatalf("upgrade changed %s:\nbefore %s\nafter  %s", table, before[table], after[table])
 		}
+	}
+	// Existing accounts must be complete after the upgrade: none may be left
+	// with onboarding pending, or they would be locked out of normal use.
+	var pendingRows int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM user_accounts WHERE registration_onboarding_pending`).Scan(&pendingRows); err != nil {
+		t.Fatal(err)
+	}
+	if pendingRows != 0 {
+		t.Fatalf("upgrade left %d existing accounts pending onboarding", pendingRows)
 	}
 	for _, table := range []string{"reminder_household_runs", "reminder_digests", "reminder_sent"} {
 		var n int

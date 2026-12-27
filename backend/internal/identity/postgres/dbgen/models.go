@@ -298,15 +298,16 @@ type Subject struct {
 }
 
 type UserAccount struct {
-	ID                 pgtype.UUID
-	Login              string
-	DefaultHouseholdID pgtype.UUID
-	CreatedAt          pgtype.Timestamptz
-	Email              pgtype.Text
-	EmailVerifiedAt    pgtype.Timestamptz
-	EmailSource        pgtype.Text
-	EmailIssuer        pgtype.Text
-	DeletedAt          pgtype.Timestamptz
+	ID                            pgtype.UUID
+	Login                         string
+	DefaultHouseholdID            pgtype.UUID
+	CreatedAt                     pgtype.Timestamptz
+	Email                         pgtype.Text
+	EmailVerifiedAt               pgtype.Timestamptz
+	EmailSource                   pgtype.Text
+	EmailIssuer                   pgtype.Text
+	DeletedAt                     pgtype.Timestamptz
+	RegistrationOnboardingPending bool
 }
 
 type UserSession struct {

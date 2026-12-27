@@ -1,6 +1,6 @@
 # Product contract
 
-Tendo is a responsive, self-hosted, multi-user household backlog. Basic use requires no external integration. Local authentication works without an identity provider; optional standards-compliant OIDC includes Pocket ID. Registration closes after initial administration; further access requires explicit invitation. See `CHARTER.md`, `SECURITY.md`, `RECURRENCE.md` and `UX.md` for the corresponding contracts.
+Tendo is a responsive, self-hosted, multi-user household backlog. Basic use requires no external integration. Local authentication works without an identity provider; optional standards-compliant OIDC includes Pocket ID. Public self-registration is off by default and opens only when the operator sets `TENDO_REGISTRATION_ENABLED=true`. A self-registered account must create its first household before it can use anything else. Otherwise access requires explicit invitation. See `CHARTER.md`, `SECURITY.md`, `RECURRENCE.md` and `UX.md` for the corresponding contracts.
 
 ## Identity and households
 UserAccount

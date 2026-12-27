@@ -185,14 +185,20 @@ func (t *invitationTx) LockUser(ctx context.Context, userValue string) (string, 
 	if err := userID.Scan(userValue); err != nil {
 		return "", identity.ErrNotFound
 	}
-	login, err := t.q.LockUserForInvitation(ctx, userID)
+	row, err := t.q.LockUserForInvitation(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", identity.ErrNotFound
 	}
 	if err != nil {
 		return "", err
 	}
-	return login, nil
+	// A self-registered account must create its first household before it can
+	// join another one. The refusal is here, under the account lock, so every
+	// existing-account join shares it.
+	if row.RegistrationOnboardingPending {
+		return "", identity.ErrOnboardingRequired
+	}
+	return row.Login, nil
 }
 func (t *invitationTx) EnsureMemberPerson(ctx context.Context, householdID, userID, name string) error {
 	return t.memberPersons.EnsureMemberPerson(ctx, householdID, userID, name)
