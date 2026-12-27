@@ -12,7 +12,9 @@ export function useRegistrationAvailability(): boolean {
     void fetchRegistrationEnabled().then((value) => {
       if (!cancelled) setEnabled(value);
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
   return enabled;
 }
@@ -29,7 +31,13 @@ export function useCreateAccountMode() {
     enabled,
     open,
     returning,
-    openForm: () => { setReturning(false); setOpen(true); },
-    close: () => { setReturning(true); setOpen(false); },
+    openForm: () => {
+      setReturning(false);
+      setOpen(true);
+    },
+    close: () => {
+      setReturning(true);
+      setOpen(false);
+    },
   };
 }

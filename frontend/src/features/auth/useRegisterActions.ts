@@ -24,10 +24,14 @@ export function useRegisterActions({ onSignedIn }: { onSignedIn: (session: Sessi
   const mountedRef = useRef(false);
   const onSignedInRef = useRef(onSignedIn);
 
-  useEffect(() => { onSignedInRef.current = onSignedIn; });
+  useEffect(() => {
+    onSignedInRef.current = onSignedIn;
+  });
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   function fail(next: FormError) {
@@ -41,8 +45,14 @@ export function useRegisterActions({ onSignedIn }: { onSignedIn: (session: Sessi
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current) return;
-    if (!loginName) { fail({ kind: 'empty', field: 'login' }); return; }
-    if (!password) { fail({ kind: 'empty', field: 'password' }); return; }
+    if (!loginName) {
+      fail({ kind: 'empty', field: 'login' });
+      return;
+    }
+    if (!password) {
+      fail({ kind: 'empty', field: 'password' });
+      return;
+    }
     submitting.current = true;
     // Creating an account is not a consent sign-in, so any pending consent is abandoned rather than returned to.
     clearConnectEntry();

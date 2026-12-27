@@ -12,7 +12,9 @@ export function RegisterPanel({ onSignedIn, onBack }: { onSignedIn: (session: Se
   const form = useRegisterActions({ onSignedIn });
   const target = form.error ? errorTarget(form.error) : null;
   // The panel replaces the sign-in form, so the caret lands on its first field.
-  useEffect(() => { document.getElementById(fieldIds.login)?.focus(); }, []);
+  useEffect(() => {
+    document.getElementById(fieldIds.login)?.focus();
+  }, []);
   return (
     <form onSubmit={form.submit} className="grid gap-5 p-5 sm:p-7" noValidate>
       <TextField

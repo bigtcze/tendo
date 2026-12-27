@@ -11,7 +11,12 @@ import { useRegistrationHouseholdForm } from './useRegistrationHouseholdForm';
  * The only screen a pending self-registered account can reach: name the first household, or sign out. Nothing here
  * reads household data, so none of the app's navigation is offered.
  */
-export function RegistrationHouseholdScreen({ session, onCompleted, onSessionEnded, onSignedOut }: {
+export function RegistrationHouseholdScreen({
+  session,
+  onCompleted,
+  onSessionEnded,
+  onSignedOut,
+}: {
   session: Session;
   onCompleted: (session: Session) => void;
   onSessionEnded: () => void;
@@ -26,7 +31,11 @@ export function RegistrationHouseholdScreen({ session, onCompleted, onSessionEnd
       <section className="settle mx-auto w-full max-w-md lg:mt-10">
         <Heading className={AUTH_TITLE_CLASS}>{t('registration.household.title')}</Heading>
         <p className="mt-3 text-center text-base text-muted text-pretty">{t('registration.household.intro')}</p>
-        <form onSubmit={form.submit} className="mt-8 grid gap-5 overflow-hidden rounded-2xl border border-line bg-raised p-5 sm:p-7" noValidate>
+        <form
+          onSubmit={form.submit}
+          className="mt-8 grid gap-5 overflow-hidden rounded-2xl border border-line bg-raised p-5 sm:p-7"
+          noValidate
+        >
           <TextField
             id="household-name"
             name="householdName"

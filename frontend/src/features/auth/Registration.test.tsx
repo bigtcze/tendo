@@ -68,7 +68,9 @@ describe('create-account entry on the sign-in screen', () => {
   it('a failed availability read hides the entry and never blocks sign-in', async () => {
     installFakeServer({
       ...signedOut,
-      'GET /api/v1/auth/registration': () => { throw new TypeError('network failure'); },
+      'GET /api/v1/auth/registration': () => {
+        throw new TypeError('network failure');
+      },
     });
     renderApp();
     await screen.findByLabelText('Username');
