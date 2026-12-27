@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:6ce69b5c941d3b4216a299a612b9b823547ac47e947190e5541ea4be9ff9dab7
+        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:4883da92f5782327992f60b6ce96c4f20040c73bad8486cf8c40f9ed4c0b578b
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -179,7 +179,7 @@ jobs:
             browsers: chromium firefox webkit
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:6ce69b5c941d3b4216a299a612b9b823547ac47e947190e5541ea4be9ff9dab7
+        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:4883da92f5782327992f60b6ce96c4f20040c73bad8486cf8c40f9ed4c0b578b
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
@@ -255,7 +255,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:6ce69b5c941d3b4216a299a612b9b823547ac47e947190e5541ea4be9ff9dab7
+        image: mirror.gcr.io/library/postgres:19.0-bookworm@sha256:4883da92f5782327992f60b6ce96c4f20040c73bad8486cf8c40f9ed4c0b578b
         env:
           POSTGRES_PASSWORD: ci-postgres-password
         ports:
