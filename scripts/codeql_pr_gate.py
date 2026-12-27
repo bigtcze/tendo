@@ -51,8 +51,7 @@ def codeql_run_for(repo: str, head_sha: str) -> dict[str, Any] | None:
     return max(runs, key=lambda run: run['id'])
 
 
-def wait_for_completed_run(repo: str, head_sha: str, timeout: float, poll: float) -> dict[str, Any]:
-    deadline = time.monotonic() + timeout
+def wait_for_completed_run(repo: str, head_sha: str, deadline: float, poll: float) -> dict[str, Any]:
     while True:
         run = codeql_run_for(repo, head_sha)
         if run is not None and run.get('status') == 'completed':
@@ -71,9 +70,14 @@ def expected_categories(repo: str, run_id: int) -> set[str]:
     languages = set()
     for page in pages:
         for job in page.get('jobs', []):
-            match = ANALYZE_JOB.fullmatch(job.get('name', ''))
-            if match:
-                languages.add(match.group(1))
+            name = job.get('name', '')
+            if not name.startswith('Analyze'):
+                continue
+            match = ANALYZE_JOB.fullmatch(name)
+            if match is None:
+                # An unrecognised name could hide a language, so guessing would shrink the expected set. Fail closed.
+                raise GateError(f'CodeQL run {run_id} has an Analyze job named {name!r}, not `Analyze (<language>)`')
+            languages.add(match.group(1))
     if not languages:
         raise GateError(f'CodeQL run {run_id} has no Analyze jobs to take the expected languages from')
     return {f'/language:{language}' for language in languages}
@@ -89,10 +93,9 @@ def head_analysis_categories(repo: str, pr_number: int, head_sha: str) -> set[st
     }
 
 
-def wait_for_analyses(repo: str, pr_number: int, head_sha: str, run: dict[str, Any], timeout: float, poll: float) -> None:
+def wait_for_analyses(repo: str, pr_number: int, head_sha: str, run: dict[str, Any], deadline: float, poll: float) -> None:
     # Every expected language must have a head analysis. A partial upload is not a pass: keep waiting within the bound,
     # then fail with the missing categories named.
-    deadline = time.monotonic() + timeout
     while True:
         expected = expected_categories(repo, run['id'])
         missing = expected - head_analysis_categories(repo, pr_number, head_sha)
@@ -114,10 +117,12 @@ def is_serious(alert: dict[str, Any]) -> bool:
 
 
 def gate(repo: str, head_sha: str, pr_number: int, default_branch: str, timeout: float, poll: float) -> list[dict[str, Any]]:
-    run = wait_for_completed_run(repo, head_sha, timeout, poll)
+    # One deadline for both waits, so the job's own timeout is never reached before the gate reports why it failed.
+    deadline = time.monotonic() + timeout
+    run = wait_for_completed_run(repo, head_sha, deadline, poll)
     if run.get('conclusion') != 'success':
         raise GateError(f'CodeQL default-setup run {run.get("id")} for {head_sha} concluded {run.get("conclusion")}')
-    wait_for_analyses(repo, pr_number, head_sha, run, timeout, poll)
+    wait_for_analyses(repo, pr_number, head_sha, run, deadline, poll)
     baseline = {alert['number'] for alert in open_alerts(repo, f'refs/heads/{default_branch}')}
     return [alert for alert in open_alerts(repo, f'refs/pull/{pr_number}/head') if alert['number'] not in baseline and is_serious(alert)]
 

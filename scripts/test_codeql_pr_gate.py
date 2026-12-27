@@ -180,6 +180,13 @@ class CodeqlPrGate(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('has no Analyze jobs', result.stderr)
 
+    def test_unrecognised_analyze_job_name_fails_closed(self):
+        # `Analyze (python) / matrix` would shrink the expected set if it were ignored, so it must fail the gate.
+        self.serve(jobs={'jobs': [{'name': 'Analyze (actions)'}, {'name': 'Analyze (go) / matrix'}]})
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("named 'Analyze (go) / matrix'", result.stderr)
+
     def test_queries_the_run_by_head_sha_and_the_pr_head_ref(self):
         self.serve()
         self.run_gate()
