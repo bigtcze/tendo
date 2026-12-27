@@ -71,12 +71,10 @@ def expected_categories(repo: str, run_id: int) -> set[str]:
     for page in pages:
         for job in page.get('jobs', []):
             name = job.get('name', '')
-            if not name.startswith('Analyze'):
-                continue
             match = ANALYZE_JOB.fullmatch(name)
             if match is None:
-                # An unrecognised name could hide a language, so guessing would shrink the expected set. Fail closed.
-                raise GateError(f'CodeQL run {run_id} has an Analyze job named {name!r}, not `Analyze (<language>)`')
+                # An unrecognised name could hide a language, so ignoring it would shrink the expected set. Fail closed.
+                raise GateError(f'CodeQL run {run_id} has a job named {name!r}, not `Analyze (<language>)`')
             languages.add(match.group(1))
     if not languages:
         raise GateError(f'CodeQL run {run_id} has no Analyze jobs to take the expected languages from')
