@@ -5,6 +5,7 @@ Release qualification is the release-only gate. The `Release` workflow ([`releas
 | Layer | Where it runs | Command or workflow | Notes |
 |---|---|---|---|
 | Upgrade from the newest published release | `upgrade-smoke` job | `bash scripts/upgrade-smoke.sh` | See [Upgrade source](#upgrade-source). |
+| Dependency and Go vulnerability audit | `audit` job | `mise run audit`, which runs npm audit for the root, `api/` and `frontend/` and govulncheck for the backend | Fails the release before any tag moves or any release is created. See [Advisory after qualification](release.md#recover-from-a-failed-signing-step). |
 | Orca screen-reader harness | `screen-reader (Orca)` job | `TENDO_SR_AUDIT_DIR=<dir> bash scripts/e2e-smoke.sh`, with a PostgreSQL 19 service | See [Screen-reader harness](#screen-reader-harness). |
 | Published artifacts and multi-architecture image | Release workflow, after qualification and publication | `scripts/release-assets.sh`; the `image` and `release` jobs; [post-publication checks](release.md#5-check-the-published-release) | Cannot run on an ordinary pull request. |
 | Human assistive-technology review | Human evidence, not a workflow | [Screen-reader audit](screen-reader-audit.md) | Orca transcripts cover bounded observed paths only. They are not a substitute for human review or a complete accessibility claim. |

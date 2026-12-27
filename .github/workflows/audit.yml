@@ -50,4 +50,25 @@ jobs:
           docker pull "$image"
           container=$(docker create "$image")
           docker cp "$container:/tendo" "$work/tendo"
-          mise exec -- bash -c 'cd backend && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -mode=binary "$1"' _ "$work/tendo"
+          # govulncheck -format json exits 0 even when it finds vulnerabilities, so the findings are read from the JSON.
+          # GO-2026-5932 is the one accepted hold (docs/development/dependencies.md): a module-level match on
+          # golang.org/x/crypto, whose openpgp package Tendo does not import. Any other finding fails the step.
+          # A scanner error, empty output or output without a config message fails it too, so an empty finding list
+          # is trusted only when the scanner actually ran.
+          accepted='["GO-2026-5932"]'
+          # Only a zero exit from the scanner counts as a scan. The JSON can hold a config record even when the scanner
+          # then fails, so the exit status is checked as well as the config message.
+          if ! mise exec -- bash -c 'cd backend && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -mode=binary -format json "$1"' _ "$work/tendo" > "$work/govulncheck.json"; then
+            echo 'govulncheck failed on the published image binary; the image scan did not complete' >&2
+            exit 1
+          fi
+          if ! jq -e -s 'any(.[]; has("config"))' "$work/govulncheck.json" >/dev/null; then
+            echo 'govulncheck produced no scan output; the image scan did not run' >&2
+            exit 1
+          fi
+          unexpected=$(jq -c -s --argjson accepted "$accepted" '[.[] | .finding | select(.) | .osv] | unique - $accepted' "$work/govulncheck.json")
+          if [[ $unexpected != '[]' ]]; then
+            echo "Published $tag image has unexpected Go vulnerabilities: $unexpected" >&2
+            exit 1
+          fi
+          echo "Published $tag image: only the accepted hold $(jq -c -s '[.[] | .finding | select(.) | .osv] | unique' "$work/govulncheck.json") is reported"

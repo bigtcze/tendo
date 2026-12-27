@@ -141,6 +141,7 @@ The `image` job moves `vX`, `vX.Y` and `latest` before the `release` job signs a
 - **Infrastructure failure** (Sigstore, the GitHub attestation API or the registry unavailable): first run `gh release view vX.Y.Z --repo bigtcze/tendo`. If it prints the release, do not re-run the `release` job. If it reports that the release is not found (exit status 1), use **Re-run failed jobs** on the same workflow run. A re-run does not repeat a `verify` job that passed. It signs and verifies with the same workflow, tag and identity. A re-run of a failed `image` job rebuilds and re-pushes the image under a new digest, and only that digest is signed.
 - **Real mismatch** (a wrong identity, a wrong digest or a changed file): fix it in a new pull request and release a new patch version.
 - Never upload assets or run `gh release create` by hand. Never move or reuse a tag.
+- **Advisory published after qualification:** the `audit` job in `release-qualification.yml` runs before `verify`, `image` and `release`. An advisory that appears after the tag is pushed fails the `audit` job, so the pipeline stops before the `image` job moves any tag and before the `release` job creates a release. Check first: `gh release view vX.Y.Z --repo bigtcze/tendo`. If it prints a release, do not re-run anything. Otherwise, fix the advisory in a new pull request and release a new patch version, as in the real-mismatch case. Do not re-run a failed `audit` job for an advisory, because it fails again. Never move or reuse the tag.
 
 ## Compatibility rules for every change
 

@@ -4,15 +4,16 @@ The version of each pinned component lives in its owning file. This page says wh
 
 | Kind | Owning file |
 |---|---|
-| Developer and CI tools (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, mise minimum) | [`mise.toml`](../../mise.toml), with checksums in [`mise.lock`](../../mise.lock) |
+| Developer and CI tools (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, mise minimum) and the govulncheck pin used by `mise run audit` (checked by the Go checksum database, not `mise.lock`) | [`mise.toml`](../../mise.toml), with checksums in [`mise.lock`](../../mise.lock) |
 | Root npm tooling (Prettier) | [`package.json`](../../package.json) and [`package-lock.json`](../../package-lock.json) |
-| Formatter and type-checker configuration | [`.editorconfig`](../../.editorconfig), [`.prettierrc.json`](../../.prettierrc.json), [`.prettierignore`](../../.prettierignore), [`ruff.toml`](../../ruff.toml) |
+| Formatter and type-checker configuration (Prettier, Ruff format and lint, shfmt, `ty`, gofmt) | [`.editorconfig`](../../.editorconfig), [`.prettierrc.json`](../../.prettierrc.json), [`.prettierignore`](../../.prettierignore), [`ruff.toml`](../../ruff.toml) |
 | CI mise binary (version and SHA-256) | [`.github/actions/toolchain/action.yml`](../../.github/actions/toolchain/action.yml) |
 | Go modules and the `go` language minimum | [`backend/go.mod`](../../backend/go.mod) |
 | Frontend packages | [`frontend/package.json`](../../frontend/package.json) and its lockfile |
 | API tooling packages | [`api/package.json`](../../api/package.json) and its lockfile |
 | oapi-codegen | [`api/Makefile`](../../api/Makefile) |
 | Image base images and build images | [`Dockerfile`](../../Dockerfile), [`backend/test/oidc-provider/Dockerfile`](../../backend/test/oidc-provider/Dockerfile) |
+| BuildKit builder image (release workflow) | [`.github/workflows/release.yml`](../../.github/workflows/release.yml), pinned by digest |
 | PostgreSQL service images (CI) | [`.github/workflows/required.yml`](../../.github/workflows/required.yml) and [`release-qualification.yml`](../../.github/workflows/release-qualification.yml) |
 | Proxy smoke images | [`scripts/proxy-smoke.sh`](../../scripts/proxy-smoke.sh) |
 | GitHub Actions | `uses:` lines in [`.github/workflows`](../../.github/workflows) and [`.github/actions`](../../.github/actions) |
@@ -22,7 +23,7 @@ Renovate is configured in [`renovate.json`](../../renovate.json).
 
 ## Upgrading a pin
 
-1. **Developer tools in `mise.toml`** (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff):
+1. **Developer tools in `mise.toml`** (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt):
    1. Change the version in `mise.toml`.
    2. Run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64` in the checkout. Locked mode and CI refuse a stale lock.
    3. Commit `mise.toml` and `mise.lock` together.
@@ -55,7 +56,7 @@ Renovate automerge is disabled for every dependency. Every dependency pull reque
 
 Renovate only proposes and updates pull requests. Protection on `required` is strict and applies to administrators too. It needs an up-to-date branch and resolved conversations. `rebaseWhen` is `behind-base-branch`, so proposals stay current with `main`. The concurrency limits control how many new pull requests open. They do not limit rebases.
 
-The `required` check covers lockfile-verified toolchain installation in every job, generated-output drift, audits, integration and E2E tests, and deployment and backup checks. A version-only toolchain proposal is not complete while any of them fails. Never merge a proposal to test Renovate.
+The `required` check covers lockfile-verified toolchain installation in every job, generated-output drift, pull-request dependency review and the CodeQL gate, integration and E2E tests, and deployment and backup checks. The npm and govulncheck audits are not in `required`; they run weekly and in release qualification (see [npm audit findings](#npm-audit-findings)). A version-only toolchain proposal is not complete while any of them fails. Never merge a proposal to test Renovate.
 
 ### Detection and synchronization
 
@@ -63,7 +64,7 @@ The `required` check covers lockfile-verified toolchain installation in every jo
 |---|---|---|
 | npm packages | Native npm manager, for package manifests and lockfiles | Install, audit and the API or frontend checks. React, Tailwind and ESLint updates are grouped, and each group migrates together. |
 | Go modules | Native gomod manager | Module graph and sums, release notes, race, integration and build checks. A dependency may need a deliberate change to the `go` minimum. |
-| Go runtime, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff | Native mise manager, from `mise.toml` | A developer refreshes `mise.lock` and runs `mise run verify`. Go's `1.x` releases are semver-minor but never automerged. The `go` directive is a deliberate minimum and is not bumped automatically. Node.js follows the LTS line only. A finding from a new golangci-lint or actionlint version is fixed, not excluded. An oasdiff finding is an API contract decision, not something to exclude. |
+| Go runtime, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt | Native mise manager, from `mise.toml` | A developer refreshes `mise.lock` and runs `mise run verify`. Go's `1.x` releases are semver-minor but never automerged. The `go` directive is a deliberate minimum and is not bumped automatically. Node.js follows the LTS line only. A finding from a new golangci-lint or actionlint version is fixed, not excluded. An oasdiff finding is an API contract decision, not something to exclude. |
 | PostgreSQL | Native Compose and workflow service image managers | Server, client and configuration pins move together. A major version needs a data-preserving migration and a backup and restore check. |
 | Docker images | Native Dockerfile, workflow and docker-compose managers, and the proxy-smoke regex | One image family per pull request. Nginx stable releases only (even minor lines). Dockerfile, workflow and proxy-smoke images keep their tag and get the index digest updated with it. Switching the Debian image family is a developer migration, not a version bump. |
 | oapi-codegen | The regex in `api/Makefile` against upstream GitHub releases | Regenerate the Go output, migrate the behavior and validate the contract. |
@@ -150,6 +151,7 @@ Do not move `typescript` past the version that `typescript-eslint` accepts. The 
 - **Reason:** `govulncheck` lists this advisory, which marks the whole `openpgp` package as unmaintained, for the required `golang.org/x/crypto` version. Tendo does not import or call the package, and `govulncheck` reports no reachable vulnerability in the Go modules.
 - **Rule:** do not import `golang.org/x/crypto/openpgp`. An import would make the advisory apply to Tendo.
 - **Removal condition:** `backend/go.mod` requires `golang.org/x/crypto` v0.59.0 or newer. v0.59.0 and v0.62.0 do not contain the package, and `govulncheck` does not list the advisory for them (checked 2026-12-23). The update arrives as a normal Renovate pull request.
+- **Published image:** the audit workflow scans the newest published image binary and fails on any advisory other than this one ([`audit.yml`](../../.github/workflows/audit.yml)). Remove the allow-list entry for GO-2026-5932 only after a release built with `golang.org/x/crypto` v0.59.0 or newer is published. Until then the scan reads the older image, which still reports the advisory.
 
 ## Constraints that still apply
 
