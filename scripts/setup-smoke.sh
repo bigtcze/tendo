@@ -9,6 +9,7 @@ export TENDO_OIDC_ISSUER TENDO_OIDC_CLIENT_ID TENDO_OIDC_CLIENT_SECRET
 export TENDO_OIDC_CLIENT_SECRET_FILE TENDO_OIDC_DISPLAY_NAME
 export TENDO_SMTP_ENABLED=false TENDO_SMTP_HOST='' TENDO_SMTP_PORT='' TENDO_SMTP_SECURITY='' TENDO_SMTP_FROM_ADDRESS=''
 export TENDO_SMTP_USERNAME='' TENDO_SMTP_PASSWORD='' TENDO_SMTP_PASSWORD_FILE=''
+export TENDO_REGISTRATION_ENABLED=false
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 TENDO_DATABASE_PASSWORD=$(openssl rand -hex 32)
 TENDO_SETUP_TOKEN=$(openssl rand -base64 32)
@@ -1120,8 +1121,10 @@ for _ in $(seq 1 30); do
 done
 grep -qx READY "$temp_dir/mail" || { printf 'Local SMTP sink did not start\n' >&2; cat "$temp_dir/mail-errors" >&2; exit 1; }
 TENDO_SMTP_ENABLED=true TENDO_SMTP_HOST=postgres TENDO_SMTP_PORT=2525 TENDO_SMTP_SECURITY=none TENDO_SMTP_FROM_ADDRESS=tendo@example.com
+TENDO_REGISTRATION_ENABLED=true
 "${compose[@]}" up -d --wait --wait-timeout 90 app
 python3 "$root/scripts/setup_smoke_api_capture.py" email "$origin" "$temp_dir/mail" "$session_fixtures"
+python3 "$root/scripts/setup_smoke_api_capture.py" registration "$origin" "$session_fixtures"
 API_RESPONSE_FIXTURES="$session_fixtures" node "$root/api/check-health.mjs"
 API_RESPONSE_FIXTURES="$fixtures" node "$root/api/check-health.mjs"
 API_RESPONSE_FIXTURES="$item_fixtures" node "$root/api/check-health.mjs"
