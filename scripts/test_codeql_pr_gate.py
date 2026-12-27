@@ -22,7 +22,16 @@ ANALYSES = f'repos/{REPO}/code-scanning/analyses?ref=refs/pull/{PR}/head&per_pag
 MAIN_ALERTS = f'repos/{REPO}/code-scanning/alerts?ref=refs/heads/main&state=open&per_page=100'
 PR_ALERTS = f'repos/{REPO}/code-scanning/alerts?ref=refs/pull/{PR}/head&state=open&per_page=100'
 CODEQL_RUN = {'id': 9, 'path': 'dynamic/github-code-scanning/codeql', 'status': 'completed', 'conclusion': 'success'}
-ANALYSIS = {'commit_sha': HEAD, 'tool': {'name': 'CodeQL'}}
+JOBS = f'repos/{REPO}/actions/runs/9/jobs?per_page=100'
+# Default setup analyses each language in the run; the fixture run analyses two, and both must have a head analysis.
+JOB_LIST = {'jobs': [{'name': 'Analyze (actions)', 'conclusion': 'success'}, {'name': 'Analyze (go)', 'conclusion': 'success'}]}
+
+
+def analysis(category, commit=HEAD):
+    return {'commit_sha': commit, 'category': f'/language:{category}', 'tool': {'name': 'CodeQL'}}
+
+
+ANALYSIS_SET = [analysis('actions'), analysis('go')]
 
 
 def alert(number, severity='error', security=None, rule='js/sql-injection'):
@@ -60,11 +69,12 @@ class CodeqlPrGate(unittest.TestCase):
         )
         gh.chmod(0o755)
 
-    def serve(self, runs=None, analyses=None, main=None, pr=None):
+    def serve(self, runs=None, analyses=None, main=None, pr=None, jobs=None):
         """Fixture pages per endpoint. Each argument is a list of pages, so pagination is exercised."""
         fixtures = {
             RUNS: [{'workflow_runs': run_list} for run_list in (runs if runs is not None else [[CODEQL_RUN]])],
-            ANALYSES: [analyses if analyses is not None else [ANALYSIS]],
+            JOBS: [jobs if jobs is not None else JOB_LIST],
+            ANALYSES: [analyses if analyses is not None else ANALYSIS_SET],
             MAIN_ALERTS: main if main is not None else [[]],
             PR_ALERTS: pr if pr is not None else [[]],
         }
@@ -133,10 +143,10 @@ class CodeqlPrGate(unittest.TestCase):
         self.assertIn('concluded failure', result.stderr)
 
     def test_missing_analysis_of_head_fails_closed(self):
-        self.serve(analyses=[{'commit_sha': 'b' * 40, 'tool': {'name': 'CodeQL'}}])
+        self.serve(analyses=[analysis('actions', 'b' * 40)])
         result = self.run_gate()
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn('has no analysis', result.stderr)
+        self.assertIn('has no analysis of', result.stderr)
 
     def test_api_error_fails_closed(self):
         self.serve()
@@ -144,6 +154,31 @@ class CodeqlPrGate(unittest.TestCase):
         result = self.run_gate()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('HTTP 403', result.stderr)
+
+    def test_partial_upload_missing_one_language_fails_closed(self):
+        # One language uploaded, the other never did: a single head analysis must not satisfy the gate.
+        self.serve(analyses=[analysis('actions')])
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('/language:go', result.stderr)
+        self.assertNotIn('/language:actions', result.stderr)
+
+    def test_analysis_of_another_commit_does_not_satisfy_a_language(self):
+        self.serve(analyses=[analysis('actions'), analysis('go', 'b' * 40)])
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('/language:go', result.stderr)
+
+    def test_all_languages_of_the_run_present_passes(self):
+        self.serve(analyses=[analysis('actions'), analysis('go')])
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_run_with_no_analyze_jobs_fails_closed(self):
+        self.serve(jobs={'jobs': [{'name': 'build', 'conclusion': 'success'}]})
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('has no Analyze jobs', result.stderr)
 
     def test_queries_the_run_by_head_sha_and_the_pr_head_ref(self):
         self.serve()

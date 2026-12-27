@@ -1,8 +1,8 @@
 """Gate a pull request on the CodeQL default-setup analysis of its head commit.
 
 Default setup analyses every pull request head (workflow path dynamic/github-code-scanning/codeql), so this gate reads
-that analysis and runs no second one. It fails closed: a missing, unfinished or failed run, a head commit without an
-analysis, and any API error fail the check. A pull request fails only for an open alert that is not open on the default
+that analysis and runs no second one. It fails closed: a missing, unfinished or failed run, a head commit missing an
+analysis for any language the run analysed, and any API error fail the check. A pull request fails only for an open alert that is not open on the default
 branch and is either an error-level rule or has high or critical security severity.
 
 Usage: codeql_pr_gate.py REPO HEAD_SHA PR_NUMBER DEFAULT_BRANCH [--timeout-seconds N] [--poll-seconds N]
@@ -12,12 +12,14 @@ Needs an authenticated gh on PATH with actions: read and security-events: read.
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
 from typing import Any
 
 CODEQL_PATH = 'dynamic/github-code-scanning/codeql'
+ANALYZE_JOB = re.compile(r'Analyze \((.+)\)')
 SERIOUS_SECURITY_LEVELS = {'high', 'critical'}
 
 
@@ -61,11 +63,44 @@ def wait_for_completed_run(repo: str, head_sha: str, timeout: float, poll: float
         time.sleep(poll)
 
 
-def analysed(repo: str, pr_number: int, head_sha: str) -> bool:
+def expected_categories(repo: str, run_id: int) -> set[str]:
+    # Default setup runs one `Analyze (<language>)` job per language and uploads one analysis per language, categorised
+    # `/language:<language>`. The run's own jobs name the languages this head was analysed for, so no admin-only setting
+    # is needed. A run with no analysis jobs is not a usable result.
+    pages = gh_json(f'repos/{repo}/actions/runs/{run_id}/jobs?per_page=100')
+    languages = set()
+    for page in pages:
+        for job in page.get('jobs', []):
+            match = ANALYZE_JOB.fullmatch(job.get('name', ''))
+            if match:
+                languages.add(match.group(1))
+    if not languages:
+        raise GateError(f'CodeQL run {run_id} has no Analyze jobs to take the expected languages from')
+    return {f'/language:{language}' for language in languages}
+
+
+def head_analysis_categories(repo: str, pr_number: int, head_sha: str) -> set[str]:
     pages = gh_json(f'repos/{repo}/code-scanning/analyses?ref=refs/pull/{pr_number}/head&per_page=100')
-    return any(
-        analysis.get('commit_sha') == head_sha and analysis.get('tool', {}).get('name') == 'CodeQL' for page in pages for analysis in page
-    )
+    return {
+        analysis.get('category', '')
+        for page in pages
+        for analysis in page
+        if analysis.get('commit_sha') == head_sha and analysis.get('tool', {}).get('name') == 'CodeQL'
+    }
+
+
+def wait_for_analyses(repo: str, pr_number: int, head_sha: str, run: dict[str, Any], timeout: float, poll: float) -> None:
+    # Every expected language must have a head analysis. A partial upload is not a pass: keep waiting within the bound,
+    # then fail with the missing categories named.
+    deadline = time.monotonic() + timeout
+    while True:
+        expected = expected_categories(repo, run['id'])
+        missing = expected - head_analysis_categories(repo, pr_number, head_sha)
+        if not missing:
+            return
+        if time.monotonic() >= deadline:
+            raise GateError(f'CodeQL has no analysis of {head_sha} for {", ".join(sorted(missing))} (pull request {pr_number})')
+        time.sleep(poll)
 
 
 def open_alerts(repo: str, ref: str) -> list[dict[str, Any]]:
@@ -82,8 +117,7 @@ def gate(repo: str, head_sha: str, pr_number: int, default_branch: str, timeout:
     run = wait_for_completed_run(repo, head_sha, timeout, poll)
     if run.get('conclusion') != 'success':
         raise GateError(f'CodeQL default-setup run {run.get("id")} for {head_sha} concluded {run.get("conclusion")}')
-    if not analysed(repo, pr_number, head_sha):
-        raise GateError(f'CodeQL has no analysis of {head_sha} for pull request {pr_number}')
+    wait_for_analyses(repo, pr_number, head_sha, run, timeout, poll)
     baseline = {alert['number'] for alert in open_alerts(repo, f'refs/heads/{default_branch}')}
     return [alert for alert in open_alerts(repo, f'refs/pull/{pr_number}/head') if alert['number'] not in baseline and is_serious(alert)]
 

@@ -13,8 +13,15 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export GNUPGHOME="$work/gnupg"
 install -d -m 0700 "$GNUPGHOME"
-curl -fsSL -o "$work/pgdg.asc" "$key_url"
-# The first fingerprint line is the primary key; a subkey or a second key in the file never replaces it.
+curl -fsSL --max-time 60 -o "$work/pgdg.asc" "$key_url"
+# The file must hold exactly one primary key, and it must be the expected one. A second key appended to the file would
+# otherwise be dearmored into the keyring and trusted for the apt repository, so count the primary keys first and check
+# the fingerprint of the single one. Subkeys (`sub`) are allowed; they belong to the primary key.
+primaries=$(gpg --batch --with-colons --show-keys "$work/pgdg.asc" | awk -F: '/^pub:/ { n++ } END { print n + 0 }')
+if [[ $primaries != 1 ]]; then
+  printf 'PostgreSQL apt key file holds %s primary keys, expected exactly 1; refusing to install\n' "$primaries" >&2
+  exit 1
+fi
 actual=$(gpg --batch --with-colons --show-keys "$work/pgdg.asc" | awk -F: '/^fpr:/ { print $10; exit }')
 if [[ $actual != "$key_fingerprint" ]]; then
   printf 'PostgreSQL apt key fingerprint is %s, expected %s; refusing to install\n' "$actual" "$key_fingerprint" >&2

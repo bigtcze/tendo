@@ -136,7 +136,7 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 
 ## Compatibility obligations
 - Published `compose.yaml`, `example.env`, the image name `ghcr.io/bigtcze/tendo` and the release files keep their names and meaning across releases (RELEASE_QUALITY.md "Candidate and compatibility").
-- Upgrades from the newest published release keep persistent data, stable IDs and OIDC bindings (ARCHITECTURE "Migrations"; SECURITY.md "Migration compatibility").
+- Upgrades from the newest published release keep persistent data, stable IDs and OIDC bindings (ARCHITECTURE "Persistence and concurrency", the migration bullets; SECURITY.md "Migration compatibility").
 - A release that breaks an operator action is a deliberate, documented change with its own SemVer decision.
 
 ## Known unknowns

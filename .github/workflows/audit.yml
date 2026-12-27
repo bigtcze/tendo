@@ -27,11 +27,19 @@ jobs:
       - name: Dependency and Go vulnerability audit
         run: mise run audit
       # The published image is what users run, so its Go binary is scanned too (the source scan above covers the code
-      # this checkout builds). Pulls the latest published release image by tag; no credentials are needed.
+      # this checkout builds). The image is the newest stable release, resolved by scripts/latest-release.py, and must
+      # pass the same build-provenance check as the upgrade smoke before anything is pulled or extracted.
       - name: Scan the published image binary
         timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          tag=$(python3 scripts/latest-release.py) || { echo 'Could not resolve the newest published release' >&2; exit 1; }
+          image="ghcr.io/bigtcze/tendo:$tag"
+          gh attestation verify "oci://$image" --repo bigtcze/tendo --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
+            --source-ref "refs/tags/$tag" --deny-self-hosted-runners --limit 100 >/dev/null \
+            || { echo "Published $tag image has no valid build provenance; not scanning it" >&2; exit 1; }
           work=$(mktemp -d)
           container=""
           cleanup() {
@@ -39,8 +47,7 @@ jobs:
             rm -rf -- "$work"
           }
           trap cleanup EXIT
-          docker pull ghcr.io/bigtcze/tendo:latest
-          container=$(docker create ghcr.io/bigtcze/tendo:latest)
+          docker pull "$image"
+          container=$(docker create "$image")
           docker cp "$container:/tendo" "$work/tendo"
-          cd backend
-          go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -mode=binary "$work/tendo"
+          mise exec -- bash -c 'cd backend && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -mode=binary "$1"' _ "$work/tendo"

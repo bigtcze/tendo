@@ -157,6 +157,10 @@ Controls that do not apply, and why they are not enforced:
 - Base-image OS packages are not scanned: the audit scans the published image's Go binary with govulncheck, not its operating-system packages. The base is a distroless image with no C library or OpenSSL (see assurance-case).
 - Immutable GitHub releases are disabled; enabling them needs repository owner action.
 
+Scope of the Docker Hub mirror (`.github/actions/docker-hub-mirror`): it only makes the daemon try `mirror.gcr.io` first for Docker Hub pulls, and falls back to Docker Hub. It does not change what is pulled. Digest-pinned references stay pinned by digest: the Dockerfile base images, the CI job and service images (referenced as `mirror.gcr.io` with a digest) and the BuildKit builder. Tag-only references are pulled by tag and are not digest-checked: `compose.yaml`'s `postgres:19.0-bookworm` and the published `ghcr.io/bigtcze/tendo` tags. Digest pins for `compose.yaml` are excluded by design (see above).
+
+The CodeQL gate on fork pull requests is unverified. A fork pull request gets a read-only token and no repository secrets, and its token may not be able to read the Actions run or code-scanning results. The gate fails closed in that case: a fork pull request whose token cannot read those results, or whose default-setup run never starts, fails the `security` job. Nothing here grants fork tokens more access. No workaround for fork contributors is documented, because none has been verified.
+
 ## Required review
 - A security design review is required before any schema or OAuth change. It documents trust boundaries, refusal cases and the no-surprise migration from released v4.0.0.
 
