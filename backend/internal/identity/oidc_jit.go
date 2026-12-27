@@ -207,6 +207,12 @@ func (s *OIDCService) LinkPendingAccount(ctx context.Context, token, login, pass
 	if err != nil {
 		return OIDCPendingLinkResult{}, err
 	}
+	// Refuse only after the password proof, so pending onboarding is not
+	// revealed without the credential. Nothing is consumed: the continuation
+	// stays usable for OIDC sign-in into onboarding, and no identity is bound.
+	if record.Principal.OnboardingRequired {
+		return OIDCPendingLinkResult{}, ErrOnboardingRequired
+	}
 	sessionToken, session, err := s.newSession(now)
 	if err != nil {
 		return OIDCPendingLinkResult{}, ErrOIDCUnavailable

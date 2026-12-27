@@ -34,7 +34,10 @@ func acceptInvitationFor(ctx context.Context, tx pgx.Tx, r *Repository, userID s
 		return "", err
 	}
 	if _, err := identity.JoinAsExistingMember(ctx, adapter, userID, invitation.HouseholdID, invitation.ID, now); err != nil {
-		if errors.Is(err, identity.ErrAlreadyMember) || errors.Is(err, identity.ErrNotFound) {
+		// A pending account cannot join yet. The invitation stays unconsumed and
+		// sign-in continues into onboarding, so this is the same outcome as an
+		// unusable invitation rather than an infrastructure failure.
+		if errors.Is(err, identity.ErrAlreadyMember) || errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrOnboardingRequired) {
 			return identity.OIDCInvitationInvalid, nil
 		}
 		return "", err

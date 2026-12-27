@@ -10,8 +10,9 @@ import (
 )
 
 // ErrRegistrationDisabled refuses self-registration while TENDO_REGISTRATION_ENABLED
-// is not true, or while first-run setup is still required. It maps to the same
-// 404 as an unknown route so a closed installation reveals nothing.
+// is not true, or while first-run setup is still required. It maps to 404 with
+// the code registration_disabled, so a closed installation reveals nothing
+// beyond that code.
 var ErrRegistrationDisabled = errors.New("registration disabled")
 
 // ErrOnboardingRequired refuses an existing-account invitation join while the
@@ -108,7 +109,7 @@ func (s *RegistrationService) Register(ctx context.Context, input RegistrationIn
 	}
 	bounded, cancel := context.WithTimeout(ctx, registrationTimeout)
 	defer cancel()
-	hash, err := s.hashRegistrationPassword(bounded, input.Password)
+	hash, err := hashPasswordChecked(bounded, s.hashPassword, input.Password)
 	if err != nil {
 		return "", err
 	}
@@ -117,20 +118,6 @@ func (s *RegistrationService) Register(ctx context.Context, input RegistrationIn
 		return "", err
 	}
 	return userID, nil
-}
-
-func (s *RegistrationService) hashRegistrationPassword(ctx context.Context, password string) (string, error) {
-	hash, err := s.hashPassword(password)
-	if errors.Is(err, ErrPasswordWorkLimit) {
-		return "", ErrPasswordWorkLimit
-	}
-	if err != nil {
-		return "", errors.New("password hashing failed")
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return hash, nil
 }
 
 // CompleteOnboarding creates the caller's first household. It validates the
@@ -160,28 +147,17 @@ func (s *RegistrationService) CompleteOnboarding(ctx context.Context, userID str
 		if !pending {
 			return ErrOnboardingComplete
 		}
-		created, createErr := households.CreateOwnerHousehold(bounded, household.Bootstrap{Name: name, Timezone: input.Timezone}, userID)
+		created, createErr := provisionOwnerHousehold(bounded, tx, households, household.Bootstrap{Name: name, Timezone: input.Timezone}, userID, login)
 		if createErr != nil {
 			return createErr
 		}
 		householdID = created
-		return completeOnboardingWrites(bounded, tx, login, userID, householdID)
+		// Clearing the obligation is the only onboarding-specific step. Setup
+		// has no equivalent: it grants the instance administrator instead.
+		return tx.ClearOnboardingPending(bounded, userID)
 	})
 	if err != nil {
 		return "", err
 	}
 	return householdID, nil
-}
-
-// completeOnboardingWrites performs the steps after the household row exists:
-// canonical member person, default household, and clearing the obligation. The
-// order matches persistSetupOwner, minus the instance administrator grant.
-func completeOnboardingWrites(ctx context.Context, tx OnboardingTransaction, login, userID, householdID string) error {
-	if err := tx.EnsureMemberPerson(ctx, householdID, userID, login); err != nil {
-		return err
-	}
-	if err := tx.SetDefaultHousehold(ctx, userID, householdID); err != nil {
-		return err
-	}
-	return tx.ClearOnboardingPending(ctx, userID)
 }

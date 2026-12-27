@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -332,4 +333,86 @@ func TestOIDCPostgresServiceAdmission(t *testing.T) {
 	}
 	_ = initialSession
 	_ = loginSessionID
+}
+
+// TestOIDCPostgresPendingOnboardingAccountCannotLink proves, over real
+// PostgreSQL and the real service, that an account still completing onboarding
+// is refused at pending-link after its password is verified. Nothing is bound,
+// no session is issued, and the continuation is left unconsumed.
+func TestOIDCPostgresPendingOnboardingAccountCannotLink(t *testing.T) {
+	ctx, admin, app, _ := invitationPools(t)
+	if _, err := admin.Exec(ctx, `TRUNCATE user_accounts,household_memberships,households CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	login := fmt.Sprintf("oidc_onboarding_%d", time.Now().UnixNano())
+	var user string
+	if err := admin.QueryRow(ctx, `INSERT INTO user_accounts(login, registration_onboarding_pending) VALUES($1, true) RETURNING id::text`, login).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	passwordHash, err := security.HashPassword("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = admin.Exec(ctx, `INSERT INTO local_credentials(user_id,password_hash) VALUES($1,$2)`, user, passwordHash); err != nil {
+		t.Fatal(err)
+	}
+	fake, err := testoidc.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fake.Close()
+	fake.RedirectURI = "http://tendo.test/api/v1/auth/oidc/callback"
+	repo := New(app, nil)
+	sessions, err := identity.NewSessionService(repo, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions.SetPasswordVerifier(security.NewPasswordGate(2).VerifyPassword)
+	adapter := &captureOIDCProvider{Provider: oidcprovider.New(fake.Issuer(), fake.ClientID, fake.ClientSecret, &http.Client{Timeout: 3 * time.Second}, time.Now, true)}
+	service, err := identity.NewOIDCService(repo, adapter, fake.Issuer(), fake.ClientID, "Test", "http://tendo.test", time.Now, nil, sessions.VerifyCurrentPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An unknown subject leaves a real pending continuation behind.
+	fake.Subject = "onboarding-subject"
+	fake.Subjects = []string{"onboarding-subject"}
+	start, err := service.Start(ctx, identity.OIDCStartParams{Purpose: identity.OIDCPurposeLogin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := url.Parse(adapter.lastURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	response, err := client.Get(auth.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	location, err := url.Parse(response.Header.Get("Location"))
+	response.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	callback, err := service.Callback(ctx, url.Values{"state": {adapter.last.State}, "code": {location.Query().Get("code")}}, start.BrowserToken, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if callback.PendingToken == "" {
+		t.Fatalf("callback=%+v want a pending continuation", callback)
+	}
+	_, err = service.LinkPendingAccount(ctx, callback.PendingToken, login, "correct horse battery")
+	if !errors.Is(err, identity.ErrOnboardingRequired) {
+		t.Fatalf("link err=%v want ErrOnboardingRequired", err)
+	}
+	var identities, pending, sessionsN int
+	if err = admin.QueryRow(ctx, `SELECT count(*) FROM oidc_identities WHERE user_id=$1`, user).Scan(&identities); err != nil || identities != 0 {
+		t.Fatalf("identities=%d err=%v", identities, err)
+	}
+	if err = admin.QueryRow(ctx, `SELECT count(*) FROM oidc_pending_logins`).Scan(&pending); err != nil || pending != 1 {
+		t.Fatalf("continuation rows=%d err=%v; a refused link must not consume it", pending, err)
+	}
+	if err = admin.QueryRow(ctx, `SELECT count(*) FROM user_sessions WHERE user_id=$1`, user).Scan(&sessionsN); err != nil || sessionsN != 0 {
+		t.Fatalf("sessions=%d err=%v", sessionsN, err)
+	}
 }

@@ -413,6 +413,24 @@ func TestMCPVerifyRefusesRevokedExpiredDeletedAndDisabled(t *testing.T) {
 		}
 	})
 
+	t.Run("account still completing onboarding", func(t *testing.T) {
+		env := newMCPEnv(t)
+		user, session := env.newAccount(t, "mcp_verify_onboarding")
+		tokens, err := env.exchange(env.issue(t, user, session))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = env.svc.VerifyAccessToken(env.ctx, tokens.AccessToken); err != nil {
+			t.Fatalf("live token: %v", err)
+		}
+		if _, err = env.admin.Exec(env.ctx, `UPDATE user_accounts SET registration_onboarding_pending=true WHERE id=$1::uuid`, user); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = env.svc.VerifyAccessToken(env.ctx, tokens.AccessToken); !errors.Is(err, identity.ErrMCPInvalidToken) {
+			t.Fatalf("pending onboarding account err=%v", err)
+		}
+	})
+
 	t.Run("disabled service", func(t *testing.T) {
 		env := newMCPEnv(t)
 		user, session := env.newAccount(t, "mcp_verify_disabled")

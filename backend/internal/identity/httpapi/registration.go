@@ -52,7 +52,7 @@ func (h *RegistrationHandler) status(w http.ResponseWriter, r *http.Request) {
 }
 
 // create registers a new account and signs it in. Refused registrations and
-// setup-required installations answer the same 404 as an unknown route.
+// setup-required installations answer 404 with the code registration_disabled.
 func (h *RegistrationHandler) create(w http.ResponseWriter, r *http.Request) {
 	if !h.limiter.admitAttempt(clientIP(r)) {
 		w.Header().Set("Retry-After", "60")

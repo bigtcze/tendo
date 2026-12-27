@@ -4316,7 +4316,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Missing, foreign, malformed, or duplicated Origin. */
+            /** @description Missing, foreign, malformed, or duplicated Origin (no code). Code onboarding_required when the target account is still completing onboarding: nothing is linked, the invitation is not consumed, the continuation stays usable for sign-in into onboarding, and no session is issued. */
             403: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -4328,7 +4328,8 @@ export interface operations {
                      * @example {
                      *       "type": "about:blank",
                      *       "title": "Forbidden",
-                     *       "status": 403
+                     *       "status": 403,
+                     *       "code": "onboarding_required"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
@@ -6554,7 +6555,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Request Origin is missing, malformed, or foreign. */
+            /** @description Request Origin is missing, malformed, or foreign (no code), or the account is still completing onboarding (code onboarding_required). A pending account must create its first household before it can join another; the invitation is not consumed. */
             403: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -6566,7 +6567,8 @@ export interface operations {
                      * @example {
                      *       "type": "about:blank",
                      *       "title": "Forbidden",
-                     *       "status": 403
+                     *       "status": 403,
+                     *       "code": "onboarding_required"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
