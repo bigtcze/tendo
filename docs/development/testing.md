@@ -352,6 +352,7 @@ Other failure points:
 
 - A failed `mise run verify` stage prints its name after `==>`. Re-run that stage's command alone.
 - A `--check-groups` failure means a spec file is not in exactly one group project, or a group name does not match `required.yml`.
+- `no completed CodeQL default-setup run` in the `security` job means GitHub produced no analysis for the pull request head. Some heads have had none, for an unknown reason. Pushing a new commit should start a new analysis (not yet tried for this case).
 - A `TENDO_TEST_POSTGRES_ADMIN_URL` error means the variable is unset or does not point to the dedicated test service. Check the URL shape in the setup section; do not print the value.
 
 ## Related guides

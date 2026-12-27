@@ -1,7 +1,7 @@
 """Gate a pull request on the CodeQL default-setup analysis of its head commit.
 
-Default setup analyses every pull request head (workflow path dynamic/github-code-scanning/codeql), so this gate reads
-that analysis and runs no second one. It fails closed: a missing, unfinished or failed run, a head commit missing an
+Default setup analyses pull request heads (workflow path dynamic/github-code-scanning/codeql), so this gate reads that
+analysis and runs no second one. It fails closed: a missing, unfinished or failed run, a head commit missing an
 analysis for any language the run analysed, and any API error fail the check. A pull request fails only for an open alert that is not open on the default
 branch and is either an error-level rule or has high or critical security severity.
 

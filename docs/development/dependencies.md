@@ -6,7 +6,7 @@ The version of each pinned component lives in its owning file. This page says wh
 |---|---|
 | Developer and CI tools (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, mise minimum) and the govulncheck pin used by `mise run audit` (checked by the Go checksum database, not `mise.lock`) | [`mise.toml`](../../mise.toml), with checksums in [`mise.lock`](../../mise.lock) |
 | Root npm tooling (Prettier) | [`package.json`](../../package.json) and [`package-lock.json`](../../package-lock.json) |
-| Formatter and type-checker configuration (Prettier, Ruff format and lint, shfmt, `ty`, gofmt) | [`.editorconfig`](../../.editorconfig), [`.prettierrc.json`](../../.prettierrc.json), [`.prettierignore`](../../.prettierignore), [`ruff.toml`](../../ruff.toml) |
+| Formatter and type-checker configuration (Prettier, Ruff format, shfmt, `ty`, gofmt) | [`.editorconfig`](../../.editorconfig), [`.prettierrc.json`](../../.prettierrc.json), [`.prettierignore`](../../.prettierignore), [`ruff.toml`](../../ruff.toml) |
 | CI mise binary (version and SHA-256) | [`.github/actions/toolchain/action.yml`](../../.github/actions/toolchain/action.yml) |
 | Go modules and the `go` language minimum | [`backend/go.mod`](../../backend/go.mod) |
 | Frontend packages | [`frontend/package.json`](../../frontend/package.json) and its lockfile |
@@ -62,7 +62,7 @@ The `required` check covers lockfile-verified toolchain installation in every jo
 
 | Dependency | How it is found | What completes the update |
 |---|---|---|
-| npm packages | Native npm manager, for package manifests and lockfiles | Install, audit and the API or frontend checks. React, Tailwind and ESLint updates are grouped, and each group migrates together. |
+| npm packages | Native npm manager, for package manifests and lockfiles | Install, `mise run audit` (not a pull request check) and the API or frontend checks. React, Tailwind and ESLint updates are grouped, and each group migrates together. |
 | Go modules | Native gomod manager | Module graph and sums, release notes, race, integration and build checks. A dependency may need a deliberate change to the `go` minimum. |
 | Go runtime, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt | Native mise manager, from `mise.toml` | A developer refreshes `mise.lock` and runs `mise run verify`. Go's `1.x` releases are semver-minor but never automerged. The `go` directive is a deliberate minimum and is not bumped automatically. Node.js follows the LTS line only. A finding from a new golangci-lint or actionlint version is fixed, not excluded. An oasdiff finding is an API contract decision, not something to exclude. |
 | PostgreSQL | Native Compose and workflow service image managers | Server, client and configuration pins move together. A major version needs a data-preserving migration and a backup and restore check. |
