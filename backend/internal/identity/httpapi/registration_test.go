@@ -99,6 +99,11 @@ func TestOnboardingEndpointCompletesForPendingAccount(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"onboardingRequired":false`) {
 		t.Fatalf("onboarding response still pending: %s", w.Body)
 	}
+	// The household was just created, so the session must name it as the default; the principal read before creation
+	// has no default at all.
+	if !strings.Contains(w.Body.String(), `"defaultHouseholdId":"h-1"`) {
+		t.Fatalf("onboarding response does not name the new household as default: %s", w.Body)
+	}
 	if reg.onboardedFor != "u-1" || reg.onboarded.Name != "Home" {
 		t.Fatalf("onboarding got user=%q input=%+v", reg.onboardedFor, reg.onboarded)
 	}

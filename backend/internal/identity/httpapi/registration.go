@@ -116,7 +116,7 @@ func (h *RegistrationHandler) onboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, err := h.service.CompleteOnboarding(r.Context(), info.Principal.UserID, household.Bootstrap{
+	householdID, err := h.service.CompleteOnboarding(r.Context(), info.Principal.UserID, household.Bootstrap{
 		Name:     stringField(values, "householdName"),
 		Timezone: stringField(values, "timezone"),
 	})
@@ -138,6 +138,9 @@ func (h *RegistrationHandler) onboard(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "unavailable")
 		return
 	}
+	// The principal was read before the household existed: name the new household as the default, and clear the
+	// obligation, so the returned session is the one the app continues with.
 	info.Principal.OnboardingRequired = false
+	info.Principal.DefaultHouseholdID = householdID
 	writeJSON(w, 200, sessionResponse(info.Principal, info.ExpiresAt, info.SignInMethod))
 }
