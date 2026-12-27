@@ -318,7 +318,7 @@ Before 1.0, Tendo was built from a `git clone`. Move such an installation to the
 
 ## Check that a release is genuine
 
-This check is optional. Releases from 5.0.0 on are signed by the project's release workflow with [Sigstore](https://www.sigstore.dev/) build provenance, published as GitHub artifact attestations. The signature covers the app image, `compose.yaml`, `example.env` and, from 5.2.0, the source archive. There is no public key to download: a genuine signature names the repository `bigtcze/tendo`, the workflow `.github/workflows/release.yml` and the release tag, and the commands below require all three.
+This check is optional. Releases from 5.0.0 on are signed by the project's release workflow with [Sigstore](https://www.sigstore.dev/) build provenance, published as GitHub artifact attestations. The signature covers the app image, `compose.yaml`, `example.env`, from 5.2.0 the source archive, and the `SHA256SUMS` checksum file that the release workflow writes for the three files. There is no public key to download: a genuine signature names the repository `bigtcze/tendo`, the workflow `.github/workflows/release.yml` and the release tag, and the commands below require all three.
 
 You need a current [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`. Set the release, then check the image and the Compose file:
 
@@ -339,6 +339,7 @@ gh attestation verify compose.yaml \
 Each command prints `Verification succeeded!` and exits with status 0. **On any other result, do not use the file or image**, and report it as described in the [security policy](../../.github/SECURITY.md).
 
 - Check files before you edit them. A changed file no longer verifies. A freshly downloaded `example.env` verifies under any file name, also as `.env`, until you edit it.
+- Releases from the workflow that writes `SHA256SUMS` attach it, with the checksums of `compose.yaml`, `example.env` and the source archive. Download it next to those files and check them with `sha256sum -c SHA256SUMS`, then check the file itself with `gh attestation verify SHA256SUMS` as above. Earlier releases do not have it.
 - If the release has a `release-provenance.intoto.jsonl` file, you can download it and add `--bundle release-provenance.intoto.jsonl` to the file checks, so that the signature is read from that file instead of from GitHub.
 - If a check of an older release fails with `expected SourceRepositoryRef to be refs/tags/...`, add `--limit 100`. Identical files in several releases share one list of signatures, and the command reads only 30 by default.
 - Overlays and proxy examples downloaded from `raw.githubusercontent.com` are not signed one by one. To use verified copies, take them from the `deploy/` directory of the source archive.

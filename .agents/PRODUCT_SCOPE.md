@@ -134,6 +134,16 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 - Reverse-proxy-first. Tendo serves HTTP by default; the reverse proxy handles HTTPS.
 - Backup and restore are documented and smoke-tested (DOCUMENTATION).
 
+## Compatibility obligations
+- Published `compose.yaml`, `example.env`, the image name `ghcr.io/bigtcze/tendo` and the release files keep their names and meaning across releases (RELEASE_QUALITY.md "Candidate and compatibility").
+- Upgrades from the newest published release keep persistent data, stable IDs and OIDC bindings (ARCHITECTURE "Migrations"; SECURITY.md "Migration compatibility").
+- A release that breaks an operator action is a deliberate, documented change with its own SemVer decision.
+
+## Known unknowns
+- GitHub immutable releases are disabled. Enabling them is an owner decision; until then a published release asset can be replaced (assurance-case, release section).
+- Playwright browser downloads are not checksum-verified by this repository. Their revision follows the locked `@playwright/test` version.
+- The weekly audit's published-image scan has not run in CI yet. It pulls `ghcr.io/bigtcze/tendo:latest`, so its first scheduled run is the evidence.
+
 ## Explicitly deferred or excluded
 Not part of the product unless an explicitly owner-authorized change modifies its scope:
 - AI provider, document upload and extraction, OCR, chat, automation rules, templates marketplace

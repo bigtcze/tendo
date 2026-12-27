@@ -85,7 +85,7 @@ mise run verify
 Expected result: the task prints `==> <stage>` for each stage and exits 0. Stages run in order and stop at the first failure. In order, they cover:
 
 1. Locked engineering contracts: `sha256sum -c .agents/LOCKED_SHA256SUMS`.
-2. Policy tests for the latest-release resolver, release notes and release source.
+2. Policy tests for the latest-release resolver, release notes, release source and the CodeQL gate (`scripts/test_codeql_pr_gate.py`, with a fake `gh`).
 3. Formatting check: Prettier (`frontend/` and `api/` TS, JS and CSS), Ruff format (`scripts/`) and shfmt (`scripts/`). Go formatting is stage 6.
 4. Python type check: `ty check scripts`.
 5. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
@@ -95,13 +95,15 @@ Expected result: the task prints `==> <stage>` for each stage and exits 0. Stage
 9. PostgreSQL integration tests (`scripts/setup-integration.sh`).
 10. sqlc generated-output drift (`scripts/check-sqlc.sh`).
 11. `go build ./...`.
-12. API checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `api/`.
-13. Frontend checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `frontend/`.
+12. API checks: `npm ci`, `npm run check` in `api/`.
+13. Frontend checks: `npm ci`, `npm run check` in `frontend/`.
 14. Playwright browsers for the locked `@playwright/test` version.
 15. Production E2E (`scripts/e2e-smoke.sh`).
 16. Visual regression and README image checks (`TENDO_VISUAL_MODE=1 scripts/e2e-smoke.sh`).
 
 `npm run check` in `frontend/` runs lint, typecheck, `i18n:check`, unit tests and the production build. `npm run check` in `api/` runs `make check`: Redocly OpenAPI lint, six Node test suites (health, contract, OIDC middleware, dependency overrides, structure and compatibility), the health and generation checks, then `scripts/check-api-generation.sh` for generated-code drift.
+
+`mise run audit` is not part of `verify`. It runs `npm audit --audit-level=moderate` for the root, `api/` and `frontend/`, and `govulncheck` (version `GOVULNCHECK_VERSION` in `mise.toml`) over the backend source. The [audit workflow](../../.github/workflows/audit.yml) runs it weekly and also scans the published image's binary; release qualification runs it before each release. New advisories appear without a repository change, so it is not a pull request gate.
 
 `verify` is not a superset of CI. It does not run the deployment smokes, which run only in the CI `deployment` job. Run one locally when you change its area, with `bash scripts/<name>.sh`; the names are in the [CI job map](#ci-job-map). A local pass does not replace the required GitHub checks.
 
@@ -170,18 +172,19 @@ Exceptions are explicit and reviewed. Go has no per-function exceptions; refacto
 
 ## CI job map
 
-The [required workflow](../../.github/workflows/required.yml) has one branch-protection aggregate check, `required`. It needs seven jobs to succeed: `backend`, `api`, `frontend`, `postgres`, `e2e`, `visual` and `deployment`. Most jobs install their tools through [`.github/actions/toolchain`](../../.github/actions/toolchain) (`mise install --locked`), so CI and local tasks use the same verified archives. The `required` job itself installs nothing; it only checks the results of the others.
+The [required workflow](../../.github/workflows/required.yml) has one branch-protection aggregate check, `required`. It needs eight jobs to succeed: `backend`, `api`, `frontend`, `postgres`, `e2e`, `visual`, `deployment` and `security`. `security` runs only on pull requests; on a push to `main` it is skipped, and `required` accepts that skip for it alone. Most jobs install their tools through [`.github/actions/toolchain`](../../.github/actions/toolchain) (`mise install --locked`), so CI and local tasks use the same verified archives. The `required` job itself installs nothing; it only checks the results of the others.
 
 | Job | Runs |
 |---|---|
-| `backend` | Locked-contract checksums; latest-release resolver, release-notes and release-source policy tests; actionlint; gofmt; Ruff format check and shfmt check on `scripts/`; `ty check scripts`; `golangci-lint run ./...`; unit race tests; `go build ./...` |
-| `api` | `npm ci`, moderate audit, `npm run check` |
-| `frontend` | `npm ci`, moderate audit, `npm run check`; then root `npm ci --ignore-scripts` and a Prettier check over `frontend/` and `api/` (`api/**/*.{mjs,js,ts}`) |
+| `backend` | Locked-contract checksums; latest-release resolver, release-notes, release-source and CodeQL gate policy tests; actionlint; gofmt; Ruff format check and shfmt check on `scripts/`; `ty check scripts`; `golangci-lint run ./...`; unit race tests; `go build ./...` |
+| `api` | `npm ci`, `npm run check` |
+| `frontend` | `npm ci`, `npm run check`; then root `npm ci --ignore-scripts` and a Prettier check over `frontend/` and `api/` (`api/**/*.{mjs,js,ts}`) |
 | `postgres` | PostgreSQL service, `tendo` role bootstrap, race-enabled integration suite, sqlc drift check |
 | `e2e` | Five matrix legs, one per [native suite group](#native-suite-invocations); fail-fast off. Each leg has its own PostgreSQL service and runs the production-build browser suite for its group |
 | `visual` | Visual regression suite and README image check; never writes snapshots or images |
 | `deployment` | Eight matrix entries, fail-fast off: `setup-smoke.sh`, `compose-startup-smoke.sh`, `oidc-smoke.sh`, `mcp-smoke.sh`, `proxy-smoke.sh`, `household-backup-smoke.sh`, `upgrade-smoke.sh` and `quickstart-smoke.sh`. The upgrade smoke upgrades from the newest published release |
-| `required` | Runs `if: always()`, needs every other job, and fails unless all seven succeed |
+| `security` | Pull requests only. Dependency review (`actions/dependency-review-action`, fails at moderate or higher in runtime, development or unknown scope). CodeQL gate (`scripts/codeql_pr_gate.py`): waits for the default-setup CodeQL run on the head commit, then fails on a new open alert that is error-level or has high or critical security severity. It runs no second analysis. A missing, failed or timed-out run fails it |
+| `required` | Runs `if: always()`, needs every other job, and fails unless all of them succeed (`security` may be skipped on push) |
 
 The native suite does not replace the deployment smokes. Its browser checks use a runner-built app, not the Compose stack or proxies.
 

@@ -1,0 +1,46 @@
+name: Audit
+
+# Weekly dependency and Go vulnerability audit. It is not a pull request gate: new advisories appear without any change
+# to the repository, so a scheduled run is the place to see them. Pull requests get dependency review in required.yml.
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: audit
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - name: Install API and frontend dependencies
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          (cd api && npm ci --ignore-scripts)
+          (cd frontend && npm ci --ignore-scripts)
+      - name: Dependency and Go vulnerability audit
+        run: mise run audit
+      # The published image is what users run, so its Go binary is scanned too (the source scan above covers the code
+      # this checkout builds). Pulls the latest published release image by tag; no credentials are needed.
+      - name: Scan the published image binary
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          container=""
+          cleanup() {
+            if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null; fi
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          docker pull ghcr.io/bigtcze/tendo:latest
+          container=$(docker create ghcr.io/bigtcze/tendo:latest)
+          docker cp "$container:/tendo" "$work/tendo"
+          cd backend
+          go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -mode=binary "$work/tendo"

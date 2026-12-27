@@ -147,6 +147,16 @@
 - Release artifacts require verified build provenance as specified in RELEASE_QUALITY.md. Never expose signing credentials or grant remote permissions without explicit owner authorization.
 - Report vulnerabilities privately using `.github/SECURITY.md`; never disclose exploitable details in public issues or PRs before coordinated disclosure. Follow the documented maintainer response and release process.
 
+### Supply chain automation
+Controls in place: pull request dependency review (moderate and higher fails); a CodeQL gate on each pull request that reads the default-setup analysis of the head commit and fails on new serious alerts; a weekly `mise run audit` (npm audit for three trees, govulncheck for source and for the published image binary) and the same audit in release qualification; PostgreSQL client packages installed only after the signing-key fingerprint is checked (`scripts/install-postgresql-client.sh`); the BuildKit builder image pinned by digest; the source `compose.yaml` and image of an upgrade smoke checked with `gh attestation verify` before any Docker work; and `SHA256SUMS` attached to each release and included in its attestation. Details: [assurance-case](../docs/development/assurance-case.md).
+
+Controls that do not apply, and why they are not enforced:
+- Compose and the project's own image stay tag-only, by design (see above): operators pin `TENDO_VERSION`, and digest pinning would not match release tags.
+- Playwright browser downloads are not checksum-verified by this repository; `playwright install` fetches them and the locked `@playwright/test` version controls their revision.
+- Apt packages rely on the repository signatures of the PGDG and Debian archives; the job does not pin package versions or hashes.
+- Base-image OS packages are not scanned: the audit scans the published image's Go binary with govulncheck, not its operating-system packages. The base is a distroless image with no C library or OpenSSL (see assurance-case).
+- Immutable GitHub releases are disabled; enabling them needs repository owner action.
+
 ## Required review
 - A security design review is required before any schema or OAuth change. It documents trust boundaries, refusal cases and the no-surprise migration from released v4.0.0.
 

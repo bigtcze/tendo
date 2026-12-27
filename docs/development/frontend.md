@@ -185,8 +185,9 @@ From `frontend/`:
 
 ```sh
 npm run check
-npm audit --audit-level=moderate
 ```
+
+The moderate-level `npm audit` runs as part of `mise run audit` (see [testing](testing.md)), not here.
 
 `npm run check` runs these steps in order:
 

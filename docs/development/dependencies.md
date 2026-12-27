@@ -47,7 +47,7 @@ Renovate keeps these pins current. `helpers:pinGitHubActionDigests` updates acti
 
 [`renovate.json`](../../renovate.json) uses Mend-hosted Renovate with `config:recommended` and the Dependency Dashboard. It opens at most five regular pull requests and branches at a time, with no hourly creation limit. Ordinary releases wait three days. Sources without a release timestamp stay eligible rather than being silently disabled. GitHub vulnerability-alert fixes skip the normal queue and the age delay. They carry the `security` label and need review.
 
-Dependabot alerts are enabled for this repository. Dependabot's separate update bot is not used. Alert delivery also needs the Renovate app's permission to read alerts. `npm audit` stays a required gate that does not depend on Renovate or Dependabot.
+Dependabot alerts are enabled for this repository. Dependabot's separate update bot is not used. Alert delivery also needs the Renovate app's permission to read alerts. `npm audit` does not depend on Renovate or Dependabot: the [audit workflow](../../.github/workflows/audit.yml) runs `mise run audit` weekly, and it is not a pull request gate.
 
 ### Merge policy
 
@@ -119,7 +119,7 @@ Each override is a package-manager setting that forces a transitive dependency t
 
 `@redocly/cli` 2.x bundles its own core and is not affected by this override. [`api/package-lock.json`](../../api/package-lock.json) gives `@redocly/cli` no dependencies, and the override applies only to `@redocly/openapi-core` 1.x.
 
-**Removal condition:** remove the override once a released `@redocly/openapi-core` 1.x depends on `minimatch` 11.0.23 or newer, the fixed version for [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). Then confirm that `npm audit` is still clean.
+**Removal condition:** remove the override once a released `@redocly/openapi-core` 1.x depends on `minimatch` 11.0.23 or newer, the fixed version for [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). Then confirm that `mise run audit` is still clean.
 
 The override is build-time only. The shipped bundle and server do not use it.
 
@@ -131,7 +131,7 @@ Some of these advisories are missing from the GitHub advisory database, so `npm 
 
 ### npm audit findings
 
-`npm audit --audit-level=moderate` is a required gate. It must pass for `api/` and `frontend/`.
+`mise run audit` runs `npm audit --audit-level=moderate` for the root, `api/` and `frontend/`, and `govulncheck` for the backend. The [audit workflow](../../.github/workflows/audit.yml) runs it weekly, and release qualification runs it before each release. It is not a pull request gate: a new advisory should not block unrelated changes.
 
 ## Held upgrades
 

@@ -83,11 +83,12 @@ Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It 
    - **Expected result:** the four tags point at the same index digest, and the image has a signature in the registry.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step).
 4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature and creates the GitHub release.
-   - **Expected result:** the release has these four attached files:
+   - **Expected result:** the release has these five attached files:
      - `compose.yaml`
      - `example.env`, the copy of `.env.example` (GitHub rewrites asset names that start with a dot)
      - `tendo-vX.Y.Z-source.tar.gz`, the signed source archive of the tag
-     - `release-provenance.intoto.jsonl`, the SLSA provenance bundle that verifies the other three
+     - `SHA256SUMS`, the `sha256sum` checksums of `compose.yaml`, `example.env` and the source archive, attested with the others
+     - `release-provenance.intoto.jsonl`, the SLSA provenance bundle that verifies the other four
    - The release notes are the tag's message, published verbatim.
    - GitHub's automatic "Source code" archives are not in the attestation subject list and are not the release source.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step). Before you re-run a failed `release` job, check whether a release exists, as described there. The image job has already run.
@@ -100,7 +101,7 @@ Run these checks after the `release` job succeeds. They use the published artifa
    - **Expected result:** the pull works without signing in, and the four tags in step 3 point at the same index digest.
    - **If it fails:** the package is not public yet. See [One-time package setup](#one-time-package-setup).
 2. **Release page.** Run `gh release view vX.Y.Z --repo bigtcze/tendo --json assets --jq '.assets[].name'`.
-   - **Expected result:** the four files in step 4 are listed.
+   - **Expected result:** the five files in step 4 are listed.
    - **If it fails:** the `release` job is incomplete or failed. See [Recover from a failed signing step](#recover-from-a-failed-signing-step).
 3. **Genuine check.** Run the commands in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine) for the image, `compose.yaml` and the source archive.
    - **Expected result:** each command prints `Verification succeeded!`.

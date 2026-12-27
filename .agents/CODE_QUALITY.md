@@ -33,6 +33,9 @@
 - Prefer meaningful extraction: domain services, cohesive Go files in the same package, scoped React components and hooks, pure utilities. Do not rename, move lines or multiply files to game metrics.
 - Each justified exception records its technical rationale and owner. Do not silently exclude hand-written code or suppress a new regression.
 
+## Formatters and type checkers
+- Formatting and type checks are enforced by the tools in `mise.toml` and `docs/development/testing.md` (gofmt, Prettier, Ruff, shfmt, `ty`, golangci-lint, TypeScript); do not add a second style or type rule here.
+
 ## Permanent PR discipline
 - Before implementation, identify the module owner, the test boundaries, any existing oversized or complex hotspots being touched, and the impact on coupling.
 - New code stays readable and cohesive from the start. Do not add new giant multi-responsibility files or worsen existing hotspots.
