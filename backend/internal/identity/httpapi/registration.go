@@ -15,7 +15,7 @@ import (
 
 type registrationService interface {
 	Available(context.Context) (bool, error)
-	Register(context.Context, identity.RegistrationInput) (string, error)
+	Register(context.Context, identity.RegistrationInput) (identity.Session, error)
 	CompleteOnboarding(context.Context, string, household.Bootstrap) (string, error)
 }
 
@@ -67,7 +67,7 @@ func (h *RegistrationHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := identity.RegistrationInput{Login: stringField(values, "login"), Password: stringField(values, "password")}
-	_, err := h.service.Register(r.Context(), input)
+	session, err := h.service.Register(r.Context(), input)
 	switch {
 	case errors.Is(err, identity.ErrRegistrationDisabled):
 		problem(w, 404, "registration_disabled")
@@ -89,13 +89,8 @@ func (h *RegistrationHandler) create(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "unavailable")
 		return
 	}
-	// The new account signs in with the password it just set, through the same
-	// session creation path as a normal login.
-	session, err := h.sessions.service.Login(r.Context(), input.Login, input.Password)
-	if err != nil {
-		problem(w, 503, "unavailable")
-		return
-	}
+	// The account and its session were committed together, so the cookie is
+	// always backed by a live session.
 	h.sessions.setCookie(w, session.Token, int(identity.SessionLifetime/time.Second))
 	w.Header().Set("Location", "/api/v1/session")
 	writeJSON(w, 201, sessionResponse(session.Principal, session.ExpiresAt, session.SignInMethod))

@@ -234,18 +234,15 @@ func (s *SessionService) Login(ctx context.Context, login, password string) (Ses
 	if err := credentialOutcome(s.verifyPassword(record.PasswordHash, password)); err != nil {
 		return Session{}, err
 	}
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return Session{}, errors.New("session token generation failed")
+	token, session, err := s.newPasswordSession(record.Principal.UserID)
+	if err != nil {
+		return Session{}, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw[:])
-	now := s.now()
-	expires := now.Add(SessionLifetime)
-	if err := s.repository.PruneExpired(ctx, record.Principal.UserID, now); err != nil {
+	if err := s.repository.PruneExpired(ctx, record.Principal.UserID, session.CreatedAt); err != nil {
 		return Session{}, errors.New("session persistence failed")
 	}
 	id, err := s.repository.CreateVerifiedSession(ctx, VerifiedSession{
-		Session:           NewSession{UserID: record.Principal.UserID, Method: SignInPassword, TokenHash: s.tokenDigest(token), CreatedAt: now, ExpiresAt: expires},
+		Session:           session,
 		PasswordHash:      record.PasswordHash,
 		CredentialVersion: record.CredentialVersion,
 	})
@@ -255,7 +252,21 @@ func (s *SessionService) Login(ctx context.Context, login, password string) (Ses
 	if err != nil {
 		return Session{}, errors.New("session persistence failed")
 	}
-	return Session{Token: token, ID: id, Principal: record.Principal, ExpiresAt: expires, SignInMethod: SignInPassword}, nil
+	return Session{Token: token, ID: id, Principal: record.Principal, ExpiresAt: session.ExpiresAt, SignInMethod: SignInPassword}, nil
+}
+
+// newPasswordSession mints a local-password session for userID: a fresh random
+// token, its digest under the configured algorithm, and the standard lifetime.
+// Login and public registration both create their session through it, so the
+// token and digest rules exist once. The caller persists the returned row.
+func (s *SessionService) newPasswordSession(userID string) (string, NewSession, error) {
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", NewSession{}, errors.New("session token generation failed")
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw[:])
+	now := s.now()
+	return token, NewSession{UserID: userID, Method: SignInPassword, TokenHash: s.tokenDigest(token), CreatedAt: now, ExpiresAt: now.Add(SessionLifetime)}, nil
 }
 
 // Lookup returns the active session for a cookie token. It returns

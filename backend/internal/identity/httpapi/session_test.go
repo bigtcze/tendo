@@ -564,6 +564,23 @@ func patchSessionRequest(body string, mutate ...func(*http.Request)) *http.Reque
 
 const newHouseholdID = "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61"
 
+// A pending account must not change its default household: the PATCH is refused
+// with onboarding_required before the persistence call, so the write never runs.
+func TestUpdateSessionRefusesPendingOnboardingBeforeWrite(t *testing.T) {
+	svc, _, mux := sessionFixture("http://localhost")
+	svc.principal.OnboardingRequired = true
+	w := serve(mux, patchSessionRequest(`{"defaultHouseholdId":"`+newHouseholdID+`"}`))
+	if w.Code != 403 {
+		t.Fatalf("status=%d want 403 body=%s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), "onboarding_required") {
+		t.Fatalf("body=%s want onboarding_required", w.Body)
+	}
+	if svc.setCalls != 0 {
+		t.Fatalf("SetDefaultHousehold ran %d times for a pending account", svc.setCalls)
+	}
+}
+
 func TestUpdateSessionSwitchesDefaultWithoutValidator(t *testing.T) {
 	svc, _, mux := sessionFixture("http://localhost")
 	w := serve(mux, patchSessionRequest(`{"defaultHouseholdId":"`+newHouseholdID+`"}`))

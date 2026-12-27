@@ -35,10 +35,13 @@ type RegistrationInput struct{ Login, Password string }
 // keeps the availability decision, which reads the operator setting and the
 // installation state, out of the service so the composition root owns it.
 type RegistrationRepository interface {
-	// CreateRegisteredAccount writes the account, its credential and the
-	// onboarding obligation in one transaction. It returns ErrLoginUnavailable
-	// for a taken login.
-	CreateRegisteredAccount(ctx context.Context, login, passwordHash string) (string, error)
+	// CreateRegisteredAccount writes the account, its credential, the
+	// onboarding obligation and the first session in one transaction, so a
+	// failure after the account exists is impossible. The session's UserID is
+	// not set by the caller; the repository binds the session to the account
+	// row it creates in that transaction. It returns ErrLoginUnavailable for a
+	// taken login.
+	CreateRegisteredAccount(ctx context.Context, login, passwordHash string, session NewSession) (string, error)
 	// WithOnboardingTransaction runs work in one transaction after locking the
 	// account row. The work receives the locked state and a household creator.
 	WithOnboardingTransaction(ctx context.Context, userID string, work func(OnboardingTransaction, OwnerHouseholdService) error) error
@@ -60,6 +63,7 @@ type OnboardingTransaction interface {
 // never grants instance administration.
 type RegistrationService struct {
 	repository   RegistrationRepository
+	sessions     *SessionService
 	enabled      bool
 	setupDone    func(context.Context) (bool, error)
 	hashPassword func(string) (string, error)
@@ -67,9 +71,10 @@ type RegistrationService struct {
 
 // NewRegistrationService builds the service. enabled is the TENDO_REGISTRATION_ENABLED
 // value. setupDone reports whether first-run setup has completed, so registration
-// is refused before setup.
-func NewRegistrationService(repository RegistrationRepository, enabled bool, setupDone func(context.Context) (bool, error)) *RegistrationService {
-	return &RegistrationService{repository: repository, enabled: enabled, setupDone: setupDone, hashPassword: security.HashPassword}
+// is refused before setup. sessions mints the first session with the same rules
+// as a password login.
+func NewRegistrationService(repository RegistrationRepository, sessions *SessionService, enabled bool, setupDone func(context.Context) (bool, error)) *RegistrationService {
+	return &RegistrationService{repository: repository, sessions: sessions, enabled: enabled, setupDone: setupDone, hashPassword: security.HashPassword}
 }
 
 // SetPasswordHasher lets tests replace the slow password hash.
@@ -93,31 +98,45 @@ func (s *RegistrationService) Available(ctx context.Context) (bool, error) {
 	return done, nil
 }
 
-// Register creates an account and returns its id. Availability and input are
-// checked before any password work, and the password hash runs outside the
-// transaction.
-func (s *RegistrationService) Register(ctx context.Context, input RegistrationInput) (string, error) {
+// Register creates an account and its first session in one transaction, and
+// returns the session. Availability and input are checked before any password
+// work, and the password hash runs outside the transaction. The session is
+// minted by the same rules as a password login, so no second hash is needed
+// and the account cannot exist without a way to sign in to it.
+func (s *RegistrationService) Register(ctx context.Context, input RegistrationInput) (Session, error) {
 	available, err := s.Available(ctx)
 	if err != nil {
-		return "", err
+		return Session{}, err
 	}
 	if !available {
-		return "", ErrRegistrationDisabled
+		return Session{}, ErrRegistrationDisabled
 	}
 	if err := validateCredentials(input.Login, input.Password); err != nil {
-		return "", err
+		return Session{}, err
 	}
 	bounded, cancel := context.WithTimeout(ctx, registrationTimeout)
 	defer cancel()
 	hash, err := hashPasswordChecked(bounded, s.hashPassword, input.Password)
 	if err != nil {
-		return "", err
+		return Session{}, err
 	}
-	userID, err := s.repository.CreateRegisteredAccount(bounded, input.Login, hash)
+	// The token is minted before the transaction, so a generation failure
+	// writes nothing. The session has no user id yet; the repository binds it
+	// to the new account inside the same transaction.
+	token, session, err := s.sessions.newPasswordSession("")
 	if err != nil {
-		return "", err
+		return Session{}, err
 	}
-	return userID, nil
+	userID, err := s.repository.CreateRegisteredAccount(bounded, input.Login, hash, session)
+	if err != nil {
+		return Session{}, err
+	}
+	return Session{
+		Token:        token,
+		Principal:    Principal{UserID: userID, Login: input.Login, OnboardingRequired: true},
+		ExpiresAt:    session.ExpiresAt,
+		SignInMethod: SignInPassword,
+	}, nil
 }
 
 // CompleteOnboarding creates the caller's first household. It validates the

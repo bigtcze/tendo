@@ -2877,7 +2877,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Registration is closed, or first-run setup is still required. Indistinguishable from an unknown route. */
+            /** @description Registration is closed, or first-run setup is still required. No account was created. */
             404: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];

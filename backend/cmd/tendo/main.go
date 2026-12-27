@@ -113,8 +113,8 @@ func newMemberPersonProvisioner(tx householddb.DBTX) identityapp.MemberPersonPro
 // registerRegistration mounts public self-registration and onboarding. The
 // availability decision reads the operator flag and whether first-run setup is
 // complete, so registration is refused until the installation is set up.
-func registerRegistration(routes chi.Router, cfg config.Config, repository *identitypostgres.Repository, setup *identityapp.SetupService, gate *security.PasswordGate, sessions *identityhttp.SessionHandler) {
-	registration := identityapp.NewRegistrationService(repository, cfg.RegistrationEnabled, func(ctx context.Context) (bool, error) {
+func registerRegistration(routes chi.Router, cfg config.Config, repository *identitypostgres.Repository, setup *identityapp.SetupService, gate *security.PasswordGate, sessionService *identityapp.SessionService, sessions *identityhttp.SessionHandler) {
+	registration := identityapp.NewRegistrationService(repository, sessionService, cfg.RegistrationEnabled, func(ctx context.Context) (bool, error) {
 		required, err := setup.Required(ctx)
 		return !required, err
 	})
@@ -144,7 +144,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	sessions.SetTokenDigest(cfg.TokenDigest)
 	sessionHandler := identityhttp.NewSession(sessions, cfg.PublicURL)
 	sessionHandler.Register(routes)
-	registerRegistration(routes, cfg, identityRepository, setupService, passwordGate, sessionHandler)
+	registerRegistration(routes, cfg, identityRepository, setupService, passwordGate, sessions, sessionHandler)
 	if err := registerEmailNotifications(routes, cfg, pool, sessionHandler); err != nil {
 		return err
 	}

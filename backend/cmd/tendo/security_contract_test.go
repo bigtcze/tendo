@@ -174,7 +174,7 @@ func TestComposedRoutesEnforceContractSecurity(t *testing.T) {
 		"POST /api/v1/auth/oidc/pending/link":    {`{"login":"owner_contract","password":"correct horse battery"}`, http.StatusNotFound, "pending_not_found"},
 		"POST /api/v1/session":                   {`{"login":"owner_contract","password":"correct horse battery"}`, http.StatusServiceUnavailable, "unavailable"},
 		// Registration is closed in this test config, so the create route answers
-		// the same 404 as an unknown route and the status route reports closed
+		// 404 registration_disabled and the status route reports closed
 		// without reading persistence.
 		"GET /api/v1/auth/registration":        {"", http.StatusOK, ""},
 		"POST /api/v1/auth/registration":       {`{"login":"member_contract","password":"correct horse battery"}`, http.StatusNotFound, "registration_disabled"},

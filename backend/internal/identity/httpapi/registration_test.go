@@ -31,12 +31,17 @@ type fakeRegistrationService struct {
 func (f *fakeRegistrationService) Available(context.Context) (bool, error) {
 	return f.available, f.availableErr
 }
-func (f *fakeRegistrationService) Register(_ context.Context, in identity.RegistrationInput) (string, error) {
+func (f *fakeRegistrationService) Register(_ context.Context, in identity.RegistrationInput) (identity.Session, error) {
 	f.registered = in
 	if f.registerErr != nil {
-		return "", f.registerErr
+		return identity.Session{}, f.registerErr
 	}
-	return "u-1", nil
+	return identity.Session{
+		Token:        fakeToken,
+		Principal:    pendingPrincipal,
+		ExpiresAt:    time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
+		SignInMethod: identity.SignInPassword,
+	}, nil
 }
 func (f *fakeRegistrationService) CompleteOnboarding(_ context.Context, userID string, in household.Bootstrap) (string, error) {
 	f.onboardedFor, f.onboarded = userID, in

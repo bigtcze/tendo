@@ -15,10 +15,19 @@ import (
 
 var _ identity.RegistrationRepository = (*Repository)(nil)
 
-// CreateRegisteredAccount writes the account, its credential and the onboarding
-// obligation in one transaction. A taken login maps to ErrLoginUnavailable so
-// the registration response matches invitation acceptance.
-func (r *Repository) CreateRegisteredAccount(ctx context.Context, login, passwordHash string) (string, error) {
+// CreateRegisteredAccount writes the account, its credential, the onboarding
+// obligation and the first session in one transaction. The session takes effect
+// only with the commit, so the account never exists without a session and a
+// failure leaves nothing behind. The session row is inserted with the same
+// columns as a password login's session, but without its credential-version
+// check: the account was created in this transaction, so no earlier credential
+// can have changed. A taken login maps to ErrLoginUnavailable so the
+// registration response matches invitation acceptance.
+func (r *Repository) CreateRegisteredAccount(ctx context.Context, login, passwordHash string, session identity.NewSession) (string, error) {
+	method, err := signInMethodParam(session.Method)
+	if err != nil {
+		return "", err
+	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return "", err
@@ -38,6 +47,9 @@ func (r *Repository) CreateRegisteredAccount(ctx context.Context, login, passwor
 		return "", err
 	}
 	if err := queries.CreateLocalCredential(ctx, identitydb.CreateLocalCredentialParams{UserID: id, PasswordHash: passwordHash}); err != nil {
+		return "", err
+	}
+	if _, err := queries.CreateSession(ctx, identitydb.CreateSessionParams{UserID: id, TokenHash: session.TokenHash, CreatedAt: timestamptz(session.CreatedAt), ExpiresAt: timestamptz(session.ExpiresAt), SignInMethod: method}); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {

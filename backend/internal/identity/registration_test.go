@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
 )
@@ -16,13 +17,18 @@ type fakeRegistrationRepo struct {
 	login       string
 	// households counts households created by onboarding transactions.
 	households int
+	// sessionsWritten counts accounts created together with their first session.
+	sessionsWritten int
+	lastSession     NewSession
 }
 
-func (f *fakeRegistrationRepo) CreateRegisteredAccount(_ context.Context, login, _ string) (string, error) {
+func (f *fakeRegistrationRepo) CreateRegisteredAccount(_ context.Context, login, _ string, session NewSession) (string, error) {
 	f.created++
 	if f.createErr != nil {
 		return "", f.createErr
 	}
+	f.sessionsWritten++
+	f.lastSession = session
 	return "u-" + login, nil
 }
 
@@ -58,7 +64,11 @@ func (f *fakeRegistrationRepo) WithOnboardingTransaction(ctx context.Context, _ 
 }
 
 func registrationService(repo *fakeRegistrationRepo, enabled bool, setupDone bool) *RegistrationService {
-	s := NewRegistrationService(repo, enabled, func(context.Context) (bool, error) { return setupDone, nil })
+	sessions, err := NewSessionService(&fakeSessionRepo{}, time.Now)
+	if err != nil {
+		panic(err)
+	}
+	s := NewRegistrationService(repo, sessions, enabled, func(context.Context) (bool, error) { return setupDone, nil })
 	s.SetPasswordHasher(func(string) (string, error) { return "hash", nil })
 	return s
 }
@@ -109,6 +119,47 @@ func TestRegistrationRejectsInvalidCredentialsWithoutWriting(t *testing.T) {
 	}
 	if repo.created != 0 {
 		t.Fatal("invalid credentials wrote an account")
+	}
+}
+
+// A successful registration returns the session the account was committed with:
+// the digest written to the repository is the digest of the returned token, so
+// the cookie can be looked up. There is no second sign-in step to fail.
+func TestRegistrationReturnsSessionCommittedWithAccount(t *testing.T) {
+	repo := &fakeRegistrationRepo{}
+	s := registrationService(repo, true, true)
+	session, err := s.Register(context.Background(), RegistrationInput{Login: "anna", Password: "long enough password"})
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	if repo.sessionsWritten != 1 {
+		t.Fatalf("sessions written with account=%d want 1", repo.sessionsWritten)
+	}
+	if session.Token == "" || session.Principal.UserID != "u-anna" || !session.Principal.OnboardingRequired {
+		t.Fatalf("session=%+v", session)
+	}
+	if session.SignInMethod != SignInPassword {
+		t.Fatalf("sign-in method=%q want password", session.SignInMethod)
+	}
+	if string(repo.lastSession.TokenHash) != string(s.sessions.tokenDigest(session.Token)) {
+		t.Fatal("committed session digest does not match the returned token")
+	}
+	if repo.lastSession.Method != SignInPassword || !repo.lastSession.ExpiresAt.Equal(session.ExpiresAt) {
+		t.Fatalf("committed session=%+v", repo.lastSession)
+	}
+}
+
+// A failure while the account is written leaves no session behind and returns
+// no token, so a cookie can never point at a session that was not committed.
+func TestRegistrationFailureReturnsNoSession(t *testing.T) {
+	repo := &fakeRegistrationRepo{createErr: errors.New("write failed")}
+	s := registrationService(repo, true, true)
+	session, err := s.Register(context.Background(), RegistrationInput{Login: "anna", Password: "long enough password"})
+	if err == nil {
+		t.Fatal("expected the write failure")
+	}
+	if session.Token != "" || repo.sessionsWritten != 0 {
+		t.Fatalf("failed registration returned token=%q sessions=%d", session.Token, repo.sessionsWritten)
 	}
 }
 

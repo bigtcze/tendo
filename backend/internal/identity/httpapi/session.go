@@ -115,7 +115,7 @@ func (h *SessionHandler) get(w http.ResponseWriter, r *http.Request) {
 // caller's membership, and every protected operation re-authorizes on its own.
 // There is no ETag and no If-Match; the last write wins.
 func (h *SessionHandler) update(w http.ResponseWriter, r *http.Request) {
-	info, ok := h.authenticateAllowingOnboarding(w, r)
+	info, ok := h.authenticate(w, r)
 	if !ok {
 		return
 	}
