@@ -15,6 +15,7 @@ Preserve existing behavior, data and mandatory product requirements. An explicit
 ## Development and verification
 
 - Run `mise install --locked` from the repository root, then use `mise exec -- <command>`; the full local gate is `mise run verify`. Use the real dedicated PostgreSQL test service described in `docs/development/testing.md`.
+- Formatting and fast checks: `mise run format` writes changes; `mise run check` is the no-database gate (formatting, Ruff, shfmt, `ty`, lint). Legacy files are excluded only through each tool's baseline; see `docs/development/testing.md` "Formatting baseline". Do not reformat unrelated files.
 - Preserve module boundaries, API generation, household isolation, recurrence semantics and migration compatibility. Prefer existing implementation and meaningful tests over duplicate or speculative abstractions.
 - Test actual behavior with Go, real PostgreSQL, frontend, Playwright production-build E2E and deployment smokes. Inspect existing coverage first; use risk-proportionate regression evidence, preferably a test that fails before the fix; preserve required test strength and honest evidence. Read applicable contracts before editing.
 - Protect secrets and household data; do not invent review, screenshots, test results or release evidence.

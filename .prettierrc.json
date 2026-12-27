@@ -1,0 +1,13 @@
+{
+  "printWidth": 140,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "overrides": [
+    {
+      "files": "api/**/*.mjs",
+      "options": {
+        "semi": false
+      }
+    }
+  ]
+}

@@ -161,7 +161,7 @@ def verify_diagnostics_recipient(recipient_file: Path, expected_fpr: str, gpg: s
         primary = primaries[0]
         now = int(time.time())
         expiry = int(primary[6]) if primary and len(primary) > 6 and primary[6] else 0
-        return (result.returncode == 0 and fingerprints and fingerprints[0] == expected_fpr.upper()
+        return (result.returncode == 0 and bool(fingerprints) and fingerprints[0] == expected_fpr.upper()
                 and primary is not None and primary[1] not in {"e", "r", "d"} and (not expiry or expiry > now))
     except (OSError, subprocess.SubprocessError):
         return False

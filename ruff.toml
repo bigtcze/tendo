@@ -1,0 +1,25 @@
+# Python formatting for scripts/ (ruff format). Legacy files are listed in extend-exclude until they are formatted;
+# see docs/development/testing.md "Formatting baseline".
+line-length = 140
+# Editors pass file paths directly; force-exclude keeps the baseline effective for them too.
+force-exclude = true
+extend-exclude = [
+  "scripts/e2e-native-runner.py",
+  "scripts/e2e_db_fixtures.py",
+  "scripts/e2e_native_diagnostics.py",
+  "scripts/e2e_orca_session.py",
+  "scripts/latest-release.py",
+  "scripts/mcp_smoke_driver.py",
+  "scripts/postgres-test-service.py",
+  "scripts/proxy_smoke_oidc.py",
+  "scripts/quickstart_docs.py",
+  "scripts/release-notes.py",
+  "scripts/setup_smoke_api_capture.py",
+  "scripts/test_latest_release.py",
+  "scripts/test_release_notes.py",
+  "scripts/test_release_source.py",
+]
+
+[format]
+# The scripts mix single and double quotes; keep whichever a file already uses.
+quote-style = "preserve"

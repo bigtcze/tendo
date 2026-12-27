@@ -4,7 +4,9 @@ The version of each pinned component lives in its owning file. This page says wh
 
 | Kind | Owning file |
 |---|---|
-| Developer and CI tools (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, mise minimum) | [`mise.toml`](../../mise.toml), with checksums in [`mise.lock`](../../mise.lock) |
+| Developer and CI tools (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, mise minimum) | [`mise.toml`](../../mise.toml), with checksums in [`mise.lock`](../../mise.lock) |
+| Root npm tooling (Prettier) | [`package.json`](../../package.json) and [`package-lock.json`](../../package-lock.json) |
+| Formatter and type-checker configuration | [`.editorconfig`](../../.editorconfig), [`.prettierrc.json`](../../.prettierrc.json), [`.prettierignore`](../../.prettierignore), [`ruff.toml`](../../ruff.toml) |
 | CI mise binary (version and SHA-256) | [`.github/actions/toolchain/action.yml`](../../.github/actions/toolchain/action.yml) |
 | Go modules and the `go` language minimum | [`backend/go.mod`](../../backend/go.mod) |
 | Frontend packages | [`frontend/package.json`](../../frontend/package.json) and its lockfile |

@@ -6,10 +6,11 @@ import re
 import signal
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 
-def readiness_timeout(environ: dict[str, str]) -> int:
+def readiness_timeout(environ: Mapping[str, str]) -> int:
     value = environ.get("TENDO_SR_READY_TIMEOUT_SECONDS", "30")
     if not value.isdecimal() or int(value) <= 0:
         raise ValueError("TENDO_SR_READY_TIMEOUT_SECONDS must be a positive integer")

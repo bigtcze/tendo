@@ -56,8 +56,12 @@ class ReleaseSource(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
         with tarfile.open(self.archive, 'r:gz') as archive:
-            members = {member.name: archive.extractfile(member).read()
-                       for member in archive.getmembers() if member.isfile()}
+            members = {}
+            for member in archive.getmembers():
+                if member.isfile():
+                    extracted = archive.extractfile(member)
+                    assert extracted is not None
+                    members[member.name] = extracted.read()
         tree = git(self.repo, 'ls-tree', '-r', '--name-only', TAG).decode().split()
         self.assertEqual(sorted(members), sorted(f'tendo-{TAG}/{name}' for name in tree))
         for name in tree:

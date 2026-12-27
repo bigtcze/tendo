@@ -35,7 +35,7 @@ jobs:
         run: |
           shellcheck --version
           actionlint
-      - name: Check Go formatting
+      - name: Check formatting (gofmt, Ruff, shfmt)
         shell: bash
         run: |
           set -euo pipefail
@@ -44,6 +44,10 @@ jobs:
             printf 'Go files need formatting:\n%s\n' "$files"
             exit 1
           fi
+          ruff format --check scripts
+          shfmt -d scripts
+      - name: Python type check (ty)
+        run: ty check scripts
       - name: Go lint (go vet, staticcheck, gosec, structure)
         working-directory: backend
         run: golangci-lint run ./...
@@ -91,6 +95,12 @@ jobs:
           npm ci
           npm audit --audit-level=moderate
           npm run check
+      - name: Check TypeScript and JavaScript formatting (Prettier)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/*.mjs'
 
   postgres:
     name: postgres

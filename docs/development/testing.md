@@ -66,6 +66,16 @@ mise exec -- bash scripts/e2e-smoke.sh          # full production-build browser 
 
 Expected result: each command exits 0. A failing test or check prints its failure and exits non-zero. Fix it and rerun the same command.
 
+### Format, lint and check
+
+```sh
+mise run format   # writes: gofmt, Prettier, Ruff format, shfmt (only non-baseline files)
+mise run lint     # actionlint, golangci-lint, ty, frontend and API lint and typecheck
+mise run check    # fast local gate: contracts, formatting and lint; no database, Docker or browsers
+```
+
+`check` and `lint` need no PostgreSQL, Docker or browsers. They do need the npm packages installed first: run `npm ci` in the repository root, `frontend/` and `api/` (`mise run verify` does this). `check` is a fast subset of `verify`, not a replacement for it.
+
 ### Complete pre-PR gate
 
 ```sh
@@ -76,22 +86,50 @@ Expected result: the task prints `==> <stage>` for each stage and exits 0. Stage
 
 1. Locked engineering contracts: `sha256sum -c .agents/LOCKED_SHA256SUMS`.
 2. Policy tests for the latest-release resolver, release notes and release source.
-3. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
-4. Go formatting (`gofmt -l` over every `.go` file under `backend/`).
-5. Go lint: `golangci-lint run ./...` (`go vet`, `staticcheck`, `gosec` and structure checks).
-6. Go unit tests with the race detector, excluding five PostgreSQL-dependent packages (identity, household, subject, item and reminder `postgres`).
-7. PostgreSQL integration tests (`scripts/setup-integration.sh`).
-8. sqlc generated-output drift (`scripts/check-sqlc.sh`).
-9. `go build ./...`.
-10. API checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `api/`.
-11. Frontend checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `frontend/`.
-12. Playwright browsers for the locked `@playwright/test` version.
-13. Production E2E (`scripts/e2e-smoke.sh`).
-14. Visual regression and README image checks (`TENDO_VISUAL_MODE=1 scripts/e2e-smoke.sh`).
+3. Formatting check: Prettier (`frontend/` and `api/` TS, JS and CSS), Ruff format (`scripts/`) and shfmt (`scripts/`). Go formatting is stage 6.
+4. Python type check: `ty check scripts`.
+5. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
+6. Go formatting (`gofmt -l` over every `.go` file under `backend/`).
+7. Go lint: `golangci-lint run ./...` (`go vet`, `staticcheck`, `gosec` and structure checks).
+8. Go unit tests with the race detector, excluding five PostgreSQL-dependent packages (identity, household, subject, item and reminder `postgres`).
+9. PostgreSQL integration tests (`scripts/setup-integration.sh`).
+10. sqlc generated-output drift (`scripts/check-sqlc.sh`).
+11. `go build ./...`.
+12. API checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `api/`.
+13. Frontend checks: `npm ci`, `npm audit --audit-level=moderate`, `npm run check` in `frontend/`.
+14. Playwright browsers for the locked `@playwright/test` version.
+15. Production E2E (`scripts/e2e-smoke.sh`).
+16. Visual regression and README image checks (`TENDO_VISUAL_MODE=1 scripts/e2e-smoke.sh`).
 
 `npm run check` in `frontend/` runs lint, typecheck, `i18n:check`, unit tests and the production build. `npm run check` in `api/` runs `make check`: Redocly OpenAPI lint, six Node test suites (health, contract, OIDC middleware, dependency overrides, structure and compatibility), the health and generation checks, then `scripts/check-api-generation.sh` for generated-code drift.
 
 The gate does not run the deployment smokes, which CI runs. Run one locally with `bash scripts/<name>.sh`; the names are in the [CI job map](#ci-job-map). A local pass does not replace the required GitHub checks.
+
+## Formatting baseline
+
+Formatting is checked, not reformatted wholesale. Each tool's own ignore mechanism lists the existing files that do not match its style yet. New files and already-conforming files are checked automatically. Editors that honor the same settings leave listed files alone.
+
+| Tool | Scope | Config | Baseline |
+|---|---|---|---|
+| Prettier 3 (root devDependency, pinned in `package.json`) | `frontend/**/*.{ts,tsx,js,mjs,css}`, `api/*.mjs` | `.prettierrc.json` (`api/*.mjs` uses no semicolons) | `.prettierignore` |
+| Ruff format (`mise.toml`) | `scripts/*.py` | `ruff.toml` (`force-exclude`, `extend-exclude`) | `extend-exclude` in `ruff.toml` |
+| shfmt (`mise.toml`) | `scripts/*.sh` | `.editorconfig` (`[*.sh]`) | `[scripts/…] ignore = true` sections in `.editorconfig` |
+| gofmt (Go toolchain) | `backend/**/*.go` | none (gofmt has no config) | none; the whole backend already conforms |
+
+Go and Makefile indentation are set in `.editorconfig`. Formatter flags are not passed on the command line, so `.editorconfig` and the config files stay the only sources of style. `mise run format` writes changes; `mise run check` and `mise run verify` only check them.
+
+Rules for the baseline:
+
+- Never add a file to a baseline for a new change. A new file must conform.
+- To move a file out of a baseline, run the formatter on that one file in the same change (`npx --no-install prettier --write <file>`, `ruff format <file>`, `shfmt -w <file>`), remove its entry, and review the diff: formatting-only, no behavior change.
+- Each baseline entry is reviewed in the change that removes it; no bulk reformat is accepted in a feature or fix pull request.
+- Remove any entry whose file has been deleted or renamed.
+
+## Type checks
+
+- Python scripts: `ty check scripts` (pinned in `mise.toml`, `mise lock` checksums). It runs in `lint`, `check`, `verify` and the `required` backend job.
+- Frontend: `tsc` in strict mode (`npm run typecheck` in `frontend/`).
+- Go: the compiler and `golangci-lint`.
 
 ## Test coverage
 

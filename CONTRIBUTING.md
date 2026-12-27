@@ -47,7 +47,7 @@ The [development and tests guide](docs/development/testing.md) covers the pinned
 mise run verify
 ```
 
-For a quicker loop, run only the relevant check ([targeted checks](docs/development/testing.md#targeted-checks-and-complete-pre-pr-gate)) through `mise exec -- …`. The [runtime](docs/development/runtime.md) and [frontend](docs/development/frontend.md) guides show how to run Tendo locally.
+Before you commit, format and check your change: `mise run format` rewrites files, and `mise run check` is a fast gate that needs no database. For a quicker loop, run only the relevant check ([targeted checks](docs/development/testing.md#targeted-checks-and-complete-pre-pr-gate)) through `mise exec -- …`. The [runtime](docs/development/runtime.md) and [frontend](docs/development/frontend.md) guides show how to run Tendo locally.
 
 ## Pull request description
 

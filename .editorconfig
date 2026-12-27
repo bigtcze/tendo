@@ -1,0 +1,60 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Go is formatted by gofmt (tabs). Makefiles require tabs.
+[*.go]
+indent_style = tab
+
+[Makefile]
+indent_style = tab
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.py]
+indent_size = 4
+
+# shfmt reads these keys (its formatting defaults are Google-style: 2 spaces, indented case, binary operators at line start).
+# Legacy scripts are listed below with ignore = true; see docs/development/testing.md "Formatting baseline".
+[*.sh]
+indent_size = 2
+case_indent = true
+binary_next_line = true
+space_redirects = true
+
+# Legacy scripts that shfmt would reformat (baseline). Remove a section in the change that formats its script.
+[scripts/check-api-generation.sh]
+ignore = true
+[scripts/check-sqlc.sh]
+ignore = true
+[scripts/compose-startup-smoke.sh]
+ignore = true
+[scripts/e2e-smoke.sh]
+ignore = true
+[scripts/go-coverage.sh]
+ignore = true
+[scripts/household-backup-smoke.sh]
+ignore = true
+[scripts/mcp-smoke.sh]
+ignore = true
+[scripts/oidc-smoke.sh]
+ignore = true
+[scripts/proxy-smoke.sh]
+ignore = true
+[scripts/quickstart-smoke.sh]
+ignore = true
+[scripts/setup-smoke.sh]
+ignore = true
+[scripts/smoke-log-search.sh]
+ignore = true
+[scripts/sr-orca-session.sh]
+ignore = true
+[scripts/upgrade-smoke.sh]
+ignore = true

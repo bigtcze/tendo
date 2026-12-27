@@ -48,7 +48,10 @@ def releases_from(pages):
 
 
 def version_key(tag):
-    return tuple(int(part) for part in STABLE_TAG.fullmatch(tag).groups())
+    match = STABLE_TAG.fullmatch(tag)
+    if match is None:
+        raise ResolveError(f'not a stable release tag: {tag}')
+    return tuple(int(part) for part in match.groups())
 
 
 def resolve(releases):
