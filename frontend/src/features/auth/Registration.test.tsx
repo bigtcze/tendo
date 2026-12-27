@@ -254,4 +254,73 @@ describe('pending household step', () => {
     expect(await screen.findByRole('heading', { level: 1, name: en['registration.household.title'] })).toBeVisible();
     expect(screen.queryByText(en['invite.title'])).not.toBeInTheDocument();
   });
+
+  it('a pending account that opens a real invitation fragment completes the household, then accepts that invitation', async () => {
+    const token = 'b'.repeat(43);
+    window.history.replaceState(null, '', `/invite#${token}`);
+    const fake = installFakeServer({
+      'GET /api/v1/session': json(200, pendingSession()),
+      'GET /api/v1/auth/setup': json(200, { required: false }),
+      'PUT /api/v1/auth/registration/household': json(200, session()),
+      'POST /api/v1/invitations/accept': json(201, {}),
+      [`GET /api/v1/households/${HOUSEHOLD_ID}`]: json(200, household),
+      [`GET /api/v1/households/${HOUSEHOLD_ID}/members`]: json(200, { items: [], nextCursor: null }),
+      ...emptyHome,
+      ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
+    });
+    renderApp();
+    await userEvent.type(await screen.findByLabelText(en['onboarding.householdName']), 'Veselí');
+    await userEvent.click(screen.getByRole('button', { name: en['onboarding.submit'] }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Join household' }));
+    await waitFor(() => expect(fake.requests.some((r) => r.method === 'POST' && r.path === '/api/v1/invitations/accept')).toBe(true));
+    const accept = fake.requests.find((r) => r.method === 'POST' && r.path === '/api/v1/invitations/accept')!;
+    expect(JSON.parse(accept.body)).toEqual({ token });
+    expect(fake.requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/invitations/accept')).toHaveLength(1);
+  });
+
+  it('a network failure on the account POST shows the form again and a resubmit creates the account', async () => {
+    let attempts = 0;
+    const fake = installFakeServer({
+      ...signedOut,
+      ...open,
+      'POST /api/v1/auth/registration': () => {
+        attempts += 1;
+        if (attempts === 1) throw new TypeError('network failure');
+        return json(201, pendingSession());
+      },
+    });
+    renderApp();
+    await fillRegistration();
+    expect(await screen.findByRole('alert')).toHaveTextContent(en['onboarding.error.unavailable']);
+    expect(screen.getByLabelText(en['onboarding.login'])).toHaveValue('anna');
+    expect(screen.getByRole('button', { name: en['register.submit'] })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: en['register.submit'] }));
+    expect(await screen.findByRole('heading', { level: 1, name: en['registration.household.title'] })).toBeVisible();
+    expect(fake.requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/auth/registration')).toHaveLength(2);
+  });
+
+  it('a network failure on the household PUT keeps the name and the form recovers on resubmit', async () => {
+    let attempts = 0;
+    installFakeServer({
+      'GET /api/v1/session': json(200, pendingSession()),
+      'GET /api/v1/auth/setup': json(200, { required: false }),
+      'PUT /api/v1/auth/registration/household': () => {
+        attempts += 1;
+        if (attempts === 1) throw new TypeError('network failure');
+        return json(200, session());
+      },
+      [`GET /api/v1/households/${HOUSEHOLD_ID}`]: json(200, household),
+      ...emptyHome,
+      ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
+    });
+    renderApp();
+    await userEvent.type(await screen.findByLabelText(en['onboarding.householdName']), 'Veselí');
+    await userEvent.click(screen.getByRole('button', { name: en['onboarding.submit'] }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en['onboarding.error.unavailable']);
+    expect(screen.getByLabelText(en['onboarding.householdName'])).toHaveValue('Veselí');
+    expect(screen.getByRole('button', { name: en['onboarding.submit'] })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: en['onboarding.submit'] }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    expect(attempts).toBe(2);
+  });
 });

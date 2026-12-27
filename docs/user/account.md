@@ -10,7 +10,7 @@ If the Tendo you use allows it, the sign-in screen has a **Create an account** b
 2. Select **Create account**.
 3. Name your household and check its time zone, then select **Create household**.
 
-Until you create a household, that is the only thing you can do in Tendo. Signing out and back in brings you back to this step. If you followed an invitation link while you were creating your account, open it again after your household exists.
+Until you create a household, that is the only thing you can do in Tendo. Signing out and back in brings you back to this step. If you followed an invitation link while you were creating your account, Tendo keeps it only until you reload the page. After your household exists, open the invitation link again to join.
 
 ## Sign out
 
