@@ -100,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
-          npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/*.mjs'
+          npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/**/*.{mjs,js,ts}'
 
   postgres:
     name: postgres

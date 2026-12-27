@@ -29,7 +29,7 @@ run = '''
 set -euo pipefail
 gofmt -w backend
 npm ci --ignore-scripts
-npx --no-install prettier --write 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/*.mjs'
+npx --no-install prettier --write 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/**/*.{mjs,js,ts}'
 ruff format scripts
 shfmt -w scripts
 '''
@@ -53,14 +53,14 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 sha256sum -c .agents/LOCKED_SHA256SUMS
-npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/*.mjs'
+npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/**/*.{mjs,js,ts}'
 ruff format --check scripts
 shfmt -d scripts
 test -z "$(gofmt -l backend)"
 '''
 
 [tasks.verify]
-description = "Complete local pre-PR verification (dedicated PostgreSQL required)"
+description = "Local pre-PR verification; not a superset of CI (CI-only deployment smokes are not run here). Dedicated PostgreSQL required"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
@@ -76,7 +76,7 @@ stage "Locked engineering contracts" sha256sum -c .agents/LOCKED_SHA256SUMS
 stage "Latest release resolver" python3 scripts/test_latest_release.py
 stage "Release notes policy" python3 scripts/test_release_notes.py
 stage "Release source policy" python3 scripts/test_release_source.py
-stage "Formatting (Prettier, Ruff, shfmt)" bash -c "npm ci --ignore-scripts && npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/*.mjs' && ruff format --check scripts && shfmt -d scripts"
+stage "Formatting (Prettier, Ruff, shfmt)" bash -c "npm ci --ignore-scripts && npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/**/*.{mjs,js,ts}' && ruff format --check scripts && shfmt -d scripts"
 stage "Python type check (ty)" ty check scripts
 stage "Workflow lint (actionlint with shellcheck)" actionlint
 stage "Go formatting" bash -c 'set -euo pipefail; files=$(find backend -name "*.go" -type f -exec gofmt -l {} +); if [[ -n "$files" ]]; then printf "Go files need formatting:\n%s\n" "$files" >&2; exit 1; fi'

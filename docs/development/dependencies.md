@@ -30,7 +30,7 @@ Renovate is configured in [`renovate.json`](../../renovate.json).
    5. A Go or Node.js change also updates the Dockerfile images in the same branch. See [immutable pins](#immutable-pins).
 2. **mise in CI**: update `version` and `sha256` in [`.github/actions/toolchain/action.yml`](../../.github/actions/toolchain/action.yml), using the `mise-v<version>-linux-x64` entry of the release's `SHASUMS256.txt`. Raise `min_version` in `mise.toml` only when the configuration needs a newer mise.
 3. **Playwright**: update `@playwright/test` with npm. Then run `npx --no-install playwright install chromium`. It installs the browser revision that the locked package expects.
-4. **Run the complete gate** through the wrapper: `mise run verify`. Tools install side by side in a private directory, so a candidate version never replaces what other branches or tools use.
+4. **Run the local gate** through the wrapper: `mise run verify`. It is not a superset of CI; the CI deployment smokes still run on the pull request. Tools install side by side in a private directory, so a candidate version never replaces what other branches or tools use.
 5. **For a major version**, read the upstream release notes and migration guide first. Record the behavior changes that affect Tendo in the pull request description.
 
 ## Immutable pins
@@ -102,7 +102,7 @@ This procedure applies to every dependency pull request, whether a person, Renov
 2. Read the upstream release notes for every bumped version. For a major version, also read the migration guide.
 3. Keep `mise.toml`, `mise.lock` and the matching image and workflow pins in step, as described in [upgrading a pin](#upgrading-a-pin). Check new lock or mise checksums against the upstream published digests. A local download alone is not enough.
 4. Diagnose each failing required check to its root cause. Read the failing job log, reproduce it locally through mise, then fix the code, tests or generated output. Never weaken a test, pin backwards silently or retry until it turns green.
-5. Run the complete gate: `mise run verify`.
+5. Run the local gate: `mise run verify`. CI also runs the deployment smokes; see [CI job map](testing.md#ci-job-map).
 6. Merge only through normal protection. Afterwards, check that `main` CI is green.
 
 ## Security overrides

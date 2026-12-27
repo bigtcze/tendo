@@ -707,7 +707,7 @@ describe('add', () => {
       ...signedIn,
       [listKey]: page([]),
       [membersKey]: membersResponse(),
-      [createKey]: json(201, subject('s-9', 'Piano', 'custom')), 
+      [createKey]: json(201, subject('s-9', 'Piano', 'custom')),
     });
     renderApp();
     const form = await openAddForm();

@@ -5,7 +5,7 @@
 ## How a change reaches `main`
 
 1. Work on a focused branch. `main` is protected and accepts changes only through pull requests.
-2. Run the complete local gate, `mise run verify`. See [testing](testing.md).
+2. Run the local gate, `mise run verify`. It is not a superset of CI. See [testing](testing.md).
 3. Open a pull request. The `required` check in [`required.yml`](../../.github/workflows/required.yml) must pass before merge. The jobs behind it are listed in [testing](testing.md#ci-job-map).
 4. After merge, the same workflow runs on `main`. Fix a red `main` before other work.
 

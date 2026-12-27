@@ -1,4 +1,14 @@
-# Prettier baseline: existing files whose formatting is not yet Prettier-conformant.
+# Prettier ignore list. Two sections with different rules.
+
+# 1. Contract, generated and dependency paths. Not a baseline: they are never reformatted and are never removed from this list.
+#    api/openapi.yaml and api/compat/ are byte-compared by api/check-compatibility.test.mjs; api/generated/ is generator output
+#    checked by scripts/check-api-generation.sh. node_modules is excluded here explicitly as well as by Prettier's default.
+node_modules/
+api/openapi.yaml
+api/compat/
+api/generated/
+
+# 2. Legacy baseline (shrinkable). Existing files whose formatting is not yet Prettier-conformant.
 # Remove a path here in the same change that formats it (npx prettier --write <file>); see docs/development/testing.md "Formatting baseline".
 # Entries are never added for new files. Do not hand-edit to hide a failure.
 api/check-compatibility.test.mjs
@@ -453,7 +463,3 @@ frontend/src/test/localeProbe.tsx
 frontend/src/test/queryWrapper.tsx
 frontend/src/test/setup.ts
 frontend/src/theme/AppearanceControl.test.tsx
-# Contract and generated artifacts: byte-compared by the API generation and compatibility checks; never reformatted.
-api/openapi.yaml
-api/compat/
-api/generated/

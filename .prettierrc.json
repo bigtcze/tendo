@@ -4,7 +4,7 @@
   "trailingComma": "all",
   "overrides": [
     {
-      "files": "api/**/*.mjs",
+      "files": "api/**/*.{mjs,js,ts}",
       "options": {
         "semi": false
       }

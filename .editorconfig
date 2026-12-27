@@ -8,13 +8,45 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
-# Go is formatted by gofmt (tabs). Makefiles require tabs.
+# Go is formatted by gofmt (tabs). Makefiles, backend/go.mod and the reverse-proxy Caddyfiles are tab-indented too.
 [*.go]
 indent_style = tab
 
 [Makefile]
 indent_style = tab
 
+[backend/go.mod]
+indent_style = tab
+
+[deploy/reverse-proxy/Caddyfile*]
+indent_style = tab
+
+# Generator-owned output is 4-space.
+[api/generated/**]
+indent_size = 4
+
+# Upgrade fixtures and the subject query source are 4-space. This sets the editor default only; no bytes are reindented.
+[backend/internal/platform/database/testdata/upgrade/*.sql]
+indent_size = 4
+
+[backend/internal/subject/postgres/queries/subject.sql]
+indent_size = 4
+
+# Byte-compared fixtures (TestExistingMessagesAreByteIdentical): do not add a final newline and do not trim whitespace.
+[backend/internal/platform/email/testdata/**]
+insert_final_newline = false
+trim_trailing_whitespace = false
+
+# Binary assets: no text rules apply.
+[*.{png,ttf,ico}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset
+
+# Markdown: two trailing spaces are a hard line break.
 [*.md]
 trim_trailing_whitespace = false
 

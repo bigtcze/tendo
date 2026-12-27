@@ -20,7 +20,7 @@ A pull request is merged only when all of these hold:
    - Project conventions for readability, boundaries and size are in [.agents/CODE_QUALITY.md](.agents/CODE_QUALITY.md); module boundaries are in [.agents/ARCHITECTURE.md](.agents/ARCHITECTURE.md).
 4. **Contracts stay in step.** API changes update `api/openapi.yaml` and the generated code ([API conventions](docs/development/api.md)). Database changes are forward-only migrations with an upgrade test. Configuration changes update `.env.example`, `compose.yaml` and the [configuration reference](docs/admin/configuration.md). Behavior changes update the user or admin guide that describes them ([release rules](docs/development/release.md#compatibility-rules-for-every-change)). An intentional change to the Home screen shown in the README regenerates and reviews `docs/images/v5-overview.png` and `docs/images/v5-overview-phone.png` in the same pull request; the `visual` check fails until it does ([README images](docs/development/testing.md#readme-images)).
 5. **Security rules hold.** Authorization is checked on the server for every request; household data never leaks across households; no secrets, tokens or personal data in code, logs, fixtures or screenshots; no telemetry. See [.agents/SECURITY.md](.agents/SECURITY.md).
-6. **Checks pass.** The `required` GitHub check is green on the latest commit, the branch is current with `main`, and review conversations are resolved. Run the complete local gate before you open the pull request when you can.
+6. **Checks pass.** The `required` GitHub check is green on the latest commit, the branch is current with `main`, and review conversations are resolved. Run `mise run verify` before you open the pull request when you can; the required CI checks, including the deployment smokes, still decide.
 7. **Review.** The maintainer reviews contributor pull requests. Changes written by the coding agents and every Renovate pull request need independent review by a reviewer that did not write them, before protected merge ([Renovate maintenance](docs/development/dependencies.md#renovate-maintenance)). Review depth follows dependency risk and the actual diff. Record the verdict on the pull request. Renovate never merges pull requests. GitHub does not require an approving review; this is a project rule, not a repository setting.
 
 ## Developer Certificate of Origin (DCO)
@@ -41,13 +41,13 @@ The maintainer verifies the applicable sign-offs before accepting a contribution
 
 ## Set up and run the checks
 
-The [development and tests guide](docs/development/testing.md) covers the pinned toolchain (managed by [mise](https://mise.jdx.dev)) and the dedicated PostgreSQL 19 test service you need to provide. Then run the complete gate:
+The [development and tests guide](docs/development/testing.md) covers the pinned toolchain (managed by [mise](https://mise.jdx.dev)) and the dedicated PostgreSQL 19 test service you need to provide. Then run the local pre-PR gate. It is not a superset of CI; the required GitHub checks still decide:
 
 ```sh
 mise run verify
 ```
 
-Before you commit, format and check your change: `mise run format` rewrites files, and `mise run check` is a fast gate that needs no database. For a quicker loop, run only the relevant check ([targeted checks](docs/development/testing.md#targeted-checks-and-complete-pre-pr-gate)) through `mise exec -- …`. The [runtime](docs/development/runtime.md) and [frontend](docs/development/frontend.md) guides show how to run Tendo locally.
+Before you commit, format and check your change: `mise run format` rewrites files, and `mise run check` is a fast gate that needs no database. `check` and `lint` need `npm ci` first in the repository root, `frontend/` and `api/`; `verify` runs those installs itself. For a quicker loop, run only the relevant check ([targeted checks](docs/development/testing.md#targeted-checks-and-complete-pre-pr-gate)) through `mise exec -- …`. The [runtime](docs/development/runtime.md) and [frontend](docs/development/frontend.md) guides show how to run Tendo locally.
 
 ## Pull request description
 
