@@ -116,7 +116,15 @@ func setupInputs(input SetupInput) (SetupPersistenceInput, household.Bootstrap, 
 // hashSetupPassword owns the password-gate error mapping and keeps the setup
 // deadline checked immediately after the slow hash.
 func (s *SetupService) hashSetupPassword(ctx context.Context, password string) (string, error) {
-	hash, err := s.hashPassword(password)
+	return hashPasswordChecked(ctx, s.hashPassword, password)
+}
+
+// hashPasswordChecked runs the configured hasher and maps its failures for
+// every local-account flow: a work-limit refusal passes through, any other
+// hashing failure becomes one generic error, and an expired deadline stops the
+// request right after the slow hash. Setup and self-registration both use it.
+func hashPasswordChecked(ctx context.Context, hasher func(string) (string, error), password string) (string, error) {
+	hash, err := hasher(password)
 	if errors.Is(err, ErrPasswordWorkLimit) {
 		return "", ErrPasswordWorkLimit
 	}
@@ -127,6 +135,31 @@ func (s *SetupService) hashSetupPassword(ctx context.Context, password string) (
 		return "", err
 	}
 	return hash, nil
+}
+
+// ownerProvisioningTx is the part of a provisioning transaction that the first
+// household needs. Setup and onboarding both satisfy it, so the household,
+// member person and default-household steps have one implementation.
+type ownerProvisioningTx interface {
+	EnsureMemberPerson(context.Context, string, string, string) error
+	SetDefaultHousehold(context.Context, string, string) error
+}
+
+// provisionOwnerHousehold creates the account's first household as admin, its
+// canonical member person named after the login, and makes it the default.
+// It runs inside the caller's transaction and returns the household id.
+func provisionOwnerHousehold(ctx context.Context, tx ownerProvisioningTx, households OwnerHouseholdService, bootstrap household.Bootstrap, userID, login string) (string, error) {
+	householdID, err := households.CreateOwnerHousehold(ctx, bootstrap, userID)
+	if err != nil {
+		return "", err
+	}
+	if err = tx.EnsureMemberPerson(ctx, householdID, userID, login); err != nil {
+		return "", err
+	}
+	if err = tx.SetDefaultHousehold(ctx, userID, householdID); err != nil {
+		return "", err
+	}
+	return householdID, nil
 }
 
 // persistSetupOwner writes the whole first-run graph in the caller's
@@ -148,14 +181,7 @@ func persistSetupOwner(ctx context.Context, tx SetupTransaction, households Owne
 	if err = tx.CreateCredential(ctx, userID, persistence.PasswordHash); err != nil {
 		return errors.New("setup persistence failed")
 	}
-	householdID, err := households.CreateOwnerHousehold(ctx, bootstrap, userID)
-	if err != nil {
-		return errors.New("setup persistence failed")
-	}
-	if err = tx.EnsureMemberPerson(ctx, householdID, userID, persistence.Login); err != nil {
-		return errors.New("setup persistence failed")
-	}
-	if err = tx.SetDefaultHousehold(ctx, userID, householdID); err != nil {
+	if _, err = provisionOwnerHousehold(ctx, tx, households, bootstrap, userID, persistence.Login); err != nil {
 		return errors.New("setup persistence failed")
 	}
 	// The first-run account is the installation bootstrap administrator. The

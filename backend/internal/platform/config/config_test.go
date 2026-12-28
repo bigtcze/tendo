@@ -418,3 +418,45 @@ func TestLoadFromCredentialFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadRegistrationEnabled(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://user:pass@localhost:5432/tendo?sslmode=verify-full", "TENDO_PUBLIC_URL": "https://tendo.test"}
+	for _, tc := range []struct {
+		name string
+		set  map[string]string
+		want bool
+		bad  bool
+	}{
+		{name: "absent is closed"},
+		{name: "empty is closed", set: map[string]string{"TENDO_REGISTRATION_ENABLED": ""}},
+		{name: "explicit false is closed", set: map[string]string{"TENDO_REGISTRATION_ENABLED": "false"}},
+		{name: "explicit true opens", set: map[string]string{"TENDO_REGISTRATION_ENABLED": "true"}, want: true},
+		{name: "uppercase true rejected", set: map[string]string{"TENDO_REGISTRATION_ENABLED": "TRUE"}, bad: true},
+		{name: "one rejected", set: map[string]string{"TENDO_REGISTRATION_ENABLED": "1"}, bad: true},
+		{name: "yes rejected", set: map[string]string{"TENDO_REGISTRATION_ENABLED": "yes"}, bad: true},
+		{name: "padded true rejected", set: map[string]string{"TENDO_REGISTRATION_ENABLED": " true"}, bad: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := map[string]string{}
+			for k, v := range base {
+				values[k] = v
+			}
+			for k, v := range tc.set {
+				values[k] = v
+			}
+			cfg, err := LoadFrom(func(k string) (string, bool) { v, ok := values[k]; return v, ok })
+			if tc.bad {
+				if err == nil {
+					t.Fatal("expected invalid TENDO_REGISTRATION_ENABLED")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.RegistrationEnabled != tc.want {
+				t.Fatalf("RegistrationEnabled=%v want %v", cfg.RegistrationEnabled, tc.want)
+			}
+		})
+	}
+}

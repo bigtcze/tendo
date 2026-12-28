@@ -33,6 +33,9 @@ type Config struct {
 	OIDCDisplayName   string
 	// MCPEnabled is the TENDO_MCP_ENABLED kill switch for the MCP endpoint.
 	MCPEnabled bool
+	// RegistrationEnabled is TENDO_REGISTRATION_ENABLED. Only an explicit true
+	// opens public self-registration; absent or empty means closed.
+	RegistrationEnabled bool
 	// TLSConfig is set only when TENDO_TLS_CERT_FILE and TENDO_TLS_KEY_FILE are
 	// both configured; the listener then serves HTTPS only.
 	TLSConfig *tls.Config
@@ -60,6 +63,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		loadDatabaseAdminURL,
 		loadPublicURL,
 		loadMCPEnabled,
+		loadRegistrationEnabled,
 		func(c *Config, lookup envLookup) error { return loadOIDC(c, lookup, c.PublicURL) },
 		loadTrustedProxies,
 		loadTestClock,
@@ -249,6 +253,24 @@ func loadMCPEnabled(c *Config, lookup envLookup) error {
 	}
 	c.MCPEnabled = true
 	return nil
+}
+
+// loadRegistrationEnabled reads the public self-registration switch. Absent or
+// empty means closed; only the exact spellings true and false are accepted.
+func loadRegistrationEnabled(c *Config, lookup envLookup) error {
+	raw, ok := lookup("TENDO_REGISTRATION_ENABLED")
+	if !ok || raw == "" {
+		return nil
+	}
+	switch raw {
+	case "true":
+		c.RegistrationEnabled = true
+		return nil
+	case "false":
+		return nil
+	default:
+		return errors.New("TENDO_REGISTRATION_ENABLED must be true or false")
+	}
 }
 
 // loadTokenDigest reads TENDO_TOKEN_DIGEST. Unset or empty selects SHA-256.

@@ -66,7 +66,14 @@ export const session = (withHousehold = true): components['schemas']['Session'] 
   ...(withHousehold ? { defaultHouseholdId: HOUSEHOLD_ID } : {}),
   expiresAt: '2030-01-01T00:00:00Z',
   instanceAdmin: false,
+  onboardingRequired: false,
   signInMethod: 'password',
+});
+
+/** A self-registered account that has not created its first household yet; every household route refuses it. */
+export const pendingSession = (): components['schemas']['Session'] => ({
+  ...session(false),
+  onboardingRequired: true,
 });
 
 /** The same account holding the installation-wide administrator grant. */

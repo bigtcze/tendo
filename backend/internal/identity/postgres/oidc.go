@@ -114,6 +114,7 @@ func (r *Repository) FindSession(ctx context.Context, tokenHash []byte, now time
 		info.Principal.Login = row.Login
 		info.Principal.DefaultHouseholdID = row.DefaultHouseholdID
 		info.Principal.InstanceAdmin = row.InstanceAdmin
+		info.Principal.OnboardingRequired = row.OnboardingRequired
 		info.SignInMethod = identity.SignInMethod(row.SignInMethod)
 		expires = row.ExpiresAt
 	}

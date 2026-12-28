@@ -70,9 +70,15 @@ const (
 // instance_admins on every request and is never cached in the session row. In
 // responses it is a UI hint only; backend authorization must inspect this field
 // instead of re-implementing the grant lookup.
+//
+// OnboardingRequired reports that the account was self-registered and has not
+// yet created its first household. It is read from the account on every request.
+// While it is set the account may only read and end its session, and complete
+// onboarding; every other API surface refuses it (see RequireSession).
 type Principal struct {
 	UserID, Login, DefaultHouseholdID string
 	InstanceAdmin                     bool
+	OnboardingRequired                bool
 }
 
 // Session is the result of a successful login. Token is the only copy of the
@@ -228,18 +234,15 @@ func (s *SessionService) Login(ctx context.Context, login, password string) (Ses
 	if err := credentialOutcome(s.verifyPassword(record.PasswordHash, password)); err != nil {
 		return Session{}, err
 	}
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return Session{}, errors.New("session token generation failed")
+	token, session, err := s.newPasswordSession(record.Principal.UserID)
+	if err != nil {
+		return Session{}, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw[:])
-	now := s.now()
-	expires := now.Add(SessionLifetime)
-	if err := s.repository.PruneExpired(ctx, record.Principal.UserID, now); err != nil {
+	if err := s.repository.PruneExpired(ctx, record.Principal.UserID, session.CreatedAt); err != nil {
 		return Session{}, errors.New("session persistence failed")
 	}
 	id, err := s.repository.CreateVerifiedSession(ctx, VerifiedSession{
-		Session:           NewSession{UserID: record.Principal.UserID, Method: SignInPassword, TokenHash: s.tokenDigest(token), CreatedAt: now, ExpiresAt: expires},
+		Session:           session,
 		PasswordHash:      record.PasswordHash,
 		CredentialVersion: record.CredentialVersion,
 	})
@@ -249,7 +252,21 @@ func (s *SessionService) Login(ctx context.Context, login, password string) (Ses
 	if err != nil {
 		return Session{}, errors.New("session persistence failed")
 	}
-	return Session{Token: token, ID: id, Principal: record.Principal, ExpiresAt: expires, SignInMethod: SignInPassword}, nil
+	return Session{Token: token, ID: id, Principal: record.Principal, ExpiresAt: session.ExpiresAt, SignInMethod: SignInPassword}, nil
+}
+
+// newPasswordSession mints a local-password session for userID: a fresh random
+// token, its digest under the configured algorithm, and the standard lifetime.
+// Login and public registration both create their session through it, so the
+// token and digest rules exist once. The caller persists the returned row.
+func (s *SessionService) newPasswordSession(userID string) (string, NewSession, error) {
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", NewSession{}, errors.New("session token generation failed")
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw[:])
+	now := s.now()
+	return token, NewSession{UserID: userID, Method: SignInPassword, TokenHash: s.tokenDigest(token), CreatedAt: now, ExpiresAt: now.Add(SessionLifetime)}, nil
 }
 
 // Lookup returns the active session for a cookie token. It returns

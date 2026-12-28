@@ -50,7 +50,7 @@ SELECT EXISTS(SELECT 1 FROM household_invitations WHERE household_id=$1 AND id=$
 -- UPDATE keeps concurrent acceptances and account deletion serialized without
 -- that conflict (ADR 0018). A deleted account is not found, so an invitation
 -- never revives a tombstone.
-SELECT login FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE;
+SELECT login, registration_onboarding_pending FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
 -- name: FindLoginForInvitation :one
 -- A deleted account is not found: its tombstone login is never a valid

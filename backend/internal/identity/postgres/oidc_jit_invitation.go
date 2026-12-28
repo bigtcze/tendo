@@ -34,7 +34,10 @@ func acceptInvitationFor(ctx context.Context, tx pgx.Tx, r *Repository, userID s
 		return "", err
 	}
 	if _, err := identity.JoinAsExistingMember(ctx, adapter, userID, invitation.HouseholdID, invitation.ID, now); err != nil {
-		if errors.Is(err, identity.ErrAlreadyMember) || errors.Is(err, identity.ErrNotFound) {
+		// A pending account cannot join yet. The invitation stays unconsumed and
+		// sign-in continues into onboarding, so this is the same outcome as an
+		// unusable invitation rather than an infrastructure failure.
+		if errors.Is(err, identity.ErrAlreadyMember) || errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrOnboardingRequired) {
 			return identity.OIDCInvitationInvalid, nil
 		}
 		return "", err
@@ -65,12 +68,16 @@ func (o *oidcInvitationTx) LockUser(ctx context.Context, userValue string) (stri
 		return "", identity.ErrNotFound
 	}
 	var login string
+	var onboardingPending bool
 	// Same account-row mode as LockUserForInvitation: the accept path only
 	// serializes writes to the row and never needs to exclude a key share. A
 	// deleted account is not found, so its invitation is invalid.
-	err = o.tx.QueryRow(ctx, `SELECT login FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE`, id).Scan(&login)
+	err = o.tx.QueryRow(ctx, `SELECT login, registration_onboarding_pending FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE`, id).Scan(&login, &onboardingPending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", identity.ErrNotFound
+	}
+	if err == nil && onboardingPending {
+		return "", identity.ErrOnboardingRequired
 	}
 	return login, err
 }

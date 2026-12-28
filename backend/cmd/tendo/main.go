@@ -110,6 +110,18 @@ func newMemberPersonProvisioner(tx householddb.DBTX) identityapp.MemberPersonPro
 	return subjectpostgres.NewMemberPersonProvisioner(tx)
 }
 
+// registerRegistration mounts public self-registration and onboarding. The
+// availability decision reads the operator flag and whether first-run setup is
+// complete, so registration is refused until the installation is set up.
+func registerRegistration(routes chi.Router, cfg config.Config, repository *identitypostgres.Repository, setup *identityapp.SetupService, gate *security.PasswordGate, sessionService *identityapp.SessionService, sessions *identityhttp.SessionHandler) {
+	registration := identityapp.NewRegistrationService(repository, sessionService, cfg.RegistrationEnabled, func(ctx context.Context) (bool, error) {
+		required, err := setup.Required(ctx)
+		return !required, err
+	})
+	registration.SetPasswordHasher(gate.HashPassword)
+	identityhttp.NewRegistration(registration, sessions).Register(routes)
+}
+
 // registerAPI composes every /api/v1 route with its authentication middleware.
 // It performs no database I/O, so tests can verify the composed security
 // boundary against the OpenAPI contract without PostgreSQL.
@@ -132,6 +144,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	sessions.SetTokenDigest(cfg.TokenDigest)
 	sessionHandler := identityhttp.NewSession(sessions, cfg.PublicURL)
 	sessionHandler.Register(routes)
+	registerRegistration(routes, cfg, identityRepository, setupService, passwordGate, sessions, sessionHandler)
 	if err := registerEmailNotifications(routes, cfg, pool, sessionHandler); err != nil {
 		return err
 	}

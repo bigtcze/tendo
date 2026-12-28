@@ -159,6 +159,48 @@ func TestOIDCPendingLinkFailureIsUniform(t *testing.T) {
 	}
 }
 
+// A pending onboarding account cannot start, read or discard an OIDC link
+// through a session, and a pending-link attempt is refused with
+// onboarding_required. The service fake records no call on the refused routes.
+func TestOIDCOnboardingPendingAccountIsRefusedOnIdentityRoutes(t *testing.T) {
+	pending := &fakeSessionService{principal: identity.Principal{UserID: "reg-1", Login: "anna", OnboardingRequired: true}, expires: time.Now().Add(time.Hour), signInMethod: identity.SignInPassword}
+	for _, tc := range []struct {
+		name, method, path, body string
+	}{
+		{"identity read", http.MethodGet, "/api/v1/auth/oidc/identity", ""},
+		{"start", http.MethodPost, "/api/v1/auth/oidc/start", `{"purpose":"login"}`},
+		{"discard", http.MethodPost, "/api/v1/auth/oidc/account/discard", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &oidcHTTPFake{linked: true}
+			mux := oidcRouter(fake, oidcTestPublicURL, pending)
+			w := pendingRequest(t, mux, tc.method, tc.path, tc.body, map[string]string{"Origin": oidcTestPublicURL}, &http.Cookie{Name: "tendo_session", Value: fakeToken})
+			if w.Code != 403 || !strings.Contains(w.Body.String(), "onboarding_required") {
+				t.Fatalf("status=%d body=%s", w.Code, w.Body)
+			}
+			if fake.LastStart() != (identity.OIDCStartParams{}) {
+				t.Fatalf("start reached the service: %+v", fake.LastStart())
+			}
+		})
+	}
+}
+
+func TestOIDCPendingLinkRefusedForOnboardingAccount(t *testing.T) {
+	fake := &oidcHTTPFake{pendingLinkErr: identity.ErrOnboardingRequired}
+	mux := oidcRouter(fake, oidcTestPublicURL, &fakeSessionService{})
+	w := pendingRequest(t, mux, http.MethodPost, "/api/v1/auth/oidc/pending/link", `{"login":"anna","password":"long enough password"}`, map[string]string{"Origin": oidcTestPublicURL}, &http.Cookie{Name: "tendo_oidc_pending", Value: fakeToken})
+	if w.Code != 403 || !strings.Contains(w.Body.String(), "onboarding_required") {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body)
+	}
+	// Nothing is linked and no session is issued. The pending cookie is left
+	// alone because the continuation stays usable for onboarding sign-in.
+	for _, cookie := range w.Result().Cookies() {
+		if cookie.Name == "tendo_session" || cookie.Name == "tendo_oidc_pending" {
+			t.Fatalf("refused link set cookie %q", cookie.Name)
+		}
+	}
+}
+
 func TestOIDCPendingLinkContract(t *testing.T) {
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	for _, tc := range []struct {

@@ -169,7 +169,8 @@ JOIN user_accounts u ON u.id = g.user_id
 LEFT JOIN mcp_installation_policy i ON i.singleton
 LEFT JOIN mcp_account_policies p ON p.user_id = g.user_id
 WHERE a.token_hash = $1 AND a.expires_at > $2
-  AND g.revoked_at IS NULL AND g.expires_at > $2 AND u.deleted_at IS NULL;
+  AND g.revoked_at IS NULL AND g.expires_at > $2 AND u.deleted_at IS NULL
+  AND NOT u.registration_onboarding_pending;
 
 -- name: ReadMCPPolicy :one
 -- The installation and account policy (#457) as stored. Issuance reads it after

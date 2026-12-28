@@ -13,7 +13,7 @@ const projects: Project[] = [
   // ordering between files, and `dependencies` is the only ordering it sets between projects.
   {
     name: 'e2e-items',
-    testMatch: ['all-items.spec.ts', 'app-shell.spec.ts', 'completion-history.spec.ts', 'create-recovery.spec.ts', 'home-groups.spec.ts', 'home-subject-labels.spec.ts', 'item-assignment.spec.ts', 'item-detail.spec.ts', 'large-collections.spec.ts', 'loading-recovery.spec.ts', 'network-recovery.spec.ts', 'recurrence-cadence.spec.ts', 'residual-controls.spec.ts', 'subject-archive.spec.ts', 'subject-create.spec.ts', 'subject-edit.spec.ts'],
+    testMatch: ['all-items.spec.ts', 'app-shell.spec.ts', 'completion-history.spec.ts', 'create-recovery.spec.ts', 'home-groups.spec.ts', 'home-subject-labels.spec.ts', 'item-assignment.spec.ts', 'item-detail.spec.ts', 'large-collections.spec.ts', 'loading-recovery.spec.ts', 'network-recovery.spec.ts', 'recurrence-cadence.spec.ts', 'residual-controls.spec.ts', 'self-registration.spec.ts', 'subject-archive.spec.ts', 'subject-create.spec.ts', 'subject-edit.spec.ts'],
     dependencies: ['onboarding'],
   },
   // Routes, accessibility, responsive, keyboard and theme checks on signed-in households. Its own invocation (and CI
@@ -75,7 +75,7 @@ const APP_KEYS = [
   'DATABASE_URL', 'TENDO_LISTEN_ADDR', 'TENDO_PUBLIC_URL', 'TENDO_TRUSTED_PROXY_CIDRS', 'TENDO_DB_TIMEOUT',
   'TENDO_SHUTDOWN_TIMEOUT', 'TENDO_SETUP_TOKEN', 'TENDO_TEST_CLOCK_ACK', 'TENDO_TEST_CLOCK_NOW', 'TENDO_OIDC_ISSUER',
   'TENDO_OIDC_CLIENT_ID', 'TENDO_OIDC_CLIENT_SECRET', 'TENDO_OIDC_CLIENT_SECRET_FILE', 'TENDO_OIDC_DISPLAY_NAME',
-  'TENDO_MCP_ENABLED', 'TENDO_SMTP_ENABLED', 'TENDO_SMTP_HOST', 'TENDO_SMTP_PORT', 'TENDO_SMTP_SECURITY', 'TENDO_SMTP_FROM_ADDRESS',
+  'TENDO_MCP_ENABLED', 'TENDO_REGISTRATION_ENABLED', 'TENDO_SMTP_ENABLED', 'TENDO_SMTP_HOST', 'TENDO_SMTP_PORT', 'TENDO_SMTP_SECURITY', 'TENDO_SMTP_FROM_ADDRESS',
 ];
 const appConfig = Object.fromEntries(APP_KEYS.map((key) => [key, process.env[key]]));
 

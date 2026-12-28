@@ -2895,6 +2895,29 @@ type RecurrenceIntervalUnit string
 // RecurrenceMode fixed = Repeat ON, Fluid OFF: next cycle keeps the planned cadence from the current attention date. after_completion = Repeat ON, Fluid ON: next cycle is counted from the actual completion date. Recurrence only affects what happens at the next completion and never changes attentionOn.
 type RecurrenceMode string
 
+// RegistrationHouseholdRequest defines model for RegistrationHouseholdRequest.
+type RegistrationHouseholdRequest struct {
+	// HouseholdName Trimmed value must be nonempty and contain no control, format (zero-width and bidirectional), or line or paragraph separator characters.
+	HouseholdName string `json:"householdName"`
+
+	// Timezone Valid named IANA timezone; UTC accepted; Local and fixed offsets are not accepted.
+	Timezone string `json:"timezone"`
+}
+
+// RegistrationRequest defines model for RegistrationRequest.
+type RegistrationRequest struct {
+	Login string `json:"login"`
+
+	// Password 15–128 Unicode scalar values; maximum 512 UTF-8 bytes
+	Password string `json:"password"`
+}
+
+// RegistrationStatus defines model for RegistrationStatus.
+type RegistrationStatus struct {
+	// Enabled True only when TENDO_REGISTRATION_ENABLED is true and first-run setup is complete.
+	Enabled bool `json:"enabled"`
+}
+
 // RenameHouseholdProblem Household rename 422. Only name is validated here.
 type RenameHouseholdProblem struct {
 	Code                 RenameHouseholdProblemCode  `json:"code"`
@@ -2928,6 +2951,9 @@ type Session struct {
 	// InstanceAdmin Whether the account currently holds the installation-wide administrator capability. Resolved on every request; a display hint only, never an authorization input for clients. The GET /api/v1/session ETag identifies the session row and does not change when this value changes.
 	InstanceAdmin bool   `json:"instanceAdmin"`
 	Login         string `json:"login"`
+
+	// OnboardingRequired True while a self-registered account still has to create its first household. Every operation other than session reads and logout, and the household completion route, returns 403 onboarding_required while this is true.
+	OnboardingRequired bool `json:"onboardingRequired"`
 
 	// SignInMethod How this session was established. A client offers the local password change only for password; legacy marks a session that predates the recording of the kind, whose flows are restricted to those that need no local credential.
 	SignInMethod SessionSignInMethod `json:"signInMethod"`
@@ -3462,6 +3488,30 @@ type ChangePasswordParams struct {
 
 // RedeemPasswordResetParams defines parameters for RedeemPasswordReset.
 type RedeemPasswordResetParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+}
+
+// GetRegistrationStatusParams defines parameters for GetRegistrationStatus.
+type GetRegistrationStatusParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// CreateRegistrationParams defines parameters for CreateRegistration.
+type CreateRegistrationParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+}
+
+// CompleteRegistrationOnboardingParams defines parameters for CompleteRegistrationOnboarding.
+type CompleteRegistrationOnboardingParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 
@@ -4036,6 +4086,12 @@ type ChangePasswordJSONRequestBody = ChangePasswordRequest
 
 // RedeemPasswordResetJSONRequestBody defines body for RedeemPasswordReset for application/json ContentType.
 type RedeemPasswordResetJSONRequestBody = PasswordResetRedeemRequest
+
+// CreateRegistrationJSONRequestBody defines body for CreateRegistration for application/json ContentType.
+type CreateRegistrationJSONRequestBody = RegistrationRequest
+
+// CompleteRegistrationOnboardingJSONRequestBody defines body for CompleteRegistrationOnboarding for application/json ContentType.
+type CompleteRegistrationOnboardingJSONRequestBody = RegistrationHouseholdRequest
 
 // CreateInitialOwnerJSONRequestBody defines body for CreateInitialOwner for application/json ContentType.
 type CreateInitialOwnerJSONRequestBody = SetupRequest

@@ -220,6 +220,8 @@ func writeInvitationError(w http.ResponseWriter, e error) {
 		httpx.ProblemResponse(w, 403, "owner_required")
 	case errors.Is(e, identity.ErrInvalidInvitation):
 		httpx.ProblemResponse(w, 404, "invalid_invitation")
+	case errors.Is(e, identity.ErrOnboardingRequired):
+		httpx.ProblemResponse(w, 403, "onboarding_required")
 	case errors.Is(e, identity.ErrLoginUnavailable):
 		httpx.ProblemResponse(w, 409, "login_unavailable")
 	case errors.Is(e, identity.ErrAlreadyMember):

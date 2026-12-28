@@ -161,10 +161,16 @@ var RevertVersion18SQL = revertVersion18SQL()
 // forward again.
 var RevertVersion19SQL = revertVersion19SQL()
 
-// RevertVersion36SQL reverses migration 036 and removes its ledger row so an
-// upgrade fixture can present the exact version 35 schema before migrating
+// RevertVersion37SQL reverses migration 037 and removes its ledger row so an
+// upgrade fixture can present the exact version 36 schema before migrating
 // forward again.
-var RevertVersion36SQL = revertVersion36SQL()
+var RevertVersion37SQL = revertVersion37SQL()
+
+// RevertVersion36SQL reverses migrations 037 and 036 and removes both ledger
+// rows so an upgrade fixture can present the exact version 35 schema before
+// migrating forward again. Every RevertVersionN includes the later migrations,
+// because the chain runs in one transaction and the ledger must match.
+var RevertVersion36SQL = RevertVersion37SQL + " ; " + revertVersion36SQL()
 
 // RevertVersion35SQL reverses migrations 036 and 035 and removes both ledger
 // rows so an upgrade fixture can present the exact version 34 schema before
@@ -246,6 +252,14 @@ var RevertVersion21SQL = RevertVersion22SQL + " ; " + revertVersion21SQL()
 // 022, 021 and then 020, removing their ledger rows so fixtures written before
 // 021 keep presenting the exact version 19 schema.
 var RevertVersion20SQL = RevertVersion21SQL + " ; " + revertVersion20SQL()
+
+func revertVersion37SQL() string {
+	down, err := database.MigrationDownSQL(37)
+	if err != nil {
+		panic("revert version 37 SQL unavailable: " + err.Error())
+	}
+	return down + " DELETE FROM tendo_schema_migrations WHERE version=37"
+}
 
 func revertVersion36SQL() string {
 	down, err := database.MigrationDownSQL(36)

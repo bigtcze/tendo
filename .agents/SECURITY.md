@@ -24,6 +24,9 @@
 - Passwords use a modern password hash. Never reversible or plaintext.
 - Browser auth uses secure HttpOnly cookies. No long-lived bearer token in localStorage.
 - Local password sign-in keeps working when OIDC is unavailable.
+- Public self-registration is off unless `TENDO_REGISTRATION_ENABLED` is exactly `true`. It is refused during first-run setup. It reuses local credential validation and the password-work and rate limits.
+- A self-registered account starts with onboarding pending. Until its first household is created, only session reads and logout, and the household completion route, are allowed. Every other session route refuses it with 403 `onboarding_required`, including invitation joins. MCP bearer tokens are not refused with that code: a pending account's MCP token fails verification and answers 401 `invalid_token`, the same as an unknown or revoked token.
+- Household creation for a self-registered account grants household admin only. It never grants instance administration.
 - Local password change:
   - requires a LOCAL authenticated session, the current password, CSRF/origin protection and rate limiting;
   - a session established via OIDC cannot use this flow, even if the account also has a local password;

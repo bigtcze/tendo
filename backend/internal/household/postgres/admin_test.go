@@ -602,6 +602,27 @@ func TestInstanceAdminCenterAgainstPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("assigning a pending onboarding account keeps the obligation", func(t *testing.T) {
+		f.prepare()
+		actor := f.newUserWithLogin("assign_pending_admin")
+		f.grantInstanceAdmin(actor)
+		house := f.newHousehold("pending assign house")
+		f.join(f.newUserWithLogin("pending_assign_house_admin"), house, household.RoleAdmin)
+		pending := f.newUserWithLogin("assign_pending_member")
+		if _, err := f.admin.Exec(ctx, `UPDATE user_accounts SET registration_onboarding_pending=true WHERE id=$1`, pending); err != nil {
+			t.Fatal(err)
+		}
+		if _, created, err := f.center.AssignAccount(ctx, actor, house, pending, household.RoleMember); err != nil || !created {
+			t.Fatalf("assign pending created=%t err=%v", created, err)
+		}
+		// Instance administration does not complete onboarding: the account
+		// still has to create its own first household.
+		var stillPending bool
+		if err := f.admin.QueryRow(ctx, `SELECT registration_onboarding_pending FROM user_accounts WHERE id=$1`, pending).Scan(&stillPending); err != nil || !stillPending {
+			t.Fatalf("pending flag after admin assignment=%v err=%v", stillPending, err)
+		}
+	})
+
 	t.Run("assignment refuses a member into an admin-less household", func(t *testing.T) {
 		f.prepare()
 		actor := f.newUserWithLogin("assign_guard_admin")

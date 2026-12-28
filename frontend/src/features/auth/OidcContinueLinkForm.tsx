@@ -7,6 +7,7 @@ import type { ContinueFailure } from './useOidcContinue';
 
 const failureKeys = {
   invalid: 'oidc.continue.error.invalid',
+  onboardingRequired: 'oidc.continue.error.onboardingRequired',
   rateLimited: 'oidc.continue.error.rateLimited',
   unavailable: 'oidc.continue.error.unavailable',
 } as const;
@@ -30,7 +31,7 @@ export function OidcContinueLinkForm({
   const loginRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const invalid = failure === 'invalid';
-  const message = invalid || failure === 'rateLimited' || failure === 'unavailable'
+  const message = failure === 'invalid' || failure === 'onboardingRequired' || failure === 'rateLimited' || failure === 'unavailable'
     ? t(failureKeys[failure])
     : null;
 

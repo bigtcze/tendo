@@ -61,7 +61,7 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatal(err)
 	}
-	requireSchemaVersion(t, ctx, admin, 36)
+	requireSchemaVersion(t, ctx, admin, 37)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	// The list is complete: every direct ON DELETE CASCADE reference to
 	// households is in it (item_completions cascades through items).
@@ -151,7 +151,7 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 033: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 36)
+	requireSchemaVersion(t, ctx, admin, 37)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	final := householdCascadeCounts(t, ctx, admin, house)
 	for table, count := range before {

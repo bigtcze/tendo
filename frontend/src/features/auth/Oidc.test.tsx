@@ -55,7 +55,8 @@ describe('sign in with the configured provider', () => {
     installFakeServer({ ...signedOut, 'GET /api/v1/auth/oidc': json(200, { enabled: false }) });
     renderApp();
     await screen.findByLabelText('Username');
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
+    // Session, setup, OIDC status and the registration availability read.
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(4));
     expect(screen.queryByRole('button', { name: /Sign in with/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
@@ -168,7 +169,8 @@ describe('sign in with the configured provider', () => {
     installFakeServer({ ...signedOut, 'GET /api/v1/auth/oidc': json(200, { enabled: false }) });
     renderApp();
     await screen.findByLabelText('Username');
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
+    // Session, setup, OIDC status and the registration availability read.
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(4));
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 

@@ -279,8 +279,13 @@ func (q *Queries) ListInvitations(ctx context.Context, arg ListInvitationsParams
 }
 
 const lockUserForInvitation = `-- name: LockUserForInvitation :one
-SELECT login FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE
+SELECT login, registration_onboarding_pending FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE
 `
+
+type LockUserForInvitationRow struct {
+	Login                         string
+	RegistrationOnboardingPending bool
+}
 
 // The accept path only serializes writes to this account row (joining, default
 // household) and never touches its credential or reset links, so it needs no
@@ -288,11 +293,11 @@ SELECT login FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UP
 // UPDATE keeps concurrent acceptances and account deletion serialized without
 // that conflict (ADR 0018). A deleted account is not found, so an invitation
 // never revives a tombstone.
-func (q *Queries) LockUserForInvitation(ctx context.Context, id pgtype.UUID) (string, error) {
+func (q *Queries) LockUserForInvitation(ctx context.Context, id pgtype.UUID) (LockUserForInvitationRow, error) {
 	row := q.db.QueryRow(ctx, lockUserForInvitation, id)
-	var login string
-	err := row.Scan(&login)
-	return login, err
+	var i LockUserForInvitationRow
+	err := row.Scan(&i.Login, &i.RegistrationOnboardingPending)
+	return i, err
 }
 
 const revokeInvitation = `-- name: RevokeInvitation :execrows

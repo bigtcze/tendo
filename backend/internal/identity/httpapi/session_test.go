@@ -176,7 +176,7 @@ func TestLoginCookiePolicyFollowsPublicURL(t *testing.T) {
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
-			want := map[string]any{"userId": "u-1", "login": "owner_1", "defaultHouseholdId": "h-1", "expiresAt": "2026-02-01T00:00:00Z", "instanceAdmin": false, "signInMethod": "password"}
+			want := map[string]any{"userId": "u-1", "login": "owner_1", "defaultHouseholdId": "h-1", "expiresAt": "2026-02-01T00:00:00Z", "instanceAdmin": false, "onboardingRequired": false, "signInMethod": "password"}
 			if len(body) != len(want) {
 				t.Fatalf("body=%v", body)
 			}
@@ -564,6 +564,23 @@ func patchSessionRequest(body string, mutate ...func(*http.Request)) *http.Reque
 
 const newHouseholdID = "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61"
 
+// A pending account must not change its default household: the PATCH is refused
+// with onboarding_required before the persistence call, so the write never runs.
+func TestUpdateSessionRefusesPendingOnboardingBeforeWrite(t *testing.T) {
+	svc, _, mux := sessionFixture("http://localhost")
+	svc.principal.OnboardingRequired = true
+	w := serve(mux, patchSessionRequest(`{"defaultHouseholdId":"`+newHouseholdID+`"}`))
+	if w.Code != 403 {
+		t.Fatalf("status=%d want 403 body=%s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), "onboarding_required") {
+		t.Fatalf("body=%s want onboarding_required", w.Body)
+	}
+	if svc.setCalls != 0 {
+		t.Fatalf("SetDefaultHousehold ran %d times for a pending account", svc.setCalls)
+	}
+}
+
 func TestUpdateSessionSwitchesDefaultWithoutValidator(t *testing.T) {
 	svc, _, mux := sessionFixture("http://localhost")
 	w := serve(mux, patchSessionRequest(`{"defaultHouseholdId":"`+newHouseholdID+`"}`))
@@ -576,7 +593,7 @@ func TestUpdateSessionSwitchesDefaultWithoutValidator(t *testing.T) {
 	if w.Header().Get("Set-Cookie") != "" {
 		t.Fatalf("switch rewrote the cookie: %s", w.Header().Get("Set-Cookie"))
 	}
-	want := `{"userId":"u-1","login":"owner_1","defaultHouseholdId":"` + newHouseholdID + `","expiresAt":"2026-02-01T00:00:00Z","instanceAdmin":false,"signInMethod":"password"}`
+	want := `{"userId":"u-1","login":"owner_1","defaultHouseholdId":"` + newHouseholdID + `","expiresAt":"2026-02-01T00:00:00Z","instanceAdmin":false,"onboardingRequired":false,"signInMethod":"password"}`
 	if !sameJSONObject(t, strings.TrimSpace(w.Body.String()), want) {
 		t.Fatalf("body=%s want=%s", w.Body, want)
 	}
@@ -602,7 +619,7 @@ func TestUpdateSessionEchoesCanonicalHouseholdID(t *testing.T) {
 	if svc.setHouseholdID != newHouseholdID {
 		t.Fatalf("service saw %q", svc.setHouseholdID)
 	}
-	want := `{"userId":"u-1","login":"owner_1","defaultHouseholdId":"` + newHouseholdID + `","expiresAt":"2026-02-01T00:00:00Z","instanceAdmin":false,"signInMethod":"password"}`
+	want := `{"userId":"u-1","login":"owner_1","defaultHouseholdId":"` + newHouseholdID + `","expiresAt":"2026-02-01T00:00:00Z","instanceAdmin":false,"onboardingRequired":false,"signInMethod":"password"}`
 	if !sameJSONObject(t, strings.TrimSpace(w.Body.String()), want) {
 		t.Fatalf("body=%s want=%s", w.Body, want)
 	}

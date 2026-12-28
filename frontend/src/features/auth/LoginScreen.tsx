@@ -1,7 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button } from '../../components/ui/button';
 import { NoticeRegion } from '../../components/ui/notice';
-import { LoginProviderOptions } from './LoginProviderOptions';
+import { LoginProviderOptions, OPTIONS_SECTION } from './LoginProviderOptions';
+import { RegisterPanel } from './RegisterPanel';
+import { useCreateAccountMode } from './useRegistrationAvailability';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { type PlainKey, translateKey } from '../../i18n';
@@ -91,6 +93,36 @@ function LoginForm({
   );
 }
 
+/** The entry to account creation under the sign-in form. Returning from the form focuses this button, not the page. */
+function CreateAccountEntry({ returning, disabled, onOpen }: { returning: boolean; disabled: boolean; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // The entry mounts again when the form closes, so this is where focus goes back to.
+  useEffect(() => {
+    if (returning) buttonRef.current?.focus();
+  }, [returning]);
+  return (
+    <div className={OPTIONS_SECTION}>
+      <Button ref={buttonRef} type="button" variant="secondary" className="w-full" disabled={disabled} onClick={onOpen}>
+        {t('register.open')}
+      </Button>
+    </div>
+  );
+}
+
+function CreateAccount({ onSignedIn, onBack }: { onSignedIn: (session: Session) => void; onBack: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <section className="settle mx-auto w-full max-w-md lg:mt-10">
+      <Heading className={AUTH_TITLE_CLASS}>{t('register.heading')}</Heading>
+      <p className="mt-3 text-center text-base text-muted text-pretty">{t('register.intro')}</p>
+      <div className="mt-8 w-full overflow-hidden rounded-2xl border border-line bg-raised">
+        <RegisterPanel onSignedIn={onSignedIn} onBack={onBack} />
+      </div>
+    </section>
+  );
+}
+
 export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }: {
   onSignedIn: (session: Session) => void;
   notice?: string;
@@ -100,6 +132,7 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
   const { t } = useTranslation();
   const oidcButtonRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const create = useCreateAccountMode();
   const status = useOidcProviderStatus(
     () => passwordRef.current?.focus(),
     () => oidcButtonRef.current?.focus(),
@@ -117,6 +150,10 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
   const message = error ? t(errorKeys[error])
     : oidcError === 'providerUnavailable' ? translateKey(t, { key: 'oidc.start.providerUnavailable', params: { provider: provider ?? '' } })
     : oidcError ? t(startErrorKeys[oidcError]) : null;
+
+  if (create.open) {
+    return <CreateAccount onSignedIn={onSignedIn} onBack={create.close} />;
+  }
 
   return (
     <section className="settle mx-auto w-full max-w-md lg:mt-10">
@@ -146,6 +183,7 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
           retry={loadOidcStatus}
           signIn={() => void actions.signInWithProvider()}
         />
+        {create.enabled ? <CreateAccountEntry returning={create.returning} disabled={pending || oidcPending} onOpen={create.openForm} /> : null}
       </div>
     </section>
   );

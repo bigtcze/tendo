@@ -77,7 +77,7 @@ func (h *OIDCHandler) pendingGuard(w http.ResponseWriter, r *http.Request, limit
 }
 
 func pendingSession(p identity.Principal, expires time.Time, method identity.SignInMethod) apimodel.Session {
-	session := apimodel.Session{UserId: p.UserID, Login: p.Login, ExpiresAt: expires.UTC(), InstanceAdmin: p.InstanceAdmin, SignInMethod: apimodel.SessionSignInMethod(method)}
+	session := apimodel.Session{UserId: p.UserID, Login: p.Login, ExpiresAt: expires.UTC(), InstanceAdmin: p.InstanceAdmin, OnboardingRequired: p.OnboardingRequired, SignInMethod: apimodel.SessionSignInMethod(method)}
 	if p.DefaultHouseholdID != "" {
 		household := p.DefaultHouseholdID
 		session.DefaultHouseholdId = &household
@@ -213,6 +213,8 @@ func (h *OIDCHandler) writeOIDCPendingError(w http.ResponseWriter, r *http.Reque
 		// browser starts the decision again from the provider.
 		h.clearPendingCookie(w)
 		problem(w, 409, "identity_conflict")
+	case errors.Is(err, identity.ErrOnboardingRequired):
+		problem(w, 403, "onboarding_required")
 	case errors.Is(err, identity.ErrOIDCAccountNotDiscardable):
 		problem(w, 409, "account_not_discardable")
 	case errors.Is(err, identity.ErrOIDCPendingExhausted):
