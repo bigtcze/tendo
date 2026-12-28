@@ -87,7 +87,7 @@ mise run verify
 Expected result: the task prints `==> <stage>` for each stage and exits 0. Stages run in order and stop at the first failure. In order, they cover:
 
 1. Locked engineering contracts: `sha256sum -c .agents/LOCKED_SHA256SUMS`.
-2. Policy tests for the latest-release resolver, release notes, release source and the CodeQL gate (`scripts/test_codeql_pr_gate.py`, with a fake `gh`).
+2. Policy tests for the latest-release resolver, release notes, release source, the CodeQL gate (`scripts/test_codeql_pr_gate.py`, with a fake `gh`) and the setup smoke restart check (`scripts/test_setup_smoke_restart_check.py`, against a local stub).
 3. Formatting check: Prettier (`frontend/` and `api/` TS, JS and CSS), Ruff format (`scripts/`) and shfmt (`scripts/`). Go formatting is stage 6.
 4. Python type check: `ty check scripts`.
 5. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
@@ -178,7 +178,7 @@ The [required workflow](../../.github/workflows/required.yml) has one branch-pro
 
 | Job | Runs |
 |---|---|
-| `backend` | Locked-contract checksums; latest-release resolver, release-notes, release-source and CodeQL gate policy tests; actionlint; gofmt; Ruff format check and shfmt check on `scripts/`; `ty check scripts`; `golangci-lint run ./...`; unit race tests; `go build ./...` |
+| `backend` | Locked-contract checksums; latest-release resolver, release-notes, release-source, CodeQL gate and setup smoke restart check policy tests; actionlint; gofmt; Ruff format check and shfmt check on `scripts/`; `ty check scripts`; `golangci-lint run ./...`; unit race tests; `go build ./...` |
 | `api` | `npm ci`, `npm run check` |
 | `frontend` | `npm ci`, `npm run check`; then root `npm ci --ignore-scripts` and a Prettier check over `frontend/` and `api/` (`api/**/*.{mjs,js,ts}`) |
 | `postgres` | PostgreSQL service, `tendo` role bootstrap, race-enabled integration suite, sqlc drift check |
