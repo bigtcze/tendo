@@ -130,31 +130,62 @@ Tags are never moved or reused. A fix is a new patch release.
 
 Two builds of one commit produce the same image content: the same binaries, compressed layers, configs and platform manifests for `linux/amd64` and `linux/arm64`. The workflow gets this from these settings:
 
-- **Commit time.** `SOURCE_DATE_EPOCH` is the commit's committer time (`git show -s --format=%ct`). It sets the config and history times. `rewrite-timestamp=true` on the exporter sets every layer file time to it. `org.opencontainers.image.created` in the labels and the annotations is the same time, not the build time.
+- **Commit time.** `SOURCE_DATE_EPOCH` is the commit's committer time (`git show -s --format=%ct`). It sets the config and history `created` times and the index `created` annotation. `rewrite-timestamp=true` on the exporter caps each layer file's mtime at that time: files older than it keep their mtime, and newer files are set to it (checked on BuildKit v0.35.2).
+- **Explicit `created`.** `metadata-action` defaults `org.opencontainers.image.created` to the wall-clock time in both labels and annotations. The workflow sets the same key explicitly in `labels` and `annotations`, and that value replaces the default (checked in the pinned action's bundle).
 - **Same push.** The image goes out with `outputs: type=registry,rewrite-timestamp=true` rather than `push: true`. Both push the same image.
-- **Guard.** The `Check the created timestamp` step fails the image job if the created label is not the commit time, because `metadata-action` falls back to the current time when it cannot read the commit date.
 
 Pinned inputs that the content depends on: the BuildKit image (`moby/buildkit:v0.35.2@sha256:806a…`, in `release.yml`), the three base images by digest in the `Dockerfile`, the Go modules by `backend/go.sum`, and the npm packages by `frontend/package-lock.json`. Changing any of them changes the image.
 
 ### Verify the image content
 
-Use a builder with the same BuildKit image as the workflow, and build the commit twice in two uncached builds, each from its own copy of the tracked files:
+Run this from the repository root. It needs `docker` with buildx, `git`, `jq` and `sha256sum`:
 
 ```sh
-commit=<commit of the tag>
+commit=$(git rev-parse HEAD)   # or the tag's commit
 epoch=$(git show -s --format=%ct "$commit")
 created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)
-docker buildx create --name repro-a --driver docker-container \
-  --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c --bootstrap
-git archive "$commit" | tar -x -C "$dir_a"   # $dir_a is an empty directory from mktemp -d
-docker buildx build --builder repro-a --no-cache --platform linux/amd64,linux/arm64 \
-  --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
-  --label "org.opencontainers.image.created=$created" \
-  --annotation "index,manifest:org.opencontainers.image.created=$created" \
-  --output "type=oci,dest=$dir_a.oci.tar,rewrite-timestamp=true" "$dir_a"
+version=$(git describe --tags --always "$commit")
+meta=(org.opencontainers.image.title=Tendo
+  "org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember."
+  org.opencontainers.image.licenses=Apache-2.0
+  org.opencontainers.image.url=https://github.com/bigtcze/tendo
+  org.opencontainers.image.source=https://github.com/bigtcze/tendo
+  org.opencontainers.image.revision="$commit"
+  org.opencontainers.image.version="$version"
+  org.opencontainers.image.created="$created")
+lab=(); ann=()
+for kv in "${meta[@]}"; do lab+=(--label "$kv"); ann+=(--annotation "index,manifest:$kv"); done
+work=$(mktemp -d)
+img=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+for r in a b; do
+  mkdir "$work/src-$r"; git archive "$commit" | tar -x -C "$work/src-$r"
+  docker buildx create --name "repro-$r" --driver docker-container --driver-opt image=$img --bootstrap >/dev/null
+  docker buildx build --builder "repro-$r" --no-cache --platform linux/amd64,linux/arm64 \
+    --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
+    "${lab[@]}" "${ann[@]}" \
+    --output "type=oci,dest=$work/$r.tar,rewrite-timestamp=true" "$work/src-$r"
+  mkdir "$work/$r" && tar -xf "$work/$r.tar" -C "$work/$r"
+done
+blob() { echo "$1/blobs/sha256/${2#sha256:}"; }
+for r in a b; do
+  top=$(jq -r '.manifests[0].digest' "$work/$r/index.json")
+  echo "index $r $top" >> "$work/digests-$r"
+  jq -r '.manifests[] | select(.platform) | .digest' "$(blob "$work/$r" "$top")" | while read -r m; do
+    arch=$(jq -r --arg d "$m" '.manifests[] | select(.digest == $d) | .platform.architecture' "$(blob "$work/$r" "$top")")
+    mf=$(blob "$work/$r" "$m")
+    echo "$arch manifest $m" >> "$work/digests-$r"
+    echo "$arch config $(jq -r '.config.digest' "$mf")" >> "$work/digests-$r"
+    jq -r '.layers[].digest | "'"$arch"' layer \(.)"' "$mf" >> "$work/digests-$r"
+  done
+done
+diff "$work/digests-a" "$work/digests-b" && echo "index, platform manifests, configs and layers match"
+docker buildx rm -f repro-a repro-b >/dev/null
+rm -rf "$work"
 ```
 
-Repeat with a second builder and directory (`repro-b`), then compare the `index.json` files and the platform manifest and config digests in the two OCI layouts. The two runs match when their digests are equal. The `--provenance=false` and `--sbom=false` flags match the content only. The default provenance differs per run; see below.
+Each line of `digests-a` and `digests-b` is `arch kind digest`, or `index kind digest`. The `diff` covers the index, the platform manifests, the configs and every compressed layer. A matching compressed layer means its file contents match, so the `/tendo` binary is identical when the layer that holds it matches.
+
+The `version` label is `git describe` here. On a tag, the release job uses the tag name, so the two differ only in that value. The `diff` compares the two local runs only. Their digests are not the published image's digests, because the release job also adds per-run provenance and signatures.
 
 Remove the builders you created with `docker buildx rm repro-a repro-b`, and delete your temporary directories.
 

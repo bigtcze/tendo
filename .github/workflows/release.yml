@@ -96,14 +96,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       # The image timestamp is the commit time, not the build time, so two builds of one commit get the same digests.
-      # SOURCE_DATE_EPOCH pins the config and history times; rewrite-timestamp pins the layer file times to it.
+      # SOURCE_DATE_EPOCH pins the config and history times; rewrite-timestamp caps layer file times at it.
       - id: epoch
         name: Read the commit time
         shell: bash
         run: |
           set -euo pipefail
           epoch=$(git show -s --format=%ct "$GITHUB_SHA")
-          [[ $epoch =~ ^[0-9]+$ ]] || { echo "no commit time for $GITHUB_SHA" >&2; exit 1; }
           echo "source_date_epoch=$epoch" >> "$GITHUB_OUTPUT"
           echo "created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)" >> "$GITHUB_OUTPUT"
       - id: meta
@@ -119,8 +118,7 @@ jobs:
             type=semver,pattern=v{{major}}
           flavor: |
             latest=true
-          # metadata-action defaults "created" to the wall-clock build time. This line replaces it in labels and annotations
-          # with the commit time the build uses, read from git rather than from metadata-action's payload lookup.
+          # metadata-action defaults "created" to the wall-clock build time. These explicit values override that default.
           labels: |
             org.opencontainers.image.title=Tendo
             org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember.
@@ -129,18 +127,6 @@ jobs:
             org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
           annotations: |
             org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
-      # Fails closed: metadata-action falls back to the current time when it cannot read the commit date.
-      - name: Check the created timestamp is the commit time
-        shell: bash
-        env:
-          CREATED: ${{ steps.epoch.outputs.created }}
-          LABELS: ${{ steps.meta.outputs.labels }}
-          ANNOTATIONS: ${{ steps.meta.outputs.annotations }}
-        run: |
-          set -euo pipefail
-          want="org.opencontainers.image.created=$CREATED"
-          grep -Fqx "$want" <<< "$LABELS" || { echo "label created is not $CREATED" >&2; exit 1; }
-          grep -Fq "$want" <<< "$ANNOTATIONS" || { echo "annotation created is not $CREATED" >&2; exit 1; }
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
