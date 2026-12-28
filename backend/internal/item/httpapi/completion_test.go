@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -494,5 +495,44 @@ func TestCompletionHTTPListPaginationAndDoneQuery(t *testing.T) {
 	done := f.do("GET", base+"?done=true", "", nil)
 	if done.Code != 200 || !strings.Contains(done.Body.String(), doneID) || !strings.Contains(done.Body.String(), `"done":true`) {
 		t.Fatalf("done=%d %s", done.Code, done.Body)
+	}
+}
+
+// TestWriteCompletionErrorStatusContract: each completion failure answers its
+// own status and code, a validation without a field is a 400 and one with a
+// field names it, and an unknown failure is the generic 503 with no detail.
+func TestWriteCompletionErrorStatusContract(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"not found", item.ErrNotFound, 404, "not_found"},
+		{"stale version", item.ErrVersionMismatch, 412, "precondition_failed"},
+		{"archived", item.ErrArchived, 409, "item_archived"},
+		{"done", item.ErrDone, 409, "item_done"},
+		{"not latest", item.ErrCompletionNotLatest, 409, "completion_not_latest"},
+		{"superseded", item.ErrCompletionSuperseded, 409, "completion_superseded"},
+		{"idempotency key reused", item.ErrIdempotencyKeyReused, 422, "idempotency_key_reused"},
+		{"field-less validation", &item.ValidationError{Code: "invalid_request"}, 400, "invalid_request"},
+		{"field validation", &item.ValidationError{Field: "completedOn", Code: "invalid_value"}, 422, "invalid_value"},
+		{"invalid query", &item.InvalidQueryError{Parameter: "cursor"}, 400, "invalid_query"},
+		{"unknown fault", errors.New("pq: connection refused at 10.0.0.9"), 503, "unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			writeCompletionError(w, tc.err)
+			var body struct {
+				Status int    `json:"status"`
+				Code   string `json:"code"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != tc.status || body.Status != tc.status || body.Code != tc.code {
+				t.Fatalf("status=%d problem=%s err=%v, want %d %s", w.Code, w.Body, err, tc.status, tc.code)
+			}
+			if strings.Contains(w.Body.String(), "10.0.0.9") {
+				t.Fatalf("driver text leaked: %s", w.Body)
+			}
+		})
 	}
 }

@@ -37,6 +37,9 @@ type oidcFakeRepo struct {
 	loginCollisions           int
 	findLoginCalls            int
 	inserted, created, linked int
+	// onboarding marks user IDs whose self-registered account still needs its
+	// first household; FindLogin reports them as onboarding-required.
+	onboarding map[string]bool
 }
 
 type fakePending struct {
@@ -773,7 +776,7 @@ func (r *oidcFakeRepo) FindLogin(_ context.Context, login string) (LoginRecord, 
 			if !ok {
 				return LoginRecord{}, ErrNotFound
 			}
-			return LoginRecord{Principal: Principal{UserID: userID, Login: login}, PasswordHash: hash}, nil
+			return LoginRecord{Principal: Principal{UserID: userID, Login: login, OnboardingRequired: r.onboarding[userID]}, PasswordHash: hash}, nil
 		}
 	}
 	return LoginRecord{}, ErrNotFound

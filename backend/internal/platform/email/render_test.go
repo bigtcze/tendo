@@ -132,7 +132,7 @@ func TestRenderRefusesOffOriginPaths(t *testing.T) {
 	r := mustRenderer(t)
 	for _, path := range []string{
 		"https://evil.test/x", "http://evil.test", "//evil.test/x", "items/1", "/\\evil.test",
-		"/items/1\r\nBcc: x@evil.test", " /items/1", "/items/1 x",
+		"/items/1\r\nBcc: x@evil.test", " /items/1", "/items/1 x", "/items/%zz",
 	} {
 		c := verificationSample("en")
 		c.Action = Action{Path: path}

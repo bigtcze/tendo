@@ -48,6 +48,11 @@ func TestRequestOriginCharacterization(t *testing.T) {
 		{name: "XFP only", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"X-Forwarded-Proto": {"https"}}, wantStatus: http.StatusBadRequest},
 		{name: "XFH only", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"X-Forwarded-Host": {"example.test"}}, wantStatus: http.StatusBadRequest},
 		{name: "XFF only rejected", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", tls: true, cidr: "192.0.2.0/24", headers: http.Header{"X-Forwarded-For": {"203.0.113.8"}}, wantStatus: http.StatusBadRequest},
+		// A trusted peer whose forwarded metadata is malformed is refused with 400
+		// before any origin is trusted. Each row is a distinct refusal branch.
+		{name: "Forwarded without proto is refused", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"for=203.0.113.8"}}, wantStatus: http.StatusBadRequest},
+		{name: "Forwarded with malformed authority is refused", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"proto=https;host=exa mple.test"}}, wantStatus: http.StatusBadRequest},
+		{name: "Forwarded with malformed for is refused", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"proto=https;host=example.test;for=not-an-ip"}}, wantStatus: http.StatusBadRequest},
 		{name: "empty XFP", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"X-Forwarded-Proto": {""}, "X-Forwarded-Host": {"example.test"}}, wantStatus: http.StatusBadRequest},
 		{name: "empty XFH", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"X-Forwarded-Proto": {"https"}, "X-Forwarded-Host": {""}}, wantStatus: http.StatusBadRequest},
 		{name: "forwarded key case fold", method: http.MethodGet, host: "internal", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"Proto=https;HOST=example.test"}}, want: RequestMetadata{Scheme: "https", Host: "example.test", ClientIP: "192.0.2.4"}},

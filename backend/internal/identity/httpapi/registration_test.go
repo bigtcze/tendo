@@ -11,6 +11,7 @@ import (
 
 	"github.com/bigtcze/tendo/backend/internal/household"
 	"github.com/bigtcze/tendo/backend/internal/identity"
+	"github.com/bigtcze/tendo/backend/internal/platform/security"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -151,6 +152,113 @@ func TestRegistrationCreateDisabledIsNotFound(t *testing.T) {
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	assertProblem(t, w, http.StatusNotFound, "registration_disabled")
+}
+
+// TestRegistrationCreateErrorContract: each refusal answers its own status and
+// code and never creates a session cookie. A rate-limited attempt carries
+// Retry-After, and a validation names the field.
+func TestRegistrationCreateErrorContract(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		err        error
+		status     int
+		code       string
+		retryAfter string
+		noCookie   bool
+	}{
+		{"password work limit", security.ErrPasswordWorkLimit, http.StatusTooManyRequests, "rate_limited", "60", true},
+		{"invalid login", &identity.ValidationError{Field: "login", Code: "invalid_value"}, http.StatusUnprocessableEntity, "invalid_value", "", true},
+		{"unknown fault", errors.New("pq: connection refused at 10.0.0.9"), http.StatusServiceUnavailable, "unavailable", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := &fakeRegistrationService{registerErr: tc.err}
+			mux, _ := registrationFixture(t, reg, &fakeSessionService{})
+			r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/registration", strings.NewReader(`{"login":"anna","password":"correct horse battery"}`))
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			assertProblem(t, w, tc.status, tc.code)
+			if got := w.Header().Get("Retry-After"); got != tc.retryAfter {
+				t.Fatalf("Retry-After=%q want %q", got, tc.retryAfter)
+			}
+			if tc.noCookie && w.Header().Get("Set-Cookie") != "" {
+				t.Fatalf("refused registration set a session cookie: %q", w.Header().Get("Set-Cookie"))
+			}
+			if strings.Contains(w.Body.String(), "10.0.0.9") {
+				t.Fatalf("driver text leaked: %s", w.Body)
+			}
+		})
+	}
+}
+
+// TestOnboardingRefusalContract: a pending account's onboarding answers its
+// refusals with the documented status and leaves no half-set state. An
+// unauthenticated answer also clears the session cookie, so the browser stops
+// presenting a dead session.
+func TestOnboardingRefusalContract(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		err         error
+		status      int
+		code        string
+		clearCookie bool
+	}{
+		{"session no longer valid", identity.ErrUnauthenticated, http.StatusUnauthorized, "unauthenticated", true},
+		{"invalid household name", &identity.ValidationError{Field: "householdName", Code: "invalid_value"}, http.StatusUnprocessableEntity, "invalid_value", false},
+		{"unknown persistence fault", errors.New("pq: could not serialize access at 10.0.0.9"), http.StatusServiceUnavailable, "unavailable", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := &fakeRegistrationService{onboardErr: tc.err}
+			svc := &fakeSessionService{principal: pendingPrincipal, expires: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), signInMethod: identity.SignInPassword}
+			mux, _ := registrationFixture(t, reg, svc)
+			r := httptest.NewRequest(http.MethodPut, "/api/v1/auth/registration/household", strings.NewReader(`{"householdName":"Home","timezone":"Europe/Prague"}`))
+			r.Header.Set("Content-Type", "application/json")
+			r.AddCookie(pendingCookie())
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			assertProblem(t, w, tc.status, tc.code)
+			cookie := w.Header().Get("Set-Cookie")
+			if tc.clearCookie != (strings.Contains(cookie, "Max-Age=0") || strings.Contains(cookie, "Max-Age=-1")) {
+				t.Fatalf("Set-Cookie=%q, clearCookie=%v", cookie, tc.clearCookie)
+			}
+			if strings.Contains(w.Body.String(), "10.0.0.9") {
+				t.Fatalf("driver text leaked: %s", w.Body)
+			}
+			if strings.Contains(w.Body.String(), `"onboardingRequired":false`) {
+				t.Fatalf("refused onboarding returned a completed session: %s", w.Body)
+			}
+		})
+	}
+}
+
+// TestRegistrationCreateIsRateLimitedPerClient: after the per-client admission
+// budget is spent, the next attempt is refused with 429 and never reaches the
+// registration service, so the refused attempt creates nothing.
+func TestRegistrationCreateIsRateLimitedPerClient(t *testing.T) {
+	reg := &fakeRegistrationService{}
+	mux, _ := registrationFixture(t, reg, &fakeSessionService{})
+	post := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/registration", strings.NewReader(`{"login":"anna","password":"correct horse battery"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.RemoteAddr = "192.0.2.55:4321"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	for i := range 5 {
+		if w := post(); w.Code == http.StatusTooManyRequests {
+			t.Fatalf("attempt %d refused before the budget was spent", i+1)
+		}
+	}
+	reg.registered = identity.RegistrationInput{}
+	w := post()
+	assertProblem(t, w, http.StatusTooManyRequests, "rate_limited")
+	if got := w.Header().Get("Retry-After"); got != "60" {
+		t.Fatalf("Retry-After=%q want 60", got)
+	}
+	if reg.registered.Login != "" {
+		t.Fatalf("refused attempt reached the registration service: %+v", reg.registered)
+	}
 }
 
 func TestRegistrationLoginTakenIsConflict(t *testing.T) {

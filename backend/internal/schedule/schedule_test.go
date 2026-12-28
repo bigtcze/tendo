@@ -73,6 +73,9 @@ func TestNextCycle(t *testing.T) {
 		{"999 weeks", "2026-01-01", "", "2026-01-01", "2045-02-23", policy(UnitWeek, 999, ModeAfterCompletion)},
 		{"999 months", "2026-01-01", "", "2026-01-01", "2109-04-01", policy(UnitMonth, 999, ModeAfterCompletion)},
 		{"999 years", "2026-01-01", "", "2026-01-01", "3025-01-01", policy(UnitYear, 999, ModeAfterCompletion)},
+		// Fixed occurrences past the calendar range are refused, never wrapped.
+		{"fixed yearly beyond the year range", "2026-01-01", "", "2026-01-01", "", policy(UnitYear, 10000, ModeFixed)},
+		{"fixed monthly beyond the month range", "2026-01-01", "", "2026-01-01", "", policy(UnitMonth, 119988, ModeFixed)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,11 +206,28 @@ func TestDateAndPolicyValidation(t *testing.T) {
 			t.Errorf("%+v: %v", tc, err)
 		}
 	}
+	for _, tc := range []struct {
+		name string
+		from Date
+		i    Interval
+		want error
+	}{
+		{"invalid start date", Date{}, Interval{1, UnitMonth}, ErrInvalidDate},
+		{"non-positive interval", date(t, "2025-01-01"), Interval{0, UnitDay}, ErrInvalidPolicy},
+		{"unknown unit", date(t, "2025-01-01"), Interval{1, "fortnight"}, ErrInvalidPolicy},
+	} {
+		if _, err := tc.from.AddInterval(tc.i); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, err, tc.want)
+		}
+	}
 }
 func TestAttention(t *testing.T) {
 	zero := Date{}
 	if _, err := DeriveAttention(&zero, date(t, "2025-01-02")); !errors.Is(err, ErrInvalidDate) {
 		t.Errorf("zero attention date: %v", err)
+	}
+	if _, err := DeriveAttention(nil, Date{}); !errors.Is(err, ErrInvalidDate) {
+		t.Errorf("zero today: %v", err)
 	}
 	past := date(t, "2025-01-01")
 	same := date(t, "2025-01-02")
