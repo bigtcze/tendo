@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
@@ -86,6 +86,68 @@ describe('create-account entry on the sign-in screen', () => {
   });
 });
 
+describe('direct registration address', () => {
+  it('opens the create-account form when registration is enabled', async () => {
+    window.history.replaceState(null, '', '/register');
+    installFakeServer({ ...signedOut, ...open });
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: en['register.heading'] })).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText(en['onboarding.login'])).toHaveFocus());
+  });
+
+  it('shows the ordinary sign-in screen with a closed notice when registration is disabled', async () => {
+    window.history.replaceState(null, '', '/register');
+    installFakeServer({ ...signedOut, ...closed });
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: en['login.welcome'] })).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent(en['registration.closed.notice']);
+    // The sign-in form's own Username field is the page; the create-account form's field must not be.
+    expect(document.getElementById('onboarding-login')).toBeNull();
+    expect(screen.queryByRole('button', { name: en['register.open'] })).not.toBeInTheDocument();
+  });
+
+  it('shows nothing, not the sign-in screen, while the availability read is still in flight', async () => {
+    window.history.replaceState(null, '', '/register');
+    let answer!: (response: Response) => void;
+    installFakeServer({
+      ...signedOut,
+      'GET /api/v1/auth/registration': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const { container } = renderApp();
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(container.querySelector('h1')).toBeNull();
+    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+    await act(async () => answer(json(200, { enabled: true })));
+    expect(await screen.findByRole('heading', { level: 1, name: en['register.heading'] })).toBeVisible();
+  });
+
+  it('Back from a direct form leaves /register for the sign-in screen at the root', async () => {
+    window.history.replaceState(null, '', '/register');
+    installFakeServer({ ...signedOut, ...open });
+    renderApp();
+    await userEvent.click(await screen.findByRole('button', { name: en['register.back'] }));
+    expect(await screen.findByRole('heading', { level: 1, name: en['login.welcome'] })).toBeVisible();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+
+  it('a signed-in visitor at /register is sent Home, as /login does', async () => {
+    window.history.replaceState(null, '', '/register');
+    installFakeServer({
+      'GET /api/v1/session': json(200, session()),
+      'GET /api/v1/auth/setup': json(200, { required: false }),
+      ...emptyHome,
+      ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
+      [`GET /api/v1/households/${HOUSEHOLD_ID}`]: json(200, household),
+    });
+    renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+});
+
 describe('registration form', () => {
   it('posts login and password with the canonical Origin and signs in onto the household step', async () => {
     const fake = installFakeServer({
@@ -138,6 +200,25 @@ describe('registration form', () => {
     await fillRegistration('An');
     expect(await screen.findByRole('alert')).toHaveTextContent(en['onboarding.error.login']);
     expect(screen.getByLabelText(en['onboarding.login'])).toHaveFocus();
+  });
+
+  it('registration switched off while the form is open shows the closed message, and Back offers no entry', async () => {
+    let enabled = true;
+    installFakeServer({
+      ...signedOut,
+      'GET /api/v1/auth/registration': () => json(200, { enabled }),
+      'POST /api/v1/auth/registration': () => {
+        enabled = false;
+        return problem(404, { code: 'registration_disabled' });
+      },
+    });
+    renderApp();
+    await fillRegistration();
+    expect(await screen.findByRole('alert')).toHaveTextContent(en['registration.error.closed']);
+    expect(screen.getByLabelText(en['onboarding.login'])).toHaveValue('anna');
+    await userEvent.click(screen.getByRole('button', { name: en['register.back'] }));
+    expect(await screen.findByRole('heading', { level: 1, name: en['login.welcome'] })).toBeVisible();
+    expect(screen.queryByRole('button', { name: en['register.open'] })).not.toBeInTheDocument();
   });
 
   it('the back button returns to sign-in and puts the focus back on the create-account button', async () => {
@@ -238,6 +319,23 @@ describe('pending household step', () => {
     await userEvent.click(await screen.findByRole('button', { name: en['header.signOut'] }));
     expect(await screen.findByLabelText('Username')).toBeVisible();
     expect(fake.requests.some((r) => r.method === 'DELETE' && r.path === '/api/v1/session')).toBe(true);
+  });
+
+  it('completing the household from another address opens Home, not the address it was opened on', async () => {
+    window.history.replaceState(null, '', '/items');
+    installFakeServer({
+      'GET /api/v1/session': json(200, pendingSession()),
+      'GET /api/v1/auth/setup': json(200, { required: false }),
+      'PUT /api/v1/auth/registration/household': json(200, session()),
+      [`GET /api/v1/households/${HOUSEHOLD_ID}`]: json(200, household),
+      ...emptyHome,
+      ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
+    });
+    renderApp();
+    await userEvent.type(await screen.findByLabelText(en['onboarding.householdName']), 'Veselí');
+    await userEvent.click(screen.getByRole('button', { name: en['onboarding.submit'] }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
   });
 
   it('a pending account reached through an invitation finishes the household first and keeps the invitation route', async () => {

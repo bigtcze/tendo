@@ -7,9 +7,17 @@ import { OnboardingError, TextField } from './OnboardingScreen';
 import { useRegisterActions } from './useRegisterActions';
 
 /** The create-account form on the sign-in screen: the setup form's two fields, messages and focus rules. */
-export function RegisterPanel({ onSignedIn, onBack }: { onSignedIn: (session: Session) => void; onBack: () => void }) {
+export function RegisterPanel({
+  onSignedIn,
+  onBack,
+  onRefused,
+}: {
+  onSignedIn: (session: Session) => void;
+  onBack: () => void;
+  onRefused: () => void;
+}) {
   const { t } = useTranslation();
-  const form = useRegisterActions({ onSignedIn });
+  const form = useRegisterActions({ onSignedIn, onRefused });
   const target = form.error ? errorTarget(form.error) : null;
   // The panel replaces the sign-in form, so the caret lands on its first field.
   useEffect(() => {

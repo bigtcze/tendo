@@ -15,7 +15,7 @@ function registrationError(result: Exclude<RegistrationResult, { kind: 'ok' }>):
  * The create-account form from the sign-in screen. Empty fields and server answers map to the same messages as first-run
  * setup; a success hands over the new session, which stays pending until its household exists.
  */
-export function useRegisterActions({ onSignedIn }: { onSignedIn: (session: Session) => void }) {
+export function useRegisterActions({ onSignedIn, onRefused }: { onSignedIn: (session: Session) => void; onRefused: () => void }) {
   const [loginName, setLoginName] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
@@ -23,9 +23,11 @@ export function useRegisterActions({ onSignedIn }: { onSignedIn: (session: Sessi
   const submitting = useRef(false);
   const mountedRef = useRef(false);
   const onSignedInRef = useRef(onSignedIn);
+  const onRefusedRef = useRef(onRefused);
 
   useEffect(() => {
     onSignedInRef.current = onSignedIn;
+    onRefusedRef.current = onRefused;
   });
   useEffect(() => {
     mountedRef.current = true;
@@ -64,6 +66,8 @@ export function useRegisterActions({ onSignedIn }: { onSignedIn: (session: Sessi
       onSignedInRef.current(result.session);
       return;
     }
+    // Registration was switched off while the form was open: the message stays here, and the sign-in entry is not offered.
+    if (result.kind === 'disabled') onRefusedRef.current();
     fail(registrationError(result));
   }
 

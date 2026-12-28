@@ -87,6 +87,16 @@ function adoptHousehold(deps: Deps, session: Session): void {
   deps.setState({ kind: 'signedIn', session });
 }
 
+/**
+ * A self-registered account named its first household: the app opens on that household's Home, with the same
+ * transition as every other membership change. Nothing moves if the session is no longer the current one.
+ */
+function createdHouseholdHome(deps: Deps, session: Session): void {
+  if (!deps.isCurrentSession()) return;
+  adoptHousehold(deps, session);
+  enterHome(deps.transitionedRef, deps.navigate);
+}
+
 type LeaveOptions = { path: string; expired?: boolean; sessionEnded?: boolean };
 
 /**
@@ -208,6 +218,9 @@ export function useSessionTransitions(deps: Deps) {
    */
   const householdAdopted = useCallback((session: Session) => adoptHousehold(depsRef.current, session), []);
 
+  // Completion of a self-registered account's first household; App keeps the address for one-time links instead.
+  const householdCreated = useCallback((session: Session) => createdHouseholdHome(depsRef.current, session), []);
+
   const signedIn = useCallback((session: Session, notice: PlainKey | null = null) => {
     advanceSessionGeneration();
     clearContinue();
@@ -225,6 +238,6 @@ export function useSessionTransitions(deps: Deps) {
 
   return {
     inviteSignedOut, accountReady, signedOut, sessionEnded, pendingSignedOut, continueCancelled, continueExpired,
-    passwordResetCompleted, signedIn, householdLeft, householdDeleted, householdAdopted, connectSignedOut,
+    passwordResetCompleted, signedIn, householdLeft, householdDeleted, householdAdopted, householdCreated, connectSignedOut,
   };
 }

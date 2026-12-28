@@ -6,6 +6,7 @@ export const MEMBERS_PATH = '/members';
 export const INVITE_PATH = '/invite';
 export const RESET_PASSWORD_PATH = '/reset-password';
 export const LOGIN_PATH = '/login';
+export const REGISTER_PATH = '/register';
 export const ACCOUNT_PATH = '/account';
 export const ADMIN_PATH = '/admin';
 export const ADMIN_HOUSEHOLDS_PATH = '/admin/households';
@@ -14,7 +15,7 @@ export const ADMIN_AI_APPS_PATH = '/admin/ai-apps';
 export const CONNECT_PATH = '/connect';
 
 export type Route =
-  | { kind: 'home' | 'people' | 'members' | 'invite' | 'resetPassword' | 'login' | 'connect' | 'account' | 'admin' | 'adminHouseholds' | 'adminAccounts' | 'adminAiApps' | 'allItems' | 'notFound' }
+  | { kind: 'home' | 'people' | 'members' | 'invite' | 'resetPassword' | 'login' | 'register' | 'connect' | 'account' | 'admin' | 'adminHouseholds' | 'adminAccounts' | 'adminAiApps' | 'allItems' | 'notFound' }
   | { kind: 'item'; itemId: string }
   | { kind: 'invalidItem' }
   /** The installation-wide administration screens; they belong to the account, not to a household. */
@@ -42,6 +43,7 @@ const APP_ROUTES: AppRoute[] = [
   { id: 'invite', path: INVITE_PATH, caseSensitive: true },
   { id: 'resetPassword', path: RESET_PASSWORD_PATH, caseSensitive: true },
   { id: 'login', path: LOGIN_PATH, caseSensitive: true },
+  { id: 'register', path: REGISTER_PATH, caseSensitive: true },
   { id: 'connect', path: CONNECT_PATH, caseSensitive: true },
   { id: 'account', path: ACCOUNT_PATH, caseSensitive: true },
   { id: 'admin', path: ADMIN_PATH, caseSensitive: true },

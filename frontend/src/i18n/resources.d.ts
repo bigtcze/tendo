@@ -882,6 +882,7 @@ export default interface Resources {
     "register.open": "Create an account",
     "register.submit": "Create account",
     "register.submitting": "Creating account…",
+    "registration.closed.notice": "This Tendo doesn’t accept new accounts. Ask your household administrator for an invitation link.",
     "registration.error.closed": "New accounts can’t be created on this Tendo right now. Ask your household administrator for an invitation link.",
     "registration.household.intro": "Your account is ready. Name your household to start using Tendo. Until you do, this is the only thing you can do here.",
     "registration.household.title": "Create your household",

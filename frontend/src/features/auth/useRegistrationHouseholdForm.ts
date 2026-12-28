@@ -25,8 +25,8 @@ async function continueWithFreshSession(callbacks: Callbacks): Promise<FormError
 }
 
 /**
- * The household step of a self-registered account. Completion keeps the route the person opened, so an invitation link
- * they followed while pending is still there to accept afterwards.
+ * The household step of a self-registered account. Completion hands the session to the caller, which decides the
+ * destination: Home, or the address a one-time link was opened on.
  */
 export function useRegistrationHouseholdForm({ onCompleted, onSessionEnded }: Callbacks) {
   const [detected] = useState(detectTimezone);

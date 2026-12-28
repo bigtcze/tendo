@@ -1,10 +1,11 @@
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import { OidcContinueScreen } from '../features/auth/OidcContinueScreen';
 import { OnboardingScreen } from '../features/auth/OnboardingScreen';
 import type { Translate, PlainKey } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { ErrorScreen, LoadingScreen, NotFoundScreen } from './StatusScreens';
+import { useMarkScreenTransition } from './Heading';
 import { Layout } from './Layout';
 import { routeForPath, type Route } from './routes';
 import type { BootState } from './useAppSession';
@@ -48,8 +49,15 @@ const goHome = () => window.location.assign('/');
 export function SignedOutApp(props: Props) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const markTransition = useMarkScreenTransition();
   const route = routeForPath(pathname);
   const notice = getLoginNotice(props, t, route);
+  // Back from the form opened at /register: the sign-in screen at / replaces that entry, and its heading takes focus.
+  const goSignIn = () => {
+    markTransition();
+    navigate('/', { replace: true });
+  };
   return <Layout>
     {props.state.kind === 'loading' ? <LoadingScreen message={t('app.loading')} signedOut /> : null}
     {props.state.kind === 'error' ? <ErrorScreen onRetry={props.retry} signedOut /> : null}
@@ -66,10 +74,13 @@ export function SignedOutApp(props: Props) {
           onExpired={props.continueExpired}
         />
         : <LoginScreen
+          key={route.kind === 'register' ? 'register' : 'sign-in'}
           onSignedIn={props.signedIn}
           notice={notice}
           initialLogin={props.loginPrefill ?? undefined}
           onSignInStart={route.kind === 'connect' ? markConnectReturn : clearConnectEntry}
+          direct={route.kind === 'register'}
+          onDirectBack={goSignIn}
         />
     ) : null}
   </Layout>;
