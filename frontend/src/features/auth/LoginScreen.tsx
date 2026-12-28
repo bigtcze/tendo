@@ -13,6 +13,7 @@ import { type StartResult } from './oidcApi';
 import { useLoginActions } from './useLoginActions';
 import { useOidcProviderStatus } from './useOidcProviderStatus';
 import { AUTH_TITLE_CLASS, Heading } from '../../app/Heading';
+import { LoadingScreen } from '../../app/StatusScreens';
 
 const errorKeys: Record<'invalid' | 'rateLimited' | 'unavailable', PlainKey> = {
   invalid: 'login.error.invalid',
@@ -128,8 +129,9 @@ function CreateAccount({ onSignedIn, onBack, onRefused }: {
 }
 
 /**
- * The sign-in screen. `direct` is the /register address: it opens the create-account form itself when registration is
- * open, and otherwise shows the ordinary sign-in screen with a notice that the installation takes no new accounts.
+ * The sign-in screen. `direct` is the /register address: it shows a loading line until availability answers, opens the
+ * create-account form when registration is enabled, and otherwise shows the ordinary sign-in screen with a notice: that
+ * the installation takes no new accounts when the server said so, or that availability could not be checked.
  */
 export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart, direct = false, onDirectBack }: {
   onSignedIn: (session: Session) => void;
@@ -163,7 +165,7 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart, d
     : oidcError ? t(startErrorKeys[oidcError]) : null;
 
   // The direct link waits for the availability answer: no sign-in flash before the form, and no form before "open".
-  if (direct && create.loading) return null;
+  if (direct && create.loading) return <LoadingScreen message={t('app.loading')} signedOut />;
 
   if (create.open) {
     return <CreateAccount onSignedIn={onSignedIn} onBack={direct && onDirectBack ? onDirectBack : create.close} onRefused={create.refuse} />;

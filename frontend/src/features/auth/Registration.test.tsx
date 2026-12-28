@@ -128,7 +128,7 @@ describe('direct registration address', () => {
     },
   );
 
-  it('shows nothing, not the sign-in screen, while the availability read is still in flight', async () => {
+  it('shows the loading line, not a form or the sign-in screen, while the availability read is in flight', async () => {
     window.history.replaceState(null, '', '/register');
     let answer!: (response: Response) => void;
     installFakeServer({
@@ -140,10 +140,32 @@ describe('direct registration address', () => {
     });
     const { container } = renderApp();
     await waitFor(() => expect(answer).toBeDefined());
+    expect(screen.getByRole('status')).toHaveTextContent(en['app.loading']);
     expect(container.querySelector('h1')).toBeNull();
     expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
+    expect(document.getElementById('onboarding-login')).toBeNull();
     await act(async () => answer(json(200, { enabled: true })));
     expect(await screen.findByRole('heading', { level: 1, name: en['register.heading'] })).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText(en['onboarding.login'])).toHaveFocus());
+  });
+
+  it('after the loading line, a closed answer shows the sign-in heading and the closed notice', async () => {
+    window.history.replaceState(null, '', '/register');
+    let answer!: (response: Response) => void;
+    installFakeServer({
+      ...signedOut,
+      'GET /api/v1/auth/registration': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    renderApp();
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(screen.getByRole('status')).toHaveTextContent(en['app.loading']);
+    await act(async () => answer(json(200, { enabled: false })));
+    const heading = await screen.findByRole('heading', { level: 1, name: en['login.welcome'] });
+    expect(heading).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent(en['registration.closed.notice']);
   });
 
   it('Back from a direct form leaves /register for the sign-in screen at the root', async () => {
@@ -197,7 +219,6 @@ describe('registration form', () => {
 
   it.each([
     ['login_unavailable 409', problem(409, { code: 'login_unavailable' }), en['invite.error.loginTaken']],
-    ['registration_disabled 404', problem(404, { code: 'registration_disabled' }), en['registration.error.closed']],
     ['rate_limited 429', problem(429, { code: 'rate_limited' }), en['onboarding.error.rateLimited']],
     ['other failure 503', problem(503, { code: 'unavailable' }), en['onboarding.error.unavailable']],
   ])('%s shows its own message and keeps the entered username', async (_name, response, message) => {
@@ -225,14 +246,10 @@ describe('registration form', () => {
   });
 
   it('registration switched off while the form is open shows the closed message, and Back offers no entry', async () => {
-    let enabled = true;
     installFakeServer({
       ...signedOut,
-      'GET /api/v1/auth/registration': () => json(200, { enabled }),
-      'POST /api/v1/auth/registration': () => {
-        enabled = false;
-        return problem(404, { code: 'registration_disabled' });
-      },
+      ...open,
+      'POST /api/v1/auth/registration': problem(404, { code: 'registration_disabled' }),
     });
     renderApp();
     await fillRegistration();

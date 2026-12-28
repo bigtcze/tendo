@@ -200,25 +200,14 @@ test.describe('Self-registration', () => {
   });
 });
 
-// Two independent journeys, each in its own context, so they cannot disturb the serial journey above. The registration
-// answers are real server answers except where a test says it intercepts one.
-test.describe('Self-registration from a deep link and while registration is switched off', () => {
-  let context: BrowserContext;
-  let page: Page;
-
-  test.beforeEach(async ({ browser }) => {
-    context = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
-    await applyReadDelay(context);
-    page = await context.newPage();
-    await trackInFlightApiFetches(page);
-  });
-
-  test.afterEach(async () => {
-    await context.close();
-  });
-
-  test('e. a pending account opened on a deep link finishes its household and lands on Home', async () => {
+test.describe('Self-registration from a deep link', () => {
+  test('e. a pending account opened on a deep link finishes its household and lands on Home', async ({ browser }) => {
+    // Its own context, so it cannot disturb the serial journey above.
     const deepLogin = 'deep_link_newcomer_e2e';
+    const context = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague' });
+    await applyReadDelay(context);
+    const page = await context.newPage();
+    await trackInFlightApiFetches(page);
     const ledger = pageLedger(page, 'self-registration deep link');
     ledger.allow('/api/v1/session', 401);
     try {
@@ -235,36 +224,11 @@ test.describe('Self-registration from a deep link and while registration is swit
       await waitForSettledHome(page, 'Deep link domácnost');
       await expect.poll(() => new URL(page.url()).pathname).toBe('/');
     } finally {
-      ledger.assertClean(['GET /api/v1/session 401']);
-    }
-  });
-
-  test('f. registration switched off while the form is open shows the closed message and offers no entry on Back', async () => {
-    const ledger = pageLedger(page, 'self-registration closed');
-    ledger.allow('/api/v1/session', 401);
-    // The server answers "disabled" to the submit only, as if the operator switched registration off meanwhile. The
-    // availability read at sign-in still said open, so the form is shown; the answer to the submit is the refusal.
-    ledger.allow('/api/v1/auth/registration', 404);
-    await page.route('**/api/v1/auth/registration', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
-      await route.fulfill({
-        status: 404,
-        contentType: 'application/problem+json',
-        body: JSON.stringify({ type: 'about:blank', title: 'Not Found', status: 404, code: 'registration_disabled' }),
-      });
-    });
-    try {
-      await page.goto('/');
-      await page.getByRole('button', { name: en['register.open'], exact: true }).click();
-      await page.getByLabel(en['onboarding.login'], { exact: true }).fill('closed_newcomer_e2e');
-      await page.getByLabel(en['onboarding.password'], { exact: true }).fill(password);
-      await page.getByRole('button', { name: en['register.submit'], exact: true }).click();
-      await expect(page.getByRole('alert')).toHaveText(en['registration.error.closed']);
-      await page.getByRole('button', { name: en['register.back'], exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: en['login.welcome'] })).toBeVisible();
-      await expect(page.getByRole('button', { name: en['register.open'], exact: true })).toHaveCount(0);
-    } finally {
-      ledger.assertClean(['GET /api/v1/session 401', 'POST /api/v1/auth/registration 404']);
+      try {
+        ledger.assertClean(['GET /api/v1/session 401']);
+      } finally {
+        await context.close();
+      }
     }
   });
 });
