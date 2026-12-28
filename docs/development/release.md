@@ -79,7 +79,7 @@ Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It 
 2. **Verify.** Checks that the tag is an ancestor of `origin/main`, that the `required` check on that commit succeeded, that the tag is annotated and carries meaningful notes, that no release with that name exists and that the tag is the highest `vX.Y.Z` tag.
    - **Expected result:** all checks pass. A tag that fails any of them stops the release here.
    - **If it fails:** check the reason in the job log. For a missing `required` result, fix `main` first. Never work around the check.
-3. **Image.** Builds the image for `linux/amd64` and `linux/arm64`, pushes it as `vX.Y.Z`, `vX.Y`, `vX` and `latest`, and attests the digest of the multi-platform image. The signature is pushed to the registry next to the image.
+3. **Image.** Builds the image for `linux/amd64` and `linux/arm64`, pushes it as `vX.Y.Z`, `vX.Y`, `vX` and `latest`, and attests the digest of the multi-platform image. The signature is pushed to the registry next to the image. Image times come from the commit, so the same commit rebuilds to the same image content; see [Reproducible image](#reproducible-image).
    - **Expected result:** the four tags point at the same index digest, and the image has a signature in the registry.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step).
 4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature and creates the GitHub release.
@@ -125,6 +125,45 @@ The first push creates the `tendo` package on GitHub Container Registry as priva
 ### Tags
 
 Tags are never moved or reused. A fix is a new patch release.
+
+## Reproducible image
+
+Two builds of one commit produce the same image content: the same binaries, compressed layers, configs and platform manifests for `linux/amd64` and `linux/arm64`. The workflow gets this from these settings:
+
+- **Commit time.** `SOURCE_DATE_EPOCH` is the commit's committer time (`git show -s --format=%ct`). It sets the config and history times. `rewrite-timestamp=true` on the exporter sets every layer file time to it. `org.opencontainers.image.created` in the labels and the annotations is the same time, not the build time.
+- **Same push.** The image goes out with `outputs: type=registry,rewrite-timestamp=true` rather than `push: true`. Both push the same image.
+- **Guard.** The `Check the created timestamp` step fails the image job if the created label is not the commit time, because `metadata-action` falls back to the current time when it cannot read the commit date.
+
+Pinned inputs that the content depends on: the BuildKit image (`moby/buildkit:v0.35.2@sha256:806a…`, in `release.yml`), the three base images by digest in the `Dockerfile`, the Go modules by `backend/go.sum`, and the npm packages by `frontend/package-lock.json`. Changing any of them changes the image.
+
+### Verify the image content
+
+Use a builder with the same BuildKit image as the workflow, and build the commit twice in two uncached builds, each from its own copy of the tracked files:
+
+```sh
+commit=<commit of the tag>
+epoch=$(git show -s --format=%ct "$commit")
+created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)
+docker buildx create --name repro-a --driver docker-container \
+  --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c --bootstrap
+git archive "$commit" | tar -x -C "$dir_a"   # $dir_a is an empty directory from mktemp -d
+docker buildx build --builder repro-a --no-cache --platform linux/amd64,linux/arm64 \
+  --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
+  --label "org.opencontainers.image.created=$created" \
+  --annotation "index,manifest:org.opencontainers.image.created=$created" \
+  --output "type=oci,dest=$dir_a.oci.tar,rewrite-timestamp=true" "$dir_a"
+```
+
+Repeat with a second builder and directory (`repro-b`), then compare the `index.json` files and the platform manifest and config digests in the two OCI layouts. The two runs match when their digests are equal. The `--provenance=false` and `--sbom=false` flags match the content only. The default provenance differs per run; see below.
+
+Remove the builders you created with `docker buildx rm repro-a repro-b`, and delete your temporary directories.
+
+### What still differs between runs
+
+- **The attestation manifests.** With the default provenance, each run adds attestation manifests to the index. Their statements record `startedOn`, `finishedOn` and an `invocationId` that belong to that run. So the index digest that the tags point to, and that the signature covers, is different for each run. The platform manifests and their content are the same.
+- **The signatures.** Each run's signature and attestation are recorded separately, from that run's identity. They are not part of the image content and are not reproducible by design.
+
+Reproducibility therefore applies to the image content. The published tags point at one index digest, which the release attests. A rebuild of the same commit can differ in that index digest, but it does not differ in the binaries, layers, configs or platform manifests. To check a published image, use `gh attestation verify` as in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine), not a digest comparison.
 
 ## Signing
 
