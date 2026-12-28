@@ -4,13 +4,13 @@
 
 ## Create an account
 
-If the Tendo you use allows it, the sign-in screen has a **Create an account** button. If you do not see it, the installation does not accept new accounts; ask your household administrator for an invitation link.
+If the Tendo you use allows it, the sign-in screen has a **Create an account** button. If you do not see it, the installation does not accept new accounts; ask your household administrator for an invitation link. If you open the `/register` address of a Tendo that does not accept new accounts, the sign-in screen says so.
 
 1. Choose a username and a password of 15 to 128 characters.
 2. Select **Create account**.
 3. Name your household and check its time zone, then select **Create household**.
 
-Until you create a household, that is the only thing you can do in Tendo. Signing out and back in brings you back to this step. If you followed an invitation link while you were creating your account, Tendo keeps it only until you reload the page. After your household exists, open the invitation link again to join.
+When the household is created, Tendo opens its Home. If you followed an invitation link while you were creating your account, Tendo stays on that invitation address instead, so you can finish joining from it. Until you create a household, that is the only thing you can do in Tendo. Signing out and back in brings you back to this step. Tendo keeps the invitation link only until you reload the page; after your household exists, open the invitation link again to join.
 
 ## Sign out
 

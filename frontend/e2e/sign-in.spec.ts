@@ -223,3 +223,20 @@ test('n20. login recovers from a temporary sign-in options outage', async ({ pag
   // The only failures are the anonymous boot probe and the one injected outage.
   ledger.assertClean([bootProbe, 'GET /api/v1/auth/oidc 503']);
 });
+
+// Registration is off in this group (scripts/e2e-native-runner.py sets TENDO_REGISTRATION_ENABLED only for `items`), so
+// the default is what these tests see: no create-account entry, and the /register address shows the closed sign-in.
+test('r. the default installation offers no account creation, and /register says it takes no new accounts', async ({ page, ledger }) => {
+  // The anonymous session probe on each page load answers 401 and logs it; no other failure is expected.
+  ledger.allow('/api/v1/session', 401);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: en['login.welcome'] })).toBeVisible();
+  await expect(page.getByRole('button', { name: en['register.open'], exact: true })).toHaveCount(0);
+  await page.goto('/register');
+  await expect(page.getByRole('heading', { level: 1, name: en['login.welcome'] })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: en['registration.closed.notice'] })).toHaveText(en['registration.closed.notice']);
+  await expect(page.locator('#onboarding-login')).toHaveCount(0);
+  await expect(page.getByLabel(en['login.login'], { exact: true })).toBeVisible();
+  // Two page loads ('/' then '/register'), each with the anonymous session probe; the availability read answers 200.
+  ledger.assertClean([bootProbe, bootProbe]);
+});

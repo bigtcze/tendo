@@ -1,4 +1,3 @@
-import type { RefObject } from 'react';
 import { BrowserRouter } from 'react-router';
 import { InviteScreen } from '../features/members/InviteScreen';
 import { RegistrationHouseholdScreen } from '../features/auth/RegistrationHouseholdScreen';
@@ -17,6 +16,7 @@ import { useInviteVisit } from './useInviteVisit';
 import { usePasswordResetVisit } from './usePasswordResetVisit';
 import { useOidcEntry } from './useOidcEntry';
 import { useOidcOutcome } from './useOidcOutcome';
+import type { Route } from './routes';
 
 /**
  * The one router for the app; every route, link and history entry goes through it. Location updates are not wrapped in
@@ -27,17 +27,25 @@ export function App() {
   return <BrowserRouter useTransitions={false}><AppRoutes /></BrowserRouter>;
 }
 
-/** A pending account's whole app: the household step, under the same screen-transition context as every other screen. */
-function PendingAccount({ session, transitioned, actions }: {
+/** The routes of one-time links (invitation, password reset, consent). A pending account completing its household keeps them. */
+const ONE_TIME_LINK_KINDS: ReadonlySet<Route['kind']> = new Set(['invite', 'resetPassword', 'connect']);
+
+/**
+ * A pending account's whole app: the household step, under the same screen-transition context as every other screen,
+ * whatever address it opened. Completing it opens Home, unless the address is a one-time link the person followed,
+ * which keeps its address so that flow can still finish.
+ */
+function PendingAccount({ session, routeState, actions }: {
   session: Session;
-  transitioned: RefObject<boolean>;
+  routeState: ReturnType<typeof useAppRoute>;
   actions: ReturnType<typeof useAppSession>;
 }) {
+  const keepsAddress = ONE_TIME_LINK_KINDS.has(routeState.route.kind);
   return (
-    <ScreenTransitionContext value={transitioned}>
+    <ScreenTransitionContext value={routeState.screenTransitions}>
       <RegistrationHouseholdScreen
         session={session}
-        onCompleted={actions.updateSession}
+        onCompleted={keepsAddress ? actions.updateSession : actions.householdCreated}
         onSessionEnded={actions.sessionEnded}
         onSignedOut={actions.signedOut}
       />
@@ -68,9 +76,8 @@ function AppRoutes() {
   });
   const { state } = session;
 
-  // A self-registered account with no household yet may reach nothing else, whatever address it opened. The household
-  // step is the whole app until it completes; an invitation it followed is still there afterwards.
-  if (state.kind === 'signedIn' && state.session.onboardingRequired) return <PendingAccount session={state.session} transitioned={routeState.screenTransitions} actions={session} />;
+  // A self-registered account with no household yet may reach nothing else, whatever address it opened (see PendingAccount).
+  if (state.kind === 'signedIn' && state.session.onboardingRequired) return <PendingAccount session={state.session} routeState={routeState} actions={session} />;
 
   if (routeState.route.kind === 'resetPassword') {
     return <ResetRoute token={resetToken} signedIn={state.kind === 'signedIn'} transitioned={routeState.screenTransitions} onRedeemed={session.passwordResetCompleted} />;

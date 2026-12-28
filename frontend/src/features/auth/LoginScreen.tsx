@@ -13,6 +13,7 @@ import { type StartResult } from './oidcApi';
 import { useLoginActions } from './useLoginActions';
 import { useOidcProviderStatus } from './useOidcProviderStatus';
 import { AUTH_TITLE_CLASS, Heading } from '../../app/Heading';
+import { LoadingScreen } from '../../app/StatusScreens';
 
 const errorKeys: Record<'invalid' | 'rateLimited' | 'unavailable', PlainKey> = {
   invalid: 'login.error.invalid',
@@ -110,29 +111,41 @@ function CreateAccountEntry({ returning, disabled, onOpen }: { returning: boolea
   );
 }
 
-function CreateAccount({ onSignedIn, onBack }: { onSignedIn: (session: Session) => void; onBack: () => void }) {
+function CreateAccount({ onSignedIn, onBack, onRefused }: {
+  onSignedIn: (session: Session) => void;
+  onBack: () => void;
+  onRefused: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <section className="settle mx-auto w-full max-w-md lg:mt-10">
       <Heading className={AUTH_TITLE_CLASS}>{t('register.heading')}</Heading>
       <p className="mt-3 text-center text-base text-muted text-pretty">{t('register.intro')}</p>
       <div className="mt-8 w-full overflow-hidden rounded-2xl border border-line bg-raised">
-        <RegisterPanel onSignedIn={onSignedIn} onBack={onBack} />
+        <RegisterPanel onSignedIn={onSignedIn} onBack={onBack} onRefused={onRefused} />
       </div>
     </section>
   );
 }
 
-export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }: {
+/**
+ * The sign-in screen. `direct` is the /register address: it shows a loading line until availability answers, opens the
+ * create-account form when registration is enabled, and otherwise shows the ordinary sign-in screen with a notice: that
+ * the installation takes no new accounts when the server said so, or that availability could not be checked.
+ */
+export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart, direct = false, onDirectBack }: {
   onSignedIn: (session: Session) => void;
   notice?: string;
   initialLogin?: string;
   onSignInStart?: () => void;
+  direct?: boolean;
+  /** Back from a form opened at the /register address: the app leaves that address for the sign-in screen. */
+  onDirectBack?: () => void;
 }) {
   const { t } = useTranslation();
   const oidcButtonRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const create = useCreateAccountMode();
+  const create = useCreateAccountMode(direct);
   const status = useOidcProviderStatus(
     () => passwordRef.current?.focus(),
     () => oidcButtonRef.current?.focus(),
@@ -151,8 +164,11 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
     : oidcError === 'providerUnavailable' ? translateKey(t, { key: 'oidc.start.providerUnavailable', params: { provider: provider ?? '' } })
     : oidcError ? t(startErrorKeys[oidcError]) : null;
 
+  // The direct link waits for the availability answer: no sign-in flash before the form, and no form before "open".
+  if (direct && create.loading) return <LoadingScreen message={t('app.loading')} signedOut />;
+
   if (create.open) {
-    return <CreateAccount onSignedIn={onSignedIn} onBack={create.close} />;
+    return <CreateAccount onSignedIn={onSignedIn} onBack={direct && onDirectBack ? onDirectBack : create.close} onRefused={create.refuse} />;
   }
 
   return (
@@ -160,7 +176,7 @@ export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart }:
       <Heading className={AUTH_TITLE_CLASS}>{t('login.welcome')}</Heading>
       <div className="mt-8 w-full overflow-hidden rounded-2xl border border-line bg-raised">
         <LoginForm
-          notice={notice}
+          notice={direct && create.directNotice ? t(create.directNotice) : notice}
           loginName={loginName}
           setLoginName={setLoginName}
           password={password}

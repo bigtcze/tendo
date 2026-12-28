@@ -36,6 +36,7 @@ describe('routeForPath', () => {
     ['/invite', { kind: 'invite' }],
     ['/reset-password', { kind: 'resetPassword' }],
     ['/login', { kind: 'login' }],
+    ['/register', { kind: 'register' }],
     ['/connect', { kind: 'connect' }],
     ['/account', { kind: 'account' }],
     ['/admin', { kind: 'admin' }],
@@ -105,6 +106,7 @@ describe('householdNavRoute', () => {
     // `/admin` is resolved to a real screen before the nav is drawn; the address itself is never highlighted.
     [{ kind: 'admin' }, true, 'home'],
     [{ kind: 'login' }, true, 'home'],
+    [{ kind: 'register' }, true, 'home'],
     [{ kind: 'notFound' }, true, 'home'],
     [{ kind: 'invite' }, true, 'home'],
     [{ kind: 'resetPassword' }, true, 'home'],

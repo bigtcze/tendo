@@ -512,6 +512,8 @@ routeTest('n21. exploratory accessibility evidence: route semantics, target sizi
     const signedOutRoutes: Array<{ path: string; name: string; findTitle: string; content: (target: Page) => Locator }> = [
       { path: '/', name: 'login', findTitle: en['login.title'], content: (target) => target.getByRole('button', { name: /^Sign in with / }) },
       { path: '/invite#' + 'A'.repeat(43), name: 'invitation-acceptance', findTitle: en['invite.title'], content: (target) => target.getByRole('button', { name: en['invite.create'], exact: true }) },
+      // This group runs with registration disabled: the direct link is the sign-in screen with the closed notice.
+      { path: '/register', name: 'register-closed', findTitle: en['login.title'], content: (target) => target.getByRole('status').filter({ hasText: en['registration.closed.notice'] }) },
     ];
     // Dark empty and recoverable error states are scanned independently of the populated route baseline.
     await auditPage.evaluate(() => localStorage.setItem('tendo.theme', 'dark'));

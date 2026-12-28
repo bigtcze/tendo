@@ -104,15 +104,20 @@ export async function login(loginName: string, password: string): Promise<LoginR
   return { kind: 'unavailable' };
 }
 
-/** Whether the sign-in screen may offer account creation. A failed read answers no, so sign-in is never blocked. */
-export async function fetchRegistrationEnabled(): Promise<boolean> {
+/**
+ * Whether this installation accepts new accounts. `unknown` when the read failed (network or non-200): the server did
+ * not say, so it must not read as closed. Sign-in itself never depends on this answer.
+ */
+export type RegistrationAvailability = 'enabled' | 'disabled' | 'unknown';
+
+export async function fetchRegistrationEnabled(): Promise<RegistrationAvailability> {
   try {
     const { data, response } = await api.GET('/api/v1/auth/registration');
-    if (data && response.status === 200) return data.enabled;
+    if (data && response.status === 200) return data.enabled ? 'enabled' : 'disabled';
   } catch {
-    // Network failure: the sign-in screen simply has no create-account entry.
+    // Network failure falls through to unknown.
   }
-  return false;
+  return 'unknown';
 }
 
 export type RegistrationField = 'login' | 'password';

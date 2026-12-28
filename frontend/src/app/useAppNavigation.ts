@@ -46,8 +46,8 @@ function originOf(state: VisitState): ItemOrigin {
 }
 
 /**
- * /admin, /people without a household and a signed-in /login are only addresses. Each is corrected by replacing the
- * entry with the destination the screen really shows, so the address bar and the navigation match the screen.
+ * /admin, /people without a household, and a signed-in /login or /register are only addresses. Each is corrected by
+ * replacing the entry with the destination the screen really shows, so the address bar and the navigation match the screen.
  */
 function useCanonicalUrl(route: Route, state: BootState) {
   const navigate = useNavigate();
@@ -55,11 +55,11 @@ function useCanonicalUrl(route: Route, state: BootState) {
   const adminTarget = signedIn ? adminLanding(signedIn.instanceAdmin, Boolean(signedIn.defaultHouseholdId)).path : null;
   const onAdmin = route.kind === 'admin' && adminTarget !== null;
   const noHouseholdPeople = signedIn !== null && !signedIn.defaultHouseholdId && route.kind === 'people';
-  const signedInOnLogin = signedIn !== null && route.kind === 'login';
+  const signedInOnSignIn = signedIn !== null && (route.kind === 'login' || route.kind === 'register');
   useEffect(() => {
     if (onAdmin) navigate(adminTarget, { replace: true });
-    else if (noHouseholdPeople || signedInOnLogin) navigate('/', { replace: true });
-  }, [adminTarget, navigate, noHouseholdPeople, onAdmin, signedInOnLogin]);
+    else if (noHouseholdPeople || signedInOnSignIn) navigate('/', { replace: true });
+  }, [adminTarget, navigate, noHouseholdPeople, onAdmin, signedInOnSignIn]);
 }
 
 /** Every way out of a screen: each action records the transition and then navigates; nothing else holds the route. */

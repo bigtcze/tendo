@@ -110,6 +110,8 @@
   "register.submitting": "Creating account…",
   "register.back": "Back to sign in",
   "registration.error.closed": "New accounts can’t be created on this Tendo right now. Ask your household administrator for an invitation link.",
+  "registration.closed.notice": "This Tendo doesn’t accept new accounts. Ask your household administrator for an invitation link.",
+  "registration.unknown.notice": "Couldn’t check whether this Tendo accepts new accounts. Reload the page to try again.",
   "registration.household.title": "Create your household",
   "registration.household.intro": "Your account is ready. Name your household to start using Tendo. Until you do, this is the only thing you can do here.",
   "login.or": "or",

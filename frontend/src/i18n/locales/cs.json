@@ -110,6 +110,8 @@
   "register.submitting": "Vytváříme účet…",
   "register.back": "Zpět k přihlášení",
   "registration.error.closed": "Nové účty na tomto Tendu teď nejde vytvořit. Požádejte správce domácnosti o pozvánku.",
+  "registration.closed.notice": "Tento Tendo nové účty nepřijímá. Požádejte správce domácnosti o pozvánku.",
+  "registration.unknown.notice": "Nepodařilo se ověřit, zda tento Tendo přijímá nové účty. Obnovte stránku a zkuste to znovu.",
   "registration.household.title": "Vytvořte si domácnost",
   "registration.household.intro": "Váš účet je připravený. Pojmenujte domácnost a začněte s Tendem. Dokud to neuděláte, můžete udělat jen tohle.",
   "login.or": "nebo",
