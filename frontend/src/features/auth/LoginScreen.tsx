@@ -31,16 +31,7 @@ const startErrorKeys: Record<Exclude<StartFailure, 'providerUnavailable'>, Plain
 };
 
 function LoginForm({
-  notice,
-  loginName,
-  setLoginName,
-  password,
-  setPassword,
-  pending,
-  oidcPending,
-  message,
-  submit,
-  passwordRef,
+  notice, loginName, setLoginName, password, setPassword, pending, oidcPending, message, submit, passwordRef,
 }: {
   notice?: string;
   loginName: string;
@@ -88,7 +79,11 @@ function LoginForm({
           />
         </div>
         <div id="login-error" role="alert" className="empty:contents">
-          {message ? <div className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-small text-danger">{message}</div> : null}
+          {message ? (
+            <div className="rounded-xl border border-danger bg-danger-bg px-4 py-3 text-small text-danger">
+              {message}
+            </div>
+          ) : null}
         </div>
         <Button type="submit" disabled={pending || oidcPending} className="w-full">
           {pending ? t('login.submitting') : t('login.submit')}
@@ -115,11 +110,7 @@ function CreateAccountEntry({ returning, disabled, onOpen }: { returning: boolea
   );
 }
 
-function CreateAccount({
-  onSignedIn,
-  onBack,
-  onRefused,
-}: {
+function CreateAccount({ onSignedIn, onBack, onRefused }: {
   onSignedIn: (session: Session) => void;
   onBack: () => void;
   onRefused: () => void;
@@ -140,14 +131,7 @@ function CreateAccount({
  * The sign-in screen. `direct` is the /register address: it opens the create-account form itself when registration is
  * open, and otherwise shows the ordinary sign-in screen with a notice that the installation takes no new accounts.
  */
-export function LoginScreen({
-  onSignedIn,
-  notice,
-  initialLogin,
-  onSignInStart,
-  direct = false,
-  onDirectBack,
-}: {
+export function LoginScreen({ onSignedIn, notice, initialLogin, onSignInStart, direct = false, onDirectBack }: {
   onSignedIn: (session: Session) => void;
   notice?: string;
   initialLogin?: string;
@@ -182,9 +166,7 @@ export function LoginScreen({
   if (direct && create.loading) return null;
 
   if (create.open) {
-    return (
-      <CreateAccount onSignedIn={onSignedIn} onBack={direct && onDirectBack ? onDirectBack : create.close} onRefused={create.refuse} />
-    );
+    return <CreateAccount onSignedIn={onSignedIn} onBack={direct && onDirectBack ? onDirectBack : create.close} onRefused={create.refuse} />;
   }
 
   return (
@@ -215,9 +197,7 @@ export function LoginScreen({
           retry={loadOidcStatus}
           signIn={() => void actions.signInWithProvider()}
         />
-        {create.enabled ? (
-          <CreateAccountEntry returning={create.returning} disabled={pending || oidcPending} onOpen={create.openForm} />
-        ) : null}
+        {create.enabled ? <CreateAccountEntry returning={create.returning} disabled={pending || oidcPending} onOpen={create.openForm} /> : null}
       </div>
     </section>
   );

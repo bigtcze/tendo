@@ -82,7 +82,11 @@ export async function createOwner(input: SetupInput): Promise<CreateOwnerResult>
   return { kind: 'unavailable' };
 }
 
-export type LoginResult = { kind: 'ok'; session: Session } | { kind: 'invalid' } | { kind: 'rateLimited' } | { kind: 'unavailable' };
+export type LoginResult =
+  | { kind: 'ok'; session: Session }
+  | { kind: 'invalid' }
+  | { kind: 'rateLimited' }
+  | { kind: 'unavailable' };
 
 export async function login(loginName: string, password: string): Promise<LoginResult> {
   try {
