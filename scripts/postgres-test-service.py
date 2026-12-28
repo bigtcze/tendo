@@ -165,7 +165,11 @@ class Service:
     def url(self, user: str, password: str, database: str) -> str:
         query = {k: v for k, v in self.conn.items() if k in {"sslmode", "sslrootcert", "sslcert", "sslkey", "options", "application_name", "connect_timeout"}}
         query["application_name"] = "tendo-integration-tests"
-        return urllib.parse.urlunsplit(("postgresql", f"{urllib.parse.quote(user)}:{urllib.parse.quote(password)}@{self.conn['url_host']}:{self.conn['port']}", "/" + urllib.parse.quote(database), urllib.parse.urlencode(query), ""))
+        # Every per-run URL (integration, coverage, E2E, visual) is disposable: skip WAL flush on commit. The server
+        # setting is never changed. quote, not '+' encoding: a '+' in a query value reaches the server as a literal
+        # '+' in the parameter name and is rejected as an unknown setting.
+        query["options"] = (query.get("options", "") + " -c synchronous_commit=off").strip()
+        return urllib.parse.urlunsplit(("postgresql", f"{urllib.parse.quote(user)}:{urllib.parse.quote(password)}@{self.conn['url_host']}:{self.conn['port']}", "/" + urllib.parse.quote(database), urllib.parse.urlencode(query, quote_via=urllib.parse.quote), ""))
 
     def cleanup(self) -> None:
         self.cleaning = True

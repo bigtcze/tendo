@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -158,12 +159,19 @@ func NewSessionService(repository SessionRepository, clock func() time.Time) (*S
 	if clock == nil {
 		clock = time.Now
 	}
-	dummy, err := security.HashPassword(DummyPassword)
+	dummy, err := sharedDummyHash()
 	if err != nil {
 		return nil, err
 	}
 	return &SessionService{repository: repository, clock: clock, dummyHash: dummy, verifyPassword: security.VerifyPassword}, nil
 }
+
+// sharedDummyHash is the one process-wide hash of DummyPassword. Session and OIDC
+// services both use it to equalize timing for unknown accounts. It is derived on
+// first use, and a failed derivation is cached like a successful one.
+var sharedDummyHash = sync.OnceValues(func() (string, error) {
+	return security.HashPassword(DummyPassword)
+})
 
 func (s *SessionService) SetPasswordVerifier(verifier func(string, string) (bool, error)) {
 	if verifier != nil {

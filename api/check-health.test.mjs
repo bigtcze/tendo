@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
+import './contract-cache.mjs'
 
 const checker = new URL('./check-health.mjs', import.meta.url)
 const requestId = 'contract-smoke_01'

@@ -176,9 +176,16 @@ type oidcFixture struct {
 	secret   string
 }
 
+// oidcTestPasswordHash is one production-parameter Argon2id hash of
+// oidcTestPassword, computed once per test binary. Each fixture gets its own
+// fake repository, so no state is shared between subtests.
+var oidcTestPasswordHash = sync.OnceValues(func() (string, error) {
+	return security.HashPassword(oidcTestPassword)
+})
+
 func newOIDCFixture(t *testing.T) *oidcFixture {
 	t.Helper()
-	h, err := security.HashPassword(oidcTestPassword)
+	h, err := oidcTestPasswordHash()
 	if err != nil {
 		t.Fatal(err)
 	}

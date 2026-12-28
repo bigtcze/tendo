@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
+import './contract-cache.mjs'
 
 const root = new URL('.', import.meta.url)
 const contract = parse(await readFile(new URL('./openapi.yaml', root), 'utf8'))
