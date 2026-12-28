@@ -166,31 +166,12 @@ func NewSessionService(repository SessionRepository, clock func() time.Time) (*S
 	return &SessionService{repository: repository, clock: clock, dummyHash: dummy, verifyPassword: security.VerifyPassword}, nil
 }
 
-// dummyHashMu guards dummyHashCache. The dummy is a fixed value used only to
-// equalize the timing of unknown-account sign-ins, so one production-parameter
-// Argon2id hash per process serves every service constructed in it. Each
-// construction previously paid a full Argon2id derivation for an identical
-// purpose; the parameters and the verification path are unchanged.
-var (
-	dummyHashMu    sync.Mutex
-	dummyHashCache string
-)
-
-// sharedDummyHash returns the process-wide dummy hash, computing it on first
-// use. A failed derivation is not cached, so the next construction retries.
-func sharedDummyHash() (string, error) {
-	dummyHashMu.Lock()
-	defer dummyHashMu.Unlock()
-	if dummyHashCache != "" {
-		return dummyHashCache, nil
-	}
-	hash, err := security.HashPassword(DummyPassword)
-	if err != nil {
-		return "", err
-	}
-	dummyHashCache = hash
-	return hash, nil
-}
+// sharedDummyHash is the process-wide dummy hash that equalizes sign-in timing
+// for unknown accounts. It is derived once per process, on first use, and a
+// failed derivation is cached like a successful one.
+var sharedDummyHash = sync.OnceValues(func() (string, error) {
+	return security.HashPassword(DummyPassword)
+})
 
 func (s *SessionService) SetPasswordVerifier(verifier func(string, string) (bool, error)) {
 	if verifier != nil {
