@@ -107,10 +107,10 @@ npm audit --audit-level=moderate
 '''
 
 [tasks.coverage-go]
-description = "Optional Go statement coverage diagnostic (dedicated PostgreSQL required)"
+description = "Go statement coverage, held to the 90% floor (dedicated PostgreSQL required)"
 run = "bash scripts/go-coverage.sh"
 
 [tasks.coverage-frontend]
-description = "Optional frontend statement coverage diagnostic"
+description = "Frontend statement coverage, held to the 90% floor"
 dir = "frontend"
 run = "npm run test:coverage"

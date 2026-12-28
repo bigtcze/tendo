@@ -194,7 +194,7 @@ The moderate-level `npm audit` runs as part of `mise run audit` (see [testing](t
 1. `lint`
 2. `typecheck`
 3. `i18n:check` (see [localization](#localization))
-4. `test`: unit tests without a coverage quota (see [test coverage](testing.md#test-coverage))
+4. `test`: unit tests only; `npm run check` does not measure coverage (see [test coverage](testing.md#test-coverage))
 5. `build`
 
 To run one step while debugging, use `lint`, `typecheck`, `i18n:check`, `test`, `test:coverage` or `build`.
