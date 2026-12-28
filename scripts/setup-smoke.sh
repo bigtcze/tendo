@@ -1136,7 +1136,16 @@ rm -f "$session_fixtures"
 "${compose[@]}" restart app >/dev/null
 persisted=0
 for _ in $(seq 1 60); do
-  if curl -fsS --max-time 3 "$origin/api/v1/auth/setup" | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"required":False}' 2>/dev/null; then persisted=1; break; fi
+  if python3 - "$origin/api/v1/auth/setup" 2>/dev/null <<'PY'; then persisted=1; break; fi
+import json, sys, urllib.request
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,*a,**k): return None
+opener=urllib.request.build_opener(NoRedirect)
+with opener.open(sys.argv[1],timeout=3) as response:
+ assert response.status==200
+ body=json.load(response)
+assert type(body) is dict and len(body)==1 and body.get('required') is False
+PY
   sleep 1
 done
 if (( persisted == 0 )); then printf 'First-owner setup state did not persist across app restart\n' >&2; exit 1; fi
