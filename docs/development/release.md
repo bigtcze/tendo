@@ -169,7 +169,7 @@ done
 blob() { echo "$1/blobs/sha256/${2#sha256:}"; }
 for r in a b; do
   top=$(jq -r '.manifests[0].digest' "$work/$r/index.json")
-  echo "index $r $top" >> "$work/digests-$r"
+  echo "index $top" >> "$work/digests-$r"
   jq -r '.manifests[] | select(.platform) | .digest' "$(blob "$work/$r" "$top")" | while read -r m; do
     arch=$(jq -r --arg d "$m" '.manifests[] | select(.digest == $d) | .platform.architecture' "$(blob "$work/$r" "$top")")
     mf=$(blob "$work/$r" "$m")
@@ -183,7 +183,7 @@ docker buildx rm -f repro-a repro-b >/dev/null
 rm -rf "$work"
 ```
 
-Each line of `digests-a` and `digests-b` is `arch kind digest`, or `index kind digest`. The `diff` covers the index, the platform manifests, the configs and every compressed layer. A matching compressed layer means its file contents match, so the `/tendo` binary is identical when the layer that holds it matches.
+Each line of `digests-a` and `digests-b` is `arch manifest|config|layer digest`, or `index digest` for the index. The `diff` covers the index, the platform manifests, the configs and every compressed layer. A matching compressed layer means its file contents match, so the `/tendo` binary is identical when the layer that holds it matches.
 
 The `version` label is `git describe` here. On a tag, the release job uses the tag name, so the two differ only in that value. The `diff` compares the two local runs only. Their digests are not the published image's digests, because the release job also adds per-run provenance and signatures.
 
