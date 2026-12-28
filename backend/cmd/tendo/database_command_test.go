@@ -112,8 +112,8 @@ func TestMigrateCommandRefusesBeforeTouchingTheDatabase(t *testing.T) {
 }
 
 // TestStartupAdministratorPoolRefusesWithoutEchoingTheDSN: the administrator
-// pool used by the role and migration startup steps refuses a malformed or
-// unreachable administrator URL with a fixed message and no DSN text.
+// pool used by the role and migration startup steps refuses a malformed
+// administrator URL with a fixed message and no DSN text.
 func TestStartupAdministratorPoolRefusesWithoutEchoingTheDSN(t *testing.T) {
 	const secret = "admin-dsn-secret"
 	for _, tc := range []struct {

@@ -75,10 +75,7 @@ func openPTY(t *testing.T) ptyPair {
 		}
 	}()
 	t.Cleanup(func() {
-		// A prompt left blocked by a failed assertion holds the slave open, which
-		// would keep the reader waiting. Two newlines release any pending
-		// password read; on the success path the prompt has already returned.
-		_, _ = master.WriteString("\n\n")
+		// startPrompt releases any blocked prompt before this cleanup runs.
 		_ = slave.Close()
 		_ = master.Close()
 		select {
@@ -157,14 +154,32 @@ type promptResult struct {
 	err      error
 }
 
-// runPrompt starts the production prompt in the background and returns its
-// result channel.
-func runPrompt() <-chan promptResult {
+// startPrompt swaps the process stdin and stderr to the pty, starts the
+// production prompt in the background, and returns its result channel. The
+// cleanup it registers releases a prompt still blocked by a failed assertion and
+// waits for it to return. Cleanups run last-in-first-out, so that wait finishes
+// before swapStdin restores the globals, and before openPTY closes the pty.
+func startPrompt(t *testing.T, pty ptyPair) <-chan promptResult {
+	t.Helper()
+	swapStdin(t, pty.slave)
 	done := make(chan promptResult, 1)
+	finished := make(chan struct{})
 	go func() {
+		defer close(finished)
 		p, err := terminalPasswordPrompt()
 		done <- promptResult{p, err}
 	}()
+	t.Cleanup(func() {
+		// Two newlines release any pending password read. On the success path the
+		// prompt has already returned, so the write is harmless and the wait is
+		// immediate.
+		_, _ = pty.master.WriteString("\n\n")
+		select {
+		case <-finished:
+		case <-time.After(ptyTimeout):
+			t.Error("password prompt did not return after its input was released")
+		}
+	})
 	return done
 }
 
@@ -196,8 +211,7 @@ func typeEntry(t *testing.T, pty ptyPair, label, entry string) {
 // screen, and echo is restored afterwards.
 func TestTerminalPasswordPromptReadsWithoutEcho(t *testing.T) {
 	pty := openPTY(t)
-	swapStdin(t, pty.slave)
-	done := runPrompt()
+	done := startPrompt(t, pty)
 
 	typeEntry(t, pty, "New password: ", operatorNewPassword)
 	typeEntry(t, pty, "Repeat new password: ", operatorNewPassword)
@@ -223,8 +237,7 @@ func TestTerminalPasswordPromptReadsWithoutEcho(t *testing.T) {
 func TestTerminalPasswordPromptRefusesMismatch(t *testing.T) {
 	const second = "a different password"
 	pty := openPTY(t)
-	swapStdin(t, pty.slave)
-	done := runPrompt()
+	done := startPrompt(t, pty)
 
 	typeEntry(t, pty, "New password: ", operatorNewPassword)
 	typeEntry(t, pty, "Repeat new password: ", second)
