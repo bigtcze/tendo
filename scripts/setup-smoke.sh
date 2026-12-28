@@ -1137,7 +1137,10 @@ rm -f "$session_fixtures"
 persisted=0
 for _ in $(seq 1 60); do
   if python3 - "$origin/api/v1/auth/setup" 2>/dev/null <<'PY'; then persisted=1; break; fi
-import json, sys, urllib.request
+import json, signal, sys, urllib.request
+# urllib's timeout applies to each socket operation, so a trickling response could outlast it.
+# The alarm is the total 3-second deadline; its default action ends the process as a failed attempt.
+signal.alarm(3)
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*a,**k): return None
 opener=urllib.request.build_opener(NoRedirect)

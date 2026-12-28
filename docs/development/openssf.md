@@ -14,7 +14,7 @@ To confirm a run published, check its job summary and look up the score, scan da
 
 **Pinned-Dependencies:** every third-party GitHub Action is pinned to a full commit SHA, and every external build, test and CI image to its index digest, with the version kept in the tag or a comment for Renovate ([immutable pins](dependencies.md#immutable-pins)). The score changes only after Scorecard rescans `main`; this repository does not record a score here. `compose.yaml` and the project's own image are tag-only by design.
 
-**`downloadThenRun` finding on `scripts/setup-smoke.sh`:** the post-restart check no longer pipes `curl` output into an interpreter. It reads `$origin/api/v1/auth/setup` with Python's `urllib.request` and parses the body with `json`. Redirects are refused, and only a `200` response whose body is exactly `{"required": false}` passes, so the response is treated as data and never executed. The change is on `main` only after its pull request merges; this repository does not record the Scorecard result for it here.
+**`downloadThenRun` finding on `scripts/setup-smoke.sh`:** the post-restart check no longer pipes `curl` output into an interpreter. It reads `$origin/api/v1/auth/setup` with Python's `urllib.request` and parses the body with `json`. Redirects are refused, and only a `200` response whose body is exactly `{"required": false}` passes, within a total 3-second deadline. The response is treated as data and never executed.
 
 ## Reading the inventory
 

@@ -79,6 +79,7 @@ stage "Latest release resolver" python3 scripts/test_latest_release.py
 stage "Release notes policy" python3 scripts/test_release_notes.py
 stage "Release source policy" python3 scripts/test_release_source.py
 stage "CodeQL gate policy" python3 scripts/test_codeql_pr_gate.py
+stage "Setup smoke restart check policy" python3 scripts/test_setup_smoke_restart_check.py
 stage "Formatting (Prettier, Ruff, shfmt)" bash -c "npm ci --ignore-scripts && npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/**/*.{mjs,js,ts}' && ruff format --check scripts && shfmt -d scripts"
 stage "Python type check (ty)" ty check scripts
 stage "Workflow lint (actionlint with shellcheck)" actionlint
