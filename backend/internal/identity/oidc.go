@@ -148,7 +148,7 @@ func NewOIDCService(
 	if verifyPassword == nil {
 		return nil, errors.New("password verifier is required")
 	}
-	dummyHash, err := security.HashPassword(dummyPassword)
+	dummyHash, err := sharedDummyHash()
 	if err != nil {
 		return nil, errors.New("OIDC password verification initialization failed")
 	}
@@ -167,7 +167,6 @@ func (s *OIDCService) Linked(ctx context.Context, userID string) (bool, error) {
 
 const OIDCOperationBudget = 5 * time.Second
 const oidcOperationBudget = OIDCOperationBudget
-const dummyPassword = DummyPassword
 
 func (s *OIDCService) Start(ctx context.Context, p OIDCStartParams) (OIDCStartResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, oidcOperationBudget)
