@@ -5,12 +5,9 @@ import { join } from 'node:path'
 import { after } from 'node:test'
 import { parse } from 'yaml'
 
-// Each checker child process would otherwise parse the same 500 KB openapi.yaml
-// (about 200 ms per process). This test-only helper parses it once per test file
-// and exposes the JSON copy to every child through TENDO_CONTRACT_CACHE. The
-// checker verifies the copy's sha256 against the YAML bytes it reads, so a stale
-// or mismatched copy falls back to parsing the YAML and cannot change a check.
-// Children inherit process.env, so setting it here reaches every spawn in the file.
+// Test-only: parse openapi.yaml once per test file, not once per checker child process,
+// and share the JSON copy through TENDO_CONTRACT_CACHE. This module is the only writer,
+// and it writes into its private mktemp directory. Children inherit process.env.
 const contractUrl = new URL('./openapi.yaml', import.meta.url)
 const text = await readFile(contractUrl, 'utf8')
 const directory = await mkdtemp(join(tmpdir(), 'tendo-contract-cache-'))

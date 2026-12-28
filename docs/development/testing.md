@@ -43,7 +43,7 @@ unset PG_TEST_ADMIN_PASSWORD PG_TEST_ADMIN_PASSWORD_ENC
 
 If you keep the URL in a private file, such as `~/.config/tendo-test/env`, you can source that file in your shell. Never print it or commit it. `sslmode=disable` is acceptable only for a local, disposable instance.
 
-The PostgreSQL integration suite (`scripts/setup-integration.sh`) connects with `synchronous_commit=off` for its own per-run connections, so its commits do not wait for WAL flush. Committed rows stay visible to every session; only crash durability of the disposable test database is given up. The server setting is never changed, and the E2E app, its migrations and the coverage run keep the server default.
+Every per-run connection that `scripts/postgres-test-service.py` provisions (integration, coverage, E2E and visual runs) carries `options=-c synchronous_commit=off`, so commits do not wait for WAL flush. Committed rows stay visible to every session; only crash durability of the disposable test databases is given up. The server setting is never changed.
 
 Safety rules, enforced by the harness:
 

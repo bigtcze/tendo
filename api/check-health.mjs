@@ -5,11 +5,9 @@ import addFormats from 'ajv-formats'
 import { parse } from 'yaml'
 import { readFile } from 'node:fs/promises'
 
-// The contract is parsed from openapi.yaml, the single source. A test run may
-// set TENDO_CONTRACT_CACHE to a JSON copy of that same file (written by the
-// test harness next to a sha256 of the YAML bytes). The copy is used only when
-// its recorded digest matches the YAML on disk; any mismatch or read failure
-// falls back to parsing the YAML, so a stale copy can never change a check.
+// The contract is parsed from openapi.yaml, the single source. TENDO_CONTRACT_CACHE
+// may point to a JSON copy written by the test harness. The copy is used only when
+// its digest matches the YAML bytes read here; otherwise the YAML is parsed.
 async function loadContract() {
   const text = await readFile(new URL('./openapi.yaml', import.meta.url), 'utf8')
   const cache = process.env.TENDO_CONTRACT_CACHE

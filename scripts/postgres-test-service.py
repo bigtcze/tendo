@@ -44,8 +44,6 @@ CREATE_DATABASE_DEADLINE_SECONDS = 20
 
 
 class Service:
-    relaxed_commit = False
-
     def __init__(self, url: str):
         self.conn = parse_url(url)
         self.psql = os.environ.get("PSQL", "psql")
@@ -167,12 +165,10 @@ class Service:
     def url(self, user: str, password: str, database: str) -> str:
         query = {k: v for k, v in self.conn.items() if k in {"sslmode", "sslrootcert", "sslcert", "sslkey", "options", "application_name", "connect_timeout"}}
         query["application_name"] = "tendo-integration-tests"
-        # Only the Go integration harness opts in (setup-integration.sh). The URLs it hands the tests are the
-        # only ones that get the relaxation; the E2E app and its migrations keep the server default.
-        if self.relaxed_commit:
-            query["options"] = (query.get("options", "") + " -c synchronous_commit=off").strip()
-        # quote, not the default '+' encoding: a '+' in a query value reaches the server as a literal '+' in the
-        # parameter name (for example "+synchronous_commit") and is rejected as an unknown setting.
+        # Every per-run URL (integration, coverage, E2E, visual) is disposable: skip WAL flush on commit. The server
+        # setting is never changed. quote, not '+' encoding: a '+' in a query value reaches the server as a literal
+        # '+' in the parameter name and is rejected as an unknown setting.
+        query["options"] = (query.get("options", "") + " -c synchronous_commit=off").strip()
         return urllib.parse.urlunsplit(("postgresql", f"{urllib.parse.quote(user)}:{urllib.parse.quote(password)}@{self.conn['url_host']}:{self.conn['port']}", "/" + urllib.parse.quote(database), urllib.parse.urlencode(query, quote_via=urllib.parse.quote), ""))
 
     def cleanup(self) -> None:
@@ -249,12 +245,7 @@ def postgres_test_service(url: str | None = None):
 
 def main() -> int:
     try:
-        args = sys.argv[1:]
-        relaxed_commit = bool(args) and args[0] == "--relaxed-commit"
-        if relaxed_commit:
-            args = args[1:]
         service = Service(os.environ.get("TENDO_TEST_POSTGRES_ADMIN_URL", ""))
-        service.relaxed_commit = relaxed_commit
         if not service.conn:
             raise RuntimeError("TENDO_TEST_POSTGRES_ADMIN_URL is required")
         result_code = 1
@@ -276,7 +267,7 @@ def main() -> int:
             service.provision()
             if service.cancelled.is_set():
                 raise RuntimeError("cancelled before integration test launch")
-            command = args
+            command = sys.argv[1:]
             if not command:
                 raise RuntimeError("usage: postgres-test-service.py COMMAND [ARG ...]")
             child_env = {key: value for key, value in os.environ.items() if not key.startswith("TEST_DATABASE_") and key != "TENDO_TEST_POSTGRES_ADMIN_URL"}
