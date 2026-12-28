@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import './contract-cache.mjs'
 
 const checker = new URL('./check-health.mjs', import.meta.url)
 

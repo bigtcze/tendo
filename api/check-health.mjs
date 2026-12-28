@@ -1,10 +1,30 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import Ajv2020 from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import { parse } from 'yaml'
 import { readFile } from 'node:fs/promises'
 
-const contract = parse(await readFile(new URL('./openapi.yaml', import.meta.url), 'utf8'))
+// The contract is parsed from openapi.yaml, the single source. A test run may
+// set TENDO_CONTRACT_CACHE to a JSON copy of that same file (written by the
+// test harness next to a sha256 of the YAML bytes). The copy is used only when
+// its recorded digest matches the YAML on disk; any mismatch or read failure
+// falls back to parsing the YAML, so a stale copy can never change a check.
+async function loadContract() {
+  const text = await readFile(new URL('./openapi.yaml', import.meta.url), 'utf8')
+  const cache = process.env.TENDO_CONTRACT_CACHE
+  if (cache) {
+    try {
+      const { digest, contract } = JSON.parse(await readFile(cache, 'utf8'))
+      if (digest === createHash('sha256').update(text).digest('hex')) return contract
+    } catch {
+      // A missing or unreadable copy is not a verdict on the contract: parse the YAML below.
+    }
+  }
+  return parse(text)
+}
+
+const contract = await loadContract()
 const ajv = new Ajv2020({ strict: false })
 addFormats(ajv)
 for (const [name, schema] of Object.entries(contract.components.schemas)) {
