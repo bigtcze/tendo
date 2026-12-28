@@ -100,8 +100,8 @@ func (tr *ptyTranscript) String() string {
 }
 
 // waitForCount returns once the transcript holds at least n occurrences of
-// substr, failing after ptyTimeout. It polls until the transcript has the
-// expected count, so a later exact check sees that output already written.
+// substr, failing after ptyTimeout. It polls until the transcript has at least
+// n occurrences, so a later exact check sees that output already written.
 func (tr *ptyTranscript) waitForCount(t *testing.T, substr string, n int) {
 	t.Helper()
 	deadline := time.Now().Add(ptyTimeout)

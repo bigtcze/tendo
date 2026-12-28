@@ -36,7 +36,6 @@ type scriptedStore struct {
 	failed  []Digest
 	retries []time.Time
 	sent    [][]Due
-	sentOn  []schedule.Date
 	pruneAt schedule.Date
 }
 
@@ -69,7 +68,6 @@ func (s *scriptedStore) MarkDigestDone(_ context.Context, d Digest) error {
 }
 func (s *scriptedStore) RecordSent(_ context.Context, _ Digest, due []Due, sentOn schedule.Date) (bool, error) {
 	s.sent = append(s.sent, due)
-	s.sentOn = append(s.sentOn, sentOn)
 	return s.recordOK, s.recordErr
 }
 func (s *scriptedStore) MarkDigestRetry(_ context.Context, _ Digest, nextAttemptAt time.Time) (bool, error) {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/config"
@@ -63,8 +62,5 @@ func TestOpenRuntimePoolRefusesMalformedDatabaseURLWithoutEchoingIt(t *testing.T
 	}
 	if err == nil || err.Error() != "invalid database configuration" {
 		t.Fatalf("malformed DSN err=%v, want the fixed configuration refusal", err)
-	}
-	if strings.Contains(err.Error(), secret) {
-		t.Fatalf("refusal echoed the DSN secret: %v", err)
 	}
 }
