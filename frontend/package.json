@@ -46,7 +46,7 @@
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.1",
-    "i18next-cli": "1.99.2",
+    "i18next-cli": "1.100.0",
     "jsdom": "31.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
