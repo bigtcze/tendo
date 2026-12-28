@@ -26,6 +26,9 @@ function doneRow(value: string) {
   return new RegExp(`^${escapeRegExp(en['itemDetail.historyDone'].replace('{{date}}', date.replace(/\s/g, '\u00a0')))}`);
 }
 
+// Each completion adds exactly one to the item version (the completion POST returns no ETag, api.md), so the seeder
+// tracks the version from the create response's ETag instead of re-reading the item before every receipt. The
+// concurrency contract for a stale If-Match stays covered by item-detail.spec.ts n27 and the item package's tests.
 /** Creates a fixed daily item and records one receipt per date, in order, through the public completion API. */
 async function seedItemWithReceipts(request: APIRequestContext, title: string, key: string, dates: string[]): Promise<string> {
   const subjectId = await linkedPersonId(request, householdId, historyLogin);
@@ -35,15 +38,19 @@ async function seedItemWithReceipts(request: APIRequestContext, title: string, k
   });
   expect(created.status()).toBe(201);
   const { id } = await created.json() as { id: string };
+  expect(created.headers()['etag']).toBe('"1"');
+  let version = 1;
   for (const [index, completedOn] of dates.entries()) {
-    const current = await request.get(`${itemsPath}/${id}`);
-    expect(current.status()).toBe(200);
     const result = await request.post(`${itemsPath}/${id}/completions`, {
-      headers: { Origin: baseURL, 'If-Match': current.headers()['etag']!, 'Idempotency-Key': `e2e-${key}-${index}` },
+      headers: { Origin: baseURL, 'If-Match': `"${version}"`, 'Idempotency-Key': `e2e-${key}-${index}` },
       data: { completedOn },
     });
     expect(result.status(), `receipt ${index + 1}/${dates.length} for ${title}`).toBe(201);
+    version += 1;
   }
+  const seeded = await request.get(`${itemsPath}/${id}`);
+  expect(seeded.status()).toBe(200);
+  expect(seeded.headers()['etag'], `${title} version after ${dates.length} receipts`).toBe(`"${version}"`);
   return id;
 }
 
