@@ -886,6 +886,7 @@ export default interface Resources {
     "registration.error.closed": "New accounts can’t be created on this Tendo right now. Ask your household administrator for an invitation link.",
     "registration.household.intro": "Your account is ready. Name your household to start using Tendo. Until you do, this is the only thing you can do here.",
     "registration.household.title": "Create your household",
+    "registration.unknown.notice": "Couldn’t check whether this Tendo accepts new accounts. Reload the page to try again.",
     "reset.error.length": "Passwords must be 15 to 128 characters long.",
     "reset.error.mismatch": "The two passwords don’t match. Type them again.",
     "reset.error.rateLimited": "Too many attempts. Wait a little, then try again.",

@@ -106,6 +106,28 @@ describe('direct registration address', () => {
     expect(screen.queryByRole('button', { name: en['register.open'] })).not.toBeInTheDocument();
   });
 
+  it.each([
+    [
+      'a network failure',
+      () => {
+        throw new TypeError('network failure');
+      },
+    ],
+    ['a server error', () => problem(503)],
+  ])(
+    'a failed availability read (%s) says availability could not be checked, never that the installation is closed',
+    async (_name, answer) => {
+      window.history.replaceState(null, '', '/register');
+      installFakeServer({ ...signedOut, 'GET /api/v1/auth/registration': answer });
+      renderApp();
+      expect(await screen.findByRole('heading', { level: 1, name: en['login.welcome'] })).toBeVisible();
+      expect(screen.getByRole('status')).toHaveTextContent(en['registration.unknown.notice']);
+      expect(screen.getByRole('status')).not.toHaveTextContent(en['registration.closed.notice']);
+      expect(screen.getByLabelText('Username')).toBeVisible();
+      expect(screen.queryByRole('button', { name: en['register.open'] })).not.toBeInTheDocument();
+    },
+  );
+
   it('shows nothing, not the sign-in screen, while the availability read is still in flight', async () => {
     window.history.replaceState(null, '', '/register');
     let answer!: (response: Response) => void;
