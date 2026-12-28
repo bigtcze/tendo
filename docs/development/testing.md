@@ -43,6 +43,8 @@ unset PG_TEST_ADMIN_PASSWORD PG_TEST_ADMIN_PASSWORD_ENC
 
 If you keep the URL in a private file, such as `~/.config/tendo-test/env`, you can source that file in your shell. Never print it or commit it. `sslmode=disable` is acceptable only for a local, disposable instance.
 
+The PostgreSQL integration suite (`scripts/setup-integration.sh`) connects with `synchronous_commit=off` for its own per-run connections, so its commits do not wait for WAL flush. Committed rows stay visible to every session; only crash durability of the disposable test database is given up. The server setting is never changed, and the E2E app, its migrations and the coverage run keep the server default.
+
 Safety rules, enforced by the harness:
 
 - The admin URL is a high-privilege connection. The test helpers remove it from child process environments. Servers that Playwright starts get no inherited variables except `PATH`, `HOME`, `TMPDIR` and `LANG` (`BASE_KEYS` in `frontend/playwright.config.ts`, for the app and the OIDC provider). The app also gets its own allowlist, `APP_KEYS`, and the OIDC provider gets only its explicit settings. The native runner's `process_env` (`scripts/e2e-native-runner.py`) builds the environment for its suite and opt-in runs, including the Playwright process. It passes only its own allowlist, the test clock and fixed public settings.
