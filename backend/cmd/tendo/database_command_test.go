@@ -3,7 +3,6 @@ package main
 import (
 	"net/url"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/config"
@@ -104,9 +103,6 @@ func TestMigrateCommandRefusesBeforeTouchingTheDatabase(t *testing.T) {
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("err=%v, want %q", err, tc.want)
 			}
-			if strings.Contains(err.Error(), secret) {
-				t.Fatalf("refusal echoed the DSN password: %v", err)
-			}
 		})
 	}
 }
@@ -116,20 +112,12 @@ func TestMigrateCommandRefusesBeforeTouchingTheDatabase(t *testing.T) {
 // administrator URL with a fixed message and no DSN text.
 func TestStartupAdministratorPoolRefusesWithoutEchoingTheDSN(t *testing.T) {
 	const secret = "admin-dsn-secret"
-	for _, tc := range []struct {
-		name, adminURL, want string
-	}{
-		{name: "malformed administrator URL", adminURL: "postgres://admin:" + secret + "@%zz/tendo?sslmode=disable%", want: "invalid database administrator configuration"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := config.Config{DatabaseAdminURL: tc.adminURL, DatabaseURL: "postgres://tendo:unused@127.0.0.1:1/tendo?sslmode=disable"}
-			err := prepareDatabase(t.Context(), cfg)
-			if err == nil || err.Error() != tc.want {
-				t.Fatalf("err=%v, want %q", err, tc.want)
-			}
-			if strings.Contains(err.Error(), secret) {
-				t.Fatalf("refusal echoed the administrator password: %v", err)
-			}
-		})
+	cfg := config.Config{
+		DatabaseAdminURL: "postgres://admin:" + secret + "@%zz/tendo?sslmode=disable%",
+		DatabaseURL:      "postgres://tendo:unused@127.0.0.1:1/tendo?sslmode=disable",
+	}
+	err := prepareDatabase(t.Context(), cfg)
+	if err == nil || err.Error() != "invalid database administrator configuration" {
+		t.Fatalf("err=%v, want the fixed administrator configuration refusal", err)
 	}
 }

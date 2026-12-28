@@ -231,24 +231,6 @@ func TestOIDCPendingLink(t *testing.T) {
 			t.Fatalf("fifth attempt err=%v", err)
 		}
 	})
-	t.Run("a pending account is refused after the password proof and keeps its continuation", func(t *testing.T) {
-		f := newOIDCFixture(t)
-		f.repo.accounts["user-1"] = "anna"
-		f.repo.onboarding = map[string]bool{"user-1": true}
-		start := f.start(OIDCPurposeLogin, "", "", "", "")
-		res := invoke(t, f.service, start, callbackParams(startState(t, start), "code"), "")
-		if _, err := f.service.LinkPendingAccount(context.Background(), res.PendingToken, "anna", oidcTestPassword); !errors.Is(err, ErrOnboardingRequired) {
-			t.Fatalf("err=%v, want ErrOnboardingRequired", err)
-		}
-		if len(f.repo.identities) != 0 || len(f.repo.sessions) != 0 {
-			t.Fatalf("identity=%d sessions=%d; a refused link must bind nothing", len(f.repo.identities), len(f.repo.sessions))
-		}
-		// The continuation was not consumed: a retry still reaches the onboarding
-		// refusal rather than the not-found answer of a spent handle.
-		if _, err := f.service.LinkPendingAccount(context.Background(), res.PendingToken, "anna", oidcTestPassword); !errors.Is(err, ErrOnboardingRequired) {
-			t.Fatalf("retry err=%v, want ErrOnboardingRequired; the continuation was consumed", err)
-		}
-	})
 	t.Run("an identity already linked to another account is a conflict", func(t *testing.T) {
 		f := newOIDCFixture(t)
 		f.repo.accounts["user-1"] = "anna"

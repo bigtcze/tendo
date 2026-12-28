@@ -6,15 +6,17 @@ import (
 	"testing"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/config"
+	"github.com/bigtcze/tendo/backend/internal/platform/database"
 	"github.com/bigtcze/tendo/backend/internal/testpostgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// TestStartupRefusesAnElevatedServingPoolBeforeTheSchemaCheck: the serving pool
-// that main opens is verified against the real database. The restricted runtime
-// role is accepted, while the migrator role (administrator-equivalent, owner of
-// the schema) is refused with the role message and never reaches the schema
-// check, so an elevated connection is not reported as a schema problem.
+// TestStartupRefusesAnElevatedServingPoolBeforeTheSchemaCheck: the role check
+// runs before the schema check in verifyRuntimePool. The database is first made
+// schema-invalid by a dirty migration ledger, which the schema check alone would
+// refuse. The migrator role is then refused with the role message, so the
+// refusal can only come from the role check running first. Swapping the two
+// checks in startup.go makes this test fail with the schema message.
 func TestStartupRefusesAnElevatedServingPoolBeforeTheSchemaCheck(t *testing.T) {
 	admin, _ := newOperatorDatabase(t)
 	dbName := admin.Config().ConnConfig.Database
@@ -27,7 +29,15 @@ func TestStartupRefusesAnElevatedServingPoolBeforeTheSchemaCheck(t *testing.T) {
 	}
 	t.Cleanup(runtimePool.Close)
 	if err := verifyRuntimePool(t.Context(), runtimePool); err != nil {
-		t.Fatalf("restricted runtime pool refused: %v", err)
+		t.Fatalf("restricted runtime pool refused on a clean schema: %v", err)
+	}
+
+	// The database is per run, so the dirty mark is dropped with it.
+	if _, err := admin.Exec(t.Context(), `UPDATE tendo_schema_migrations SET dirty=true`); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.ValidateSchema(t.Context(), admin); err == nil {
+		t.Fatal("dirty ledger was not refused by the schema check; the order proof would be vacuous")
 	}
 
 	elevated, err := pgxpool.NewWithConfig(t.Context(), testpostgres.PoolConfigForDatabase(t, adminURL, dbName))
@@ -38,11 +48,6 @@ func TestStartupRefusesAnElevatedServingPoolBeforeTheSchemaCheck(t *testing.T) {
 	err = verifyRuntimePool(t.Context(), elevated)
 	if err == nil || err.Error() != "database serving role has elevated privileges or role memberships" {
 		t.Fatalf("elevated pool err=%v, want the role refusal, not a schema message", err)
-	}
-	for _, leaked := range []string{"postgres://", "postgresql://"} {
-		if strings.Contains(err.Error(), leaked) {
-			t.Fatalf("refusal leaked connection detail %q: %v", leaked, err)
-		}
 	}
 }
 

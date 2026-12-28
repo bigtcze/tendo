@@ -164,11 +164,10 @@ func TestRegistrationCreateErrorContract(t *testing.T) {
 		status     int
 		code       string
 		retryAfter string
-		noCookie   bool
 	}{
-		{"password work limit", security.ErrPasswordWorkLimit, http.StatusTooManyRequests, "rate_limited", "60", true},
-		{"invalid login", &identity.ValidationError{Field: "login", Code: "invalid_value"}, http.StatusUnprocessableEntity, "invalid_value", "", true},
-		{"unknown fault", errors.New("pq: connection refused at 10.0.0.9"), http.StatusServiceUnavailable, "unavailable", "", true},
+		{"password work limit", security.ErrPasswordWorkLimit, http.StatusTooManyRequests, "rate_limited", "60"},
+		{"invalid login", &identity.ValidationError{Field: "login", Code: "invalid_value"}, http.StatusUnprocessableEntity, "invalid_value", ""},
+		{"unknown fault", errors.New("pq: connection refused at 10.0.0.9"), http.StatusServiceUnavailable, "unavailable", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := &fakeRegistrationService{registerErr: tc.err}
@@ -181,7 +180,7 @@ func TestRegistrationCreateErrorContract(t *testing.T) {
 			if got := w.Header().Get("Retry-After"); got != tc.retryAfter {
 				t.Fatalf("Retry-After=%q want %q", got, tc.retryAfter)
 			}
-			if tc.noCookie && w.Header().Get("Set-Cookie") != "" {
+			if w.Header().Get("Set-Cookie") != "" {
 				t.Fatalf("refused registration set a session cookie: %q", w.Header().Get("Set-Cookie"))
 			}
 			if strings.Contains(w.Body.String(), "10.0.0.9") {

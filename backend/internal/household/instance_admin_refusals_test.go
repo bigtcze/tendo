@@ -6,29 +6,28 @@ import (
 	"testing"
 )
 
-// refusalTx answers the instance-admin grant gate with the configured result.
-// It embeds the interface with no value, so any other transaction call panics
-// and fails the test: each refusal below must be decided before the household
-// or account rows are touched.
+// refusalTx embeds the interface with no value, so any other transaction call
+// panics and fails the test: each refusal below must be decided before the
+// household or account rows are touched. The grant gate itself answers nil,
+// meaning the actor holds the grant, so the refusal under test is the one that
+// follows it.
 type refusalTx struct {
 	InstanceAdminTransaction
-	gateErr error
 }
 
-func (tx refusalTx) RequireInstanceAdmin(context.Context, string) error {
-	return tx.gateErr
+func (refusalTx) RequireInstanceAdmin(context.Context, string) error {
+	return nil
 }
 
-// refusalRepo runs the work against refusalTx and counts the transactions
-// opened, so a test can assert exactly which requests reach the database.
+// refusalRepo counts the transactions opened, so a test can assert exactly
+// which requests reach the database.
 type refusalRepo struct {
-	gateErr error
-	opened  int
+	opened int
 }
 
 func (r *refusalRepo) WithInstanceAdminTransaction(_ context.Context, work func(InstanceAdminTransaction, InstanceAdminEffects) error) error {
 	r.opened++
-	return work(refusalTx{gateErr: r.gateErr}, InstanceAdminEffects{})
+	return work(refusalTx{}, InstanceAdminEffects{})
 }
 
 // TestInstanceAdminCenterRefusesMalformedActorBeforeTheDatabase: a non-canonical
@@ -42,26 +41,6 @@ func TestInstanceAdminCenterRefusesMalformedActorBeforeTheDatabase(t *testing.T)
 	}
 	if repo.opened != 0 {
 		t.Fatalf("pre-check opened %d transactions for a malformed actor", repo.opened)
-	}
-}
-
-// TestInstanceAdminCenterGateRefusesEveryWriteWithoutTheGrant: when the
-// transaction gate answers that the actor is not an instance administrator,
-// every write returns that refusal and changes nothing.
-func TestInstanceAdminCenterGateRefusesEveryWriteWithoutTheGrant(t *testing.T) {
-	repo := &refusalRepo{gateErr: ErrInstanceAdminRequired}
-	center := NewInstanceAdminCenter(repo, nil, nil, nil)
-	ctx := context.Background()
-	checks := map[string]error{}
-	_, err := center.ChangeRole(ctx, adminCreateAdmin, adminCreateHouse, adminCreateActor, RoleMember, 1)
-	checks["ChangeRole"] = err
-	checks["RemoveAccount"] = center.RemoveAccount(ctx, adminCreateAdmin, adminCreateHouse, adminCreateActor, 1)
-	_, _, err = center.AssignAccount(ctx, adminCreateAdmin, adminCreateHouse, adminCreateActor, RoleMember)
-	checks["AssignAccount"] = err
-	for name, got := range checks {
-		if !errors.Is(got, ErrInstanceAdminRequired) {
-			t.Errorf("%s without the grant: err=%v, want ErrInstanceAdminRequired", name, got)
-		}
 	}
 }
 

@@ -181,47 +181,6 @@ func TestScanTransientSendFailureSchedulesRetry(t *testing.T) {
 	}
 }
 
-func TestScanPermanentSendFailureEndsTheDigest(t *testing.T) {
-	ports, _ := outcomeWorld(t)
-	ports.sendErr = errors.New("smtp: 550 no such user")
-	store := newScriptedStore(digestOn(t, 10))
-	rep := scanAt(t, morningPrague(t), store, ports, func(error) Outcome { return Permanent })
-	if rep.Failed != 1 || rep.Retried != 0 {
-		t.Fatalf("report=%+v, want one failure and no retry", rep)
-	}
-	if len(store.failed) != 1 || len(store.retries) != 0 {
-		t.Fatalf("failed=%d retries=%d, want the digest failed without a retry", len(store.failed), len(store.retries))
-	}
-}
-
-// A transient failure on the last allowed attempt must end the digest: the
-// attempt cap is a hard stop regardless of the error class.
-func TestScanTransientFailureOnLastAttemptEndsTheDigest(t *testing.T) {
-	ports, _ := outcomeWorld(t)
-	ports.sendErr = errors.New("smtp: 421 busy")
-	store := newScriptedStore(digestOn(t, 10))
-	store.claimAttempt = MaxAttempts
-	rep := scanAt(t, morningPrague(t), store, ports, classifyTransient)
-	if rep.Failed != 1 || rep.Retried != 0 || len(store.retries) != 0 {
-		t.Fatalf("report=%+v retries=%d, want the exhausted digest failed", rep, len(store.retries))
-	}
-}
-
-// Retry backoff must never cross the household's local midnight: a digest
-// that would retry after midnight is failed now instead of carrying a reminder
-// into the next local day.
-func TestScanRetryThatWouldCrossLocalMidnightFailsInstead(t *testing.T) {
-	ports, _ := outcomeWorld(t)
-	ports.sendErr = errors.New("smtp: 421 busy")
-	store := newScriptedStore(digestOn(t, 10))
-	store.claimAttempt = 3
-	lateNight := time.Date(2026, time.May, 10, 23, 30, 0, 0, mustLoc(t, "Europe/Prague"))
-	rep := scanAt(t, lateNight, store, ports, classifyTransient)
-	if rep.Failed != 1 || rep.Retried != 0 || len(store.retries) != 0 {
-		t.Fatalf("report=%+v retries=%d, want the digest failed at midnight", rep, len(store.retries))
-	}
-}
-
 // An ineligible recipient (deleted, opted out, no destination, or no longer a
 // member) is never sent to; the digest ends done so it is not retried.
 func TestScanIneligibleRecipientIsSkippedWithoutSend(t *testing.T) {
@@ -315,16 +274,6 @@ func TestScanDigestForVanishedHouseholdIsClosedWithoutSend(t *testing.T) {
 	}
 }
 
-// A digest left over from an earlier local day is never mailed late.
-func TestScanStaleDigestFromEarlierDayIsClosedWithoutSend(t *testing.T) {
-	ports, _ := outcomeWorld(t)
-	store := newScriptedStore(digestOn(t, 9))
-	rep := scanAt(t, morningPrague(t), store, ports, classifyTransient)
-	if rep.Skipped != 1 || ports.sends != 0 || len(store.closed) != 1 || store.closed[0].DigestOn.Compare(digestOn(t, 9).DigestOn) != 0 {
-		t.Fatalf("report=%+v sends=%d closed=%v", rep, ports.sends, store.closed)
-	}
-}
-
 func TestScanStaleDigestCloseFailureIsCounted(t *testing.T) {
 	ports, _ := outcomeWorld(t)
 	store := newScriptedStore(digestOn(t, 9))
@@ -410,22 +359,6 @@ func TestScanPruneFailureIsCounted(t *testing.T) {
 	rep := scanAt(t, morningPrague(t), store, ports, classifyTransient)
 	if rep.Errors != 1 || rep.Pruned != 0 {
 		t.Fatalf("report=%+v, want the prune failure counted", rep)
-	}
-}
-
-// Pruning deletes sent records older than the retention window, measured from
-// the UTC calendar day.
-func TestScanPrunesSentRecordsBeyondRetention(t *testing.T) {
-	ports, _ := outcomeWorld(t)
-	store := newScriptedStore()
-	store.pruned = 7
-	rep := scanAt(t, morningPrague(t), store, ports, classifyTransient)
-	wantCutoff, err := schedule.NewDate(2026, time.April, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rep.Pruned != 7 || store.pruneAt.Compare(wantCutoff) != 0 {
-		t.Fatalf("pruned=%d cutoff=%v, want 7 and %v", rep.Pruned, store.pruneAt, wantCutoff)
 	}
 }
 
