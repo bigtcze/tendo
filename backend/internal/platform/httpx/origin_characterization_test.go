@@ -51,7 +51,7 @@ func TestRequestOriginCharacterization(t *testing.T) {
 		// A trusted peer whose forwarded metadata is malformed is refused with 400
 		// before any origin is trusted. Each row is a distinct refusal branch.
 		{name: "Forwarded without proto is refused", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"for=203.0.113.8"}}, wantStatus: http.StatusBadRequest},
-		{name: "Forwarded with malformed authority is refused", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"proto=https;host=exa mple.test"}}, wantStatus: http.StatusBadRequest},
+		{name: "Forwarded with a host character outside DNS is refused", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"proto=https;host=exam!ple.test"}}, wantStatus: http.StatusBadRequest},
 		{name: "Forwarded with malformed for is refused", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"Forwarded": {"proto=https;host=example.test;for=not-an-ip"}}, wantStatus: http.StatusBadRequest},
 		{name: "empty XFP", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"X-Forwarded-Proto": {""}, "X-Forwarded-Host": {"example.test"}}, wantStatus: http.StatusBadRequest},
 		{name: "empty XFH", method: http.MethodGet, host: "example.test", remote: "192.0.2.4:1", cidr: "192.0.2.0/24", headers: http.Header{"X-Forwarded-Proto": {"https"}, "X-Forwarded-Host": {""}}, wantStatus: http.StatusBadRequest},

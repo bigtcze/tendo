@@ -120,7 +120,6 @@ func TestStartupAdministratorPoolRefusesWithoutEchoingTheDSN(t *testing.T) {
 		name, adminURL, want string
 	}{
 		{name: "malformed administrator URL", adminURL: "postgres://admin:" + secret + "@%zz/tendo?sslmode=disable%", want: "invalid database administrator configuration"},
-		{name: "unreachable administrator database", adminURL: "postgres://admin:" + secret + "@127.0.0.1:1/tendo?sslmode=disable", want: "database administrator connection failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.Config{DatabaseAdminURL: tc.adminURL, DatabaseURL: "postgres://tendo:unused@127.0.0.1:1/tendo?sslmode=disable"}

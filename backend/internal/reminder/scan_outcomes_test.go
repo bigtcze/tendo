@@ -461,28 +461,32 @@ func TestScanHouseholdRunFailuresAreCountedAndDoNotClaim(t *testing.T) {
 		}
 	})
 	t.Run("invalid timezone", func(t *testing.T) {
-		ports, h := outcomeWorld(t)
-		h.Timezone = "Mars/Olympus"
-		ports.households = []Household{h}
-		store := newScriptedStore()
-		rep := scanAt(t, morningPrague(t), store, ports, classifyTransient)
-		if rep.Errors != 1 || rep.RunsClaimed != 0 || store.runUserIDs != nil {
-			t.Fatalf("report=%+v members=%v, want the household skipped", rep, store.runUserIDs)
+		// The bad zone is counted once by the run pass, and once more by the send
+		// pass when a due digest for the same household reaches the zone check.
+		// Neither run nor digest is claimed, sent or written.
+		for _, tc := range []struct {
+			name       string
+			digests    []Digest
+			wantErrors int
+		}{
+			{name: "no due digest", wantErrors: 1},
+			{name: "due digest for the household", digests: []Digest{digestOn(t, 10)}, wantErrors: 2},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ports, h := outcomeWorld(t)
+				h.Timezone = "Mars/Olympus"
+				ports.households = []Household{h}
+				store := newScriptedStore(tc.digests...)
+				rep := scanAt(t, morningPrague(t), store, ports, classifyTransient)
+				if rep.Errors != tc.wantErrors || rep.RunsClaimed != 0 || store.runUserIDs != nil {
+					t.Fatalf("report=%+v members=%v, want %d errors and the household skipped", rep, store.runUserIDs, tc.wantErrors)
+				}
+				if rep.Claimed != 0 || ports.sends != 0 || len(store.closed)+len(store.done)+len(store.failed) != 0 {
+					t.Fatalf("report=%+v sends=%d closed=%d done=%d failed=%d, want the due digest untouched", rep, ports.sends, len(store.closed), len(store.done), len(store.failed))
+				}
+			})
 		}
 	})
-}
-
-// A due digest whose household zone is invalid is never claimed, sent or
-// written. The bad zone is reported as an error instead.
-func TestScanDueDigestForInvalidTimezoneIsNeverClaimed(t *testing.T) {
-	ports, h := outcomeWorld(t)
-	h.Timezone = "Mars/Olympus"
-	ports.households = []Household{h}
-	store := newScriptedStore(digestOn(t, 10))
-	rep := scanAt(t, morningPrague(t), store, ports, classifyTransient)
-	if rep.Errors == 0 || rep.Claimed != 0 || ports.sends != 0 || len(store.closed)+len(store.done)+len(store.failed) != 0 {
-		t.Fatalf("report=%+v sends=%d closed=%d done=%d failed=%d, want an error and no claim", rep, ports.sends, len(store.closed), len(store.done), len(store.failed))
-	}
 }
 
 // At the calendar floor the retention cutoff cannot be computed. The scan
