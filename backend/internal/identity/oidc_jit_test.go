@@ -231,6 +231,19 @@ func TestOIDCPendingLink(t *testing.T) {
 			t.Fatalf("fifth attempt err=%v", err)
 		}
 	})
+	t.Run("an identity already linked to another account is a conflict", func(t *testing.T) {
+		f := newOIDCFixture(t)
+		f.repo.accounts["user-1"] = "anna"
+		start := f.start(OIDCPurposeLogin, "", "", "", "")
+		res := invoke(t, f.service, start, callbackParams(startState(t, start), "code"), "")
+		f.repo.identities[identityKey(oidcIssuer, "subject-1")] = "user-2"
+		if _, err := f.service.LinkPendingAccount(context.Background(), res.PendingToken, "anna", oidcTestPassword); !errors.Is(err, ErrOIDCConflict) {
+			t.Fatalf("err=%v, want ErrOIDCConflict", err)
+		}
+		if f.repo.identities[identityKey(oidcIssuer, "subject-1")] != "user-2" {
+			t.Fatal("conflicting link rebound the identity")
+		}
+	})
 	t.Run("fabricated handle is rejected before any credential work", func(t *testing.T) {
 		f := newOIDCFixture(t)
 		f.repo.accounts["user-1"] = "anna"

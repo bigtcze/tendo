@@ -41,6 +41,27 @@ func migrateTwice(t *testing.T, pool *pgxpool.Pool, file string) dataSnapshot {
 	return first
 }
 
+// TestMigrateRefusesASchemaNewerThanTheBinaryWithoutWriting pins the downgrade
+// guard: a database whose ledger is ahead of this application is refused with
+// the newer-schema message, and neither the ledger nor the schema changes.
+func TestMigrateRefusesASchemaNewerThanTheBinaryWithoutWriting(t *testing.T) {
+	pool := freshMigratedPool(t)
+	ctx := upgradeContext(t)
+	ahead := newestMigrationVersion(t) + 1
+	if _, err := pool.Exec(ctx, `INSERT INTO tendo_schema_migrations(version, dirty) VALUES($1, false)`, ahead); err != nil {
+		t.Fatal(err)
+	}
+	before := ledgerSnapshot(t, ctx, pool)
+
+	err := database.Migrate(ctx, pool)
+	if err == nil || err.Error() != "database schema is newer than this application" {
+		t.Fatalf("newer ledger err=%v, want the downgrade refusal", err)
+	}
+	if after := ledgerSnapshot(t, ctx, pool); !reflect.DeepEqual(before, after) {
+		t.Fatalf("refused downgrade changed the ledger:\nbefore=%v\nafter=%v", before, after)
+	}
+}
+
 func TestUpgradeFixturesReachNewestLedgerAndSecondMigrateIsNoop(t *testing.T) {
 	for _, tc := range upgradeCases {
 		t.Run(tc.name, func(t *testing.T) {

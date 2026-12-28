@@ -58,11 +58,27 @@ type fakeMCPPolicyService struct {
 	grantErr    error
 	// The audit list (B1b2) answers eventsOut once the caller is admitted.
 	eventsOut identity.MCPPolicyEventList
+	// The installation policy and audit list record their inputs, so the
+	// handlers' forwarding and answers can be asserted.
+	instReadCalls int
+	instActor     string
+	instOut       identity.MCPInstallationView
+	instReadErr   error
+	instUpdCalls  int
+	instUpdIn     identity.MCPInstallationChange
+	instUpdExpect int64
+	instUpdOut    identity.MCPInstallationView
+	instUpdErr    error
+	eventsCalls   int
+	eventsLimit   int
+	eventsCursor  string
+	eventsErr     error
 }
 
 // total counts every service call, admin pre-check included.
 func (f *fakeMCPPolicyService) total() int {
-	return f.adminCalls + f.readCalls + f.updCalls + f.settingsCalls + f.setUpdCalls + f.grantCalls
+	return f.adminCalls + f.readCalls + f.updCalls + f.settingsCalls + f.setUpdCalls + f.grantCalls +
+		f.instReadCalls + f.instUpdCalls + f.eventsCalls
 }
 
 func (f *fakeMCPPolicyService) RequireInstanceAdmin(_ context.Context, _ string) error {
@@ -95,18 +111,24 @@ func (f *fakeMCPPolicyService) UpdateSettings(_ context.Context, _ string, chang
 
 // InstallationPolicy, UpdateInstallationPolicy and PolicyEvents (B1b2) count
 // into the same total, so a refused caller is shown to reach no command.
-func (f *fakeMCPPolicyService) InstallationPolicy(context.Context, string) (identity.MCPInstallationView, error) {
-	f.readCalls++
-	return identity.MCPInstallationView{}, nil
+func (f *fakeMCPPolicyService) InstallationPolicy(_ context.Context, actor string) (identity.MCPInstallationView, error) {
+	f.instReadCalls++
+	f.instActor = actor
+	return f.instOut, f.instReadErr
 }
 
-func (f *fakeMCPPolicyService) UpdateInstallationPolicy(context.Context, string, identity.MCPInstallationChange, int64) (identity.MCPInstallationView, error) {
-	f.updCalls++
-	return identity.MCPInstallationView{}, nil
+func (f *fakeMCPPolicyService) UpdateInstallationPolicy(_ context.Context, _ string, change identity.MCPInstallationChange, expected int64) (identity.MCPInstallationView, error) {
+	f.instUpdCalls++
+	f.instUpdIn, f.instUpdExpect = change, expected
+	return f.instUpdOut, f.instUpdErr
 }
 
-func (f *fakeMCPPolicyService) PolicyEvents(context.Context, string, int, string) (identity.MCPPolicyEventList, error) {
-	f.readCalls++
+func (f *fakeMCPPolicyService) PolicyEvents(_ context.Context, _ string, limit int, cursor string) (identity.MCPPolicyEventList, error) {
+	f.eventsCalls++
+	f.eventsLimit, f.eventsCursor = limit, cursor
+	if f.eventsErr != nil {
+		return identity.MCPPolicyEventList{}, f.eventsErr
+	}
 	return f.eventsOut, nil
 }
 
