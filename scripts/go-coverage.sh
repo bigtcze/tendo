@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Measure Go statement coverage of the production binary's own packages
 # (everything ./cmd/tendo links from this module) across the unit and the
-# real-PostgreSQL integration suites, excluding generated code. Diagnostic only;
-# no coverage quota. Needs TENDO_TEST_POSTGRES_ADMIN_URL (see docs/development/testing.md).
+# real-PostgreSQL integration suites, excluding generated code. The result is held
+# to the 90% statement coverage floor in .agents/TEST_STRATEGY.md; this script does
+# not enforce it. Needs TENDO_TEST_POSTGRES_ADMIN_URL (see docs/development/testing.md).
 set -Eeuo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

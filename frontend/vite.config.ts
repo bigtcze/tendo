@@ -49,7 +49,7 @@ export default defineConfig({
     // Whole-App journeys take ~1 s on a normal runner; a 5 s default failed run 39868344136 when every test ran 3–6x slower.
     // 20 s still fails a genuine hang while tolerating slow shared CI runners.
     testTimeout: 20_000,
-    // Optional `npm run test:coverage` measures statement coverage of authored src code
+    // `npm run test:coverage` measures statement coverage of authored src code, held to the 90% floor
     // (docs/development/testing.md "Test coverage").
     coverage: {
       provider: 'v8',

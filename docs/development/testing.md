@@ -137,14 +137,14 @@ Rules for the baseline:
 
 ## Test coverage
 
-Coverage is an optional diagnostic. It is not a CI gate or a quota. Use it to find code that no test runs. Coverage does not measure test quality, and tests are not written only to raise it ([test strategy](../../.agents/TEST_STRATEGY.md)).
+The test strategy requires at least 90% statement coverage, measured separately for Go (unit and PostgreSQL integration together) and for the frontend. It is not a CI gate and has no branch-coverage requirement. Coverage does not measure test quality, and tests are not written only to reach the floor ([test strategy](../../.agents/TEST_STRATEGY.md)).
 
 | Code | Command | What is measured |
 |---|---|---|
 | Go | `mise run coverage-go` (needs `TENDO_TEST_POSTGRES_ADMIN_URL`) | Every package of this module that `./cmd/tendo` links, from the unit and PostgreSQL integration suites together. Generated sqlc and oapi-codegen files and test-only packages are excluded. The script runs without the race detector. Set `TENDO_GO_COVERAGE_PROFILE=<path>` to keep the merged profile for `go tool cover -html`. |
 | TypeScript | `mise run coverage-frontend` (after `mise exec -- npm --prefix frontend ci`) | Vitest with the V8 provider over `frontend/src/**/*.{ts,tsx}`, excluding tests and `src/test/`. An HTML report can be written with `npm run test:coverage -- --coverage.reporter=html` in `frontend/`. |
 
-Measured on 2026-12-17 from release `v5.1.1` (`c0e5b147f742e08d59aa55959d844e8a2956098c`), using a dedicated PostgreSQL 19.0 container. Both diagnostics exited with code 0.
+Historical measurement, taken before the 90% floor: on 2026-12-17 from release `v5.1.1` (`c0e5b147f742e08d59aa55959d844e8a2956098c`), using a dedicated PostgreSQL 19.0 container. Both diagnostics exited with code 0. Run the commands above for the current figures.
 
 - Go: 88.9% across 30 production packages.
 - TypeScript: 92.96% of statements (8,215 of 8,837); 89.25% of branches, 96.63% of functions and 96.86% of lines.

@@ -4,7 +4,7 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 
 ## Quality bar
 - A test must be capable of failing when the behavior it protects is broken.
-- Do not write tests only to raise coverage. Coverage is diagnostic, not a substitute for invariant review.
+- Do not write tests only to raise coverage. Coverage is a minimum, not a substitute for invariant review.
 - Do not mock the thing under test. Do not over-mock.
 - Domain tests assert state and invariants, not implementation call counts.
 - HTTP tests assert the response contract AND the resulting persisted or domain state where relevant.
@@ -15,7 +15,8 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 - Tests are not weakened to pass CI, to accommodate design, or to speed up a PR.
 - Scale test depth to actual risk, complexity and impact. Inspect existing coverage first; reuse or extend it where sufficient. Test behavior, public contracts, regression and security invariants at the smallest appropriate scope. Avoid duplicated coverage across layers, incidental implementation details, documentation wording, test-double internals, tests of tests or fixtures, speculative low-value cases, unnecessary abstractions and bespoke frameworks unless a concrete failure would invalidate important evidence or isolation.
 - Removing, replacing or consolidating redundant, obsolete, brittle or low-value tests within authorized work is routine engineering and needs no separate owner approval, provided meaningful coverage and required gates remain intact. Explain the reason and preserved coverage in the reviewed PR. Identify inherited gaps and limitations honestly.
-- Do not introduce coverage quotas, test-count targets or layer ratios, or write tests merely to satisfy a metric. Go and frontend statement coverage are optional diagnostics (`mise run coverage-go` and `mise run coverage-frontend`), not pass/fail thresholds. Coverage is not a substitute for meaningful behavior tests.
+- Statement coverage must be at least 90%, measured separately for the Go backend (unit and PostgreSQL integration suites together, `mise run coverage-go`) and the frontend (`mise run coverage-frontend`). Neither side offsets the other. A change to measured code keeps its side at or above 90%, verified with that measurement. This floor is not a CI gate and there is no branch-coverage requirement.
+- Do not introduce test-count targets or layer ratios, or write tests merely to satisfy a metric. Coverage is not a substitute for meaningful behavior tests.
 - Test code must not reimplement production logic.
 - Independent review challenges meaningful assertions. Use targeted negative or mutation evidence for critical cases where existing evidence does not establish that the assertion detects a real defect; restore any deliberately modified code. Do not require mutation checks routinely.
 
