@@ -392,6 +392,7 @@ gh attestation verify "oci://ghcr.io/bigtcze/tendo@$digest" \
   --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
   --source-ref "refs/tags/$target" \
   --predicate-type https://spdx.dev/Document/v2.3 \
+  --deny-self-hosted-runners \
   --format json --jq '.[0].verificationResult.statement.predicate' \
   > "tendo-$target-${platform#linux/}.spdx.json"
 ```

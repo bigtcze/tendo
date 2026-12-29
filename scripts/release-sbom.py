@@ -96,6 +96,11 @@ def bundled_packages(path):
     return [(entry['name'], entry['version']) for entry in entries]
 
 
+def lock_name(key, entry):
+    """The package name of a lockfile entry: its `name` for an npm alias, else the directory name."""
+    return entry.get('name') or key.rpartition('node_modules/')[2]
+
+
 def frontend_packages(lock, package_json, bundled):
     """The frontend packages that ship: the bundled ones and the package.json dependencies, each matched to its lockfile entry.
 
@@ -109,9 +114,7 @@ def frontend_packages(lock, package_json, bundled):
     entries = lock['packages']
     keys = set()
     for name, version in bundled:
-        matches = [
-            key for key, entry in entries.items() if key and key.rpartition('node_modules/')[2] == name and entry.get('version') == version
-        ]
+        matches = [key for key, entry in entries.items() if key and lock_name(key, entry) == name and entry.get('version') == version]
         if not matches:
             raise SbomError(f'bundled package {name}@{version} is not in frontend/package-lock.json')
         keys.update(matches)
@@ -123,7 +126,7 @@ def frontend_packages(lock, package_json, bundled):
     for key, entry in entries.items():
         if key not in keys:
             continue
-        name = entry.get('name') or key.rpartition('node_modules/')[2]
+        name = lock_name(key, entry)
         package = {
             'SPDXID': 'SPDXRef-npm-' + re.sub(r'[^A-Za-z0-9.-]', '-', key),
             'name': name,
