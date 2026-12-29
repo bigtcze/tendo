@@ -370,6 +370,35 @@ gh attestation verify "tendo-$target-source.tar.gz" \
 
 `--source-digest` also requires that the archive was built from the commit it names.
 
+### Check the software bill of materials
+
+Releases from the workflow that publishes a platform SBOM attest one SPDX 2.3 document per platform, `linux/amd64` and `linux/arm64`. The document is stored in the registry next to the image, not attached to the release, and it is attested to the manifest digest of that platform, not to the index. Releases without it have no SBOM to check.
+
+Get the manifest digest of your platform from the image index. Set `platform` to the platform the host runs:
+
+```sh
+target=vX.Y.Z
+platform=linux/amd64
+digest=$(docker buildx imagetools inspect "ghcr.io/bigtcze/tendo:$target" --raw |
+  jq -r --arg os "${platform%/*}" --arg arch "${platform#*/}" '.manifests[] | select(.platform.os == $os and .platform.architecture == $arch) | .digest')
+echo "$digest"
+```
+
+Then check the SBOM attestation of that digest, with the same identity options as above and the SPDX predicate type:
+
+```sh
+gh attestation verify "oci://ghcr.io/bigtcze/tendo@$digest" \
+  --repo bigtcze/tendo \
+  --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
+  --source-ref "refs/tags/$target" \
+  --predicate-type https://spdx.dev/Document/v2.3 \
+  --bundle-from-oci
+```
+
+The command prints `Verification succeeded!`. **On any other result, do not trust the SBOM.** The SBOM covers the Go standard library and modules, the base image OS packages and the frontend production packages from `frontend/package-lock.json`. It leaves out build-only tools. The frontend part can list packages that the binary does not use, so it may be more complete than the binary, not less. The Go toolchain's `zoneinfo.zip` is data, not a package, so it is not listed.
+
+The `gh` command above verifies the attestation and its `predicate-type`. It does not check the content of the document. To read the component list, use `gh attestation verify` with `--format json` and inspect the statement it returns, or use any SPDX 2.3 reader.
+
 ## Things an update does not change
 
 - **Database passwords.** PostgreSQL stores them in the data volume. Editing them in `.env` or a secret file locks the app out until you [rotate them](configuration.md#rotate-database-passwords) inside PostgreSQL too.

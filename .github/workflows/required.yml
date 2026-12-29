@@ -28,6 +28,8 @@ jobs:
         run: python3 scripts/test_release_notes.py
       - name: Release source policy
         run: python3 scripts/test_release_source.py
+      - name: Release SBOM policy
+        run: python3 scripts/test_release_sbom.py
       - name: CodeQL gate policy
         run: python3 scripts/test_codeql_pr_gate.py
       - uses: ./.github/actions/toolchain
