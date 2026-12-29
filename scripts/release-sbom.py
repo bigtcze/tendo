@@ -11,8 +11,10 @@ The document lists what the platform image ships:
   frontend/package-lock.json. Entries flagged dev or devOptional are build-only and are left out. The lockfile can list
   more packages than the bundle contains (tree shaking), so the document is a superset, never a gap.
 
-Before anything is written, the index bytes must hash to INDEX_DIGEST and the manifest that the index lists for PLATFORM
-must hash to its own digest. The document names that platform digest, and the workflow attests it as the subject.
+Before anything is written, the index bytes must hash to INDEX_DIGEST. The manifest that the index lists for PLATFORM is
+the digest Syft scans; the registry client checks the manifest bytes against that digest when it fetches them, and the
+document must record it on its image root. The document names that platform digest, and the workflow attests it as the
+subject.
 On success the platform manifest digest is printed on stdout. A failed check, including a missing category, writes
 nothing: it is reported on stderr as `::error::` and exits 1.
 """
@@ -169,9 +171,6 @@ def generate(image, index_digest, platform):
     if sha256_digest(index_raw) != index_digest:
         raise SbomError(f'the index bytes do not hash to {index_digest}')
     manifest_digest = platform_manifest(json.loads(index_raw), platform)
-    manifest_raw = run(['docker', 'buildx', 'imagetools', 'inspect', '--raw', f'{image}@{manifest_digest}'])
-    if sha256_digest(manifest_raw) != manifest_digest:
-        raise SbomError(f'the {platform} manifest bytes do not hash to {manifest_digest}')
     syft = json.loads(run(['syft', f'registry:{image}@{manifest_digest}', '--platform', platform, '-o', 'spdx-json']))
     lock = json.loads((ROOT / 'frontend' / 'package-lock.json').read_text(encoding='utf-8'))
     package_json = json.loads((ROOT / 'frontend' / 'package.json').read_text(encoding='utf-8'))

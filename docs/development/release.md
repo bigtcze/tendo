@@ -80,8 +80,8 @@ Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It 
    - **Expected result:** all checks pass. A tag that fails any of them stops the release here.
    - **If it fails:** check the reason in the job log. For a missing `required` result, fix `main` first. Never work around the check.
 3. **Image.** Builds the image for `linux/amd64` and `linux/arm64`, pushes it as `vX.Y.Z`, `vX.Y`, `vX` and `latest`, and attests the digest of the multi-platform image. The signature is pushed to the registry next to the image. Image times come from the commit, so the same commit rebuilds to the same image content; see [Reproducible image](#reproducible-image).
-   - Then it writes one SPDX 2.3 SBOM per platform with `scripts/release-sbom.py`, and attests each to its platform's manifest digest. The documents are stored in the registry only, not attached to the release. Scope and limits are in [Software bill of materials](#software-bill-of-materials).
-   - **Expected result:** the four tags point at the same index digest, the image has a signature in the registry, and the registry holds one SBOM attestation for each platform manifest.
+   - Then it writes one SPDX 2.3 SBOM per platform with `scripts/release-sbom.py`, and attests each to its platform's manifest digest. The attestations are stored in GitHub's attestation API and in the registry next to the image, like the image signature. The SBOMs are not release files. Scope and limits are in [Software bill of materials](#software-bill-of-materials).
+   - **Expected result:** the four tags point at the same index digest, the image has a signature in the registry, and each platform manifest has one SBOM attestation.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step).
 4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature (including both platform SBOM attestations) and creates the GitHub release.
    - **Expected result:** the release has these five attached files:
@@ -211,8 +211,8 @@ Each release writes an SPDX 2.3 SBOM for `linux/amd64` and `linux/arm64`, and at
 - **Expected result:** the script prints the platform digest of each platform, and the `release` job's verify step prints a verification for each of the two SBOM attestations.
 - **Scope:** Go standard library and modules, and the base image OS packages, from a Syft scan of the platform manifest by digest. Frontend production packages, from `frontend/package-lock.json` with `dev` and `devOptional` entries left out.
 - **Not included:** build-only tools (Vite, TypeScript, the test and lint tooling), and the Go toolchain's `zoneinfo.zip`, which is data, not a package.
-- **Known limit:** the frontend packages are the lockfile's production closure, which can be larger than what tree shaking leaves in the bundle. The document is a superset of the binary's frontend code, not an exact list.
-- **Fail closed:** the script refuses to write a document when the scan has no Go stdlib, no Go module, no OS package, when a frontend `dependencies` entry is missing from the lockfile's production set, or when the index or the platform manifest does not hash to its digest. In that case the `image` job fails, and nothing is attested.
+- **Known limit:** the frontend packages are the lockfile's production closure, which can be larger than what tree shaking leaves in the bundle. The document is a superset of the binary's frontend code, not an exact list. Small runtime helpers that the build tool injects into the bundle, such as Vite's module-preload polyfill, are not listed, because they belong to no package in the lockfile.
+- **Fail closed:** the script refuses to write a document when the scan has no Go stdlib, no Go module, no OS package, when a frontend `dependencies` entry is missing from the lockfile's production set, when the index does not hash to its digest, or when the scan does not record the platform digest on its image root. In that case the `image` job fails, and nothing is attested.
 - **If it fails:** the `image` job has already pushed the tags. Follow [Recover from a failed signing step](#recover-from-a-failed-signing-step). Do not attach an SBOM by hand.
 
 ## Signing

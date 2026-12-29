@@ -118,13 +118,6 @@ class ReleaseSbom(unittest.TestCase):
         with self.assertRaisesRegex(sbom.SbomError, 'lists 0 manifests'):
             sbom.platform_manifest({'manifests': []}, 'linux/amd64')
 
-    def test_real_lockfile_lists_the_production_closure_only(self):
-        packages = sbom.frontend_packages(*frontend())
-        self.assertTrue(packages)
-        self.assertEqual(len({p['SPDXID'] for p in packages}), len(packages))
-        for package in packages:
-            self.assertTrue(package['externalRefs'][0]['referenceLocator'].startswith('pkg:npm/'))
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -372,7 +372,7 @@ gh attestation verify "tendo-$target-source.tar.gz" \
 
 ### Check the software bill of materials
 
-Releases from the workflow that publishes a platform SBOM attest one SPDX 2.3 document per platform, `linux/amd64` and `linux/arm64`. The document is stored in the registry next to the image, not attached to the release, and it is attested to the manifest digest of that platform, not to the index. Releases without it have no SBOM to check.
+Releases published by the release workflow with a per-platform SBOM attest one SPDX 2.3 document for each platform, `linux/amd64` and `linux/arm64`. The document is attested to that platform's manifest digest, not to the index, and it is not a release file. Releases published before this workflow have no SBOM to check. The commands below need `docker buildx`, `jq` and the GitHub CLI.
 
 Get the manifest digest of your platform from the image index. Set `platform` to the platform the host runs:
 
@@ -384,7 +384,7 @@ digest=$(docker buildx imagetools inspect "ghcr.io/bigtcze/tendo:$target" --raw 
 echo "$digest"
 ```
 
-Then check the SBOM attestation of that digest, with the same identity options as above and the SPDX predicate type:
+Verify the SBOM attestation of that digest and write the SPDX document to a file. The document is the `predicate` of the verified statement, so the signature covers its content:
 
 ```sh
 gh attestation verify "oci://ghcr.io/bigtcze/tendo@$digest" \
@@ -392,12 +392,11 @@ gh attestation verify "oci://ghcr.io/bigtcze/tendo@$digest" \
   --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
   --source-ref "refs/tags/$target" \
   --predicate-type https://spdx.dev/Document/v2.3 \
-  --bundle-from-oci
+  --format json --jq '.[0].verificationResult.statement.predicate' \
+  > "tendo-$target-${platform#linux/}.spdx.json"
 ```
 
-The command prints `Verification succeeded!`. **On any other result, do not trust the SBOM.** The SBOM covers the Go standard library and modules, the base image OS packages and the frontend production packages from `frontend/package-lock.json`. It leaves out build-only tools. The frontend part can list packages that the binary does not use, so it may be more complete than the binary, not less. The Go toolchain's `zoneinfo.zip` is data, not a package, so it is not listed.
-
-The `gh` command above verifies the attestation and its `predicate-type`. It does not check the content of the document. To read the component list, use `gh attestation verify` with `--format json` and inspect the statement it returns, or use any SPDX 2.3 reader.
+**If the command exits with an error, do not use the file, and delete it.** Only a successful run writes a document you can trust. The document covers the Go standard library and modules, the base image OS packages and the frontend production packages from `frontend/package-lock.json`. It leaves out build-only tools, and the Go toolchain's `zoneinfo.zip`, which is data, not a package. The frontend part can list packages that the binary does not use, so it is a superset of the binary's frontend code.
 
 ## Things an update does not change
 

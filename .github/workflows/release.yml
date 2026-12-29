@@ -8,8 +8,9 @@ name: Release
 # includes SHA256SUMS and the portable SLSA bundle,
 # and is created only after those signatures verify
 # against this workflow and tag.
-# Each platform image also gets an SPDX 2.3 SBOM, attested to that platform's manifest digest and stored in the
-# registry only (not a release asset). scripts/release-sbom.py builds it; the release job verifies both before publishing.
+# Each platform image also gets an SPDX 2.3 SBOM, attested to that platform's manifest digest (stored in GitHub's
+# attestation API and next to the image in the registry, like the image signature; not a release asset).
+# scripts/release-sbom.py builds it; the release job verifies both before publishing.
 # The release notes are the annotated tag's message, published verbatim. A tag that is lightweight, has no meaningful
 # notes or is not on main is refused in the verify job, before the image is built or anything is published.
 on:
@@ -91,6 +92,10 @@ jobs:
       sbom-arm64: ${{ steps.sbom.outputs.arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installed before anything is pushed or tagged, so a tool failure stops the job early. The action installs the
+      # pinned tools and restores Go and npm caches under the home directory; it does not write into the checkout that
+      # the image build uses as its context.
+      - uses: ./.github/actions/toolchain
       # The BuildKit builder image is pinned to the index digest of the tag, as every other build image is.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -158,7 +163,6 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
-      - uses: ./.github/actions/toolchain
       # Scans each platform by its manifest digest and writes one SPDX 2.3 document per platform. The script first checks
       # that the index bytes hash to the signed index digest and list exactly one manifest for the platform.
       - id: sbom
@@ -176,7 +180,8 @@ jobs:
             echo "$arch=$digest" >> "$GITHUB_OUTPUT"
           done
       # The SBOM of each platform is attested to that platform's manifest digest, not to the index, so a self-hoster can
-      # check the document of the platform they run. Stored in the registry only, next to the image.
+      # check the document of the platform they run. Stored in GitHub's attestation API and next to the image in the
+      # registry, like the image signature; not a release asset.
       - name: Attest the SBOM of linux/amd64
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -263,8 +268,11 @@ jobs:
             gh attestation verify "$RUNNER_TEMP/release-assets/$file" "${verify[@]}" \
               --source-digest "$GITHUB_SHA" --predicate-type https://slsa.dev/provenance/v1 --bundle "$bundle"
           done
-          # The SBOM of each platform is stored only in the registry, so the bundle is read from the image's OCI referrers.
+          # The SBOM of each platform is verified like the image provenance: from GitHub's attestation API, and from
+          # the registry with --bundle-from-oci.
           for digest in "$SBOM_AMD64" "$SBOM_ARM64"; do
+            gh attestation verify "oci://$IMAGE@$digest" "${verify[@]}" --source-digest "$GITHUB_SHA" \
+              --predicate-type https://spdx.dev/Document/v2.3
             gh attestation verify "oci://$IMAGE@$digest" "${verify[@]}" --source-digest "$GITHUB_SHA" \
               --predicate-type https://spdx.dev/Document/v2.3 --bundle-from-oci
           done
