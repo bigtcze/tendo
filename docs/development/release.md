@@ -79,7 +79,7 @@ Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It 
 2. **Verify.** Checks that the tag is an ancestor of `origin/main`, that the `required` check on that commit succeeded, that the tag is annotated and carries meaningful notes, that no release with that name exists and that the tag is the highest `vX.Y.Z` tag.
    - **Expected result:** all checks pass. A tag that fails any of them stops the release here.
    - **If it fails:** check the reason in the job log. For a missing `required` result, fix `main` first. Never work around the check.
-3. **Image.** Builds the image for `linux/amd64` and `linux/arm64`, pushes it as `vX.Y.Z`, `vX.Y`, `vX` and `latest`, and attests the digest of the multi-platform image. The signature is pushed to the registry next to the image.
+3. **Image.** Builds the image for `linux/amd64` and `linux/arm64`, pushes it as `vX.Y.Z`, `vX.Y`, `vX` and `latest`, and attests the digest of the multi-platform image. The signature is pushed to the registry next to the image. Image times come from the commit, so the same commit rebuilds to the same image content; see [Reproducible image](#reproducible-image).
    - **Expected result:** the four tags point at the same index digest, and the image has a signature in the registry.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step).
 4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature and creates the GitHub release.
@@ -125,6 +125,83 @@ The first push creates the `tendo` package on GitHub Container Registry as priva
 ### Tags
 
 Tags are never moved or reused. A fix is a new patch release.
+
+## Reproducible image
+
+Two builds of one commit produce the same image content: the same binaries, compressed layers, configs and platform manifests for `linux/amd64` and `linux/arm64`. The workflow gets this from these settings:
+
+- **Commit time.** `SOURCE_DATE_EPOCH` is the commit's committer time. It sets the config and history `created` times and the index `created` annotation. `rewrite-timestamp=true` on the exporter caps each layer file's mtime at that time: older files keep their mtime, newer files are set to it.
+- **Explicit labels and annotations.** `metadata-action` fills title, description, licenses, url and `created` from the repository and the clock. The workflow sets those keys explicitly under both `labels` and `annotations`, so the published manifests do not depend on repository settings.
+- **One push.** `outputs: type=registry,rewrite-timestamp=true` pushes the image; `push: true` is redundant.
+
+Pinned inputs that the content depends on: the BuildKit image in `release.yml`, the base images by digest in the `Dockerfile`, `backend/go.sum`, and `frontend/package-lock.json`. Changing any of them can change the image.
+
+### Verify the image content
+
+Run this from the repository root. It needs `docker` with buildx, `git`, GNU `date`, `tar` and `jq`. It reads the BuildKit image from the `release.yml` of the commit it builds:
+
+```sh
+(
+  set -euo pipefail
+  commit=$(git rev-parse HEAD)   # or the tag's commit
+  epoch=$(git show -s --format=%ct "$commit")
+  created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)
+  version=$(git describe --tags --always "$commit")
+  wf=$(git show "$commit:.github/workflows/release.yml")
+  wf=${wf//'${{ steps.epoch.outputs.created }}'/$created}
+  img=$(printf '%s\n' "$wf" | sed -n 's/^ *driver-opts: image=\([^[:space:]]*\)[[:space:]]*$/\1/p')
+  [[ $img == moby/buildkit:v*@sha256:* ]] || { echo "BuildKit image not found in release.yml" >&2; exit 1; }
+  # Every line of the labels and annotations block scalars in release.yml. A block ends at the first less-indented line.
+  block() { printf '%s\n' "$wf" | awk -v k="$1" '
+    $0 ~ "^[[:space:]]*" k ":[[:space:]]*[|][[:space:]]*$" { match($0, /^[[:space:]]*/); ind = RLENGTH; m = 1; next }
+    m && /^[[:space:]]*$/ { next }
+    m { match($0, /^[[:space:]]*/); if (RLENGTH <= ind) { m = 0; next }; sub(/^[[:space:]]+/, ""); print }'; }
+  labels=$(block labels); annotations=$(block annotations)
+  [ -n "$labels" ] && [ -n "$annotations" ] && [[ $labels$annotations != *'${{'* ]] || { echo "release.yml: labels or annotations empty, or an unresolved expression" >&2; exit 1; }
+  lab=(); ann=()
+  while IFS= read -r kv; do lab+=(--label "$kv"); done <<< "$labels"
+  while IFS= read -r kv; do ann+=(--annotation "index,manifest:$kv"); done <<< "$annotations"
+  # metadata-action fills these from the git context; release.yml does not set them, so the block does.
+  for kv in org.opencontainers.image.source=https://github.com/bigtcze/tendo "org.opencontainers.image.revision=$commit" "org.opencontainers.image.version=$version"; do
+    lab+=(--label "$kv"); ann+=(--annotation "index,manifest:$kv")
+  done
+  work=$(mktemp -d)
+  builders=()
+  trap 'for b in "${builders[@]}"; do docker buildx rm -f "$b" >/dev/null 2>&1 || true; done; rm -rf "$work"' EXIT
+  blob() { echo "$1/blobs/sha256/${2#sha256:}"; }
+  for r in a b; do
+    mkdir "$work/src-$r"; git archive "$commit" | tar -x -C "$work/src-$r"
+    b="repro-$$-$r"; builders+=("$b")
+    docker buildx create --name "$b" --driver docker-container --driver-opt image=$img --bootstrap >/dev/null
+    docker buildx build --builder "$b" --no-cache --platform linux/amd64,linux/arm64 \
+      --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
+      "${lab[@]}" "${ann[@]}" \
+      --output "type=oci,dest=$work/$r.tar,rewrite-timestamp=true" "$work/src-$r"
+    mkdir "$work/$r" && tar -xf "$work/$r.tar" -C "$work/$r"
+    top=$(jq -r '.manifests[0].digest' "$work/$r/index.json")
+    [[ $top == sha256:* ]] || { echo "build $r: no index digest" >&2; exit 1; }
+    echo "index $top" >> "$work/digests-$r"
+    jq -r '.manifests[] | select(.platform) | .digest' "$(blob "$work/$r" "$top")" | while read -r m; do
+      arch=$(jq -r --arg d "$m" '.manifests[] | select(.digest == $d) | .platform.architecture' "$(blob "$work/$r" "$top")")
+      cfg=$(jq -r '.config.digest' "$(blob "$work/$r" "$m")")
+      echo "$arch manifest $m" >> "$work/digests-$r"
+      echo "$arch config $cfg" >> "$work/digests-$r"
+      jq -r --arg a "$arch" '.layers[].digest | "\($a) layer \(.)"' "$(blob "$work/$r" "$m")" >> "$work/digests-$r"
+    done
+    [ "$(grep -c ' manifest ' "$work/digests-$r")" -eq 2 ] || { echo "build $r: expected two platform manifests" >&2; exit 1; }
+  done
+  diff "$work/digests-a" "$work/digests-b"
+  echo "index, platform manifests, configs and layers match"
+)
+```
+
+Each line of `digests-a` and `digests-b` is `arch manifest|config|layer digest`, or `index digest`. The block runs in a subshell. On a build failure, a missing platform or any differing line it exits non-zero, prints no match line and removes its builders and temporary directory. A matching compressed layer means the `/tendo` binary in it is identical.
+
+The block compares two local runs only. Its digests equal the published ones only if the build matches the release job, including `version`, which is `git describe --tags` (the tag name on a tagged commit). This has not been checked against a published release.
+
+### What still differs between runs
+
+Each run's default provenance adds attestation manifests to the index. Their statements record that run's `startedOn`, `finishedOn` and `invocationId`. So the index digest differs between runs, and the tags and the signature point at that index. The platform manifests, configs and layers do not differ. The signatures are per run and are not image content. To check a published image, use `gh attestation verify` as in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine).
 
 ## Signing
 

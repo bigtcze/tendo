@@ -95,6 +95,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      # The image timestamp is the commit time, not the build time, so two builds of one commit get the same digests.
+      # SOURCE_DATE_EPOCH pins the config and history times; rewrite-timestamp caps layer file times at it.
+      - id: epoch
+        name: Read the commit time
+        shell: bash
+        run: |
+          set -euo pipefail
+          epoch=$(git show -s --format=%ct "$GITHUB_SHA")
+          echo "source_date_epoch=$epoch" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         env:
@@ -108,17 +118,29 @@ jobs:
             type=semver,pattern=v{{major}}
           flavor: |
             latest=true
+          # metadata-action fills title and description from the repository and created from the build time.
+          # These explicit values replace those defaults in labels and annotations, so the published manifests
+          # do not depend on repository settings.
           labels: |
             org.opencontainers.image.title=Tendo
             org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember.
             org.opencontainers.image.licenses=Apache-2.0
             org.opencontainers.image.url=https://github.com/bigtcze/tendo
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
+          annotations: |
+            org.opencontainers.image.title=Tendo
+            org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember.
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.url=https://github.com/bigtcze/tendo
+            org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
+          # type=registry already pushes the image, so push: true would only repeat it.
+          outputs: type=registry,rewrite-timestamp=true
+          build-args: SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.source_date_epoch }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
