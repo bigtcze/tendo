@@ -9,7 +9,8 @@ The document lists what the platform image ships:
   addressed by digest. Build stages are not in the image, so they are not scanned.
 - Frontend production packages: the frontend is compiled into the binary and a scan cannot see it, so its source is
   frontend/package-lock.json. Entries flagged dev or devOptional are build-only and are left out. The lockfile can list
-  more packages than the bundle contains (tree shaking), so the document is a superset, never a gap.
+  packages that the bundle does not contain (tree shaking). The document does not list small runtime helpers that the
+  build tool injects into the bundle, such as Vite's module-preload polyfill, because they belong to no lockfile package.
 
 Before anything is written, the index bytes must hash to INDEX_DIGEST. The manifest that the index lists for PLATFORM is
 the digest Syft scans; the registry client checks the manifest bytes against that digest when it fetches them, and the

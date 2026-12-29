@@ -396,7 +396,7 @@ gh attestation verify "oci://ghcr.io/bigtcze/tendo@$digest" \
   > "tendo-$target-${platform#linux/}.spdx.json"
 ```
 
-**If the command exits with an error, do not use the file, and delete it.** Only a successful run writes a document you can trust. The document covers the Go standard library and modules, the base image OS packages and the frontend production packages from `frontend/package-lock.json`. It leaves out build-only tools, and the Go toolchain's `zoneinfo.zip`, which is data, not a package. The frontend part can list packages that the binary does not use, so it is a superset of the binary's frontend code.
+**If the command exits with an error, do not use the file, and delete it.** Only a successful run writes a document you can trust. The document covers the Go standard library and modules, the base image OS packages and the frontend production packages from `frontend/package-lock.json`. It leaves out build-only tools, and the Go toolchain's `zoneinfo.zip`, which is data, not a package. The frontend part can list lockfile packages that the bundle does not contain. It does not list small runtime helpers that the build tool injects into the bundle, such as Vite's module-preload polyfill.
 
 ## Things an update does not change
 
