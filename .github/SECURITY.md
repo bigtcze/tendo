@@ -38,7 +38,7 @@ If you pin `TENDO_VERSION` to a major or minor line such as `v4`, you stop recei
 4. **Disclosure.** The release notes name the security fix and the required update, without exploit details. The full GitHub security advisory (with a CVE when one applies) is published once the fixed release is available. The goal is to publish a fix within 60 days of the report; if that is not possible, the maintainer agrees a disclosure date with you. A vulnerability that is already public or exploited is fixed and disclosed as fast as possible, and never later than 60 days after it became known.
 5. **Credit.** Reporters are credited by name in the advisory and the release notes, unless they ask to remain anonymous.
 
-Please give the maintainer a chance to fix the issue before you disclose it. Tendo has two maintainers and no bug bounty. Their roles are listed in [GOVERNANCE.md](../GOVERNANCE.md).
+Please give the maintainers a chance to fix the issue before you disclose it. Tendo has two maintainers and no bug bounty. Their roles are listed in [GOVERNANCE.md](../GOVERNANCE.md).
 
 ## Scope
 
