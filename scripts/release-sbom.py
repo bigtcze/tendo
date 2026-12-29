@@ -214,7 +214,7 @@ def main(argv=None):
         if not PLATFORM_RE.fullmatch(args.platform):
             raise SbomError(f'{args.platform!r} is not linux/amd64 or linux/arm64')
         document, manifest_digest = generate(args.image, args.index_digest, args.platform, args.bundle_licenses)
-    except (SbomError, KeyError, IndexError, StopIteration, ValueError) as error:
+    except (SbomError, KeyError, IndexError, OSError, StopIteration, ValueError) as error:
         print(f'::error::SBOM for {args.platform}: {error}', file=sys.stderr)
         return 1
     Path(args.outfile).write_text(json.dumps(document, indent=2) + '\n', encoding='utf-8')
