@@ -82,7 +82,7 @@ func TestOIDCJITLoginCandidate(t *testing.T) {
 // commits. Both creations must end up on distinct suffixes without a unique
 // violation, whatever the interleaving.
 func TestOIDCJITLoginCandidateConcurrentCreation(t *testing.T) {
-	ctx, admin, app, _ := invitationPools(t)
+	ctx, admin, app, observer := invitationPools(t)
 	if _, err := admin.Exec(ctx, `TRUNCATE user_accounts, household_memberships, households CASCADE`); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +119,9 @@ func TestOIDCJITLoginCandidateConcurrentCreation(t *testing.T) {
 			logins[index] = created.Login
 		}(index)
 	}
+	// Both creations must be blocked on the held login before the holder
+	// commits, so the conflict path (DO NOTHING, then the next suffix) runs.
+	waitForBlockedStatements(t, ctx, observer, "%INSERT INTO user_accounts%", len(handles))
 	if err := holder.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -266,5 +269,46 @@ func TestOIDCJITInvitationUsesLoginCandidate(t *testing.T) {
 	}
 	if created.Login != "anna.novak" {
 		t.Fatalf("invitation login=%q, want anna.novak", created.Login)
+	}
+}
+
+// TestOIDCJITDiscardOddLegacyLoginIsNotACandidate checks that discarding an
+// account whose login predates the login pattern does not fail on the
+// login_candidate CHECK. The continuation falls back to a generated login.
+func TestOIDCJITDiscardOddLegacyLoginIsNotACandidate(t *testing.T) {
+	ctx, admin, app, _ := invitationPools(t)
+	if _, err := admin.Exec(ctx, `TRUNCATE user_accounts, household_memberships, households CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	repo := jitRepo(app)
+	now := time.Now().UTC().Truncate(time.Second)
+	_, handleHash := jitHandle(250)
+	candidateResolve(t, repo, "subject-odd-legacy", "anna.novak", handleHash, now)
+	_, session := jitSession(251, now)
+	created, err := repo.CreatePendingAccount(ctx, identity.OIDCPendingAccountParams{
+		HandleHash: handleHash, Issuer: jitIssuer, ClientID: jitClient, Login: "member-odd00001", Session: session, Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A legacy login written before the pattern existed: uppercase and a space.
+	if _, err := admin.Exec(ctx, `UPDATE user_accounts SET login='Legacy Odd' WHERE id=$1`, created.UserID); err != nil {
+		t.Fatal(err)
+	}
+	_, newHash := jitHandle(252)
+	if _, err := repo.DiscardOIDCAccount(ctx, identity.OIDCDiscardParams{
+		HandleHash: newHash, UserID: created.UserID, Issuer: jitIssuer, ClientID: jitClient, Now: now, ExpiresAt: now.Add(identity.OIDCPendingLifetime),
+	}); err != nil {
+		t.Fatalf("discard of an odd legacy login: %v", err)
+	}
+	_, nextSession := jitSession(253, now)
+	next, err := repo.CreatePendingAccount(ctx, identity.OIDCPendingAccountParams{
+		HandleHash: newHash, Issuer: jitIssuer, ClientID: jitClient, Login: "member-odd00002", Session: nextSession, Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Login != "member-odd00002" {
+		t.Fatalf("after odd discard login=%q, want the generated fallback", next.Login)
 	}
 }

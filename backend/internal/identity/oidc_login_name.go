@@ -93,3 +93,9 @@ func LoginWithSuffix(base string, n int) string {
 	}
 	return head + suffix
 }
+
+// IsLoginCandidate reports whether value satisfies loginPattern, the same rule
+// the login_candidate CHECK in migration 038 enforces.
+func IsLoginCandidate(value string) bool {
+	return loginPattern.MatchString(value)
+}

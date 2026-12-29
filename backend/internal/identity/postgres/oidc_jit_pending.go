@@ -384,12 +384,17 @@ func (r *Repository) DiscardOIDCAccount(ctx context.Context, params identity.OID
 		emailValue = email
 	}
 	// The discarded login is the candidate, so the next account keeps the same
-	// name instead of regressing to a generated one. It is a live login that
-	// satisfies the login pattern; a generated one is kept as it is.
+	// name instead of regressing to a generated one. A legacy login that does
+	// not satisfy the login pattern is not a candidate (the CHECK would reject
+	// it), so the next account falls back to a generated login.
+	candidate := ""
+	if identity.IsLoginCandidate(login) {
+		candidate = login
+	}
 	if _, err = tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,created_at,expires_at,login_candidate)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 		params.HandleHash, params.Issuer, subject, emailValue, verified, params.ClientID,
-		timestamptz(params.Now), timestamptz(params.ExpiresAt), nullableString(login)); err != nil {
+		timestamptz(params.Now), timestamptz(params.ExpiresAt), nullableString(candidate)); err != nil {
 		return identity.OIDCPendingStatus{}, err
 	}
 	id, err := uuidOrNull(params.UserID)

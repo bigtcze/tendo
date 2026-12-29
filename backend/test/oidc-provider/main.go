@@ -17,7 +17,7 @@ import (
 
 type options struct {
 	listen, tlsCert, tlsKey, issuer, client, secret, redirect, subjects string
-	subjectEmails, subjectProfiles                                      string
+	subjectEmails                                                       string
 	healthcheck                                                         bool
 }
 
@@ -33,7 +33,6 @@ func parseOptions() options {
 	flag.StringVar(&opts.redirect, "redirect-uri", env("REDIRECT_URI", ""), "registered redirect URI")
 	flag.StringVar(&opts.subjects, "subjects", env("SUBJECTS", "subject-1"), "comma-separated subjects")
 	flag.StringVar(&opts.subjectEmails, "subject-emails", env("SUBJECT_EMAILS", ""), "subject=address:true|false|string email claims")
-	flag.StringVar(&opts.subjectProfiles, "subject-profiles", env("SUBJECT_PROFILES", ""), "subject=given:..|family:..|name:..|username:.. profile claims")
 	flag.Parse()
 	return opts
 }
@@ -105,13 +104,6 @@ func serveProvider(opts options, tlsEnabled bool) {
 			log.Fatal("invalid SUBJECT_EMAILS configuration")
 		}
 		p.Emails = emails
-	}
-	if opts.subjectProfiles != "" {
-		profiles, parseErr := testoidc.ParseProfiles(opts.subjectProfiles)
-		if parseErr != nil {
-			log.Fatal("invalid SUBJECT_PROFILES configuration")
-		}
-		p.Profiles = profiles
 	}
 	if opts.issuer != "" {
 		p.Server.URL = strings.TrimRight(opts.issuer, "/")

@@ -100,45 +100,6 @@ func (p *Provider) TokenScope() string {
 	return p.lastTokenScope
 }
 
-// ParseProfiles parses the SUBJECT_PROFILES form
-// "subject-1=given:Anna|family:Novakova|name:Anna Novakova|username:anna_n",
-// separating subjects with commas. Field keys are given, family, name and
-// username; each is optional.
-func ParseProfiles(raw string) (map[string]TestProfile, error) {
-	profiles := map[string]TestProfile{}
-	for _, entry := range strings.Split(raw, ",") {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
-		}
-		subject, rest, found := strings.Cut(entry, "=")
-		if !found || strings.TrimSpace(subject) == "" {
-			return nil, errors.New("invalid subject profile entry")
-		}
-		var profile TestProfile
-		for _, field := range strings.Split(rest, "|") {
-			key, value, ok := strings.Cut(field, ":")
-			if !ok {
-				return nil, errors.New("invalid subject profile field")
-			}
-			switch key {
-			case "given":
-				profile.GivenName = value
-			case "family":
-				profile.FamilyName = value
-			case "name":
-				profile.Name = value
-			case "username":
-				profile.PreferredUsername = value
-			default:
-				return nil, errors.New("invalid subject profile field name")
-			}
-		}
-		profiles[strings.TrimSpace(subject)] = profile
-	}
-	return profiles, nil
-}
-
 // ParseEmails parses the SUBJECT_EMAILS form
 // "subject-1=anna@example.test:true,subject-2=bob@example.test:string".
 // The mode is true, false, or string; string emits the JSON string "true",
