@@ -3,7 +3,7 @@
 
 Usage: release-sbom.py IMAGE INDEX_DIGEST PLATFORM OUTFILE BUNDLE_LICENSES
        (run inside the checkout; PLATFORM is linux/amd64 or linux/arm64; BUNDLE_LICENSES is the licenses.json that
-       the release workflow's frontend build writes with Vite's build.license option)
+       the Dockerfile's web stage writes with Vite's build.license option, exported by the bundle-licenses stage)
 
 The document lists what the platform image ships:
 - Go standard library, Go modules and the OS packages of the distroless base image: Syft scans the platform manifest,

@@ -96,20 +96,6 @@ jobs:
       # pinned tools and restores Go and npm caches under the home directory; it does not write into the checkout that
       # the image build uses as its context.
       - uses: ./.github/actions/toolchain
-      # The frontend packages that the bundle contains come from Vite's own report of the bundle (build.license). It runs
-      # the same npm ci and vite build as the Docker web stage, with the same Node.js (mise.toml and the Dockerfile both pin
-      # node 26.13.0) and npm 11.20.0. The output goes to RUNNER_TEMP and the report is only read by the SBOM script.
-      # frontend/node_modules is excluded from the build context by .dockerignore (**/node_modules).
-      - name: Bundle the frontend and write Vite's report of its packages
-        shell: bash
-        working-directory: frontend
-        env:
-          TENDO_BUNDLE_LICENSES: 'true'
-        run: |
-          set -euo pipefail
-          npm ci --ignore-scripts
-          npx vite build --outDir "$RUNNER_TEMP/frontend-dist"
-          test -f "$RUNNER_TEMP/frontend-dist/licenses.json"
       # The BuildKit builder image is pinned to the index digest of the tag, as every other build image is.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -129,6 +115,16 @@ jobs:
           epoch=$(git show -s --format=%ct "$GITHUB_SHA")
           echo "source_date_epoch=$epoch" >> "$GITHUB_OUTPUT"
           echo "created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)" >> "$GITHUB_OUTPUT"
+      # Vite's list of the packages in the bundle, written by the Dockerfile's web stage. The bundle-licenses stage is
+      # not the default target and pushes nothing; the runner runs no npm or Vite. It runs before the image build, so a
+      # failure stops the job before anything is pushed. The image build then reuses the same web stage from the cache.
+      - name: Export the bundle report of the frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: bundle-licenses
+          outputs: type=local,dest=${{ runner.temp }}/bundle-licenses
+          build-args: SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.source_date_epoch }}
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         env:
@@ -179,7 +175,7 @@ jobs:
           create-storage-record: false
       # Scans each platform by its manifest digest and writes one SPDX 2.3 document per platform. The script first checks
       # that the index bytes hash to the signed index digest and list exactly one manifest for the platform. The frontend
-      # packages come from the bundle report written by the frontend step above.
+      # packages come from the bundle report that the export step above took from the same web stage as the image.
       - id: sbom
         name: Generate the SBOM of each platform
         shell: bash
@@ -190,7 +186,7 @@ jobs:
           mkdir "$RUNNER_TEMP/sbom"
           for platform in linux/amd64 linux/arm64; do
             arch=${platform#linux/}
-            digest=$(python3 scripts/release-sbom.py "$IMAGE" "$INDEX_DIGEST" "$platform" "$RUNNER_TEMP/sbom/tendo-$GITHUB_REF_NAME-$arch.spdx.json" "$RUNNER_TEMP/frontend-dist/licenses.json")
+            digest=$(python3 scripts/release-sbom.py "$IMAGE" "$INDEX_DIGEST" "$platform" "$RUNNER_TEMP/sbom/tendo-$GITHUB_REF_NAME-$arch.spdx.json" "$RUNNER_TEMP/bundle-licenses/licenses.json")
             [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no manifest digest for $platform: $digest" >&2; exit 1; }
             echo "$arch=$digest" >> "$GITHUB_OUTPUT"
           done
