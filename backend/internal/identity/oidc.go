@@ -54,6 +54,15 @@ type OIDCVerifiedIdentity struct {
 	Issuer, Subject string
 	Email           string
 	EmailVerified   bool
+	// Profile holds the optional profile claims of the verified ID token. Only
+	// the login derivation reads it; it is never stored as-is.
+	Profile OIDCProfile
+}
+
+// OIDCProfile is the subset of profile claims used to suggest a login for a new
+// account. Each field is empty when the claim is absent or not a string.
+type OIDCProfile struct {
+	GivenName, FamilyName, Name, PreferredUsername string
 }
 type OIDCFlow struct {
 	StateHash, BrowserTokenHash           []byte

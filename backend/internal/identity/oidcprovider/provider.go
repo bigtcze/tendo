@@ -143,7 +143,7 @@ func (p *Provider) AuthorizationURL(ctx context.Context, a identity.OIDCAuthoriz
 	sum := sha256.Sum256([]byte(a.PKCEVerifier))
 	cfg := oauth2.Config{
 		ClientID: p.clientID, ClientSecret: p.clientSecret, Endpoint: provider.Endpoint(),
-		RedirectURL: a.RedirectURL, Scopes: []string{oidc.ScopeOpenID, "email"},
+		RedirectURL: a.RedirectURL, Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
 	}
 	options := []oauth2.AuthCodeOption{
 		oauth2.SetAuthURLParam("nonce", a.Nonce),
@@ -212,9 +212,9 @@ func (p *Provider) tokenRequest(ctx context.Context, provider *oidc.Provider, x 
 	ctx = oidc.ClientContext(ctx, p.client)
 	cfg := oauth2.Config{
 		ClientID: p.clientID, ClientSecret: p.clientSecret, Endpoint: provider.Endpoint(),
-		RedirectURL: x.RedirectURL, Scopes: []string{oidc.ScopeOpenID, "email"},
+		RedirectURL: x.RedirectURL, Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
 	}
-	tok, err := cfg.Exchange(ctx, x.Code, oauth2.SetAuthURLParam("code_verifier", x.PKCEVerifier), oauth2.SetAuthURLParam("scope", "openid email"))
+	tok, err := cfg.Exchange(ctx, x.Code, oauth2.SetAuthURLParam("code_verifier", x.PKCEVerifier), oauth2.SetAuthURLParam("scope", "openid profile email"))
 	if err != nil {
 		var retrieve *oauth2.RetrieveError
 		if errors.As(err, &retrieve) && retrieve.Response != nil && retrieve.Response.StatusCode >= 400 && retrieve.Response.StatusCode < 500 {
@@ -262,7 +262,31 @@ func (p *Provider) validateClaims(id *oidc.IDToken, nonce string) (identity.OIDC
 		return identity.OIDCVerifiedIdentity{}, identity.ErrOIDCAuthenticationFailed
 	}
 	email, emailVerified := verifiedEmailClaims(id.Claims)
-	return identity.OIDCVerifiedIdentity{Issuer: id.Issuer, Subject: id.Subject, Email: email, EmailVerified: emailVerified}, nil
+	return identity.OIDCVerifiedIdentity{Issuer: id.Issuer, Subject: id.Subject, Email: email, EmailVerified: emailVerified, Profile: profileClaims(id.Claims)}, nil
+}
+
+// profileClaims reads the optional profile claims from the verified ID token
+// only. A missing, non-string or malformed claim is simply absent: it never
+// fails sign-in, and the login derivation skips it.
+func profileClaims(claims func(any) error) identity.OIDCProfile {
+	var raw struct {
+		GivenName         any `json:"given_name"`
+		FamilyName        any `json:"family_name"`
+		Name              any `json:"name"`
+		PreferredUsername any `json:"preferred_username"`
+	}
+	if claims(&raw) != nil {
+		return identity.OIDCProfile{}
+	}
+	return identity.OIDCProfile{
+		GivenName: stringClaim(raw.GivenName), FamilyName: stringClaim(raw.FamilyName),
+		Name: stringClaim(raw.Name), PreferredUsername: stringClaim(raw.PreferredUsername),
+	}
+}
+
+func stringClaim(value any) string {
+	text, _ := value.(string)
+	return text
 }
 
 // verifiedEmailClaims accepts an address only when the ID token carries the

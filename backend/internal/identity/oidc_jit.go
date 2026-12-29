@@ -49,6 +49,7 @@ type OIDCPendingStatus struct {
 // can store it without a second write path.
 type OIDCLoginRequest struct {
 	Verified          OIDCVerifiedIdentity
+	LoginCandidate    string
 	Session           NewSession
 	PendingHandleHash []byte
 	ClientID          string
@@ -65,9 +66,11 @@ type OIDCLoginOutcome struct {
 type OIDCPendingAccountParams struct {
 	HandleHash       []byte
 	Issuer, ClientID string
-	Login            string
-	Session          NewSession
-	Now              time.Time
+	// Login is the generated fallback used when the continuation has no usable
+	// login candidate or every suffix is taken.
+	Login   string
+	Session NewSession
+	Now     time.Time
 }
 
 type OIDCPendingAccountOutcome struct {

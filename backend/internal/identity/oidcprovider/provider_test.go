@@ -205,7 +205,7 @@ func TestProviderSuccessAndAuthorizationParameters(t *testing.T) {
 		}
 		q := u.Query()
 		sum := sha256.Sum256([]byte(verifier))
-		if q.Get("code_challenge") != base64.RawURLEncoding.EncodeToString(sum[:]) || q.Get("code_challenge_method") != "S256" || q.Get("scope") != "openid email" || q.Get("response_type") != "code" || q.Get("nonce") != a.Nonce || q.Get("state") != a.State || q.Get("redirect_uri") != a.RedirectURL {
+		if q.Get("code_challenge") != base64.RawURLEncoding.EncodeToString(sum[:]) || q.Get("code_challenge_method") != "S256" || q.Get("scope") != "openid profile email" || q.Get("response_type") != "code" || q.Get("nonce") != a.Nonce || q.Get("state") != a.State || q.Get("redirect_uri") != a.RedirectURL {
 			t.Fatalf("authorization params=%v", q)
 		}
 		if purpose == identity.OIDCPurposeLink && q.Get("prompt") != "login" {
@@ -220,7 +220,7 @@ func TestProviderSuccessAndAuthorizationParameters(t *testing.T) {
 	if err != nil || verified.Issuer != fake.Issuer() || verified.Subject != "subject-1" || verified.Email != "" || verified.EmailVerified {
 		t.Fatalf("identity=%+v err=%v", verified, err)
 	}
-	if scope := fake.TokenScope(); scope != "openid email" {
+	if scope := fake.TokenScope(); scope != "openid profile email" {
 		t.Fatalf("token request scope=%q", scope)
 	}
 	cachedCode, _ := authorize(t, p, fake, identity.OIDCPurposeLogin)
@@ -373,6 +373,39 @@ func TestVerifiedEmailClaims(t *testing.T) {
 			}
 			if verified.Email != tc.wantEmail || verified.EmailVerified != tc.wantVerified {
 				t.Fatalf("identity=%+v", verified)
+			}
+		})
+	}
+}
+
+func TestVerifiedProfileClaims(t *testing.T) {
+	cases := []struct {
+		name       string
+		configured map[string]testoidc.TestProfile
+		want       identity.OIDCProfile
+	}{
+		{"all claims", map[string]testoidc.TestProfile{"subject-1": {GivenName: "Šárka", FamilyName: "Nováková", Name: "Šárka Nováková", PreferredUsername: "sarka"}},
+			identity.OIDCProfile{GivenName: "Šárka", FamilyName: "Nováková", Name: "Šárka Nováková", PreferredUsername: "sarka"}},
+		{"missing claims are empty", nil, identity.OIDCProfile{}},
+		{"partial claims keep only what is present", map[string]testoidc.TestProfile{"subject-1": {GivenName: "Anna"}},
+			identity.OIDCProfile{GivenName: "Anna"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake, err := testoidc.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer fake.Close()
+			fake.Profiles = tc.configured
+			p := New(fake.Issuer(), fake.ClientID, fake.ClientSecret, nil, nil, true)
+			code, _ := authorize(t, p, fake, identity.OIDCPurposeLogin)
+			verified, err := p.Exchange(context.Background(), identity.OIDCExchangeParams{Code: code, RedirectURL: fake.Issuer() + "/callback", PKCEVerifier: "verifier-value", Nonce: "nonce-value"})
+			if err != nil {
+				t.Fatalf("profile claims must never fail sign-in: %v", err)
+			}
+			if verified.Profile != tc.want {
+				t.Fatalf("profile=%+v want %+v", verified.Profile, tc.want)
 			}
 		})
 	}

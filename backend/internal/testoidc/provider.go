@@ -42,7 +42,11 @@ type Provider struct {
 	// a subject. An absent entry emits no email claims at all. Verified is
 	// emitted verbatim so tests can send the boolean true, the string "true" or
 	// false.
-	Emails            map[string]TestEmail
+	Emails map[string]TestEmail
+	// Profiles configures the optional profile claims (given_name, family_name,
+	// name, preferred_username) of the ID token for a subject. An absent entry
+	// emits no profile claims. Each value is emitted verbatim when non-empty.
+	Profiles          map[string]TestProfile
 	SigningAlgorithms []string
 	Faults            Faults
 }
@@ -51,6 +55,12 @@ type Provider struct {
 type TestEmail struct {
 	Address  string
 	Verified any
+}
+
+// TestProfile is one subject's configured profile claims. Empty fields are not
+// emitted, so tests can model a missing claim.
+type TestProfile struct {
+	GivenName, FamilyName, Name, PreferredUsername string
 }
 type code struct {
 	challenge, redirect, nonce, subject string
@@ -88,6 +98,45 @@ func (p *Provider) TokenScope() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.lastTokenScope
+}
+
+// ParseProfiles parses the SUBJECT_PROFILES form
+// "subject-1=given:Anna|family:Novakova|name:Anna Novakova|username:anna_n",
+// separating subjects with commas. Field keys are given, family, name and
+// username; each is optional.
+func ParseProfiles(raw string) (map[string]TestProfile, error) {
+	profiles := map[string]TestProfile{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		subject, rest, found := strings.Cut(entry, "=")
+		if !found || strings.TrimSpace(subject) == "" {
+			return nil, errors.New("invalid subject profile entry")
+		}
+		var profile TestProfile
+		for _, field := range strings.Split(rest, "|") {
+			key, value, ok := strings.Cut(field, ":")
+			if !ok {
+				return nil, errors.New("invalid subject profile field")
+			}
+			switch key {
+			case "given":
+				profile.GivenName = value
+			case "family":
+				profile.FamilyName = value
+			case "name":
+				profile.Name = value
+			case "username":
+				profile.PreferredUsername = value
+			default:
+				return nil, errors.New("invalid subject profile field name")
+			}
+		}
+		profiles[strings.TrimSpace(subject)] = profile
+	}
+	return profiles, nil
 }
 
 // ParseEmails parses the SUBJECT_EMAILS form
@@ -338,12 +387,28 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewEncoder(w).Encode(res)
 }
+
+// addProfileClaims adds the configured profile claims for a subject. Empty
+// fields are omitted, so a missing claim is modelled by an empty field.
+func (p *Provider) addProfileClaims(claims map[string]any, subject string) {
+	profile, ok := p.Profiles[subject]
+	if !ok {
+		return
+	}
+	for name, value := range map[string]string{"given_name": profile.GivenName, "family_name": profile.FamilyName, "name": profile.Name, "preferred_username": profile.PreferredUsername} {
+		if value != "" {
+			claims[name] = value
+		}
+	}
+}
+
 func (p *Provider) idTokenClaims(c code, now time.Time) map[string]any {
 	claims := map[string]any{"iss": p.Issuer(), "sub": c.subject, "aud": p.ClientID, "exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(), "nonce": c.nonce}
 	if configured, ok := p.Emails[c.subject]; ok {
 		claims["email"] = configured.Address
 		claims["email_verified"] = configured.Verified
 	}
+	p.addProfileClaims(claims, c.subject)
 	if p.Faults.SubjectEmpty {
 		claims["sub"] = ""
 	}

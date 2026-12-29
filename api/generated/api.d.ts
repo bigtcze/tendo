@@ -4088,7 +4088,7 @@ export interface operations {
                      * @example {
                      *       "session": {
                      *         "userId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b60",
-                     *         "login": "member-4f2a9c1b",
+                     *         "login": "anna.novak",
                      *         "expiresAt": "2026-12-10T12:30:00Z",
                      *         "instanceAdmin": false,
                      *         "onboardingRequired": false,

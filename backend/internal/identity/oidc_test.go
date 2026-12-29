@@ -44,6 +44,7 @@ type fakePending struct {
 	email                     string
 	verified                  bool
 	invite                    []byte
+	candidate                 string
 	expires                   time.Time
 	attempts                  int
 }
@@ -609,7 +610,7 @@ func (r *oidcFakeRepo) ResolveLogin(_ context.Context, req OIDCLoginRequest) (OI
 	r.pending[string(req.PendingHandleHash)] = fakePending{
 		issuer: req.Verified.Issuer, subject: req.Verified.Subject, clientID: req.ClientID,
 		email: req.Verified.Email, verified: req.Verified.EmailVerified,
-		invite: req.InviteTokenHash, expires: req.PendingExpiresAt,
+		invite: req.InviteTokenHash, expires: req.PendingExpiresAt, candidate: req.LoginCandidate,
 	}
 	return OIDCLoginOutcome{Resolution: OIDCLoginNeedsPending}, nil
 }
