@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """SPDX 2.3 software bill of materials of one platform of a released image (.github/workflows/release.yml).
 
-Usage: release-sbom.py IMAGE INDEX_DIGEST PLATFORM OUTFILE
-       (run inside the checkout; PLATFORM is linux/amd64 or linux/arm64)
+Usage: release-sbom.py IMAGE INDEX_DIGEST PLATFORM OUTFILE BUNDLE_LICENSES
+       (run inside the checkout; PLATFORM is linux/amd64 or linux/arm64; BUNDLE_LICENSES is the licenses.json that
+       the release workflow's frontend build writes with Vite's build.license option)
 
 The document lists what the platform image ships:
 - Go standard library, Go modules and the OS packages of the distroless base image: Syft scans the platform manifest,
   addressed by digest. Build stages are not in the image, so they are not scanned.
-- Frontend production packages: the frontend is compiled into the binary and a scan cannot see it, so its source is
-  frontend/package-lock.json. Entries flagged dev or devOptional are build-only and are left out. The lockfile can list
-  packages that the bundle does not contain (tree shaking). The document does not list small runtime helpers that the
-  build tool injects into the bundle, such as Vite's module-preload polyfill, because they belong to no lockfile package.
+- Frontend packages: the packages that Vite's bundle report names, plus the direct dependencies of frontend/package.json
+  (CSS and font packages are not in the bundle report). Each is matched by name and version to frontend/package-lock.json.
+  The report names only JavaScript packages, so a CSS or font package that is not a direct dependency is not listed. The
+  report does not name small runtime helpers that the build tool injects into the bundle, such as Vite's module-preload
+  polyfill.
 
 Before anything is written, the index bytes must hash to INDEX_DIGEST. The manifest that the index lists for PLATFORM is
 the digest Syft scans; the registry client checks the manifest bytes against that digest when it fetches them, and the
@@ -46,7 +48,7 @@ def sha256_digest(raw):
 def run(command):
     """Run a command with an argument list (never a shell) and return its stdout bytes."""
     try:
-        result = subprocess.run(command, capture_output=True)
+        result = subprocess.run(command, capture_output=True, check=False)
     except OSError as error:
         raise SbomError(f'{command[0]} cannot run: {error}') from error
     if result.returncode != 0:
@@ -86,18 +88,40 @@ def check_image_categories(packages):
         raise SbomError('the scan has no packages for: ' + ', '.join(missing))
 
 
-def frontend_packages(lock, package_json):
-    """Production npm packages of the lockfile. Every package.json dependency must be one of them."""
+def bundled_packages(path):
+    """The (name, version) of each package that Vite's build.license report names in the bundle."""
+    entries = json.loads(Path(path).read_text(encoding='utf-8'))
+    if not isinstance(entries, list):
+        raise SbomError(f'{path} is not a list of bundled packages')
+    return [(entry['name'], entry['version']) for entry in entries]
+
+
+def frontend_packages(lock, package_json, bundled):
+    """The frontend packages that ship: the bundled ones and the package.json dependencies, each matched to its lockfile entry.
+
+    The lockfile dev flags do not decide anything. A bundled package ships whatever its flags say, and a build-only package
+    is in neither set. Every bundled package and dependency must be in the lockfile, and the bundle report must not be empty.
+    """
     if lock.get('lockfileVersion', 0) < 2:
         raise SbomError('frontend/package-lock.json must be lockfileVersion 2 or newer')
+    if not bundled:
+        raise SbomError('the frontend bundle report lists no packages')
     entries = lock['packages']
+    keys = set()
+    for name, version in bundled:
+        matches = [
+            key for key, entry in entries.items() if key and key.rpartition('node_modules/')[2] == name and entry.get('version') == version
+        ]
+        if not matches:
+            raise SbomError(f'bundled package {name}@{version} is not in frontend/package-lock.json')
+        keys.update(matches)
     for name in package_json.get('dependencies', {}):
-        entry = entries.get(f'node_modules/{name}')
-        if entry is None or entry.get('dev') or entry.get('devOptional'):
-            raise SbomError(f'frontend dependency {name} is not a production package of frontend/package-lock.json')
+        if f'node_modules/{name}' not in entries:
+            raise SbomError(f'frontend dependency {name} is not in frontend/package-lock.json')
+        keys.add(f'node_modules/{name}')
     packages = []
     for key, entry in entries.items():
-        if not key or entry.get('dev') or entry.get('devOptional'):
+        if key not in keys:
             continue
         name = entry.get('name') or key.rpartition('node_modules/')[2]
         package = {
@@ -109,7 +133,7 @@ def frontend_packages(lock, package_json):
             'licenseConcluded': 'NOASSERTION',
             'licenseDeclared': 'NOASSERTION',
             'copyrightText': 'NOASSERTION',
-            'comment': 'Frontend production dependency, compiled into the binary. Source: frontend/package-lock.json.',
+            'comment': 'Frontend package from the bundle report or a package.json dependency. Source: frontend/package-lock.json.',
             'externalRefs': [
                 {
                     'referenceCategory': 'PACKAGE-MANAGER',
@@ -122,8 +146,6 @@ def frontend_packages(lock, package_json):
         if integrity.startswith('sha512-'):
             package['checksums'] = [{'algorithm': 'SHA512', 'checksumValue': base64.b64decode(integrity[len('sha512-') :]).hex()}]
         packages.append(package)
-    if not packages:
-        raise SbomError('frontend/package-lock.json has no production packages')
     return packages
 
 
@@ -157,14 +179,14 @@ def merge(syft, npm, image, index_digest, platform, manifest_digest):
     syft['comment'] = (
         f'Image {image}. Platform manifest {manifest_digest} ({platform}) of index {index_digest}. '
         'Covers the Go standard library and modules and the base image OS packages (Syft, scanned by '
-        'digest), and the frontend production packages (frontend/package-lock.json, dev and devOptional '
-        'excluded). Not covered: build-only tools, and the zoneinfo.zip file of the Go toolchain, which is '
-        'data, not a package.'
+        'digest), and the frontend packages of the bundle and the package.json dependencies (frontend/package-lock.json). '
+        'Not covered: build-only tools, the small runtime helpers that the build tool injects into the bundle, and the '
+        'zoneinfo.zip file of the Go toolchain, which is data, not a package.'
     )
     return syft
 
 
-def generate(image, index_digest, platform):
+def generate(image, index_digest, platform, bundle_licenses):
     """Return the SPDX document of PLATFORM and its manifest digest, after every digest and category check passes."""
     if not DIGEST_RE.fullmatch(index_digest):
         raise SbomError(f'{index_digest!r} is not a sha256 digest')
@@ -175,7 +197,8 @@ def generate(image, index_digest, platform):
     syft = json.loads(run(['syft', f'registry:{image}@{manifest_digest}', '--platform', platform, '-o', 'spdx-json']))
     lock = json.loads((ROOT / 'frontend' / 'package-lock.json').read_text(encoding='utf-8'))
     package_json = json.loads((ROOT / 'frontend' / 'package.json').read_text(encoding='utf-8'))
-    document = merge(syft, frontend_packages(lock, package_json), image, index_digest, platform, manifest_digest)
+    bundled = bundled_packages(bundle_licenses)
+    document = merge(syft, frontend_packages(lock, package_json, bundled), image, index_digest, platform, manifest_digest)
     return document, manifest_digest
 
 
@@ -185,11 +208,12 @@ def main(argv=None):
     parser.add_argument('index_digest')
     parser.add_argument('platform')
     parser.add_argument('outfile')
+    parser.add_argument('bundle_licenses')
     args = parser.parse_args(argv)
     try:
         if not PLATFORM_RE.fullmatch(args.platform):
             raise SbomError(f'{args.platform!r} is not linux/amd64 or linux/arm64')
-        document, manifest_digest = generate(args.image, args.index_digest, args.platform)
+        document, manifest_digest = generate(args.image, args.index_digest, args.platform, args.bundle_licenses)
     except (SbomError, KeyError, IndexError, StopIteration, ValueError) as error:
         print(f'::error::SBOM for {args.platform}: {error}', file=sys.stderr)
         return 1

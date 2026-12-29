@@ -2,7 +2,8 @@
 """Offline tests for the per-platform SBOM of a release (scripts/release-sbom.py).
 
 The cases merge small synthetic Syft documents with the frontend files of this checkout, and check that a missing
-category, a wrong digest or a dev-only package stops the merge. No network, Docker or Syft is needed.
+category, a wrong digest or a bundled package that the lockfile does not have stops the merge. No network, Docker or
+Syft is needed.
 """
 
 import importlib.util
@@ -40,6 +41,8 @@ def scan(*purls, digest=MANIFEST):
 
 
 COMPLETE = scan('pkg:golang/stdlib@1.27.5', 'pkg:golang/github.com/go-chi/chi/v5@v5.5.0', 'pkg:deb/debian/libc6@2.41')
+# A stand-in for Vite's build.license report of the bundle: two packages that the bundle contains.
+BUNDLED = [('react', '19.3.1'), ('scheduler', '0.28.0')]
 
 
 def frontend():
@@ -51,16 +54,18 @@ def frontend():
 class ReleaseSbom(unittest.TestCase):
     def merged(self, syft=None, npm=None):
         if npm is None:
-            npm = sbom.frontend_packages(*frontend())
+            npm = sbom.frontend_packages(*frontend(), BUNDLED)
         return sbom.merge(syft or json.loads(json.dumps(COMPLETE)), npm, IMAGE, INDEX, PLATFORM, MANIFEST)
 
     def test_complete_scan_merges_frontend_and_binds_the_platform_digest(self):
         document = self.merged()
         names = {package['name'] for package in document['packages']}
-        self.assertIn('tailwindcss', names, 'a production frontend package must be listed')
-        self.assertIn('react', names)
-        self.assertNotIn('vite', names, 'build-only frontend tools must not be listed')
+        self.assertIn('tailwindcss', names, 'a package.json dependency must be listed, even if the bundle report omits it')
+        self.assertIn('react', names, 'a bundled package must be listed')
+        self.assertNotIn('vite', names, 'a build-only tool is neither bundled nor a dependency, so it must not be listed')
         self.assertNotIn('typescript', names)
+        for name in ('@remix-run/route-pattern', 'cookie-es', 'html-parse-stringify', 'openapi-typescript-helpers'):
+            self.assertNotIn(name, names, f'{name} is in the lockfile but not in the bundle, so it must not be listed')
         frontend_ids = {p['SPDXID'] for p in document['packages'] if p['SPDXID'].startswith('SPDXRef-npm-')}
         contained = {r['relatedSpdxElement'] for r in document['relationships'] if r['relationshipType'] == 'CONTAINS'}
         self.assertEqual(frontend_ids, contained, 'every frontend package must be related to the image root')
@@ -71,21 +76,26 @@ class ReleaseSbom(unittest.TestCase):
             'Go modules': ('pkg:golang/stdlib@1.27.5', 'pkg:deb/debian/libc6@2.41'),
             'base image OS packages': ('pkg:golang/stdlib@1.27.5', 'pkg:golang/github.com/go-chi/chi/v5@v5.5.0'),
         }.items():
-            with self.subTest(name):
-                with self.assertRaisesRegex(sbom.SbomError, f'no packages for: {name}'):
-                    self.merged(scan(*purls))
+            with self.subTest(name), self.assertRaisesRegex(sbom.SbomError, f'no packages for: {name}'):
+                self.merged(scan(*purls))
 
-    def test_frontend_dependency_missing_from_the_lockfile_fails_closed(self):
+    def test_bundled_package_that_the_lockfile_marks_dev_is_listed(self):
+        lock, package_json = frontend()
+        lock['packages']['node_modules/react']['dev'] = True
+        names = {package['name'] for package in sbom.frontend_packages(lock, package_json, BUNDLED)}
+        self.assertIn('react', names, 'the bundle contains react, so it ships whatever the lockfile flags it as')
+
+    def test_missing_frontend_entry_or_empty_bundle_report_fails_closed(self):
         lock, package_json = frontend()
         del lock['packages']['node_modules/react']
-        with self.assertRaisesRegex(sbom.SbomError, 'react is not a production package'):
-            sbom.frontend_packages(lock, package_json)
-
-    def test_dev_only_dependency_in_dependencies_fails_closed(self):
+        with self.subTest('bundled package not in the lockfile'), self.assertRaisesRegex(sbom.SbomError, 'react@19.3.1 is not in'):
+            sbom.frontend_packages(lock, package_json, BUNDLED)
         lock, package_json = frontend()
-        lock['packages']['node_modules/tailwindcss']['dev'] = True
-        with self.assertRaisesRegex(sbom.SbomError, 'tailwindcss is not a production package'):
-            sbom.frontend_packages(lock, package_json)
+        del lock['packages']['node_modules/tailwindcss']
+        with self.subTest('dependency not in the lockfile'), self.assertRaisesRegex(sbom.SbomError, 'tailwindcss is not in'):
+            sbom.frontend_packages(lock, package_json, BUNDLED)
+        with self.subTest('empty bundle report'), self.assertRaisesRegex(sbom.SbomError, 'lists no packages'):
+            sbom.frontend_packages(*frontend(), [])
 
     def test_scan_of_another_digest_is_refused(self):
         with self.assertRaisesRegex(sbom.SbomError, 'does not record'):
