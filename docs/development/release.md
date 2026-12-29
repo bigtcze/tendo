@@ -131,8 +131,8 @@ Tags are never moved or reused. A fix is a new patch release.
 Two builds of one commit produce the same image content: the same binaries, compressed layers, configs and platform manifests for `linux/amd64` and `linux/arm64`. The workflow gets this from these settings:
 
 - **Commit time.** `SOURCE_DATE_EPOCH` is the commit's committer time. It sets the config and history `created` times and the index `created` annotation. `rewrite-timestamp=true` on the exporter caps each layer file's mtime at that time: older files keep their mtime, newer files are set to it.
-- **Explicit labels and annotations.** `metadata-action` fills title, description and `created` from the repository and the clock. The workflow sets the same keys explicitly under both `labels` and `annotations`, so the published manifests do not depend on repository settings.
-- **One push.** `outputs: type=registry,rewrite-timestamp=true` pushes the image; `push: true` would only repeat it.
+- **Explicit labels and annotations.** `metadata-action` fills title, description, licenses, url and `created` from the repository and the clock. The workflow sets those keys explicitly under both `labels` and `annotations`, so the published manifests do not depend on repository settings.
+- **One push.** `outputs: type=registry,rewrite-timestamp=true` pushes the image; `push: true` is redundant.
 
 Pinned inputs that the content depends on: the BuildKit image in `release.yml`, the base images by digest in the `Dockerfile`, `backend/go.sum`, and `frontend/package-lock.json`. Changing any of them can change the image.
 
@@ -148,30 +148,30 @@ Run this from the repository root. It needs `docker` with buildx, `git`, GNU `da
   created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)
   version=$(git describe --tags --always "$commit")
   wf=$(git show "$commit:.github/workflows/release.yml")
+  wf=${wf//'${{ steps.epoch.outputs.created }}'/$created}
   img=$(printf '%s\n' "$wf" | sed -n 's/^ *driver-opts: image=\([^[:space:]]*\)[[:space:]]*$/\1/p')
   [[ $img == moby/buildkit:v*@sha256:* ]] || { echo "BuildKit image not found in release.yml" >&2; exit 1; }
-  # The labels and annotations the release job sets, read from release.yml of this commit.
-  rel() { printf '%s\n' "$wf" | awk -v k="$1" '$0 ~ "^ *" k ": \\|$" {m=1; next} m && /^ *org\.opencontainers\./ {sub(/^ */, ""); print; next} {m=0}'; }
+  # Every line of the labels and annotations block scalars in release.yml. A block ends at the first less-indented line.
+  block() { printf '%s\n' "$wf" | awk -v k="$1" '
+    $0 ~ "^[[:space:]]*" k ":[[:space:]]*[|][[:space:]]*$" { match($0, /^[[:space:]]*/); ind = RLENGTH; m = 1; next }
+    m && /^[[:space:]]*$/ { next }
+    m { match($0, /^[[:space:]]*/); if (RLENGTH <= ind) { m = 0; next }; sub(/^[[:space:]]+/, ""); print }'; }
+  labels=$(block labels); annotations=$(block annotations)
+  [ -n "$labels" ] && [ -n "$annotations" ] && [[ $labels$annotations != *'${{'* ]] || { echo "release.yml: labels or annotations empty, or an unresolved expression" >&2; exit 1; }
   lab=(); ann=()
-  while IFS= read -r kv; do
-    lab+=(--label "$(printf '%s' "$kv" | sed "s|\${{ steps.epoch.outputs.created }}|$created|")")
-  done < <(rel labels)
-  while IFS= read -r kv; do
-    ann+=(--annotation "index,manifest:$(printf '%s' "$kv" | sed "s|\${{ steps.epoch.outputs.created }}|$created|")")
-  done < <(rel annotations)
-  # metadata-action adds these from the git context, so they are set here as well.
+  while IFS= read -r kv; do lab+=(--label "$kv"); done <<< "$labels"
+  while IFS= read -r kv; do ann+=(--annotation "index,manifest:$kv"); done <<< "$annotations"
+  # metadata-action fills these from the git context; release.yml does not set them, so the block does.
   for kv in org.opencontainers.image.source=https://github.com/bigtcze/tendo "org.opencontainers.image.revision=$commit" "org.opencontainers.image.version=$version"; do
     lab+=(--label "$kv"); ann+=(--annotation "index,manifest:$kv")
   done
-  [ "${#lab[@]}" -eq 16 ] && [ "${#ann[@]}" -eq 16 ] || { echo "unexpected label or annotation set in release.yml" >&2; exit 1; }
   work=$(mktemp -d)
-  run=$(basename "$work" | tr -cd 'a-zA-Z0-9')
   builders=()
   trap 'for b in "${builders[@]}"; do docker buildx rm -f "$b" >/dev/null 2>&1 || true; done; rm -rf "$work"' EXIT
   blob() { echo "$1/blobs/sha256/${2#sha256:}"; }
   for r in a b; do
     mkdir "$work/src-$r"; git archive "$commit" | tar -x -C "$work/src-$r"
-    b="repro-$run-$r"; builders+=("$b")
+    b="repro-$$-$r"; builders+=("$b")
     docker buildx create --name "$b" --driver docker-container --driver-opt image=$img --bootstrap >/dev/null
     docker buildx build --builder "$b" --no-cache --platform linux/amd64,linux/arm64 \
       --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
