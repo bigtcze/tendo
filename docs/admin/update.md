@@ -370,6 +370,35 @@ gh attestation verify "tendo-$target-source.tar.gz" \
 
 `--source-digest` also requires that the archive was built from the commit it names.
 
+### Check the software bill of materials
+
+Releases published by the release workflow with a per-platform SBOM attest one SPDX 2.3 document for each platform, `linux/amd64` and `linux/arm64`. The document is attested to that platform's manifest digest, not to the index, and it is not a release file. Releases published before this workflow have no SBOM to check. The commands below need `docker buildx`, `jq` and the GitHub CLI.
+
+Get the manifest digest of your platform from the image index. Set `platform` to the platform the host runs:
+
+```sh
+target=vX.Y.Z
+platform=linux/amd64
+digest=$(docker buildx imagetools inspect "ghcr.io/bigtcze/tendo:$target" --raw |
+  jq -r --arg os "${platform%/*}" --arg arch "${platform#*/}" '.manifests[] | select(.platform.os == $os and .platform.architecture == $arch) | .digest')
+echo "$digest"
+```
+
+Verify the SBOM attestation of that digest and write the SPDX document to a file. The document is the `predicate` of the verified statement, so the signature covers its content:
+
+```sh
+gh attestation verify "oci://ghcr.io/bigtcze/tendo@$digest" \
+  --repo bigtcze/tendo \
+  --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
+  --source-ref "refs/tags/$target" \
+  --predicate-type https://spdx.dev/Document/v2.3 \
+  --deny-self-hosted-runners \
+  --format json --jq '.[0].verificationResult.statement.predicate' \
+  > "tendo-$target-${platform#linux/}.spdx.json"
+```
+
+**If the command exits with an error, do not use the file, and delete it.** Only a successful run writes a document you can trust. The document covers the Go standard library and modules, the base image OS packages and the frontend packages that the bundle contains, plus the frontend's direct dependencies from `frontend/package.json`. It leaves out build-only tools, and the Go toolchain's `zoneinfo.zip`, which is data, not a package. It does not list small runtime helpers that the build tool injects into the bundle, such as Vite's module-preload polyfill.
+
 ## Things an update does not change
 
 - **Database passwords.** PostgreSQL stores them in the data volume. Editing them in `.env` or a secret file locks the app out until you [rotate them](configuration.md#rotate-database-passwords) inside PostgreSQL too.

@@ -8,6 +8,9 @@ name: Release
 # includes SHA256SUMS and the portable SLSA bundle,
 # and is created only after those signatures verify
 # against this workflow and tag.
+# Each platform image also gets an SPDX 2.3 SBOM, attested to that platform's manifest digest (stored in GitHub's
+# attestation API and next to the image in the registry, like the image signature; not a release asset).
+# scripts/release-sbom.py builds it; the release job verifies both before publishing.
 # The release notes are the annotated tag's message, published verbatim. A tag that is lightweight, has no meaningful
 # notes or is not on main is refused in the verify job, before the image is built or anything is published.
 on:
@@ -84,11 +87,22 @@ jobs:
       # Keyless signing: the workflow's OIDC token gets a short-lived Sigstore certificate; no signing key exists.
       id-token: write
       attestations: write
+    outputs:
+      sbom-amd64: ${{ steps.sbom.outputs.amd64 }}
+      sbom-arm64: ${{ steps.sbom.outputs.arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The BuildKit builder image is pinned to the index digest of the tag, as every other build image is.
+      # This job holds packages, id-token and attestations write permissions, so it installs only the pinned Syft, with
+      # no shared cache. The tool is still checked against mise.lock. Nothing else from the toolchain runs in this job.
+      - uses: ./.github/actions/toolchain
+        with:
+          install_args: aqua:anchore/syft
+          cache: 'false'
+      # The BuildKit builder image is pinned to the index digest of the tag, as every other build image is. Its binary
+      # is not restored from a shared cache either.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
+          cache-binary: 'false'
           driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -105,6 +119,16 @@ jobs:
           epoch=$(git show -s --format=%ct "$GITHUB_SHA")
           echo "source_date_epoch=$epoch" >> "$GITHUB_OUTPUT"
           echo "created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)" >> "$GITHUB_OUTPUT"
+      # Vite's list of the packages in the bundle, written by the Dockerfile's web stage. The bundle-licenses stage is
+      # not the default target and pushes nothing; the runner runs no npm or Vite. It runs before the image build, so a
+      # failure stops the job before anything is pushed. The image build then reuses the same web stage from the cache.
+      - name: Export the bundle report of the frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: bundle-licenses
+          outputs: type=local,dest=${{ runner.temp }}/bundle-licenses
+          build-args: SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.source_date_epoch }}
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         env:
@@ -153,6 +177,42 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
+      # Scans each platform by its manifest digest and writes one SPDX 2.3 document per platform. The script first checks
+      # that the index bytes hash to the signed index digest and list exactly one manifest for the platform. The frontend
+      # packages come from the bundle report that the export step above took from the same web stage as the image.
+      - id: sbom
+        name: Generate the SBOM of each platform
+        shell: bash
+        env:
+          INDEX_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/sbom"
+          for platform in linux/amd64 linux/arm64; do
+            arch=${platform#linux/}
+            digest=$(python3 scripts/release-sbom.py "$IMAGE" "$INDEX_DIGEST" "$platform" "$RUNNER_TEMP/sbom/tendo-$GITHUB_REF_NAME-$arch.spdx.json" "$RUNNER_TEMP/bundle-licenses/licenses.json")
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no manifest digest for $platform: $digest" >&2; exit 1; }
+            echo "$arch=$digest" >> "$GITHUB_OUTPUT"
+          done
+      # The SBOM of each platform is attested to that platform's manifest digest, not to the index, so a self-hoster can
+      # check the document of the platform they run. Stored in GitHub's attestation API and next to the image in the
+      # registry, like the image signature; not a release asset.
+      - name: Attest the SBOM of linux/amd64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.sbom.outputs.amd64 }}
+          sbom-path: ${{ runner.temp }}/sbom/tendo-${{ github.ref_name }}-amd64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the SBOM of linux/arm64
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.sbom.outputs.arm64 }}
+          sbom-path: ${{ runner.temp }}/sbom/tendo-${{ github.ref_name }}-arm64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
 
   release:
     name: release
@@ -163,6 +223,9 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+    env:
+      SBOM_AMD64: ${{ needs.image.outputs.sbom-amd64 }}
+      SBOM_ARM64: ${{ needs.image.outputs.sbom-arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Re-derives the same notes from the same immutable tag that verify validated; the script refuses again on failure.
@@ -219,6 +282,14 @@ jobs:
           for file in compose.yaml example.env "tendo-$GITHUB_REF_NAME-source.tar.gz" SHA256SUMS; do
             gh attestation verify "$RUNNER_TEMP/release-assets/$file" "${verify[@]}" \
               --source-digest "$GITHUB_SHA" --predicate-type https://slsa.dev/provenance/v1 --bundle "$bundle"
+          done
+          # The SBOM of each platform is verified like the image provenance: from GitHub's attestation API, and from
+          # the registry with --bundle-from-oci.
+          for digest in "$SBOM_AMD64" "$SBOM_ARM64"; do
+            gh attestation verify "oci://$IMAGE@$digest" "${verify[@]}" --source-digest "$GITHUB_SHA" \
+              --predicate-type https://spdx.dev/Document/v2.3
+            gh attestation verify "oci://$IMAGE@$digest" "${verify[@]}" --source-digest "$GITHUB_SHA" \
+              --predicate-type https://spdx.dev/Document/v2.3 --bundle-from-oci
           done
       - name: Create GitHub release
         shell: bash

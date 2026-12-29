@@ -2,6 +2,35 @@
 
 lockfile_version = 3
 
+[[tools."aqua:anchore/syft"]]
+version = "1.58.0"
+backend = "aqua:anchore/syft"
+specifiers = ["1.58.0"]
+
+[tools."aqua:anchore/syft"."platforms.linux-arm64"]
+checksum = "sha256:3d9c44f7ce58599d3bd81461dfec1db79d0df5590485376831b079896448b1e2"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125873"
+provenance = "cosign"
+
+[tools."aqua:anchore/syft"."platforms.linux-x64"]
+checksum = "sha256:8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125890"
+provenance = "cosign"
+
+[tools."aqua:anchore/syft"."platforms.macos-arm64"]
+checksum = "sha256:24818be31c9473ad791e80802412e0942da8a2747facb53432b0c3053a699053"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125861"
+provenance = "cosign"
+
+[tools."aqua:anchore/syft"."platforms.macos-x64"]
+checksum = "sha256:2c9a9b71cc4437e3cf32a4f1ff05867cb4afc8a8f7fa93ee1dc4dcd6de632cc4"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125887"
+provenance = "cosign"
+
 [[tools."aqua:astral-sh/ruff"]]
 version = "0.17.8"
 backend = "aqua:astral-sh/ruff"

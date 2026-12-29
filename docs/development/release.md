@@ -80,9 +80,10 @@ Pushing the tag starts [`release.yml`](../../.github/workflows/release.yml). It 
    - **Expected result:** all checks pass. A tag that fails any of them stops the release here.
    - **If it fails:** check the reason in the job log. For a missing `required` result, fix `main` first. Never work around the check.
 3. **Image.** Builds the image for `linux/amd64` and `linux/arm64`, pushes it as `vX.Y.Z`, `vX.Y`, `vX` and `latest`, and attests the digest of the multi-platform image. The signature is pushed to the registry next to the image. Image times come from the commit, so the same commit rebuilds to the same image content; see [Reproducible image](#reproducible-image).
-   - **Expected result:** the four tags point at the same index digest, and the image has a signature in the registry.
+   - Then it writes one SPDX 2.3 SBOM per platform with `scripts/release-sbom.py`, and attests each to its platform's manifest digest. The attestations are stored in GitHub's attestation API and in the registry next to the image, like the image signature. The SBOMs are not release files. Scope and limits are in [Software bill of materials](#software-bill-of-materials).
+   - **Expected result:** the four tags point at the same index digest, the image has a signature in the registry, and each platform manifest has one SBOM attestation.
    - **If it fails:** see [Recover from a failed signing step](#recover-from-a-failed-signing-step).
-4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature and creates the GitHub release.
+4. **Release.** Stages the release files, builds the source archive, attests each file, verifies every signature (including both platform SBOM attestations) and creates the GitHub release.
    - **Expected result:** the release has these five attached files:
      - `compose.yaml`
      - `example.env`, the copy of `.env.example` (GitHub rewrites asset names that start with a dot)
@@ -202,6 +203,17 @@ The block compares two local runs only. Its digests equal the published ones onl
 ### What still differs between runs
 
 Each run's default provenance adds attestation manifests to the index. Their statements record that run's `startedOn`, `finishedOn` and `invocationId`. So the index digest differs between runs, and the tags and the signature point at that index. The platform manifests, configs and layers do not differ. The signatures are per run and are not image content. To check a published image, use `gh attestation verify` as in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine).
+
+## Software bill of materials
+
+Each release writes an SPDX 2.3 SBOM for `linux/amd64` and `linux/arm64`, and attests it to that platform's manifest digest. The workflow runs `scripts/release-sbom.py` in the `image` job, and the `release` job verifies both attestations before it creates the release. Self-hosters check them as in [Check the software bill of materials](../admin/update.md#check-the-software-bill-of-materials).
+
+- **Expected result:** the script prints the platform digest of each platform, and the `release` job's verify step prints a verification for each of the two SBOM attestations.
+- **Scope:** Go standard library and modules, and the base image OS packages, from a Syft scan of the platform manifest by digest. Frontend packages: the packages that Vite's `build.license` report names for the bundle, plus the `frontend/package.json` dependencies (CSS and font packages are not in the report). Each is matched by name and version to `frontend/package-lock.json`. The report is written by the Dockerfile's `web` stage, the same build that the image embeds. The `bundle-licenses` stage exports it, and the `image` job reads the export. The runner does not build the frontend.
+- **Not included:** build-only tools (Vite, TypeScript, the test and lint tooling), and the Go toolchain's `zoneinfo.zip`, which is data, not a package.
+- **Known limit:** the report names only JavaScript packages in the bundle. A CSS or font package that is not a direct dependency is not listed. The report does not name small runtime helpers that the build tool injects into the bundle, such as Vite's module-preload polyfill, because they belong to no lockfile package.
+- **Fail closed:** the script refuses to write a document when the scan has no Go stdlib, no Go module, no OS package, when the bundle report is empty, when a bundled package or a frontend `dependencies` entry is missing from the lockfile at its version, when the index does not hash to its digest, or when the scan does not record the platform digest on its image root. In that case the `image` job fails before any SBOM is attested. The image signature was already created at that point.
+- **If it fails:** the `image` job has already pushed the tags. Follow [Recover from a failed signing step](#recover-from-a-failed-signing-step). Do not attach an SBOM by hand.
 
 ## Signing
 

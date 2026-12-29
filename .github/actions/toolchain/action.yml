@@ -1,5 +1,14 @@
 name: Pinned toolchain
-description: Install the mise.toml tools verified against mise.lock and restore this job's Go and npm download caches.
+description: Install the mise.toml tools verified against mise.lock and, unless cache is false, restore this job's Go and npm download caches.
+inputs:
+  install_args:
+    description: Arguments of `mise install`, such as `aqua:anchore/syft` to install one tool. Empty installs every tool in mise.toml.
+    required: false
+    default: ''
+  cache:
+    description: Read and write the shared mise, Go and npm caches. Set false in a job that holds write permissions for packages or attestations.
+    required: false
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -9,12 +18,15 @@ runs:
       with:
         version: v2026.12.18
         sha256: a893a2fe6f59886986587b6aaa982cd0d7f978eba68b30a5e0959ad564183438
+        install_args: ${{ inputs.install_args }}
+        cache: ${{ inputs.cache }}
     - name: Keep Go on the pinned toolchain
       shell: bash
       run: |
         echo "GOTOOLCHAIN=local" >> "$GITHUB_ENV"
         echo "GOENV=off" >> "$GITHUB_ENV"
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/go/pkg/mod

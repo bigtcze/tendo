@@ -41,6 +41,9 @@ export default defineConfig({
     outDir,
     emptyOutDir: true,
     assetsDir: 'assets',
+    // The Dockerfile web stage sets TENDO_BUNDLE_LICENSES to write Vite's list of the packages in the bundle
+    // (licenses.json) for the release SBOM, and moves that file out of dist. Unset, the build output is unchanged.
+    ...(process.env.TENDO_BUNDLE_LICENSES === 'true' ? { license: { fileName: 'licenses.json' } } : {}),
   },
   test: {
     environment: 'jsdom',
