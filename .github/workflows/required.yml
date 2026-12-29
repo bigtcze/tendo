@@ -383,8 +383,7 @@ jobs:
     if: always()
     timeout-minutes: 2
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    permissions: {}
     needs: [backend, api, frontend, postgres, e2e, visual, deployment, security]
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
