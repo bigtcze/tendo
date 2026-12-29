@@ -118,7 +118,9 @@ jobs:
             type=semver,pattern=v{{major}}
           flavor: |
             latest=true
-          # metadata-action defaults "created" to the wall-clock build time. These explicit values override that default.
+          # metadata-action fills title and description from the repository and created from the build time.
+          # These explicit values replace those defaults in labels and annotations, so the published manifests
+          # do not depend on repository settings.
           labels: |
             org.opencontainers.image.title=Tendo
             org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember.
@@ -126,13 +128,17 @@ jobs:
             org.opencontainers.image.url=https://github.com/bigtcze/tendo
             org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
           annotations: |
+            org.opencontainers.image.title=Tendo
+            org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember.
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.url=https://github.com/bigtcze/tendo
             org.opencontainers.image.created=${{ steps.epoch.outputs.created }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          # Not push: true, which adds a second exporter next to outputs. type=registry is the same push with rewrite-timestamp.
+          # type=registry already pushes the image, so push: true would only repeat it.
           outputs: type=registry,rewrite-timestamp=true
           build-args: SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.source_date_epoch }}
           tags: ${{ steps.meta.outputs.tags }}

@@ -130,15 +130,15 @@ Tags are never moved or reused. A fix is a new patch release.
 
 Two builds of one commit produce the same image content: the same binaries, compressed layers, configs and platform manifests for `linux/amd64` and `linux/arm64`. The workflow gets this from these settings:
 
-- **Commit time.** `SOURCE_DATE_EPOCH` is the commit's committer time (`git show -s --format=%ct`). It sets the config and history `created` times and the index `created` annotation. `rewrite-timestamp=true` on the exporter caps each layer file's mtime at that time: files older than it keep their mtime, and newer files are set to it (checked on BuildKit v0.35.2).
-- **Explicit `created`.** `metadata-action` defaults `org.opencontainers.image.created` to the wall-clock time in both labels and annotations. The workflow sets the same key explicitly in `labels` and `annotations`, and that value replaces the default (checked in the pinned action's bundle).
-- **Same push.** The image goes out with `outputs: type=registry,rewrite-timestamp=true` rather than `push: true`. Both push the same image.
+- **Commit time.** `SOURCE_DATE_EPOCH` is the commit's committer time. It sets the config and history `created` times and the index `created` annotation. `rewrite-timestamp=true` on the exporter caps each layer file's mtime at that time: older files keep their mtime, newer files are set to it.
+- **Explicit labels and annotations.** `metadata-action` fills title, description and `created` from the repository and the clock. The workflow sets the same keys explicitly under both `labels` and `annotations`, so the published manifests do not depend on repository settings.
+- **One push.** `outputs: type=registry,rewrite-timestamp=true` pushes the image; `push: true` would only repeat it.
 
-Pinned inputs that the content depends on: the BuildKit image (`moby/buildkit:v0.35.2@sha256:806a…`, in `release.yml`), the three base images by digest in the `Dockerfile`, the Go modules by `backend/go.sum`, and the npm packages by `frontend/package-lock.json`. Changing any of them changes the image.
+Pinned inputs that the content depends on: the BuildKit image in `release.yml`, the base images by digest in the `Dockerfile`, `backend/go.sum`, and `frontend/package-lock.json`. Changing any of them can change the image.
 
 ### Verify the image content
 
-Run this from the repository root. It needs `docker` with buildx, `git`, `jq` and `sha256sum`:
+Run this from the repository root. It needs `docker` with buildx, `git`, GNU `date`, `tar` and `jq`. It reads the BuildKit image from the `release.yml` of the commit it builds:
 
 ```sh
 (
@@ -147,24 +147,33 @@ Run this from the repository root. It needs `docker` with buildx, `git`, `jq` an
   epoch=$(git show -s --format=%ct "$commit")
   created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)
   version=$(git describe --tags --always "$commit")
-  meta=(org.opencontainers.image.title=Tendo
-    "org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember."
-    org.opencontainers.image.licenses=Apache-2.0
-    org.opencontainers.image.url=https://github.com/bigtcze/tendo
-    org.opencontainers.image.source=https://github.com/bigtcze/tendo
-    org.opencontainers.image.revision="$commit"
-    org.opencontainers.image.version="$version"
-    org.opencontainers.image.created="$created")
+  wf=$(git show "$commit:.github/workflows/release.yml")
+  img=$(printf '%s\n' "$wf" | sed -n 's/^ *driver-opts: image=\([^[:space:]]*\)[[:space:]]*$/\1/p')
+  [[ $img == moby/buildkit:v*@sha256:* ]] || { echo "BuildKit image not found in release.yml" >&2; exit 1; }
+  # The labels and annotations the release job sets, read from release.yml of this commit.
+  rel() { printf '%s\n' "$wf" | awk -v k="$1" '$0 ~ "^ *" k ": \\|$" {m=1; next} m && /^ *org\.opencontainers\./ {sub(/^ */, ""); print; next} {m=0}'; }
   lab=(); ann=()
-  for kv in "${meta[@]}"; do lab+=(--label "$kv"); ann+=(--annotation "index,manifest:$kv"); done
-  img=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+  while IFS= read -r kv; do
+    lab+=(--label "$(printf '%s' "$kv" | sed "s|\${{ steps.epoch.outputs.created }}|$created|")")
+  done < <(rel labels)
+  while IFS= read -r kv; do
+    ann+=(--annotation "index,manifest:$(printf '%s' "$kv" | sed "s|\${{ steps.epoch.outputs.created }}|$created|")")
+  done < <(rel annotations)
+  # metadata-action adds these from the git context, so they are set here as well.
+  for kv in org.opencontainers.image.source=https://github.com/bigtcze/tendo "org.opencontainers.image.revision=$commit" "org.opencontainers.image.version=$version"; do
+    lab+=(--label "$kv"); ann+=(--annotation "index,manifest:$kv")
+  done
+  [ "${#lab[@]}" -eq 16 ] && [ "${#ann[@]}" -eq 16 ] || { echo "unexpected label or annotation set in release.yml" >&2; exit 1; }
   work=$(mktemp -d)
-  trap 'for r in a b; do docker buildx rm -f "repro-$r" >/dev/null 2>&1 || true; done; rm -rf "$work"' EXIT
+  run=$(basename "$work" | tr -cd 'a-zA-Z0-9')
+  builders=()
+  trap 'for b in "${builders[@]}"; do docker buildx rm -f "$b" >/dev/null 2>&1 || true; done; rm -rf "$work"' EXIT
   blob() { echo "$1/blobs/sha256/${2#sha256:}"; }
   for r in a b; do
     mkdir "$work/src-$r"; git archive "$commit" | tar -x -C "$work/src-$r"
-    docker buildx create --name "repro-$r" --driver docker-container --driver-opt image=$img --bootstrap >/dev/null
-    docker buildx build --builder "repro-$r" --no-cache --platform linux/amd64,linux/arm64 \
+    b="repro-$run-$r"; builders+=("$b")
+    docker buildx create --name "$b" --driver docker-container --driver-opt image=$img --bootstrap >/dev/null
+    docker buildx build --builder "$b" --no-cache --platform linux/amd64,linux/arm64 \
       --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
       "${lab[@]}" "${ann[@]}" \
       --output "type=oci,dest=$work/$r.tar,rewrite-timestamp=true" "$work/src-$r"
@@ -186,18 +195,13 @@ Run this from the repository root. It needs `docker` with buildx, `git`, `jq` an
 )
 ```
 
-Each line of `digests-a` and `digests-b` is `arch manifest|config|layer digest`, or `index digest`. The block exits non-zero, prints no match line, and removes its builders and temporary directory if a build fails, a build lacks a platform, or any line differs. It runs in a subshell, so a failure does not close your shell. A matching compressed layer means its file contents match, so the `/tendo` binary is identical when the layer that holds it matches.
+Each line of `digests-a` and `digests-b` is `arch manifest|config|layer digest`, or `index digest`. The block runs in a subshell. On a build failure, a missing platform or any differing line it exits non-zero, prints no match line and removes its builders and temporary directory. A matching compressed layer means the `/tendo` binary in it is identical.
 
-The `version` label is the output of `git describe --tags`. On a tagged commit that is the tag name, which is what the release job sets. On an untagged commit it is not, so the digests differ from a release build.
-
-These digests compare the two local runs only. The published index differs from them, because the release job's default provenance adds per-run attestation manifests to it. Platform manifest, config and layer digests are expected to equal the published ones only if every label and annotation matches the release job, including `version`, `revision` and `created`. This has not been checked against a published release.
+The block compares two local runs only. Its digests equal the published ones only if the build matches the release job, including `version`, which is `git describe --tags` (the tag name on a tagged commit). This has not been checked against a published release.
 
 ### What still differs between runs
 
-- **The attestation manifests.** With the default provenance, each run adds attestation manifests to the index. Their statements record `startedOn`, `finishedOn` and an `invocationId` that belong to that run. So the index digest that the tags point to, and that the signature covers, is different for each run. The platform manifests and their content are the same.
-- **The signatures.** Each run's signature and attestation are recorded separately, from that run's identity. They are not part of the image content and are not reproducible by design.
-
-Reproducibility therefore applies to the image content. The published tags point at one index digest, which the release attests. A rebuild of the same commit can differ in that index digest, but it does not differ in the binaries, layers, configs or platform manifests. To check a published image, use `gh attestation verify` as in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine), not a digest comparison.
+Each run's default provenance adds attestation manifests to the index. Their statements record that run's `startedOn`, `finishedOn` and `invocationId`. So the index digest differs between runs, and the tags and the signature point at that index. The platform manifests, configs and layers do not differ. The signatures are per run and are not image content. To check a published image, use `gh attestation verify` as in [Check that a release is genuine](../admin/update.md#check-that-a-release-is-genuine).
 
 ## Signing
 
