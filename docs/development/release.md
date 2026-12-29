@@ -141,53 +141,56 @@ Pinned inputs that the content depends on: the BuildKit image (`moby/buildkit:v0
 Run this from the repository root. It needs `docker` with buildx, `git`, `jq` and `sha256sum`:
 
 ```sh
-commit=$(git rev-parse HEAD)   # or the tag's commit
-epoch=$(git show -s --format=%ct "$commit")
-created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)
-version=$(git describe --tags --always "$commit")
-meta=(org.opencontainers.image.title=Tendo
-  "org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember."
-  org.opencontainers.image.licenses=Apache-2.0
-  org.opencontainers.image.url=https://github.com/bigtcze/tendo
-  org.opencontainers.image.source=https://github.com/bigtcze/tendo
-  org.opencontainers.image.revision="$commit"
-  org.opencontainers.image.version="$version"
-  org.opencontainers.image.created="$created")
-lab=(); ann=()
-for kv in "${meta[@]}"; do lab+=(--label "$kv"); ann+=(--annotation "index,manifest:$kv"); done
-work=$(mktemp -d)
-img=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-for r in a b; do
-  mkdir "$work/src-$r"; git archive "$commit" | tar -x -C "$work/src-$r"
-  docker buildx create --name "repro-$r" --driver docker-container --driver-opt image=$img --bootstrap >/dev/null
-  docker buildx build --builder "repro-$r" --no-cache --platform linux/amd64,linux/arm64 \
-    --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
-    "${lab[@]}" "${ann[@]}" \
-    --output "type=oci,dest=$work/$r.tar,rewrite-timestamp=true" "$work/src-$r"
-  mkdir "$work/$r" && tar -xf "$work/$r.tar" -C "$work/$r"
-done
-blob() { echo "$1/blobs/sha256/${2#sha256:}"; }
-for r in a b; do
-  top=$(jq -r '.manifests[0].digest' "$work/$r/index.json")
-  echo "index $top" >> "$work/digests-$r"
-  jq -r '.manifests[] | select(.platform) | .digest' "$(blob "$work/$r" "$top")" | while read -r m; do
-    arch=$(jq -r --arg d "$m" '.manifests[] | select(.digest == $d) | .platform.architecture' "$(blob "$work/$r" "$top")")
-    mf=$(blob "$work/$r" "$m")
-    echo "$arch manifest $m" >> "$work/digests-$r"
-    echo "$arch config $(jq -r '.config.digest' "$mf")" >> "$work/digests-$r"
-    jq -r '.layers[].digest | "'"$arch"' layer \(.)"' "$mf" >> "$work/digests-$r"
+(
+  set -euo pipefail
+  commit=$(git rev-parse HEAD)   # or the tag's commit
+  epoch=$(git show -s --format=%ct "$commit")
+  created=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%S.000Z)
+  version=$(git describe --tags --always "$commit")
+  meta=(org.opencontainers.image.title=Tendo
+    "org.opencontainers.image.description=Self-hosted shared list for the things a household needs to remember."
+    org.opencontainers.image.licenses=Apache-2.0
+    org.opencontainers.image.url=https://github.com/bigtcze/tendo
+    org.opencontainers.image.source=https://github.com/bigtcze/tendo
+    org.opencontainers.image.revision="$commit"
+    org.opencontainers.image.version="$version"
+    org.opencontainers.image.created="$created")
+  lab=(); ann=()
+  for kv in "${meta[@]}"; do lab+=(--label "$kv"); ann+=(--annotation "index,manifest:$kv"); done
+  img=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+  work=$(mktemp -d)
+  trap 'for r in a b; do docker buildx rm -f "repro-$r" >/dev/null 2>&1 || true; done; rm -rf "$work"' EXIT
+  blob() { echo "$1/blobs/sha256/${2#sha256:}"; }
+  for r in a b; do
+    mkdir "$work/src-$r"; git archive "$commit" | tar -x -C "$work/src-$r"
+    docker buildx create --name "repro-$r" --driver docker-container --driver-opt image=$img --bootstrap >/dev/null
+    docker buildx build --builder "repro-$r" --no-cache --platform linux/amd64,linux/arm64 \
+      --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH="$epoch" \
+      "${lab[@]}" "${ann[@]}" \
+      --output "type=oci,dest=$work/$r.tar,rewrite-timestamp=true" "$work/src-$r"
+    mkdir "$work/$r" && tar -xf "$work/$r.tar" -C "$work/$r"
+    top=$(jq -r '.manifests[0].digest' "$work/$r/index.json")
+    [[ $top == sha256:* ]] || { echo "build $r: no index digest" >&2; exit 1; }
+    echo "index $top" >> "$work/digests-$r"
+    jq -r '.manifests[] | select(.platform) | .digest' "$(blob "$work/$r" "$top")" | while read -r m; do
+      arch=$(jq -r --arg d "$m" '.manifests[] | select(.digest == $d) | .platform.architecture' "$(blob "$work/$r" "$top")")
+      cfg=$(jq -r '.config.digest' "$(blob "$work/$r" "$m")")
+      echo "$arch manifest $m" >> "$work/digests-$r"
+      echo "$arch config $cfg" >> "$work/digests-$r"
+      jq -r --arg a "$arch" '.layers[].digest | "\($a) layer \(.)"' "$(blob "$work/$r" "$m")" >> "$work/digests-$r"
+    done
+    [ "$(grep -c ' manifest ' "$work/digests-$r")" -eq 2 ] || { echo "build $r: expected two platform manifests" >&2; exit 1; }
   done
-done
-diff "$work/digests-a" "$work/digests-b" && echo "index, platform manifests, configs and layers match"
-docker buildx rm -f repro-a repro-b >/dev/null
-rm -rf "$work"
+  diff "$work/digests-a" "$work/digests-b"
+  echo "index, platform manifests, configs and layers match"
+)
 ```
 
-Each line of `digests-a` and `digests-b` is `arch manifest|config|layer digest`, or `index digest` for the index. The `diff` covers the index, the platform manifests, the configs and every compressed layer. A matching compressed layer means its file contents match, so the `/tendo` binary is identical when the layer that holds it matches.
+Each line of `digests-a` and `digests-b` is `arch manifest|config|layer digest`, or `index digest`. The block exits non-zero, prints no match line, and removes its builders and temporary directory if a build fails, a build lacks a platform, or any line differs. It runs in a subshell, so a failure does not close your shell. A matching compressed layer means its file contents match, so the `/tendo` binary is identical when the layer that holds it matches.
 
-The `version` label is `git describe` here. On a tag, the release job uses the tag name, so the two differ only in that value. The `diff` compares the two local runs only. Their digests are not the published image's digests, because the release job also adds per-run provenance and signatures.
+The `version` label is the output of `git describe --tags`. On a tagged commit that is the tag name, which is what the release job sets. On an untagged commit it is not, so the digests differ from a release build.
 
-Remove the builders you created with `docker buildx rm repro-a repro-b`, and delete your temporary directories.
+These digests compare the two local runs only. The published index differs from them, because the release job's default provenance adds per-run attestation manifests to it. Platform manifest, config and layer digests are expected to equal the published ones only if every label and annotation matches the release job, including `version`, `revision` and `created`. This has not been checked against a published release.
 
 ### What still differs between runs
 
