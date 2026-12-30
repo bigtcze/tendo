@@ -22,9 +22,9 @@ const problem = (status: number, code?: string, field?: string) => json(status, 
 /** The calm failure with nothing to point at: the dialog stays and everything typed in it stays too. */
 const CALM_ERROR = 'The household couldn’t be created. Try again; if it keeps failing, choose another account.';
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna' };
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr' };
-const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana' };
+const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false };
+const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false };
+const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false };
 const novo: AdminHousehold = {
   id: '0198a2f0-0000-7000-8000-0000000000aa', name: 'Chata', timezone: 'UTC', createdAt: '2026-11-15T10:00:00Z',
 };

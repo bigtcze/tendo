@@ -35,7 +35,13 @@ func newInstanceAdminCenter(pool *pgxpool.Pool, logins household.LoginLookup, si
 		pool, memberRemovalEffectFactories(), func(tx householddb.DBTX) household.AccountEraser {
 			return identitypostgres.NewAccountEraser(tx)
 		}), time.Now)
-	return household.NewInstanceAdminCenter(repository, logins, signIn, time.Now).WithAccountDeletion(deletions)
+	// ADR 0028: an instance administrator renames an SSO-only account's login
+	// on its own transaction, with the identity-owned renamer on that transaction.
+	renames := household.NewLoginRenameService(householdpostgres.NewLoginRenameRepository(
+		pool, func(tx householddb.DBTX) household.AccountLoginRenamer {
+			return identitypostgres.NewAccountRenamer(tx)
+		}), time.Now)
+	return household.NewInstanceAdminCenter(repository, logins, signIn, time.Now).WithAccountDeletion(deletions).WithLoginRename(renames)
 }
 
 // newMemberRemovalService wires each module's transactional removal effect

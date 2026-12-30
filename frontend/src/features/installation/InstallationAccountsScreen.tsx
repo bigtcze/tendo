@@ -16,9 +16,11 @@ import { useTranslation } from 'react-i18next';
 import type { NoticeSpec } from '../admin/useRoleChange';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { RenameAccountDialog } from './RenameAccountDialog';
 import type { DirectoryAccount } from './instanceAdminApi';
 import { InstallationOnlyAdmins } from './InstallationStates';
 import { useAccountDeletion } from './useAccountDeletion';
+import { useAccountRename } from './useAccountRename';
 import { MAX_QUERY } from './useDirectorySearch';
 import { useAdminAccountDirectory, type DirectoryList } from './useInstanceAdminList';
 
@@ -34,11 +36,13 @@ const QUERY_ERROR_ID = `${QUERY_ID}-error`;
  * answers. Nothing is deleted locally: the dialog asks the reader to repeat the login, the server decides, and the
  * list is then read again.
  */
-export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onForbidden, onOpenAiApps }: {
+export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onForbidden, onOwnLoginChanged, onOpenAiApps }: {
   login: string;
   viewerId: string;
   onSignedOut: () => void;
   onForbidden: () => void;
+  /** The viewer renamed their own account: the shell re-reads its session so the displayed login is the new one. */
+  onOwnLoginChanged: () => void;
   /** Opens one account's AI apps; the row's login names the page on the way in. */
   onOpenAiApps: (userId: string, login: string) => void;
 }) {
@@ -59,6 +63,15 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
     onForbidden: () => { refusedByDeletionRef.current = true; list.markForbidden(); onForbidden(); },
     onNotice: setNotice,
     onReload: () => { list.reload(); },
+    landingRef: list.headingRef,
+  });
+  const rename = useAccountRename({
+    viewerId,
+    onSignedOut,
+    onForbidden: () => { refusedByDeletionRef.current = true; list.markForbidden(); onForbidden(); },
+    onNotice: setNotice,
+    onReload: () => { list.reload(); },
+    onOwnLoginChanged,
     landingRef: list.headingRef,
   });
 
@@ -106,11 +119,13 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
           onQuery={setQuery}
           onSearch={submitSearch}
           onDelete={deletion.request}
+          onRename={rename.request}
           onOpenAiApps={onOpenAiApps}
           t={t}
         />}
     </section>
     <DeleteAccountDialog deletion={deletion} />
+    <RenameAccountDialog rename={rename} onSubmit={() => { void rename.confirm(); }} />
   </Layout>;
 }
 
@@ -128,6 +143,7 @@ type DirectorySectionProps = {
   onQuery: (value: string) => void;
   onSearch: () => void;
   onDelete: (account: DirectoryAccount, trigger: HTMLElement) => void;
+  onRename: (account: DirectoryAccount, trigger: HTMLElement) => void;
   onOpenAiApps: (userId: string, login: string) => void;
   t: Translate;
 };
@@ -140,7 +156,7 @@ function DirectoryHeading({ headingRef, t }: { headingRef: RefObject<HTMLHeading
 }
 
 /** The directory section: its heading, the login search, and the state that is in the rows' place instead. */
-function DirectorySection({ list, needle, query, invalid, queryRef, viewerId, deleteBusy, onQuery, onSearch, onDelete, onOpenAiApps, t }: DirectorySectionProps) {
+function DirectorySection({ list, needle, query, invalid, queryRef, viewerId, deleteBusy, onQuery, onSearch, onDelete, onRename, onOpenAiApps, t }: DirectorySectionProps) {
   return <section aria-labelledby="install-directory-heading" className="mt-6 sm:mt-8">
     <DirectoryHeading headingRef={list.headingRef} t={t} />
     <p className="mt-1 max-w-prose text-small text-muted">{t('install.accounts.explained')}</p>
@@ -162,6 +178,7 @@ function DirectorySection({ list, needle, query, invalid, queryRef, viewerId, de
       onNext={list.next}
       onRetryPage={list.retryPage}
       onDelete={onDelete}
+      onRename={onRename}
       onOpenAiApps={onOpenAiApps}
       t={t}
     /> : null}
@@ -195,7 +212,7 @@ function SearchField({ query, invalid, fieldRef, onQuery, onSearch }: {
 }
 
 /** The directory rows and their pager; a page failure keeps the rows on screen and offers that page again. */
-function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy, pageFailure, onPrevious, onNext, onRetryPage, onDelete, onOpenAiApps, t }: {
+function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy, pageFailure, onPrevious, onNext, onRetryPage, onDelete, onRename, onOpenAiApps, t }: {
   accounts: DirectoryAccount[];
   needle: string;
   viewerId: string;
@@ -209,6 +226,7 @@ function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy,
   onNext: (event: MouseEvent<HTMLButtonElement>) => void;
   onRetryPage: () => void;
   onDelete: (account: DirectoryAccount, trigger: HTMLElement) => void;
+  onRename: (account: DirectoryAccount, trigger: HTMLElement) => void;
   onOpenAiApps: (userId: string, login: string) => void;
   t: Translate;
 }) {
@@ -221,6 +239,7 @@ function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy,
           self={account.userId === viewerId}
           busy={deleteBusy}
           onDelete={onDelete}
+          onRename={onRename}
           onOpenAiApps={onOpenAiApps}
           t={t}
         />)}
@@ -241,11 +260,12 @@ function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy,
  * One flat account row: the login, which wraps rather than clipping, the way to the account's AI apps and the delete
  * action. The viewer's own row says so and offers no delete — no account deletes itself, and the server refuses it too.
  */
-function AccountRow({ account, self, busy, onDelete, onOpenAiApps, t }: {
+function AccountRow({ account, self, busy, onDelete, onRename, onOpenAiApps, t }: {
   account: DirectoryAccount;
   self: boolean;
   busy: boolean;
   onDelete: (account: DirectoryAccount, trigger: HTMLElement) => void;
+  onRename: (account: DirectoryAccount, trigger: HTMLElement) => void;
   onOpenAiApps: (userId: string, login: string) => void;
   t: Translate;
 }) {
@@ -261,6 +281,14 @@ function AccountRow({ account, self, busy, onDelete, onOpenAiApps, t }: {
         {...buttonLook({ variant: 'secondary', size: 'small' })}>
         {t('accountAiApps.open')}
       </NavLink>
+      {account.loginRenameable ? <Button
+        variant="secondary"
+        size="small"
+        aria-label={t('install.accounts.rename.label', { login: account.login })}
+        onClick={(event) => onRename(account, event.currentTarget)}
+      >
+        {t('install.accounts.rename.action')}
+      </Button> : null}
       {self ? null : <Button
         variant="secondary"
         size="small"

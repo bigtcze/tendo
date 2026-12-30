@@ -431,14 +431,18 @@ func TestInstanceAdminCenterAgainstPostgres(t *testing.T) {
 		// Contract ordering is (lower(login), id); the database collation, not
 		// Go byte order, decides the literal order, so the expectation is read
 		// with exactly the contract's ORDER BY.
-		expectedRows, err := admin.Query(ctx, `SELECT id::text, login FROM user_accounts ORDER BY lower(login), id`)
+		// login_renameable is the advisory flag of ADR 0028: true exactly for an
+		// account with no local password. The expectation reads it directly.
+		expectedRows, err := admin.Query(ctx, `SELECT id::text, login,
+			NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS renameable
+			FROM user_accounts ORDER BY lower(login), id`)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var want []household.DirectoryAccount
 		for expectedRows.Next() {
 			var account household.DirectoryAccount
-			if err := expectedRows.Scan(&account.UserID, &account.Login); err != nil {
+			if err := expectedRows.Scan(&account.UserID, &account.Login, &account.LoginRenameable); err != nil {
 				expectedRows.Close()
 				t.Fatal(err)
 			}

@@ -49,16 +49,52 @@ func (e AdminAccountDeletionProblemCode) Valid() bool {
 
 // Defines values for AdminAccountDeletionProblemField.
 const (
-	ConfirmLogin AdminAccountDeletionProblemField = "confirmLogin"
-	UserId       AdminAccountDeletionProblemField = "userId"
+	AdminAccountDeletionProblemFieldConfirmLogin AdminAccountDeletionProblemField = "confirmLogin"
+	AdminAccountDeletionProblemFieldUserId       AdminAccountDeletionProblemField = "userId"
 )
 
 // Valid indicates whether the value is a known member of the AdminAccountDeletionProblemField enum.
 func (e AdminAccountDeletionProblemField) Valid() bool {
 	switch e {
-	case ConfirmLogin:
+	case AdminAccountDeletionProblemFieldConfirmLogin:
 		return true
-	case UserId:
+	case AdminAccountDeletionProblemFieldUserId:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminAccountRenameProblemCode.
+const (
+	AdminAccountRenameProblemCodeInvalidFormat    AdminAccountRenameProblemCode = "invalid_format"
+	AdminAccountRenameProblemCodeInvalidReference AdminAccountRenameProblemCode = "invalid_reference"
+)
+
+// Valid indicates whether the value is a known member of the AdminAccountRenameProblemCode enum.
+func (e AdminAccountRenameProblemCode) Valid() bool {
+	switch e {
+	case AdminAccountRenameProblemCodeInvalidFormat:
+		return true
+	case AdminAccountRenameProblemCodeInvalidReference:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminAccountRenameProblemField.
+const (
+	AdminAccountRenameProblemFieldLogin  AdminAccountRenameProblemField = "login"
+	AdminAccountRenameProblemFieldUserId AdminAccountRenameProblemField = "userId"
+)
+
+// Valid indicates whether the value is a known member of the AdminAccountRenameProblemField enum.
+func (e AdminAccountRenameProblemField) Valid() bool {
+	switch e {
+	case AdminAccountRenameProblemFieldLogin:
+		return true
+	case AdminAccountRenameProblemFieldUserId:
 		return true
 	default:
 		return false
@@ -1845,6 +1881,33 @@ type AdminAccountList struct {
 	NextCursor *string `json:"nextCursor"`
 }
 
+// AdminAccountRenameProblem Account rename 422. Field validation problems carry field.
+type AdminAccountRenameProblem struct {
+	Code                 AdminAccountRenameProblemCode  `json:"code"`
+	Detail               *string                        `json:"detail,omitempty"`
+	Field                AdminAccountRenameProblemField `json:"field"`
+	Instance             *string                        `json:"instance,omitempty"`
+	Status               int                            `json:"status"`
+	Title                string                         `json:"title"`
+	Type                 string                         `json:"type"`
+	AdditionalProperties map[string]any                 `json:"-"`
+}
+
+// AdminAccountRenameProblemCode defines model for AdminAccountRenameProblem.Code.
+type AdminAccountRenameProblemCode string
+
+// AdminAccountRenameProblemField defines model for AdminAccountRenameProblem.Field.
+type AdminAccountRenameProblemField string
+
+// AdminAccountRenameRequest defines model for AdminAccountRenameRequest.
+type AdminAccountRenameRequest struct {
+	// CurrentLogin The account's login as the caller last read it, repeated exactly. It is the concurrency precondition: any other stored login is 409 login_changed and changes nothing.
+	CurrentLogin string `json:"currentLogin"`
+
+	// Login The new login. It must match the login pattern (^[a-z0-9][a-z0-9._-]{2,63}$); any other value is 422 invalid_format with field login.
+	Login string `json:"login"`
+}
+
 // AdminHousehold defines model for AdminHousehold.
 type AdminHousehold struct {
 	// AdminCount Present only on the single-household GET and PATCH responses. Advisory navigation hint: the number of admins of this household when read. When it is 1, the UI may disable demoting, removing or leaving that admin; role changes and removals still refuse leaving the household without an admin with 409 last_admin.
@@ -2003,8 +2066,11 @@ type CreateSubjectRequest struct {
 
 // DirectoryAccount defines model for DirectoryAccount.
 type DirectoryAccount struct {
-	Login  string `json:"login"`
-	UserId string `json:"userId"`
+	Login string `json:"login"`
+
+	// LoginRenameable Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock.
+	LoginRenameable bool   `json:"loginRenameable"`
+	UserId          string `json:"userId"`
 }
 
 // DirectoryAccountList defines model for DirectoryAccountList.
@@ -2942,6 +3008,12 @@ type RenameHouseholdRequest struct {
 	Name string `json:"name"`
 }
 
+// RenamedAccount defines model for RenamedAccount.
+type RenamedAccount struct {
+	Login  string `json:"login"`
+	UserId string `json:"userId"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	// DefaultHouseholdId Omitted when the account has no default household.
@@ -3237,6 +3309,12 @@ type ListAdminAccountsParams struct {
 	// Cursor Opaque cursor copied from a previous nextCursor. Do not construct or parse it.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// RenameAdminAccountParams defines parameters for RenameAdminAccount.
+type RenameAdminAccountParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 }
@@ -4054,6 +4132,9 @@ type ExchangeMcpTokenParams struct {
 // CreateAdminAccountDeletionJSONRequestBody defines body for CreateAdminAccountDeletion for application/json ContentType.
 type CreateAdminAccountDeletionJSONRequestBody = AdminAccountDeletionRequest
 
+// RenameAdminAccountJSONRequestBody defines body for RenameAdminAccount for application/json ContentType.
+type RenameAdminAccountJSONRequestBody = AdminAccountRenameRequest
+
 // UpdateAdminAccountMcpPolicyJSONRequestBody defines body for UpdateAdminAccountMcpPolicy for application/json ContentType.
 type UpdateAdminAccountMcpPolicyJSONRequestBody = McpAccountPolicyUpdate
 
@@ -4262,6 +4343,154 @@ func (a *AdminAccountDeletionProblem) UnmarshalJSON(b []byte) error {
 
 // Override default JSON handling for AdminAccountDeletionProblem to handle AdditionalProperties
 func (a AdminAccountDeletionProblem) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["code"], err = runtime.JSONMarshal(a.Code)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'code': %w", err)
+	}
+
+	if a.Detail != nil {
+		object["detail"], err = runtime.JSONMarshal(a.Detail)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'detail': %w", err)
+		}
+	}
+
+	object["field"], err = runtime.JSONMarshal(a.Field)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'field': %w", err)
+	}
+
+	if a.Instance != nil {
+		object["instance"], err = runtime.JSONMarshal(a.Instance)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'instance': %w", err)
+		}
+	}
+
+	object["status"], err = runtime.JSONMarshal(a.Status)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'status': %w", err)
+	}
+
+	object["title"], err = runtime.JSONMarshal(a.Title)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'title': %w", err)
+	}
+
+	object["type"], err = runtime.JSONMarshal(a.Type)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'type': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for AdminAccountRenameProblem. Returns the specified
+// element and whether it was found
+func (a AdminAccountRenameProblem) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for AdminAccountRenameProblem
+func (a *AdminAccountRenameProblem) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for AdminAccountRenameProblem to handle AdditionalProperties
+func (a *AdminAccountRenameProblem) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["code"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Code)
+		if err != nil {
+			return fmt.Errorf("error reading 'code': %w", err)
+		}
+		delete(object, "code")
+	}
+
+	if raw, found := object["detail"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Detail)
+		if err != nil {
+			return fmt.Errorf("error reading 'detail': %w", err)
+		}
+		delete(object, "detail")
+	}
+
+	if raw, found := object["field"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Field)
+		if err != nil {
+			return fmt.Errorf("error reading 'field': %w", err)
+		}
+		delete(object, "field")
+	}
+
+	if raw, found := object["instance"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Instance)
+		if err != nil {
+			return fmt.Errorf("error reading 'instance': %w", err)
+		}
+		delete(object, "instance")
+	}
+
+	if raw, found := object["status"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Status)
+		if err != nil {
+			return fmt.Errorf("error reading 'status': %w", err)
+		}
+		delete(object, "status")
+	}
+
+	if raw, found := object["title"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Title)
+		if err != nil {
+			return fmt.Errorf("error reading 'title': %w", err)
+		}
+		delete(object, "title")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for AdminAccountRenameProblem to handle AdditionalProperties
+func (a AdminAccountRenameProblem) MarshalJSON() ([]byte, error) {
 	var err error
 	object := make(map[string]json.RawMessage)
 

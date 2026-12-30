@@ -187,6 +187,78 @@ func TestOIDCJITRepeatSignInNeverOverwritesLogin(t *testing.T) {
 	}
 }
 
+// TestLoginRenameRepeatSignInKeepsRename is the #938 slice B regression: an
+// instance administrator renames an SSO-only account through the identity
+// rename adapter (ADR 0028), and the next sign-in of the same identity keeps the
+// renamed login. Unlike the manual SQL update above, the rename runs on the
+// runtime role and writes its audit row, so the test covers the real grants.
+func TestLoginRenameRepeatSignInKeepsRename(t *testing.T) {
+	ctx, admin, app, _ := invitationPools(t)
+	if _, err := admin.Exec(ctx, `TRUNCATE user_accounts, household_memberships, households CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	repo := jitRepo(app)
+	now := time.Now().UTC().Truncate(time.Second)
+	_, handleHash := jitHandle(250)
+	candidateResolve(t, repo, "subject-rename", "anna.novak", handleHash, now)
+	_, session := jitSession(251, now)
+	created, err := repo.CreatePendingAccount(ctx, identity.OIDCPendingAccountParams{
+		HandleHash: handleHash, Issuer: jitIssuer, ClientID: jitClient, Login: "member-rename01", Session: session, Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Login != "anna.novak" {
+		t.Fatalf("created login=%q", created.Login)
+	}
+	var actor string
+	if err := admin.QueryRow(ctx, `INSERT INTO user_accounts(login) VALUES('rename.regression.actor') RETURNING id::text`).Scan(&actor); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := app.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	renamer := NewAccountRenamer(tx)
+	stored, renameable, err := renamer.LockRenameableAccount(ctx, created.UserID)
+	if err != nil || stored != "anna.novak" || !renameable {
+		t.Fatalf("lock stored=%q renameable=%t err=%v", stored, renameable, err)
+	}
+	if err := renamer.RenameLogin(ctx, created.UserID, "renamed.person", actor, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	_, secondHandle := jitHandle(252)
+	outcome, err := repo.ResolveLogin(ctx, identity.OIDCLoginRequest{
+		Verified:          identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-rename"},
+		LoginCandidate:    "anna.novak",
+		Session:           identity.NewSession{Method: identity.SignInOIDC, TokenHash: make([]byte, 32), CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
+		PendingHandleHash: secondHandle,
+		ClientID:          jitClient,
+		Now:               now,
+		PendingExpiresAt:  now.Add(identity.OIDCPendingLifetime),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.Resolution != identity.OIDCLoginSignedIn {
+		t.Fatalf("repeat sign-in outcome=%+v", outcome)
+	}
+	var stored2 string
+	if err := admin.QueryRow(ctx, `SELECT login FROM user_accounts WHERE id=$1`, created.UserID).Scan(&stored2); err != nil || stored2 != "renamed.person" {
+		t.Fatalf("repeat sign-in login=%q err=%v want renamed.person", stored2, err)
+	}
+	var audits int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM login_renames WHERE user_id=$1`, created.UserID).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("audit rows=%d err=%v want 1", audits, err)
+	}
+}
+
 // TestOIDCJITDiscardCarriesLoginCandidate checks that a discarded account's
 // login becomes the candidate of the new continuation, so the next account
 // keeps the same name instead of a generated one.

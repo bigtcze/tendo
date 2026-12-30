@@ -551,6 +551,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename an installation account's login
+         * @description Instance administrator only (ADR 0028). Renames the login of an existing installation account that has no local password (an SSO-only account). Only the login changes: the account identifier, sign-in bindings, memberships, member person names, sessions and email are untouched, and the account is never deleted, reinvited or relinked. A rename never matches accounts by name and never derives a login from an email address.
+         *     The body repeats the login the caller read as currentLogin. It is the concurrency precondition: when the stored login is neither login nor currentLogin, the answer is 409 login_changed and nothing changes. When the stored login already equals login the request is an idempotent success (200, no audit row). Each actual rename appends one audit row naming the actor and the time, never a login or email.
+         *     Evaluation order: the instance-administrator grant (403 before the body), the body shape (400), the userId shape (422 invalid_reference), the login format (422 invalid_format on login), an unknown or deleted account (404), the stored login against currentLogin (409 login_changed), a local password on the account (409 login_not_renameable), and a login another live account holds (409 login_unavailable). A refusal changes nothing. A renamed login is available to the next sign-in at once; a sign-in in progress keeps its session.
+         */
+        patch: operations["renameAdminAccount"];
+        trace?: never;
+    };
     "/api/v1/admin/households/{householdId}": {
         parameters: {
             query?: never;
@@ -1954,6 +1976,26 @@ export interface components {
             /** Format: uuid */
             userId: string;
             login: string;
+            /** @description Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock. */
+            loginRenameable: boolean;
+        };
+        AdminAccountRenameRequest: {
+            /** @description The new login. It must match the login pattern (^[a-z0-9][a-z0-9._-]{2,63}$); any other value is 422 invalid_format with field login. */
+            login: string;
+            /** @description The account's login as the caller last read it, repeated exactly. It is the concurrency precondition: any other stored login is 409 login_changed and changes nothing. */
+            currentLogin: string;
+        };
+        RenamedAccount: {
+            /** Format: uuid */
+            userId: string;
+            login: string;
+        };
+        /** @description Account rename 422. Field validation problems carry field. */
+        AdminAccountRenameProblem: components["schemas"]["Problem"] & {
+            /** @enum {string} */
+            field: "userId" | "login";
+            /** @enum {string} */
+            code: "invalid_reference" | "invalid_format";
         };
         DirectoryAccountList: {
             items: components["schemas"]["DirectoryAccount"][];
@@ -8895,7 +8937,8 @@ export interface operations {
                      *       "items": [
                      *         {
                      *           "userId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62",
-                     *           "login": "bob"
+                     *           "login": "bob",
+                     *           "loginRenameable": true
                      *         }
                      *       ],
                      *       "nextCursor": null
@@ -8974,6 +9017,219 @@ export interface operations {
                 };
             };
             /** @description Persistence or identity lookup unavailable, including a missing sign-in-method fact. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    renameAdminAccount: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The account to rename. A malformed identifier is 422 invalid_reference with field userId. */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "login": "bob.novak",
+                 *       "currentLogin": "bob"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AdminAccountRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description The account now has the requested login, or already had it (idempotent). No audit row is written for an already-current login. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "userId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62",
+                     *       "login": "bob.novak"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["RenamedAccount"];
+                };
+            };
+            /** @description Malformed JSON, unknown or duplicate keys, null values for required fields, wrong value types, or malformed trusted forwarded metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "invalid_request"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie; a stale single cookie is cleared. An MCP token is never accepted on administrative resources. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller does not currently hold the instance-administrator grant (checked before the body or any lookup), or Origin is missing, malformed, duplicated, or foreign. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account is unknown or already deleted. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The stored login is neither login nor currentLogin (login_changed), the account has a local password (login_not_renameable), or another live account holds login (login_unavailable). Nothing is changed. */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB. */
+            413: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Content Too Large",
+                     *       "status": 413,
+                     *       "code": "content_too_large"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported request media type. */
+            415: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unsupported Media Type",
+                     *       "status": 415,
+                     *       "code": "unsupported_media_type"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Misdirected Request",
+                     *       "status": 421
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description userId is not a canonical identifier, or login does not match the login pattern. Field validation problems carry field. */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AdminAccountRenameProblem"];
+                };
+            };
+            /** @description Persistence or identity lookup unavailable. */
             503: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];

@@ -72,3 +72,35 @@ func TestMigrationThirtyEightLoginCandidateUpDownUp(t *testing.T) {
 		t.Fatalf("re-apply 038: %v", err)
 	}
 }
+
+// #938 slice B adds the append-only login rename audit to 038. The runtime role
+// may read and append it, never rewrite or delete a rename it recorded, and Down
+// removes the table with the column.
+func TestMigrationThirtyEightLoginRenameAuditGrants(t *testing.T) {
+	ctx, admin := notificationMigrationFixture(t)
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatal(err)
+	}
+	var exists bool
+	if err := admin.QueryRow(ctx, `SELECT to_regclass('login_renames') IS NOT NULL`).Scan(&exists); err != nil || !exists {
+		t.Fatalf("login_renames after up: exists=%t err=%v", exists, err)
+	}
+	for privilege, want := range map[string]bool{"SELECT": true, "INSERT": true, "UPDATE": false, "DELETE": false} {
+		var got bool
+		if err := admin.QueryRow(ctx, `SELECT has_table_privilege('tendo', 'login_renames', $1)`, privilege).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("tendo %s on login_renames=%t want %t", privilege, got, want)
+		}
+	}
+	if _, err := admin.Exec(ctx, testpostgres.RevertVersion38SQL); err != nil {
+		t.Fatalf("down 38: %v", err)
+	}
+	if err := admin.QueryRow(ctx, `SELECT to_regclass('login_renames') IS NOT NULL`).Scan(&exists); err != nil || exists {
+		t.Fatalf("login_renames after down: exists=%t err=%v want absent", exists, err)
+	}
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatalf("re-apply 038 for audit: %v", err)
+	}
+}

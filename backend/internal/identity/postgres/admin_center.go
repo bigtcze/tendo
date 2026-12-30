@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
+	"github.com/bigtcze/tendo/backend/internal/identity"
 	identitydb "github.com/bigtcze/tendo/backend/internal/identity/postgres/dbgen"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -45,6 +48,70 @@ func (e *AssignmentEffects) SetDefaultHouseholdIfUnset(ctx context.Context, user
 	return e.q.SetDefaultHouseholdIfUnset(ctx, identitydb.SetDefaultHouseholdIfUnsetParams{UserID: user, HouseholdID: house})
 }
 
+// AccountRenamer implements the identity-owned side of an instance-administrator
+// login rename (ADR 0028). It is constructed with the instance-admin transaction,
+// so the account lock, the login update and the audit row commit or roll back
+// together.
+type AccountRenamer struct {
+	db identitydb.DBTX
+	q  *identitydb.Queries
+}
+
+func NewAccountRenamer(db identitydb.DBTX) *AccountRenamer {
+	return &AccountRenamer{db: db, q: identitydb.New(db)}
+}
+
+// LoginFormatValid reports whether login satisfies the login pattern every
+// account login obeys (the same rule as registration and the 038 CHECK).
+func (r *AccountRenamer) LoginFormatValid(login string) bool {
+	return identity.IsLoginCandidate(login)
+}
+
+// LockRenameableAccount locks the live account row FOR NO KEY UPDATE and reads
+// its login and whether it has a local password. A missing or deleted account is
+// household.ErrNotFound.
+func (r *AccountRenamer) LockRenameableAccount(ctx context.Context, userID string) (string, bool, error) {
+	var user pgtype.UUID
+	if err := user.Scan(userID); err != nil {
+		return "", false, household.ErrNotFound
+	}
+	row, err := r.q.LockRenameableAccount(ctx, user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, household.ErrNotFound
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return row.Login, !row.HasPassword, nil
+}
+
+// RenameLogin replaces the login of a locked, renameable account and appends the
+// audit row. A login another live account holds is household.ErrLoginUnavailable:
+// the user_accounts_login_key unique index decides races between transactions.
+func (r *AccountRenamer) RenameLogin(ctx context.Context, userID, login, actorID string, now time.Time) error {
+	var user, actor pgtype.UUID
+	if err := user.Scan(userID); err != nil {
+		return household.ErrNotFound
+	}
+	if err := actor.Scan(actorID); err != nil {
+		return household.ErrInstanceAdminRequired
+	}
+	updated, err := r.q.RenameAccountLogin(ctx, identitydb.RenameAccountLoginParams{Login: login, UserID: user})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return household.ErrLoginUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	if updated != 1 {
+		return household.ErrNotFound
+	}
+	return r.q.InsertLoginRename(ctx, identitydb.InsertLoginRenameParams{
+		UserID: user, ActorUserID: actor, ChangedAt: ts(now.UTC()),
+	})
+}
+
 // AccountDirectory is the read-only, identity-owned installation account
 // directory used by the instance-admin center. It returns IDs and logins only.
 type AccountDirectory struct{ q *identitydb.Queries }
@@ -70,7 +137,7 @@ func (d *AccountDirectory) ListDirectoryAccounts(ctx context.Context, page house
 	}
 	out := make([]household.DirectoryAccount, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, household.DirectoryAccount{UserID: row.ID, Login: row.Login})
+		out = append(out, household.DirectoryAccount{UserID: row.ID, Login: row.Login, LoginRenameable: row.LoginRenameable})
 	}
 	return out, nil
 }

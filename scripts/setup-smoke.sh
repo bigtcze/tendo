@@ -946,13 +946,14 @@ member_admin_routes=(
  ('PUT',admin_account_path(free_user),ADM_ACCOUNT,{'role':'admin'},None),
  ('PATCH',admin_account_path(owner_account_id),ADM_ACCOUNT,{'role':'member'},{'If-Match':'"1"'}),
  ('DELETE',admin_account_path(owner_account_id),ADM_ACCOUNT,None,{'If-Match':'"1"'}),
+ ('PATCH',f'/api/v1/admin/accounts/{owner_account_id}','/api/v1/admin/accounts/{userId}',{'login':'owner_smoke','currentLogin':'owner_smoke'},None),
 )
 for method,url,template,body,extra in member_admin_routes:
  st,_,member_admin_problem=aareq(method,url,template,body,{**member_cookie,'Origin':origin,**(extra or {})})
  assert st==403 and member_admin_problem['code']=='instance_admin_required',('member on instance-admin route',method,url,st,member_admin_problem)
 st,_,member_deletion=aareq('POST','/api/v1/admin/account-deletions','/api/v1/admin/account-deletions',{'userId':owner_account_id,'confirmLogin':'owner_smoke'},{**member_cookie,'Origin':origin})
 assert st==403 and member_deletion['code']=='instance_admin_required',('member on account deletion',st,member_deletion)
-assert len(member_admin_routes)==9 and psql(f"SELECT string_agg(user_id::text||'|'||role||'|'||version,',' ORDER BY user_id) FROM household_memberships WHERE household_id='{other_id}'")==other_roles_before and psql(f"SELECT count(*) FROM household_member_assignments WHERE household_id='{other_id}'")==other_assignments_before,'member requests changed instance-admin state'
+assert len(member_admin_routes)==10 and psql(f"SELECT string_agg(user_id::text||'|'||role||'|'||version,',' ORDER BY user_id) FROM household_memberships WHERE household_id='{other_id}'")==other_roles_before and psql(f"SELECT count(*) FROM household_member_assignments WHERE household_id='{other_id}'")==other_assignments_before,'member requests changed instance-admin state'
 # Global account deletion (ADR 0022). A dedicated account with a password,
 # a session and a membership is anonymized in place; every refusal comes first
 # and changes nothing. The created household's sole admin cannot be deleted.

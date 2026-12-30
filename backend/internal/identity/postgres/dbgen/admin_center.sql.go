@@ -11,8 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const insertLoginRename = `-- name: InsertLoginRename :exec
+INSERT INTO login_renames(user_id, actor_user_id, changed_at)
+VALUES($1::uuid, $2::uuid, $3::timestamptz)
+`
+
+type InsertLoginRenameParams struct {
+	UserID      pgtype.UUID
+	ActorUserID pgtype.UUID
+	ChangedAt   pgtype.Timestamptz
+}
+
+// Append-only audit of one actual rename (migration 038): who renamed which
+// account and when. No login or email is copied.
+func (q *Queries) InsertLoginRename(ctx context.Context, arg InsertLoginRenameParams) error {
+	_, err := q.db.Exec(ctx, insertLoginRename, arg.UserID, arg.ActorUserID, arg.ChangedAt)
+	return err
+}
+
 const listDirectoryAccounts = `-- name: ListDirectoryAccounts :many
-SELECT id::text AS id, login
+SELECT id::text AS id, login,
+  NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS login_renameable
 FROM user_accounts
 WHERE deleted_at IS NULL
   AND ($1::text = '' OR lower(login) LIKE '%' || lower($1::text) || '%' ESCAPE '\')
@@ -29,13 +48,15 @@ type ListDirectoryAccountsParams struct {
 }
 
 type ListDirectoryAccountsRow struct {
-	ID    string
-	Login string
+	ID              string
+	Login           string
+	LoginRenameable bool
 }
 
 // Keyset on (lower(login), id), served by user_accounts_lower_login_id_idx.
 // The search pattern arrives already escaped for LIKE with backslash.
 // Deleted accounts are excluded: the tombstone login is not a directory entry.
+// login_renameable is true for an account without a local password (ADR 0028).
 func (q *Queries) ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAccountsParams) ([]ListDirectoryAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listDirectoryAccounts,
 		arg.Pattern,
@@ -50,7 +71,7 @@ func (q *Queries) ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAc
 	items := []ListDirectoryAccountsRow{}
 	for rows.Next() {
 		var i ListDirectoryAccountsRow
-		if err := rows.Scan(&i.ID, &i.Login); err != nil {
+		if err := rows.Scan(&i.ID, &i.Login, &i.LoginRenameable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -74,6 +95,48 @@ func (q *Queries) LockAssignableAccount(ctx context.Context, id pgtype.UUID) (st
 	var login string
 	err := row.Scan(&login)
 	return login, err
+}
+
+const lockRenameableAccount = `-- name: LockRenameableAccount :one
+SELECT login, EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS has_password
+FROM user_accounts WHERE id = $1::uuid AND deleted_at IS NULL FOR NO KEY UPDATE
+`
+
+type LockRenameableAccountRow struct {
+	Login       string
+	HasPassword bool
+}
+
+// The rename's account lock (ADR 0028), FOR NO KEY UPDATE as in the other
+// identity admin locks: a session insert takes KEY SHARE here and must not be
+// blocked. Reads the login and whether a local password exists; a deleted
+// account is not found.
+func (q *Queries) LockRenameableAccount(ctx context.Context, userID pgtype.UUID) (LockRenameableAccountRow, error) {
+	row := q.db.QueryRow(ctx, lockRenameableAccount, userID)
+	var i LockRenameableAccountRow
+	err := row.Scan(&i.Login, &i.HasPassword)
+	return i, err
+}
+
+const renameAccountLogin = `-- name: RenameAccountLogin :execrows
+UPDATE user_accounts SET login = $1::text
+WHERE id = $2::uuid AND deleted_at IS NULL
+`
+
+type RenameAccountLoginParams struct {
+	Login  string
+	UserID pgtype.UUID
+}
+
+// Only the login changes: the account ID, sign-in bindings, memberships and
+// data keep their identity. A taken login is the user_accounts_login_key
+// violation, which the adapter maps to login_unavailable.
+func (q *Queries) RenameAccountLogin(ctx context.Context, arg RenameAccountLoginParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameAccountLogin, arg.Login, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setDefaultHouseholdIfUnset = `-- name: SetDefaultHouseholdIfUnset :exec

@@ -154,6 +154,9 @@ type Querier interface {
 	GrantInstanceAdmin(ctx context.Context, userID pgtype.UUID) error
 	HasLocalCredential(ctx context.Context, userID pgtype.UUID) (bool, error)
 	IncrementNotificationVerificationAttempts(ctx context.Context, userID pgtype.UUID) error
+	// Append-only audit of one actual rename (migration 038): who renamed which
+	// account and when. No login or email is copied.
+	InsertLoginRename(ctx context.Context, arg InsertLoginRenameParams) error
 	InsertOIDCFlow(ctx context.Context, arg InsertOIDCFlowParams) error
 	InvitationExistsInHousehold(ctx context.Context, arg InvitationExistsInHouseholdParams) (bool, error)
 	// Only a grant whose account is still live confers authority.
@@ -166,6 +169,7 @@ type Querier interface {
 	// Keyset on (lower(login), id), served by user_accounts_lower_login_id_idx.
 	// The search pattern arrives already escaped for LIKE with backslash.
 	// Deleted accounts are excluded: the tombstone login is not a directory entry.
+	// login_renameable is true for an account without a local password (ADR 0028).
 	ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAccountsParams) ([]ListDirectoryAccountsRow, error)
 	ListInvitations(ctx context.Context, arg ListInvitationsParams) ([]ListInvitationsRow, error)
 	// A plain read for the connected-apps list: live means not revoked and not
@@ -220,6 +224,11 @@ type Querier interface {
 	// Locks the account row for the onboarding transaction. A deleted account is
 	// not found, so it cannot create a household.
 	LockPendingOnboarding(ctx context.Context, id pgtype.UUID) (LockPendingOnboardingRow, error)
+	// The rename's account lock (ADR 0028), FOR NO KEY UPDATE as in the other
+	// identity admin locks: a session insert takes KEY SHARE here and must not be
+	// blocked. Reads the login and whether a local password exists; a deleted
+	// account is not found.
+	LockRenameableAccount(ctx context.Context, userID pgtype.UUID) (LockRenameableAccountRow, error)
 	LockSetupState(ctx context.Context) (bool, error)
 	// The accept path only serializes writes to this account row (joining, default
 	// household) and never touches its credential or reset links, so it needs no
@@ -272,6 +281,10 @@ type Querier interface {
 	// deterministic; no membership leaves NULL.
 	ReassignDefaultHousehold(ctx context.Context, arg ReassignDefaultHouseholdParams) error
 	RecordMCPGrantCreated(ctx context.Context, id pgtype.UUID) error
+	// Only the login changes: the account ID, sign-in bindings, memberships and
+	// data keep their identity. A taken login is the user_accounts_login_key
+	// violation, which the adapter maps to login_unavailable.
+	RenameAccountLogin(ctx context.Context, arg RenameAccountLoginParams) (int64, error)
 	ReplaceLocalPasswordHash(ctx context.Context, arg ReplaceLocalPasswordHashParams) (int64, error)
 	// Revokes every live grant of the account and audits each one with its cause in
 	// the same statement. The grant row stays (secret-free) as history.

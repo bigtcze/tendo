@@ -49,10 +49,13 @@ type AdminAccount struct {
 }
 
 // DirectoryAccount is one installation account in the instance-admin account
-// directory.
+// directory. LoginRenameable is advisory: true when the account has no local
+// password, so an instance administrator may rename its login (ADR 0028). The
+// server re-checks it under the rename's lock.
 type DirectoryAccount struct {
-	UserID string
-	Login  string
+	UserID          string
+	Login           string
+	LoginRenameable bool
 }
 
 // DirectoryPage asks the identity-owned directory for accounts ordered by
@@ -166,6 +169,7 @@ type InstanceAdminCenter struct {
 	signIn     SignInMethodsLookup
 	clock      func() time.Time
 	deletions  *AccountDeletionService
+	renames    *LoginRenameService
 }
 
 func NewInstanceAdminCenter(repository InstanceAdminCenterRepository, logins LoginLookup, signIn SignInMethodsLookup, clock func() time.Time) *InstanceAdminCenter {

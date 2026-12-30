@@ -20,9 +20,9 @@ const assignmentPath = (userId: string) => `PUT ${accountsLink}/${userId}`;
 const detailPath = `/admin/households/${target}`;
 const problem = (status: number, code?: string) => json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}) });
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna' };
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr' };
-const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana' };
+const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false };
+const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false };
+const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false };
 const annaAsAdmin: AdminAccount = { ...anna, role: 'admin', signInMethods: { password: true, oidc: false } };
 const annaAsMember: AdminAccount = { ...anna, role: 'member', signInMethods: { password: true, oidc: false } };
 const petrAsMember: AdminAccount = { ...petr, role: 'member', signInMethods: { password: false, oidc: true } };

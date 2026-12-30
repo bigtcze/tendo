@@ -25,6 +25,7 @@ const (
 	adminTargetUserID = "8a7b6c5d-4e3f-4a1b-8c8d-7e6f5a4b3c2d"
 	adminAccountPath  = "/api/v1/admin/households/" + adminHouseholdID + "/accounts/" + adminTargetUserID
 	adminDeletionPath = "/api/v1/admin/account-deletions"
+	adminRenamePath   = "/api/v1/admin/accounts/" + adminTargetUserID
 )
 
 type instanceAdminFake struct {
@@ -54,6 +55,10 @@ type instanceAdminFake struct {
 	lastConfirm   string
 	lastLimit     int
 	lastExpected  int64
+
+	rename           household.LoginRenameResult
+	lastLogin        string
+	lastCurrentLogin string
 }
 
 func (f *instanceAdminFake) record(method string) { f.calls = append(f.calls, method) }
@@ -124,6 +129,16 @@ func (f *instanceAdminFake) DeleteAccount(_ context.Context, actorID, targetUser
 	return f.err
 }
 
+func (f *instanceAdminFake) RenameAccountLogin(_ context.Context, actorID, targetUserID, login, currentLogin string) (household.LoginRenameResult, error) {
+	f.record("RenameAccountLogin")
+	f.lastActor, f.lastTarget = actorID, targetUserID
+	f.lastLogin, f.lastCurrentLogin = login, currentLogin
+	if f.err != nil {
+		return household.LoginRenameResult{}, f.err
+	}
+	return f.rename, nil
+}
+
 func adminRouter(service instanceAdminService, userID string, present bool) *chi.Mux {
 	r := chi.NewRouter()
 	NewAdmin(service, &lifecycleFake{}, func(next http.Handler) http.Handler { return next }, func(context.Context) (string, bool) { return userID, present }).Register(r)
@@ -164,6 +179,7 @@ func adminRequests() []adminRequest {
 		{name: "change role", method: http.MethodPatch, target: adminAccountPath, body: `{"role":"member"}`, headers: map[string]string{"If-Match": `"2"`}},
 		{name: "remove account", method: http.MethodDelete, target: adminAccountPath, headers: map[string]string{"If-Match": `"2"`}},
 		{name: "delete account", method: http.MethodPost, target: adminDeletionPath, body: `{"userId":"` + adminTargetUserID + `","confirmLogin":"bob"}`},
+		{name: "rename account login", method: http.MethodPatch, target: adminRenamePath, body: `{"login":"bob.novak","currentLogin":"bob"}`},
 	}
 }
 
@@ -543,11 +559,11 @@ func TestAdminListDirectorySearchAndPaging(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	want := apimodel.DirectoryAccountList{Items: []apimodel.DirectoryAccount{{UserId: "u1", Login: "alice"}}}
+	want := apimodel.DirectoryAccountList{Items: []apimodel.DirectoryAccount{{UserId: "u1", Login: "alice", LoginRenameable: false}}}
 	if !equalJSON(body, want) {
 		t.Fatalf("body=%s", w.Body)
 	}
-	if keys := listItemKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"login", "userId"}) {
+	if keys := listItemKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"login", "loginRenameable", "userId"}) {
 		t.Fatalf("item keys=%v body=%s", keys, w.Body)
 	}
 	requireNullNextCursor(t, w)
@@ -814,4 +830,122 @@ func TestAdminDeleteAccountRejectsBodies(t *testing.T) {
 		requireProblem(t, w, http.StatusForbidden, "instance_admin_required")
 		requireCalls(t, service, "RequireInstanceAdmin")
 	})
+}
+
+func loginRenameBody(login, currentLogin string) string {
+	return `{"login":"` + login + `","currentLogin":"` + currentLogin + `"}`
+}
+
+// TestAdminRenameAccountLoginOK pins the 200 shape (userId and login only, no
+// ETag, no-store) and that the transport hands every value through untouched:
+// the service owns the identifier shape, the format and the comparison.
+func TestAdminRenameAccountLoginOK(t *testing.T) {
+	service := &instanceAdminFake{rename: household.LoginRenameResult{UserID: adminTargetUserID, Login: "bob.novak", Changed: true}}
+	r := adminRouter(service, "instance-admin", true)
+
+	w := serve(t, r, http.MethodPatch, adminRenamePath, loginRenameBody("bob.novak", "bob"), nil)
+	requireStatus(t, w, http.StatusOK)
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("cache-control=%q", got)
+	}
+	if got := w.Header().Get("ETag"); got != "" {
+		t.Fatalf("unexpected etag=%q", got)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(jsonKeys(t, w.Body.Bytes()), []string{"login", "userId"}) {
+		t.Fatalf("keys=%v body=%s", jsonKeys(t, w.Body.Bytes()), w.Body)
+	}
+	if body["userId"] != adminTargetUserID || body["login"] != "bob.novak" {
+		t.Fatalf("body=%v", body)
+	}
+	requireCalls(t, service, "RequireInstanceAdmin", "RenameAccountLogin")
+	if service.lastActor != "instance-admin" || service.lastTarget != adminTargetUserID ||
+		service.lastLogin != "bob.novak" || service.lastCurrentLogin != "bob" {
+		t.Fatalf("service actor=%q target=%q login=%q current=%q", service.lastActor, service.lastTarget, service.lastLogin, service.lastCurrentLogin)
+	}
+}
+
+// TestAdminRenameAccountLoginRejectsBodies pins the strict body rules: every
+// malformed shape is a 400 before the service runs.
+func TestAdminRenameAccountLoginRejectsBodies(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "malformed json", body: `{"login":`},
+		{name: "not an object", body: `["bob"]`},
+		{name: "empty object", body: `{}`},
+		{name: "unknown key", body: `{"login":"bob.novak","currentLogin":"bob","force":true}`},
+		{name: "duplicate key", body: `{"login":"bob.novak","login":"bob.novak","currentLogin":"bob"}`},
+		{name: "missing login", body: `{"currentLogin":"bob"}`},
+		{name: "missing current login", body: `{"login":"bob.novak"}`},
+		{name: "null login", body: `{"login":null,"currentLogin":"bob"}`},
+		{name: "null current login", body: `{"login":"bob.novak","currentLogin":null}`},
+		{name: "numeric login", body: `{"login":7,"currentLogin":"bob"}`},
+		{name: "user id in body", body: `{"userId":"` + adminTargetUserID + `","login":"bob.novak","currentLogin":"bob"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &instanceAdminFake{}
+			w := serve(t, adminRouter(service, "instance-admin", true), http.MethodPatch, adminRenamePath, tc.body, nil)
+			requireProblem(t, w, http.StatusBadRequest, "invalid_request")
+			requireCalls(t, service, "RequireInstanceAdmin")
+		})
+	}
+}
+
+// TestAdminRenameAccountLoginErrorMapping pins the status and code of every
+// refusal the rename can answer, and that none of them carries a login.
+func TestAdminRenameAccountLoginErrorMapping(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{name: "login unavailable", err: household.ErrLoginUnavailable, status: http.StatusConflict, code: "login_unavailable"},
+		{name: "login not renameable", err: household.ErrLoginNotRenameable, status: http.StatusConflict, code: "login_not_renameable"},
+		{name: "login changed", err: household.ErrLoginChanged, status: http.StatusConflict, code: "login_changed"},
+		{name: "not found", err: household.ErrNotFound, status: http.StatusNotFound, code: "not_found"},
+		{name: "invalid format", err: &household.ValidationError{Field: "login", Code: "invalid_format"}, status: http.StatusUnprocessableEntity, code: "invalid_format"},
+		{name: "invalid reference", err: &household.ValidationError{Field: "userId", Code: "invalid_reference"}, status: http.StatusUnprocessableEntity, code: "invalid_reference"},
+		{name: "unavailable", err: errors.New("pq: password authentication failed"), status: http.StatusServiceUnavailable, code: "unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &instanceAdminFake{err: tc.err}
+			w := serve(t, adminRouter(service, "instance-admin", true), http.MethodPatch, adminRenamePath, loginRenameBody("bob.novak", "bob"), nil)
+			requireStatus(t, w, tc.status)
+			requireProblem(t, w, tc.status, tc.code)
+			if strings.Contains(w.Body.String(), "bob") || strings.Contains(w.Body.String(), "password") {
+				t.Fatalf("refusal leaks login or cause: %s", w.Body)
+			}
+		})
+	}
+}
+
+// TestAdminDirectoryCarriesLoginRenameable pins the advisory flag on every
+// directory row, true and false, as a required boolean.
+func TestAdminDirectoryCarriesLoginRenameable(t *testing.T) {
+	service := &instanceAdminFake{directory: []household.DirectoryAccount{
+		{UserID: "u1", Login: "alice", LoginRenameable: true},
+		{UserID: "u2", Login: "bob", LoginRenameable: false},
+	}}
+	w := serve(t, adminRouter(service, "instance-admin", true), http.MethodGet, "/api/v1/admin/accounts", "", nil)
+	requireStatus(t, w, http.StatusOK)
+	var body struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Items) != 2 {
+		t.Fatalf("items=%s", w.Body)
+	}
+	for i, want := range []bool{true, false} {
+		if got, ok := body.Items[i]["loginRenameable"].(bool); !ok || got != want {
+			t.Fatalf("item %d loginRenameable=%v ok=%t body=%s", i, body.Items[i]["loginRenameable"], ok, w.Body)
+		}
+	}
 }

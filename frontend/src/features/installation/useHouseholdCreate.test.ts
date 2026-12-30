@@ -8,7 +8,7 @@ import { useHouseholdCreate } from './useHouseholdCreate';
 type AdminHousehold = components['schemas']['AdminHousehold'];
 type DirectoryAccount = components['schemas']['DirectoryAccount'];
 
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr' };
+const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false };
 const first: AdminHousehold = {
   id: '0198a2f0-0000-7000-8000-0000000000aa', name: 'Chata', timezone: 'UTC', createdAt: '2026-11-15T10:00:00Z',
 };
