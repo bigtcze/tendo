@@ -42,8 +42,8 @@ func TestMigrationThirtyEightLoginCandidateUpDownUp(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("up 37 to 38: %v", err)
 	}
-	if err := admin.QueryRow(ctx, `SELECT max(version) FROM tendo_schema_migrations`).Scan(&version); err != nil || version != 38 {
-		t.Fatalf("ledger after up=%d err=%v want 38", version, err)
+	if err := admin.QueryRow(ctx, `SELECT max(version) FROM tendo_schema_migrations`).Scan(&version); err != nil || version != 39 {
+		t.Fatalf("ledger after up=%d err=%v want 39", version, err)
 	}
 	var candidate *string
 	var usable bool

@@ -30,7 +30,10 @@ type MCPPolicyRow struct {
 	AdminMaxScopes []string
 	UserEnabled    bool
 	UserScopes     []string
-	Version        int64
+	// UserAllowedScopes are the owner's personal allows (#942). The legacy
+	// settings write never adds one; it only drops what the new opt-out removes.
+	UserAllowedScopes []string
+	Version           int64
 }
 
 // MCPPolicyEventKind is the audited policy level, as mcp_policy_events.policy
@@ -41,7 +44,16 @@ const (
 	MCPPolicyEventInstallation MCPPolicyEventKind = "installation"
 	MCPPolicyEventAccount      MCPPolicyEventKind = "account"
 	MCPPolicyEventUser         MCPPolicyEventKind = "user"
+	MCPPolicyEventHousehold    MCPPolicyEventKind = "household"
 )
+
+// MCPHouseholdRow is one household's stored values (#942). A missing row reads
+// as all inherit at version 1.
+type MCPHouseholdRow struct {
+	Read    MCPPermissionValue
+	Write   MCPPermissionValue
+	Version int64
+}
 
 // MCPPolicyEvent is one append-only audit row: the policy as it stood after the
 // change and the human who made it. ID is the uuidv7 that orders the list.
@@ -60,7 +72,16 @@ type MCPPolicyEvent struct {
 	Enabled               *bool
 	DefaultAccountEnabled *bool
 	Scopes                []string
-	OccurredAt            time.Time
+	// HouseholdID names the household of a household-level event (#942). It has
+	// no foreign key, so history survives the household's deletion.
+	HouseholdID string
+	// HouseholdName is the household's current name, read with the list only.
+	HouseholdName string
+	// AllowedScopes and DeniedScopes are the scopes a household or personal
+	// value set to allow or deny. Only the household and personal levels use them.
+	AllowedScopes []string
+	DeniedScopes  []string
+	OccurredAt    time.Time
 }
 
 // MCPPolicyTransaction is the transaction-scoped surface of the policy writes.
@@ -94,6 +115,16 @@ type MCPPolicyTransaction interface {
 	// live account without a lock. A deleted, unknown or malformed account is
 	// ErrNotFound. A missing account row is AccountFound false with version 0.
 	ReadLiveAccountPolicy(ctx context.Context, userID string) (MCPPolicyRecord, int64, error)
+
+	// Household permissions (#942). LockHouseholdForMembership and GetMembership
+	// are household.AdminGate, the shared admin lock protocol (household.RequireAdmin).
+	LockHouseholdForMembership(ctx context.Context, userID, householdID string) error
+	GetMembership(ctx context.Context, userID, householdID string) (string, error)
+	// ReadHouseholdPolicy reads one household's stored values without a lock.
+	ReadHouseholdPolicy(ctx context.Context, householdID string) (MCPHouseholdRow, error)
+	// UpsertHouseholdPolicy stores one household's values and version under the
+	// household lock the caller holds.
+	UpsertHouseholdPolicy(ctx context.Context, householdID string, row MCPHouseholdRow, now time.Time) error
 
 	// Slice B1b3: the administrator grant list and revocations.
 
@@ -138,8 +169,9 @@ type MCPAccountPolicy struct {
 }
 
 // MCPSettings is the account owner's view of their own settings. Maximum is what
-// the operator, the installation and the administrator allow; Effective is the
-// maximum narrowed by the owner's settings.
+// the instance and the households allow, ignoring the owner's own terms. Effective
+// is the owner's allowed set: a personal Deny is final, and a personal Allow can
+// exceed a household's value.
 type MCPSettings struct {
 	Enabled   bool
 	Scopes    []string
@@ -297,10 +329,15 @@ func (s *MCPPolicyService) UpdateSettings(ctx context.Context, userID string, ch
 		}
 		if inserted || row.UserEnabled != change.Enabled || !slices.Equal(sortedMCPScopes(row.UserScopes), scopes) {
 			row.UserEnabled, row.UserScopes = change.Enabled, scopes
+			// The legacy settings never create an allow: an allow survives only
+			// while the owner's scopes still include it and the user is on.
+			row.UserAllowedScopes = intersectMCPScopes(row.UserAllowedScopes, scopesIfEnabled(change.Enabled, scopes))
 			enabled := change.Enabled
+			allowed, denied := personalScopeLists(row)
 			if row, err = writePolicy(ctx, tx, userID, row, MCPPolicyEvent{
 				Kind: MCPPolicyEventUser, ActorUserID: userID, TargetUserID: userID,
-				Enabled: &enabled, Scopes: scopes, OccurredAt: now,
+				Enabled: &enabled, Scopes: scopes,
+				AllowedScopes: allowed, DeniedScopes: denied, OccurredAt: now,
 			}); err != nil {
 				return err
 			}
@@ -346,7 +383,16 @@ func (s *MCPPolicyService) allowed(record MCPPolicyRecord) []string {
 	if !s.mcpEnabled {
 		return []string{}
 	}
-	return nonNil(record.Allowed())
+	return NonNilScopes(record.Allowed())
+}
+
+// maximum is the legacy maximumScopes: what the instance and household levels
+// allow, ignoring the owner's own terms, empty while MCP is off.
+func (s *MCPPolicyService) maximum(record MCPPolicyRecord) []string {
+	if !s.mcpEnabled {
+		return []string{}
+	}
+	return NonNilScopes(record.Maximum())
 }
 
 // accountView reports a missing account row with the values its repair would
@@ -375,12 +421,19 @@ func (s *MCPPolicyService) settingsView(record MCPPolicyRecord, version int64) M
 	if !record.AccountFound {
 		return MCPSettings{Enabled: true, Scopes: allMCPScopes(), Maximum: []string{}, Effective: []string{}, Version: 1}
 	}
-	unrestricted := record
-	unrestricted.UserEnabled, unrestricted.UserScopes = true, allMCPScopes()
 	return MCPSettings{
 		Enabled: record.UserEnabled, Scopes: sortedMCPScopes(record.UserScopes),
-		Maximum: s.allowed(unrestricted), Effective: s.allowed(record), Version: version,
+		Maximum: s.maximum(record), Effective: s.allowed(record), Version: version,
 	}
+}
+
+// scopesIfEnabled is the set the owner's settings keep: nothing while the owner
+// is switched off, otherwise the owner's scopes.
+func scopesIfEnabled(enabled bool, scopes []string) []string {
+	if !enabled {
+		return nil
+	}
+	return scopes
 }
 
 // canonicalMCPScopes validates a submitted scope list: at least one, every value
@@ -402,12 +455,14 @@ func canonicalMCPScopes(scopes []string, field string) ([]string, error) {
 
 // sortedMCPScopes returns the known scopes in scopes, in canonical order.
 func sortedMCPScopes(scopes []string) []string {
-	return nonNil(intersectMCPScopes(scopes, allMCPScopes()))
+	return NonNilScopes(intersectMCPScopes(scopes, allMCPScopes()))
 }
 
 func allMCPScopes() []string { return []string{MCPScopeRead, MCPScopeWrite} }
 
-func nonNil(scopes []string) []string {
+// NonNilScopes keeps an empty scope list an empty array, never null. It is the
+// one definition the HTTP layer uses for scope arrays.
+func NonNilScopes(scopes []string) []string {
 	if scopes == nil {
 		return []string{}
 	}

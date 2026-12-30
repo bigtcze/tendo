@@ -233,37 +233,21 @@ func (r *MCPRepository) FindActiveAccessToken(ctx context.Context, tokenHash []b
 	if err != nil {
 		return identity.MCPActiveAccess{}, err
 	}
-	return identity.MCPActiveAccess{
-		Grant: identity.MCPGrantRecord{
-			ID: row.ID.String(), UserID: row.UserID.String(), ClientID: row.ClientID, Scopes: row.Scopes, Resource: row.Resource,
-		},
-		Policy: mcpPolicyRecord(identitydb.ReadMCPPolicyRow{
-			InstallationEnabled: row.InstallationEnabled, DefaultAccountEnabled: row.DefaultAccountEnabled,
-			DefaultMaxScopes: row.DefaultMaxScopes, PolicyUserID: row.PolicyUserID, AdminEnabled: row.AdminEnabled,
-			AdminMaxScopes: row.AdminMaxScopes, UserEnabled: row.UserEnabled, UserScopes: row.UserScopes,
-		}),
-	}, nil
-}
-
-// mcpPolicyRecord maps the LEFT JOINed policy columns. A NULL installation
-// column means the singleton row is missing; a NULL policy user means the
-// account row is missing. Both evaluate as inactive.
-func mcpPolicyRecord(row identitydb.ReadMCPPolicyRow) identity.MCPPolicyRecord {
-	policy := identity.MCPPolicyRecord{
-		InstallationFound:     row.InstallationEnabled.Valid && row.DefaultAccountEnabled.Valid,
-		InstallationEnabled:   row.InstallationEnabled.Bool,
-		DefaultAccountEnabled: row.DefaultAccountEnabled.Bool,
-		DefaultMaxScopes:      row.DefaultMaxScopes,
-		AccountFound:          row.PolicyUserID.Valid && row.UserEnabled.Valid,
-		AdminMaxScopes:        row.AdminMaxScopes,
-		UserEnabled:           row.UserEnabled.Bool,
-		UserScopes:            row.UserScopes,
+	grant := identity.MCPGrantRecord{
+		ID: row.ID.String(), UserID: row.UserID.String(), ClientID: row.ClientID, Scopes: row.Scopes, Resource: row.Resource,
 	}
-	if row.AdminEnabled.Valid {
-		enabled := row.AdminEnabled.Bool
-		policy.AdminEnabled = &enabled
+	policy := mcpPolicyRecord(identitydb.ReadMCPPolicyRow{
+		InstallationEnabled: row.InstallationEnabled, DefaultAccountEnabled: row.DefaultAccountEnabled,
+		DefaultMaxScopes: row.DefaultMaxScopes, PolicyUserID: row.PolicyUserID, AdminEnabled: row.AdminEnabled,
+		AdminMaxScopes: row.AdminMaxScopes, UserEnabled: row.UserEnabled, UserScopes: row.UserScopes,
+		UserAllowedScopes: row.UserAllowedScopes,
+	})
+	levels, err := householdLevels(ctx, identitydb.New(r.pool), grant.UserID)
+	if err != nil {
+		return identity.MCPActiveAccess{}, err
 	}
-	return policy
+	policy.Households = levels
+	return identity.MCPActiveAccess{Grant: grant, Policy: policy}, nil
 }
 
 // ListLiveGrants reads one keyset page of the account's live connected apps as
@@ -330,7 +314,11 @@ func (t *mcpTx) ReadPolicy(ctx context.Context, userID string) (identity.MCPPoli
 	if err != nil {
 		return identity.MCPPolicyRecord{}, err
 	}
-	return mcpPolicyRecord(row), nil
+	policy := mcpPolicyRecord(row)
+	if policy.Households, err = householdLevels(ctx, t.q, userID); err != nil {
+		return identity.MCPPolicyRecord{}, err
+	}
+	return policy, nil
 }
 
 func (t *mcpTx) LockLiveAccount(ctx context.Context, userID string) error {

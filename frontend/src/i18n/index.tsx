@@ -23,13 +23,15 @@ type Placeholders<S> = S extends `${string}{{${infer Name}}}${infer Rest}` ? Nam
 export type PlainKey = { [K in MessageKey]: [Placeholders<EnglishText<K>>] extends [never] ? K : never }[MessageKey];
 /** The values a key's placeholders need, by name. Exported for `Fill`, which takes a key and its values together. */
 export type ValuesFor<K extends MessageKey> = { [P in Placeholders<EnglishText<K>>]: string };
+type FilledKey = Exclude<MessageKey, PlainKey>;
 /**
  * One message a caller can show: a catalog key and its values, checked per key. A key with placeholders requires them by
- * name; a key without placeholders takes none. Every notice record and `Fill` value uses this type.
+ * name; a key without placeholders takes none. Every notice record and `Fill` value uses this type. All plain keys are
+ * one member: a member per key would outgrow what the compiler can reduce as the catalog passes a thousand keys.
  */
-export type KeyedMessage = {
-  [K in MessageKey]: [Placeholders<EnglishText<K>>] extends [never] ? { key: K; params?: undefined } : { key: K; params: ValuesFor<K> };
-}[MessageKey];
+export type KeyedMessage =
+  | { key: PlainKey; params?: undefined }
+  | { [K in FilledKey]: { key: K; params: ValuesFor<K> } }[FilledKey];
 
 export const LOCALE_STORAGE_KEY = 'tendo.locale';
 

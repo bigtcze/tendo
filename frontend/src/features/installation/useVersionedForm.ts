@@ -24,6 +24,11 @@ export type VersionedFormOptions<T, D> = {
   onSignedOut: () => void;
   /** `duringSave` says the refusal took a form the reader was using, so focus has somewhere to go. */
   onForbidden: (duringSave: boolean) => void;
+  /**
+   * For a screen with its own live notice host: it speaks what a save changed, and the form keeps only the errors.
+   * Each save first clears it with `null`, so the same sentence is announced again.
+   */
+  announce?: (notice: { key: PlainKey; tone: 'success' | 'neutral' } | null) => void;
 };
 
 /** What a save refused outright says: too often, refused as such, or not answered. */
@@ -79,8 +84,9 @@ export function useVersionedForm<T, D>(options: VersionedFormOptions<T, D>) {
 
   /** Settles one save. A save someone else overtook keeps the form disabled until the settings are read again. */
   const settleSave = useCallback(async (result: VersionedSave<T>): Promise<SaveResult> => {
-    const { messages } = optionsRef.current;
-    if (result.kind === 'ok') { adopt(result.value, result.version); setOutcome({ key: messages.saved, tone: 'success' }); return 'saved'; }
+    const { messages, announce } = optionsRef.current;
+    const report = announce ?? setOutcome;
+    if (result.kind === 'ok') { adopt(result.value, result.version); report({ key: messages.saved, tone: 'success' }); return 'saved'; }
     if (result.kind === 'unauthenticated') optionsRef.current.onSignedOut();
     else if (result.kind === 'forbidden') { drop('forbidden'); optionsRef.current.onForbidden(true); }
     else if (result.kind === 'notFound') drop('notFound');
@@ -88,7 +94,7 @@ export function useVersionedForm<T, D>(options: VersionedFormOptions<T, D>) {
     // Both read again; a failed re-read leaves the screen's own load error, which already offers the retry.
     else if (result.kind === 'stale' || result.kind === 'savedUnversioned') {
       const stale = result.kind === 'stale';
-      if (await load(true)) setOutcome(stale ? { key: messages.stale, tone: 'neutral' } : { key: messages.saved, tone: 'success' });
+      if (await load(true)) report(stale ? { key: messages.stale, tone: 'neutral' } : { key: messages.saved, tone: 'success' });
       return stale ? 'stale' : 'saved';
     } else setOutcome({ key: refusalKey(result.kind, messages), tone: 'error' });
     return 'other';
@@ -99,6 +105,7 @@ export function useVersionedForm<T, D>(options: VersionedFormOptions<T, D>) {
     if (optionsRef.current.refusedLocally(draft)) { setFieldInvalid(true); setOutcome(null); return 'invalid'; }
     savingRef.current = true;
     setSaving(true); setOutcome(null);
+    optionsRef.current.announce?.(null);
     const token = generation();
     try {
       const result = await optionsRef.current.write(draft, versionRef.current);

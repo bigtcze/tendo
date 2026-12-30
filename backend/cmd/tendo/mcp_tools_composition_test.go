@@ -74,7 +74,12 @@ func TestMCPToolPortsArePinned(t *testing.T) {
 }
 
 func TestProductionMCPToolSetIsPinned(t *testing.T) {
-	tools := mcpTools(household.NewService(nil), itemapp.NewService(nil, nil, nil, nil, nil), subjectapp.NewService(nil, nil, nil))
+	// The pin reads tool definitions only; no handler runs, so no policy is needed.
+	tools := mcpTools(mcpToolSources{
+		households: household.NewService(nil),
+		items:      itemapp.NewService(nil, nil, nil, nil, nil),
+		subjects:   subjectapp.NewService(nil, nil, nil),
+	}, nil)
 	if len(tools) != len(productionMCPTools) {
 		t.Fatalf("composition serves %d tools, the pinned set has %d", len(tools), len(productionMCPTools))
 	}

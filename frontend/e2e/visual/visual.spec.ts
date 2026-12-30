@@ -248,7 +248,8 @@ async function assertAccountSettled(page: Page, locale: 'en' | 'cs', activeLangu
   // Email is off in the visual run: the section still reads the settings and shows them as unavailable.
   await expect(main.getByRole('region', { name: catalog['email.title'], exact: true }).locator('input[type="checkbox"]')).toHaveCount(2);
   // MCP is on in the visual run, so the own AI apps section reads and shows before the page is settled.
-  await expect(main.locator('[data-own-ai-apps-now]')).toHaveText(catalog['accountAiApps.now.both']);
+  const inherited = `${catalog['aiApps.permission.allowed']} ${catalog['ownAiApps.source.instance']}`;
+  await expect(main.locator('[data-permission-now]')).toHaveText([inherited, inherited]);
 }
 
 async function assertMembersSettled(page: Page, locale: 'en' | 'cs') {
@@ -260,6 +261,7 @@ async function assertMembersSettled(page: Page, locale: 'en' | 'cs') {
   await expect(rows.filter({ hasText: 'novak_owner' })).toBeVisible();
   await expect(main.getByText(catalog['members.invitation.status.pending'], { exact: true })).toBeVisible();
   await expect(main.getByRole('button', { name: catalog['members.invitation.revoke'], exact: true })).toBeVisible();
+  await expect(main.locator('[data-permission-now]')).toHaveCount(2);
 }
 
 /** A laid-out box, or a failure that names what was missing instead of a bare TypeError. */
@@ -599,6 +601,7 @@ async function adminAccountsSettled(page: Page) {
 /** The household's account list on Members, the administrator's view, with the reference member's row read. */
 async function membersAdminSettled(page: Page) {
   await expect(page.getByRole('main').getByRole('list', { name: en['members.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
+  await expect(page.getByRole('main').locator('[data-permission-now]')).toHaveCount(2);
 }
 
 /** People with each member's person named by its login, which needs the members read after the subjects. */

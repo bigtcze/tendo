@@ -85,7 +85,7 @@ func newMCPEndpointFixture(t *testing.T) *mcpEndpointFixture {
 	}
 	households := household.NewService(NewRepository(base.app))
 	endpoint, err := identityhttp.NewMCPEndpoint(svc, mcpEndpointIssuer, 5*time.Second,
-		[]identityhttp.MCPTool{householdmcp.ListHouseholds(households)})
+		[]identityhttp.MCPTool{householdmcp.ListHouseholds(households, svc)})
 	if err != nil {
 		t.Fatal(err)
 	}

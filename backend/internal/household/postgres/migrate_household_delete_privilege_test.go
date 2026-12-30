@@ -19,6 +19,7 @@ var householdCascadeTables = []string{
 	"household_memberships", "subjects", "items", "item_completions",
 	"household_invitations", "household_role_changes", "household_member_removals",
 	"household_member_assignments", "household_creations", "password_reset_tokens",
+	"mcp_household_policies",
 }
 
 // requireRuntimeHouseholdDelete asserts whether the runtime role holds DELETE
@@ -61,13 +62,13 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatal(err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	// The list is complete: every direct ON DELETE CASCADE reference to
 	// households is in it (item_completions cascades through items).
 	direct := migrationString(t, ctx, admin, `SELECT string_agg(conrelid::regclass::text, ',' ORDER BY conrelid::regclass::text)
 		FROM pg_constraint WHERE contype='f' AND confrelid='households'::regclass AND confdeltype='c'`)
-	if want := "household_creations,household_invitations,household_member_assignments,household_member_removals,household_memberships,household_role_changes,items,password_reset_tokens,reminder_household_runs,subjects"; direct != want {
+	if want := "household_creations,household_invitations,household_member_assignments,household_member_removals,household_memberships,household_role_changes,items,mcp_household_policies,password_reset_tokens,reminder_household_runs,subjects"; direct != want {
 		t.Fatalf("households cascade references=%s want %s", direct, want)
 	}
 
@@ -80,6 +81,7 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	seed := pgx.NamedArgs{"house": house, "owner": owner, "member": member}
 	for _, statement := range []string{
 		`INSERT INTO household_memberships(user_id,household_id,role) VALUES (@owner::uuid,@house::uuid,'admin'),(@member::uuid,@house::uuid,'member')`,
+		`INSERT INTO mcp_household_policies(household_id,read_allowed,write_allowed) VALUES (@house::uuid,false,true)`,
 		`INSERT INTO subjects(household_id,type,name) VALUES (@house::uuid,'home','Flat')`,
 		`INSERT INTO items(household_id,subject_id,title) SELECT @house::uuid,id,'Filter' FROM subjects WHERE household_id=@house::uuid`,
 		`INSERT INTO item_completions(household_id,item_id,completed_on,completed_by_user_id,prior_workflow_state,item_version_before,idempotency_key,request_fingerprint)
@@ -142,7 +144,13 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 		t.Fatalf("rows after refused account delete=%v want %v", got, before)
 	}
 
-	// Down gives back exactly the v32 grant; Up takes it away again.
+	// Down gives back exactly the v32 grant; Up takes it away again. The rollback
+	// also reverts 039, which refuses while a household value exists, so the
+	// seeded policy row goes first. The cascade inventory above already covered it.
+	if _, err := admin.Exec(ctx, `DELETE FROM mcp_household_policies WHERE household_id=$1::uuid`, house); err != nil {
+		t.Fatal(err)
+	}
+	delete(before, "mcp_household_policies")
 	if _, err := admin.Exec(ctx, testpostgres.RevertVersion33SQL); err != nil {
 		t.Fatalf("reverse 033: %v", err)
 	}
@@ -151,7 +159,7 @@ func TestMigrationThirtyThreeRuntimeRoleCannotDeleteHouseholds(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 033: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 	requireRuntimeHouseholdDelete(t, ctx, admin, false)
 	final := householdCascadeCounts(t, ctx, admin, house)
 	for table, count := range before {

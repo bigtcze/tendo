@@ -57,7 +57,7 @@ type Lister interface {
 
 // ListHouseholds returns the MCP tool definition and its scope-checked handler.
 // The tool requires tendo:read and is read-only.
-func ListHouseholds(service Lister) identityhttp.MCPTool {
+func ListHouseholds(service Lister, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        ListHouseholdsName,
 		Description: "List the households the signed-in user belongs to, one page at a time.",
@@ -67,12 +67,12 @@ func ListHouseholds(service Lister) identityhttp.MCPTool {
 		Tool:  tool,
 		Scope: identity.MCPScopeRead,
 		Install: func(server *mcp.Server) {
-			mcp.AddTool(server, tool, listHandler(service))
+			mcp.AddTool(server, tool, listHandler(service, policy))
 		},
 	}
 }
 
-func listHandler(service Lister) mcp.ToolHandlerFor[ListHouseholdsInput, ListHouseholdsOutput] {
+func listHandler(service Lister, policy identityhttp.MCPHouseholdPolicy) mcp.ToolHandlerFor[ListHouseholdsInput, ListHouseholdsOutput] {
 	return func(ctx context.Context, req *mcp.CallToolRequest, in ListHouseholdsInput) (*mcp.CallToolResult, ListHouseholdsOutput, error) {
 		userID, ok := identityhttp.MCPUserID(req, identity.MCPScopeRead)
 		if !ok {
@@ -90,8 +90,17 @@ func listHandler(service Lister) mcp.ToolHandlerFor[ListHouseholdsInput, ListHou
 		case err != nil:
 			return nil, ListHouseholdsOutput{}, errors.New(errUnavailable)
 		}
+		// A household whose read is denied is omitted. The cursor still names
+		// the last household the service read, so the next page stays correct.
+		record, err := policy.HouseholdPolicy(ctx, userID)
+		if err != nil {
+			return nil, ListHouseholdsOutput{}, errors.New(errUnavailable)
+		}
 		out := ListHouseholdsOutput{Households: make([]Household, 0, len(rows)), NextCursor: next}
 		for _, row := range rows {
+			if !record.HouseholdAllows(row.ID, identity.MCPScopeRead) {
+				continue
+			}
 			out.Households = append(out.Households, Household{ID: row.ID, Name: row.Name, Role: row.ViewerRole})
 		}
 		return nil, out, nil

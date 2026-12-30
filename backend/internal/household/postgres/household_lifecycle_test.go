@@ -120,6 +120,10 @@ func (f *lifecycleFixture) seedHistory(target, other string) (admin, dual, singl
 		VALUES ($1::uuid,$2::uuid,'create-key',decode(repeat('ab',32),'hex'),now())`, target, admin); err != nil {
 		f.t.Fatal(err)
 	}
+	// A household MCP value (#942): the cascade removes it with the household.
+	if _, err := f.admin.Exec(f.ctx, `INSERT INTO mcp_household_policies(household_id,read_allowed,write_allowed) VALUES ($1::uuid,false,true)`, target); err != nil {
+		f.t.Fatal(err)
+	}
 	return admin, dual, single
 }
 
@@ -411,7 +415,7 @@ func TestMigrationThirtyFourDeleteHouseholdLifecycle(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatal(err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 
 	// Privileges: tendo may execute the function and insert the record, and
 	// PUBLIC may do neither. The function is SECURITY DEFINER with a pinned
@@ -443,7 +447,7 @@ func TestMigrationThirtyFourDeleteHouseholdLifecycle(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 034: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 
 	// Down refuses once a deletion was recorded, and the schema is kept.
 	target := insertMigrationHousehold(t, ctx, admin, "down refusal house")
@@ -466,7 +470,7 @@ func TestMigrationThirtyFourDeleteHouseholdLifecycle(t *testing.T) {
 	if _, err := admin.Exec(ctx, testpostgres.RevertVersion34SQL); err == nil || !strings.Contains(err.Error(), "migration 034 cannot be reversed") {
 		t.Fatalf("Down after a deletion err=%v want refusal", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 	if got := migrationInt(t, ctx, admin, `SELECT count(*) FROM households WHERE id=$1::uuid`, other); got != 1 {
 		t.Fatalf("surviving household count=%d", got)
 	}

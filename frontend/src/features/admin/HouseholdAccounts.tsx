@@ -3,6 +3,7 @@ import type { useHouseholdOnOpen } from '../../app/HouseholdData';
 import { useTranslation } from 'react-i18next';
 import { AdminAccountList } from './AdminAccountList';
 import { AdminHouseholdSettings } from './AdminHouseholdSettings';
+import { HouseholdAiApps } from './HouseholdAiApps';
 import { AdminListSkeleton, AdminLoadError, formatResetExpiry, readyHouseholdRecord } from './AdminStates';
 import { PasswordResetDialog } from './PasswordResetDialog';
 import { RemoveAccountDialog } from './RemoveAccountDialog';
@@ -32,7 +33,7 @@ export type HouseholdAccountsProps = {
    * the host and passes its setter here.
    */
   notify: (notice: NoticeSpec | null) => void;
-  /** Rendered between the accounts and the household settings (the invitations on the Members page). */
+  /** Rendered between the accounts and the household's own sections (the invitations on the Members page). */
   invitations?: ReactNode;
 };
 
@@ -74,6 +75,13 @@ function AccountsBody({ props, actions }: {
     {ready && list.pageFailure ? <AdminLoadError notice={t('admin.error.load')} onRetry={list.retryPage} t={t} /> : null}
     {list.state === 'forbidden' ? null : props.invitations}
     {/* Only after the account list has confirmed administrator access: a member's refusal shows no settings at all. */}
+    {ready && householdRecord ? <HouseholdAiApps
+      viewerId={viewerId}
+      household={householdRecord}
+      onSignedOut={onSignedOut}
+      onNotice={props.notify}
+      onForbidden={refused}
+    /> : null}
     {ready && householdRecord ? <AdminHouseholdSettings
       household={householdRecord}
       onSignedOut={onSignedOut}
@@ -120,7 +128,7 @@ function AccountDialogs({ viewerId, actions }: { viewerId: string; actions: Acti
 
 /**
  * The household's accounts with every administrator action, then the optional invitations slot, then the household's
- * own settings once the list has confirmed administrator access. The account list is the authorization probe: the
+ * AI apps permissions and own settings once the list has confirmed administrator access. The account list is the authorization probe: the
  * server decides, and a refusal reports through `onAccessLost` after the caller re-reads the household. Neither the
  * page title nor the section switcher belongs here.
  */

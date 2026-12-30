@@ -307,6 +307,9 @@ var mcpConnectedAppsPaths = map[string]bool{
 	"/api/v1/mcp/grants/{grantId}": true,
 	// The own MCP settings (ADR 0023, slice B1b1) follow the same rule.
 	"/api/v1/mcp/settings": true,
+	// The personal AI app permissions (#942 slice 2) follow the same rule: they
+	// work whether or not MCP is enabled, and answer 401 without a session.
+	"/api/v1/mcp/permissions": true,
 }
 
 // mcpPreflightRoutes are the CORS preflight routes of the MCP endpoints. The

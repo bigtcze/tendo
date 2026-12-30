@@ -43,8 +43,8 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = pagePa
 
 const radio = (group: string, name: string) =>
   within(screen.getByRole('group', { name: group })).getByRole('radio', { name });
-const useGroup = 'AI apps for this account';
-const maxGroup = 'Maximum permissions';
+const useGroup = 'AI apps by default';
+const maxGroup = 'Default permissions';
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
 const saves = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'PUT' && request.path === policyPath);
@@ -72,17 +72,17 @@ describe('one account’s AI apps', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'AI apps for this account' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: 'Current permissions' })).toBeVisible();
     expect(nowText()).toHaveTextContent('Read only.');
-    expect(ownText()).toHaveTextContent('They allow read only.');
+    expect(ownText()).toHaveTextContent('They deny Change.');
     expect(radio(maxGroup, 'Read')).toBeChecked();
     expect(radio(maxGroup, 'Change')).not.toBeChecked();
     expect(radio(maxGroup, 'Read and change')).not.toBeChecked();
     // The person's own choice is a fact here, never a control.
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    // Turning an account off pauses its apps, and the option says so before anyone chooses it.
-    expect(radio(useGroup, 'Not allowed')).toHaveAccessibleDescription(/paused, not disconnected/);
+    // Not allowed is only this account's default, and the option says so before anyone chooses it.
+    expect(radio(useGroup, 'Not allowed')).toHaveAccessibleDescription(/still allow them\. Apps are not disconnected/);
     // The whole row is the target: its hint is inside the label that checks the option.
-    expect(screen.getByText(/paused, not disconnected/).closest('label')?.querySelector('input')).toBe(radio(useGroup, 'Not allowed'));
+    expect(screen.getByText(/still allow them\. Apps are not disconnected/).closest('label')?.querySelector('input')).toBe(radio(useGroup, 'Not allowed'));
     expect(within(screen.getByRole('navigation', { name: 'Admin center sections' })).getByRole('link', { name: 'Accounts' }))
       .toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('main')).not.toHaveTextContent(/tendo:|scope|polic|MCP/i);
@@ -92,20 +92,20 @@ describe('one account’s AI apps', () => {
     renderAt({ [readPath]: answer(policy(), 1) });
     expect(await screen.findByRole('radio', { name: 'Allowed' })).not.toBeChecked();
     expect(radio(useGroup, 'Use account defaults')).toBeChecked();
-    expect(radio(useGroup, 'Use account defaults')).toHaveAccessibleDescription('Uses the “Allow accounts to use AI apps” setting in AI apps.');
+    expect(radio(useGroup, 'Use account defaults')).toHaveAccessibleDescription('Uses the “Allow AI apps by default” setting in AI apps.');
     expect(radio(maxGroup, 'Use account defaults')).toBeChecked();
     expect(nowText()).toHaveTextContent('Read and change.');
-    expect(ownText()).toHaveTextContent('They allow read and change.');
+    expect(ownText()).toHaveTextContent('They don’t deny any permission.');
   });
 
   it('says plainly when apps can do nothing now, and when the person turned them off', async () => {
     renderAt({ [readPath]: answer(policy({ userEnabled: false, effectiveScopes: [] }), 1) });
     expect(await screen.findByText('AI apps currently have no access to Tendo for this account.')).toBeVisible();
-    expect(ownText()).toHaveTextContent('They turned AI apps off for their account.');
+    expect(ownText()).toHaveTextContent('They deny Read and Change.');
   });
 
   it.each([
-    [['tendo:write'], 'Change only, without reading.', 'They allow change only, without reading.'],
+    [['tendo:write'], 'Change only, without reading.', 'They deny Read.'],
   ] as const)('names change without read as its own case', async (scopes, now, own) => {
     renderAt({ [readPath]: answer(policy({ userScopes: [...scopes], effectiveScopes: [...scopes] }), 1) });
     expect(await screen.findByText(now)).toBeVisible();
@@ -138,7 +138,7 @@ describe('one account’s AI apps', () => {
     const [request] = saves(fake);
     expect(request.headers.get('If-Match')).toBe('"7"');
     expect(JSON.parse(request.body)).toEqual({ enabled: false, maxScopes: ['tendo:read'] });
-    // Maximum permissions now is the server's answer, never worked out on screen.
+    // What applies now is the server's answer, never worked out on screen.
     expect(nowText()).toHaveTextContent('AI apps currently have no access to Tendo for this account.');
     expect(radio(useGroup, 'Not allowed')).toBeChecked();
 
@@ -197,7 +197,7 @@ describe('one account’s AI apps', () => {
     expect(await screen.findByText(/Someone else changed this account’s AI app settings/)).toBeVisible();
     expect(radio(useGroup, 'Not allowed')).toBeChecked();
     // The person's own change is what overtook the save here, and the facts follow it too.
-    expect(ownText()).toHaveTextContent('They turned AI apps off for their account.');
+    expect(ownText()).toHaveTextContent('They deny Read and Change.');
     expect(reads(fake)).toHaveLength(2);
 
     await userEvent.click(radio(useGroup, 'Allowed'));
@@ -221,7 +221,7 @@ describe('one account’s AI apps', () => {
     expect(saves(fake)[1].headers.get('If-Match')).toBe('"2"');
   });
 
-  it('answers a refused maximum on its own field', async () => {
+  it('answers refused default permissions on their own field', async () => {
     renderAt({
       [readPath]: answer(policy(), 1),
       [savePath]: json(422, { type: 'about:blank', title: 'x', status: 422, code: 'invalid_value', field: 'maxScopes' }),
@@ -233,7 +233,7 @@ describe('one account’s AI apps', () => {
     expect(radio(maxGroup, 'Use account defaults')).toHaveFocus();
     expect(screen.getByRole('group', { name: maxGroup })).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('group', { name: maxGroup })).toHaveAccessibleDescription(
-      'The user can further restrict their own permissions, but cannot exceed this limit. That choice couldn’t be saved. Choose another one.',
+      'Households and the user can override these. That choice couldn’t be saved. Choose another one.',
     );
     await userEvent.click(radio(maxGroup, 'Read'));
     expect(screen.queryByText('That choice couldn’t be saved. Choose another one.')).not.toBeInTheDocument();

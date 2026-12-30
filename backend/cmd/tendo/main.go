@@ -202,7 +202,14 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	}
 	itemService := itemapp.NewService(itempostgres.NewRepository(pool), itemHouseholds(householdService.Get), itemSubjects(subjectService.Get), itemMembers(membershipService.GetMembership), itemNow)
 	itemhttp.New(itemService, sessionHandler.RequireSession, principalID).Register(routes)
-	return registerMCP(routes, cfg, pool, sessionHandler, mcpTools(householdService, itemService, subjectService), overrides)
+	return registerMCP(routes, cfg, pool, sessionHandler, mcpToolSources{households: householdService, items: itemService, subjects: subjectService}, overrides)
+}
+
+// mcpToolSources are the application services the MCP tools adapt.
+type mcpToolSources struct {
+	households householdmcp.Lister
+	items      mcpItems
+	subjects   mcpSubjects
 }
 
 // compositionOverrides carries test-only seams into the production composition.
@@ -218,11 +225,12 @@ type compositionOverrides struct {
 // registerMCP mounts the MCP OAuth endpoints and the Streamable HTTP endpoint.
 // While TENDO_MCP_ENABLED is false, or the installation switch is off, every
 // gated MCP route answers the unknown-path 404 (ADR 0023, slice B1b2).
-func registerMCP(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, sessions *identityhttp.SessionHandler, tools []identityhttp.MCPTool, overrides compositionOverrides) error {
+func registerMCP(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, sessions *identityhttp.SessionHandler, sources mcpToolSources, overrides compositionOverrides) error {
 	mcpService, err := newMCPService(cfg, pool, overrides)
 	if err != nil {
 		return err
 	}
+	tools := mcpTools(sources, mcpService)
 	identityhttp.NewMCP(mcpService, sessions, cfg.PublicURL).Register(routes)
 	// Connected apps work whether or not TENDO_MCP_ENABLED is set: a paused
 	// grant can still be listed and disconnected.
@@ -246,12 +254,12 @@ func registerMCP(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, sessi
 // same application service the HTTP API uses. No instance-admin, member,
 // invitation, role, account or policy tool exists (#457); the composition test
 // pins this list and each tool's scope.
-func mcpTools(households householdmcp.Lister, items mcpItems, subjects mcpSubjects) []identityhttp.MCPTool {
-	tools := []identityhttp.MCPTool{householdmcp.ListHouseholds(households)}
-	tools = append(tools, itemmcp.ReadTools(items)...)
-	tools = append(tools, subjectmcp.ReadTools(subjects)...)
-	tools = append(tools, itemmcp.WriteTools(items)...)
-	return append(tools, subjectmcp.WriteTools(subjects)...)
+func mcpTools(src mcpToolSources, policy identityhttp.MCPHouseholdPolicy) []identityhttp.MCPTool {
+	tools := []identityhttp.MCPTool{householdmcp.ListHouseholds(src.households, policy)}
+	tools = append(tools, itemmcp.ReadTools(src.items, policy)...)
+	tools = append(tools, subjectmcp.ReadTools(src.subjects, policy)...)
+	tools = append(tools, itemmcp.WriteTools(src.items, policy)...)
+	return append(tools, subjectmcp.WriteTools(src.subjects, policy)...)
 }
 
 // mcpItems is the item service as the MCP tools see it: the pinned read and

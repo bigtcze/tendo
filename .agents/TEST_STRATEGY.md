@@ -65,7 +65,7 @@ Real backend. Each item needs a negative case.
 - Admin-initiated reset token: single-use, expiry, reuse, revoke, failure paths; token stored hashed.
 - OIDC: immutable issuer+sub binding, email-provenance attach only for verified unique matches, no attach for unverified, duplicate, absent or conflicting email, concurrent callbacks, email change, issuer mismatch, provider outage with local login still working.
 - Invitations: cancelled and revoked rows purged with tokens invalidated; audit kept without secrets.
-- MCP OAuth: PKCE, audience and issuer checks, token rotation and replay refusal, revocation effect on the next request, disabled-MCP refusal at the endpoint, per-user effective-scope intersection, cross-household exfiltration refusal, unauthorized tool calls refused, rate limits, no ID token accepted as a bearer token, two concurrent users isolated.
+- MCP OAuth: PKCE, audience and issuer checks, token rotation and replay refusal, revocation effect on the next request, disabled-MCP refusal at the endpoint, per-user effective-scope intersection, per-household permission inheritance (instance, household, personal, including clearing overrides, household switching with one token, non-member indistinguishability and grant consent never expanded), cross-household exfiltration refusal, unauthorized tool calls refused, rate limits, no ID token accepted as a bearer token, two concurrent users isolated.
 - Instance-admin tools are absent from MCP.
 - Log and audit checks: no passwords, tokens or secrets in output.
 

@@ -26,6 +26,8 @@ const (
 
 // fakeMCPPolicyService records every call and answers the configured outcome.
 type fakeMCPPolicyService struct {
+	// permissionErr is returned by every household and personal permission call.
+	permissionErr error
 	adminErr      error
 	adminCalls    int
 	readCalls     int

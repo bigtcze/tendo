@@ -145,26 +145,31 @@ The account that completed first-time setup administers the whole installation. 
 
 ### AI apps (installation administrators)
 
-**AI apps** decides whether people can connect AI apps (see [Connect an AI app](account.md#connect-an-ai-app)) and what those apps may do. Nothing changes until you select **Save**.
+**AI apps** sets whether people can connect AI apps (see [Connect an AI app](account.md#connect-an-ai-app)) and what they may do by default. These are defaults: households and people can override them. Nothing changes until you select **Save**.
 
 - **Allow AI apps in Tendo** turns AI apps on or off for the whole installation.
   - Turning it off pauses every connected app. The apps stay connected, and they resume when you turn it on again.
   - If AI apps are disabled in the server configuration, Tendo says so. Enable them there before people can connect an app.
-- **Allow accounts to use AI apps** applies to every account unless an account is set differently.
-- **Maximum permissions** is the most an app may do by default. Choose at least one:
+- **Allow AI apps by default** applies to every account unless an account is set differently.
+- **Default permissions** sets what apps may do by default. It has two checkboxes, **Read** and **Change**, and at least one must be checked; Tendo asks you to choose one before you save an empty set. A checked box allows that permission by default. Households and people can set their own **Inherit**, **Allow** or **Deny** for each permission, and the installation's default applies where neither sets one.
   - **Read**: view households, items, people and things.
-  - **Change**: add and edit items, add people and things, complete items and undo completions. Change does not include reading, so choose both if apps need to read too.
-- People can allow less for themselves, never more.
+  - **Change**: add and edit items, add people and things, complete items and undo completions. Change does not include reading, so check both if apps need to read too.
 
-**Recent changes** lists changes to these settings. **Show more** loads older ones.
+**Recent changes** lists changes to these settings, including those made to households and to people's own choices. **Show more** loads older ones.
 
 To set one account differently, open **Accounts** and choose **AI apps** on its row.
 
-- Under **AI apps for this account**, choose **Use account defaults**, **Allowed** or **Not allowed**.
-- **Not allowed** pauses the account's apps and prevents new connections. It does not disconnect them.
-- Under **Maximum permissions** for the account, choose **Use account defaults**, **Read**, **Change** or **Read and change**.
+- Under **AI apps by default** for the account, choose **Use account defaults**, **Allowed** or **Not allowed**.
+- **Not allowed** sets this account's default to off. Apps that depend on the default stop, but a household or the person can still allow them. Nothing is disconnected.
+- Under **Default permissions** for the account, choose **Use account defaults**, **Read**, **Change** or **Read and change**.
 
-Only the person can change their **User preferences** in **Account settings**. Their choices cannot go beyond these limits.
+On **Members**, the **AI apps** section is for household administrators. For each of **Read** and **Change**, choose **Inherit**, **Allow** or **Deny** for every member of that household. The line above the choices says what applies now and whether the household or the Tendo default decides it. Under **Inherit**, the line says that each member follows their own default: the Tendo default allows or doesn't allow the permission, and an administrator can set individual accounts differently. A member's own choice in **Account settings** still takes priority over the household's. These settings apply while AI apps are available in Tendo.
+
+Tendo uses the most specific choice that is set, for each permission on its own: the person's own choice first, then the household's, then the installation's default.
+
+- A person's own **Deny** applies in every household, even where the household allows the permission.
+- A person's own **Allow** applies even where the household has set **Deny**.
+- Choosing **Inherit** clears an override, so the next level applies again.
 
 On the same page, **Connected apps** lists the apps the person has connected. **Disconnect** ends one app's access after you confirm. **Disconnect all** does the same for every app of the account.
 

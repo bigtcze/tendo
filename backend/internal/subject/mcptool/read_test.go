@@ -61,7 +61,7 @@ func sample() subject.Subject {
 func call(t *testing.T, user string, service Reader, name string, args map[string]any) (map[string]any, string) {
 	t.Helper()
 	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
-	for _, tool := range ReadTools(service) {
+	for _, tool := range ReadTools(service, allowAllPolicy{}) {
 		tool.Install(server)
 	}
 	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
@@ -100,7 +100,7 @@ func call(t *testing.T, user string, service Reader, name string, args map[strin
 
 func TestSubjectReadToolsDeclareReadScopeAndReadOnlyHint(t *testing.T) {
 	want := []string{ListSubjectsName, GetSubjectName}
-	tools := ReadTools(&fakeSubjects{})
+	tools := ReadTools(&fakeSubjects{}, allowAllPolicy{})
 	if len(tools) != len(want) {
 		t.Fatalf("got %d tools", len(tools))
 	}

@@ -81,12 +81,12 @@ describe('recent AI apps changes', () => {
     });
     await waitFor(() => expect(rows()).toHaveLength(6));
     const text = rows().map((row) => row.textContent);
-    expect(text[0]).toBe(`petr’s preferencesThey allow read only.Changed by petr, ${formatted('2026-11-24T12:00:00Z')}`);
-    expect(text[1]).toContain('They turned AI apps off for their account.');
-    expect(text[2]).toBe(`AI apps for petrNot allowed for this account. Maximum permissions: change only, without reading.Changed by anna, ${formatted('2026-11-24T10:00:00Z')}`);
-    expect(text[3]).toBe(`AI apps for a deleted accountUses the account defaults. Maximum permissions: account defaults.Changed by a deleted account, ${formatted('2026-11-24T10:00:00Z')}`);
-    expect(text[4]).toContain('AI apps for everyoneNot allowed in Tendo. Accounts can’t use them unless set differently. Maximum permissions: read only.');
-    expect(text[5]).toContain('AI apps for everyoneAllowed in Tendo. Accounts can use them. Maximum permissions: read and change.');
+    expect(text[0]).toBe(`petr’s own choicesRead: inherit. Change: deny.Changed by petr, ${formatted('2026-11-24T12:00:00Z')}`);
+    expect(text[1]).toContain('Read: deny. Change: deny.');
+    expect(text[2]).toBe(`AI apps for petrNot allowed by default for this account. Default permissions: change only, without reading.Changed by anna, ${formatted('2026-11-24T10:00:00Z')}`);
+    expect(text[3]).toBe(`AI apps for a deleted accountUses the account defaults. Default permissions: account defaults.Changed by a deleted account, ${formatted('2026-11-24T10:00:00Z')}`);
+    expect(text[4]).toContain('AI apps for everyoneNot allowed in Tendo. Not allowed for accounts by default. Default permissions: read only.');
+    expect(text[5]).toContain('AI apps for everyoneAllowed in Tendo. Allowed for accounts by default. Default permissions: read and change.');
     expect(changesList().textContent).not.toMatch(/tendo:|0198a2f0|installation|policy/);
 
     // One page of twenty is read, with no cursor; the last page offers no Show more.
@@ -94,6 +94,28 @@ describe('recent AI apps changes', () => {
     expect(first.query.get('limit')).toBe('20');
     expect(first.query.has('cursor')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+  });
+
+  it('names a household’s change and a person’s own Allow', async () => {
+    const own = {
+      actorUserId: MEMBER, actorLogin: 'petr', targetUserId: MEMBER, targetLogin: 'petr', defaultAccountEnabled: null,
+    };
+    const household = {
+      policy: 'household' as const, enabled: null, defaultAccountEnabled: null, scopes: null, householdId: HOUSEHOLD_ID,
+    };
+    renderAt({
+      [changesPath]: page([
+        change({ ...household, householdName: 'Chalupa', allowedScopes: ['tendo:write'], deniedScopes: ['tendo:read'] }),
+        change({ ...household, householdName: null, allowedScopes: [], deniedScopes: [] }),
+        change({ ...own, policy: 'user', allowedScopes: ['tendo:write'], deniedScopes: [] }),
+      ]),
+    });
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    const text = rows().map((row) => row.textContent);
+    expect(text[0]).toContain('AI apps in ChalupaRead: deny. Change: allow.Changed by anna');
+    expect(text[1]).toContain('AI apps in a deleted householdRead: inherit. Change: inherit.');
+    expect(text[2]).toContain('petr’s own choicesRead: inherit. Change: allow.');
+    expect(changesList().textContent).not.toMatch(/tendo:|0198a2f0|policy/);
   });
 
   it('holds the place with one status line while the changes load', async () => {
@@ -187,7 +209,7 @@ describe('recent AI apps changes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('AI app settings saved.')).toBeVisible();
     await waitFor(() => expect(rows()).toHaveLength(1));
-    expect(rows()[0]).toHaveTextContent('Maximum permissions: read only.');
+    expect(rows()[0]).toHaveTextContent('Default permissions: read only.');
     expect(changeReads(fake)).toHaveLength(2);
   });
 
@@ -315,7 +337,7 @@ describe('recent AI apps changes', () => {
     });
     const list = await screen.findByRole('list', { name: 'Poslední změny' });
     const items = within(list).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent(`AI aplikace účtu petrPovoleno pro tento účet. Nejvyšší povolená oprávnění: podle výchozího nastavení účtů.Změnu provedl účet anna, ${formatted('2026-11-24T10:00:00Z', 'cs')}`);
-    expect(items[1]).toHaveTextContent('Globální nastavení AI aplikacíV Tendu povoleno. AI aplikace jsou uživatelům zakázány, pokud pro jejich účet neplatí výjimka. Nejvyšší povolená oprávnění: jen čtení.Změnu provedl smazaný účet');
+    expect(items[0]).toHaveTextContent(`AI aplikace účtu petrPro tento účet ve výchozím nastavení povoleno. Výchozí oprávnění: podle výchozího nastavení účtů.Změnu provedl účet anna, ${formatted('2026-11-24T10:00:00Z', 'cs')}`);
+    expect(items[1]).toHaveTextContent('Globální nastavení AI aplikacíV Tendu povoleno. Pro účty ve výchozím nastavení nepovoleno. Výchozí oprávnění: jen čtení.Změnu provedl smazaný účet');
   });
 });

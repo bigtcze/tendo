@@ -123,9 +123,12 @@ describe('account page is an identity summary and two groups', () => {
 
   it('mounts AI apps and then connected apps after the household stack, as the last sections of the page', async () => {
     installFakeServer(signedInRoutes({
-      'GET /api/v1/mcp/settings': json(200, {
-        enabled: true, scopes: ['tendo:read', 'tendo:write'], maximumScopes: ['tendo:read', 'tendo:write'],
-        effectiveScopes: ['tendo:read', 'tendo:write'],
+      // The AI apps section reads the person's own permissions for the selected household (#942).
+      'GET /api/v1/mcp/permissions': json(200, {
+        available: true, householdId: HOUSEHOLD_ID,
+        read: { personal: 'inherit', household: 'inherit', instance: 'allow', effective: 'allow', source: 'instance' },
+        write: { personal: 'inherit', household: 'inherit', instance: 'allow', effective: 'allow', source: 'instance' },
+        version: 1,
       }, { ETag: '"1"' }),
       'GET /api/v1/mcp/grants': json(200, {
         items: [{

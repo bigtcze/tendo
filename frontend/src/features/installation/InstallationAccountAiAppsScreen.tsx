@@ -12,7 +12,7 @@ import type { Translate, PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import type { AccountAiApps } from './aiAppsApi';
-import { ChoiceOption, OutcomeHosts } from './AiAppsFields';
+import { OutcomeHosts, RadioChoice } from './AiAppsFields';
 import { AccountConnectedApps } from './AccountConnectedApps';
 import { BACK_LINK_LOOK, InstallationOnlyAdmins } from './InstallationStates';
 import {
@@ -39,10 +39,10 @@ const OWN: Record<ReturnType<typeof accessWord>, PlainKey> = {
 };
 
 /**
- * One account's AI apps, reached from its row in Accounts: what apps may do for it right now, the person's own
- * choice, which only they change, and the administrator's choice for this account, which either follows the
- * installation's settings or sets this account differently. Nothing changes on screen before the server agrees, and
- * turning apps off for an account pauses its apps — it never disconnects them.
+ * One account's AI apps, reached from its row in Accounts: what apps may do for it right now across its households,
+ * what the person denied, which only they change, and the administrator's default for this account, which either
+ * follows the installation's settings or sets this account differently. Households and the person can override that
+ * default. Nothing changes on screen before the server agrees, and no choice here ever disconnects an app.
  */
 export function InstallationAccountAiAppsScreen({ viewerId, userId, accountLogin, login, onSignedOut, onForbidden, onBack }: {
   viewerId: string;
@@ -132,7 +132,7 @@ function AccountSection({ account, t }: { account: AccountAiAppsState; t: Transl
   </>;
 }
 
-/** What apps may do for the account now, and the person's own choice: facts the server reports, never edited here. */
+/** What apps may do for the account now, and what the person denied: facts the server reports, never edited here. */
 function AccountFacts({ policy, t }: { policy: AccountAiApps; t: Translate }) {
   const own = policy.userEnabled ? accessWord(policy.userScopes) : 'none';
   return <div className="mt-6 grid max-w-2xl gap-6 sm:mt-8">
@@ -171,11 +171,11 @@ function AccountForm({ account, t }: { account: AccountAiAppsState; t: Translate
       <h2 id="account-ai-apps-settings" className="text-h2 text-ink">{t('accountAiApps.settings.title')}</h2>
       <p className="mt-1 max-w-prose text-body text-muted">{t('accountAiApps.settings.body')}</p>
     </div>
-    <RadioChoice name={`${uid}-use`} legend={t('accountAiApps.use.title')} options={SWITCHES} chosen={draft.enabled}
-      disabled={saving} onChoose={account.setSwitch} t={t} />
+    <RadioChoice name={`${uid}-use`} legend={t('accountAiApps.use.title')} options={translated(SWITCHES, t)}
+      chosen={draft.enabled} disabled={saving} onChoose={account.setSwitch} />
     <RadioChoice name={`${uid}-max`} legend={t('accountAiApps.max.title')} hint={t('accountAiApps.max.hint')}
-      options={MAXIMUMS} chosen={draft.maximum} disabled={saving} onChoose={account.setMaximum} fieldsetRef={maximumRef}
-      error={account.maximumRefused ? t('accountAiApps.max.refused') : null} t={t} />
+      options={translated(MAXIMUMS, t)} chosen={draft.maximum} disabled={saving} onChoose={account.setMaximum}
+      fieldsetRef={maximumRef} error={account.maximumRefused ? t('accountAiApps.max.refused') : null} />
     <OutcomeHosts outcome={outcome} t={t} />
     <Button type="submit" disabled={saving} className="w-full sm:w-auto sm:justify-self-start">
       {saving ? t('aiApps.saving') : t('aiApps.save')}
@@ -183,30 +183,7 @@ function AccountForm({ account, t }: { account: AccountAiAppsState; t: Translate
   </form>;
 }
 
-/** One radio choice: a legend, an optional line on what it decides, the options and a refusal said under them. */
-function RadioChoice<V extends string>({ name, legend, hint, options, chosen, disabled, onChoose, error = null, fieldsetRef, t }: {
-  name: string;
-  legend: string;
-  hint?: string;
-  options: { value: V; label: PlainKey; hint?: PlainKey }[];
-  chosen: V;
-  disabled: boolean;
-  onChoose: (value: V) => void;
-  error?: string | null;
-  fieldsetRef?: RefObject<HTMLFieldSetElement | null>;
-  t: Translate;
-}) {
-  const hintId = `${name}-hint`;
-  const errorId = `${name}-error`;
-  const described = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
-  return <fieldset ref={fieldsetRef} className="min-w-0" aria-describedby={described} aria-invalid={error ? true : undefined}>
-    <legend className="float-left w-full text-body font-semibold text-ink">{legend}</legend>
-    {hint ? <p id={hintId} className="clear-left max-w-prose pt-1 text-small text-muted">{hint}</p> : null}
-    <ul className="clear-left mt-2 min-w-0">
-      {options.map((option) => <ChoiceOption key={option.value} name={name} checked={chosen === option.value}
-        disabled={disabled} label={t(option.label)} hint={option.hint ? t(option.hint) : undefined}
-        onChoose={() => onChoose(option.value)} />)}
-    </ul>
-    {error ? <p id={errorId} role="alert" className="mt-1 text-small text-danger">{error}</p> : null}
-  </fieldset>;
+/** A choice's options in the reader's language. */
+function translated<V extends string>(options: { value: V; label: PlainKey; hint?: PlainKey }[], t: Translate) {
+  return options.map(({ value, label, hint }) => ({ value, label: t(label), hint: hint ? t(hint) : undefined }));
 }

@@ -222,3 +222,43 @@ func TestPolicyEventsUndecodableCursorIsInvalidQuery(t *testing.T) {
 		t.Fatalf("body=%s, want the cursor parameter named", w.Body)
 	}
 }
+
+// TestPolicyEventScopeListsSerializeEmptyArrays pins the serialized audit event
+// the contract validates (#942 finding 2): a household or personal event that
+// sets nothing to allow, or nothing to deny, reports an empty array, never null
+// and never an omitted key, and the rest of the event keeps its shape. The
+// schema test in api/check-contract.test.mjs validates these bodies.
+func TestPolicyEventScopeListsSerializeEmptyArrays(t *testing.T) {
+	cases := []struct {
+		name            string
+		event           identity.MCPPolicyEvent
+		allowed, denied string
+	}{
+		{"household allows nothing, denies both", identity.MCPPolicyEvent{
+			ID: "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b70", Kind: identity.MCPPolicyEventHousehold,
+			ActorUserID: "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63", HouseholdID: permHouseholdHTTP,
+			DeniedScopes: []string{"tendo:read", "tendo:write"}, OccurredAt: time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC),
+		}, `[]`, `["tendo:read","tendo:write"]`},
+		{"personal allows read, denies nothing", identity.MCPPolicyEvent{
+			ID: "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b71", Kind: identity.MCPPolicyEventUser,
+			ActorUserID: "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63", TargetUserID: "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63",
+			AllowedScopes: []string{"tendo:read"}, OccurredAt: time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC),
+		}, `["tendo:read"]`, `[]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body, err := json.Marshal(mcpPolicyEventJSON(tc.event))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]json.RawMessage
+			if err := json.Unmarshal(body, &got); err != nil {
+				t.Fatal(err)
+			}
+			if string(got["allowedScopes"]) != tc.allowed || string(got["deniedScopes"]) != tc.denied {
+				t.Fatalf("allowedScopes=%s deniedScopes=%s, want %s and %s; body %s",
+					got["allowedScopes"], got["deniedScopes"], tc.allowed, tc.denied, body)
+			}
+		})
+	}
+}

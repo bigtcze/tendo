@@ -243,7 +243,7 @@ func (q *Queries) DeleteMCPGrantRefreshTokens(ctx context.Context, grantID pgtyp
 const findActiveMCPAccessToken = `-- name: FindActiveMCPAccessToken :one
 SELECT g.id, g.user_id, g.client_id, g.scopes, g.resource,
   i.enabled AS installation_enabled, i.default_account_enabled, i.default_max_scopes,
-  p.user_id AS policy_user_id, p.admin_enabled, p.admin_max_scopes, p.user_enabled, p.user_scopes
+  p.user_id AS policy_user_id, p.admin_enabled, p.admin_max_scopes, p.user_enabled, p.user_scopes, p.user_allowed_scopes
 FROM mcp_access_tokens a
 JOIN mcp_grants g ON g.id = a.grant_id
 JOIN user_accounts u ON u.id = g.user_id
@@ -273,6 +273,7 @@ type FindActiveMCPAccessTokenRow struct {
 	AdminMaxScopes        []string
 	UserEnabled           pgtype.Bool
 	UserScopes            []string
+	UserAllowedScopes     []string
 }
 
 // Verification re-reads the grant, the account and the MCP policy (#457) on
@@ -296,6 +297,7 @@ func (q *Queries) FindActiveMCPAccessToken(ctx context.Context, arg FindActiveMC
 		&i.AdminMaxScopes,
 		&i.UserEnabled,
 		&i.UserScopes,
+		&i.UserAllowedScopes,
 	)
 	return i, err
 }
@@ -561,7 +563,7 @@ func (q *Queries) MarkMCPAuthorizationCodeUsed(ctx context.Context, arg MarkMCPA
 
 const readMCPPolicy = `-- name: ReadMCPPolicy :one
 SELECT i.enabled AS installation_enabled, i.default_account_enabled, i.default_max_scopes,
-  p.user_id AS policy_user_id, p.admin_enabled, p.admin_max_scopes, p.user_enabled, p.user_scopes
+  p.user_id AS policy_user_id, p.admin_enabled, p.admin_max_scopes, p.user_enabled, p.user_scopes, p.user_allowed_scopes
 FROM (SELECT $1::uuid AS user_id) a
 LEFT JOIN mcp_installation_policy i ON i.singleton
 LEFT JOIN mcp_account_policies p ON p.user_id = a.user_id
@@ -576,6 +578,7 @@ type ReadMCPPolicyRow struct {
 	AdminMaxScopes        []string
 	UserEnabled           pgtype.Bool
 	UserScopes            []string
+	UserAllowedScopes     []string
 }
 
 // The installation and account policy (#457) as stored. Issuance reads it after
@@ -594,6 +597,7 @@ func (q *Queries) ReadMCPPolicy(ctx context.Context, userID pgtype.UUID) (ReadMC
 		&i.AdminMaxScopes,
 		&i.UserEnabled,
 		&i.UserScopes,
+		&i.UserAllowedScopes,
 	)
 	return i, err
 }

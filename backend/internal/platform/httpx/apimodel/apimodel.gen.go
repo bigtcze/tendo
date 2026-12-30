@@ -571,16 +571,16 @@ func (e ItemValidationProblemField) Valid() bool {
 
 // Defines values for McpAuthorizationDecisionRequestDecision.
 const (
-	Approve McpAuthorizationDecisionRequestDecision = "approve"
-	Deny    McpAuthorizationDecisionRequestDecision = "deny"
+	McpAuthorizationDecisionRequestDecisionApprove McpAuthorizationDecisionRequestDecision = "approve"
+	McpAuthorizationDecisionRequestDecisionDeny    McpAuthorizationDecisionRequestDecision = "deny"
 )
 
 // Valid indicates whether the value is a known member of the McpAuthorizationDecisionRequestDecision enum.
 func (e McpAuthorizationDecisionRequestDecision) Valid() bool {
 	switch e {
-	case Approve:
+	case McpAuthorizationDecisionRequestDecisionApprove:
 		return true
-	case Deny:
+	case McpAuthorizationDecisionRequestDecisionDeny:
 		return true
 	default:
 		return false
@@ -845,6 +845,24 @@ func (e McpClientRegistrationResponseTokenEndpointAuthMethod) Valid() bool {
 	}
 }
 
+// Defines values for McpEffectiveValue.
+const (
+	McpEffectiveValueAllow McpEffectiveValue = "allow"
+	McpEffectiveValueDeny  McpEffectiveValue = "deny"
+)
+
+// Valid indicates whether the value is a known member of the McpEffectiveValue enum.
+func (e McpEffectiveValue) Valid() bool {
+	switch e {
+	case McpEffectiveValueAllow:
+		return true
+	case McpEffectiveValueDeny:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for McpGrantClientNameVerified.
 const (
 	McpGrantClientNameVerifiedFalse McpGrantClientNameVerified = false
@@ -923,9 +941,52 @@ func (e McpJsonRpcMessageJsonrpc) Valid() bool {
 	}
 }
 
+// Defines values for McpPermissionSource.
+const (
+	McpPermissionSourceHousehold McpPermissionSource = "household"
+	McpPermissionSourceInstance  McpPermissionSource = "instance"
+	McpPermissionSourcePersonal  McpPermissionSource = "personal"
+)
+
+// Valid indicates whether the value is a known member of the McpPermissionSource enum.
+func (e McpPermissionSource) Valid() bool {
+	switch e {
+	case McpPermissionSourceHousehold:
+		return true
+	case McpPermissionSourceInstance:
+		return true
+	case McpPermissionSourcePersonal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for McpPermissionValue.
+const (
+	McpPermissionValueAllow   McpPermissionValue = "allow"
+	McpPermissionValueDeny    McpPermissionValue = "deny"
+	McpPermissionValueInherit McpPermissionValue = "inherit"
+)
+
+// Valid indicates whether the value is a known member of the McpPermissionValue enum.
+func (e McpPermissionValue) Valid() bool {
+	switch e {
+	case McpPermissionValueAllow:
+		return true
+	case McpPermissionValueDeny:
+		return true
+	case McpPermissionValueInherit:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for McpPolicyEventPolicy.
 const (
 	McpPolicyEventPolicyAccount      McpPolicyEventPolicy = "account"
+	McpPolicyEventPolicyHousehold    McpPolicyEventPolicy = "household"
 	McpPolicyEventPolicyInstallation McpPolicyEventPolicy = "installation"
 	McpPolicyEventPolicyUser         McpPolicyEventPolicy = "user"
 )
@@ -934,6 +995,8 @@ const (
 func (e McpPolicyEventPolicy) Valid() bool {
 	switch e {
 	case McpPolicyEventPolicyAccount:
+		return true
+	case McpPolicyEventPolicyHousehold:
 		return true
 	case McpPolicyEventPolicyInstallation:
 		return true
@@ -2235,6 +2298,28 @@ type HouseholdList struct {
 	NextCursor *string `json:"nextCursor"`
 }
 
+// HouseholdMcpPermission One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. Neither the person's own choice nor a per-account administrator override is included: each account may be set differently, so effective is the household's level, not a member's value.
+type HouseholdMcpPermission struct {
+	Effective McpEffectiveValue  `json:"effective"`
+	Instance  McpEffectiveValue  `json:"instance"`
+	Value     McpPermissionValue `json:"value"`
+}
+
+// HouseholdMcpPermissions The household's read and change permissions.
+type HouseholdMcpPermissions struct {
+	// Read One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. Neither the person's own choice nor a per-account administrator override is included: each account may be set differently, so effective is the household's level, not a member's value.
+	Read HouseholdMcpPermission `json:"read"`
+
+	// Write One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. Neither the person's own choice nor a per-account administrator override is included: each account may be set differently, so effective is the household's level, not a member's value.
+	Write HouseholdMcpPermission `json:"write"`
+}
+
+// HouseholdMcpPermissionsUpdate Full replacement of the household's read and change values. inherit clears the household value.
+type HouseholdMcpPermissionsUpdate struct {
+	Read  McpPermissionValue `json:"read"`
+	Write McpPermissionValue `json:"write"`
+}
+
 // Invitation defines model for Invitation.
 type Invitation struct {
 	AcceptedAt *time.Time       `json:"acceptedAt"`
@@ -2411,7 +2496,7 @@ type LoginRequest struct {
 
 // McpAccountPolicy The administrator columns and the owner's own settings of one account, with the effective scopes an app may use now. Shares one policy version (ETag) with the owner's own settings.
 type McpAccountPolicy struct {
-	// EffectiveScopes What an app may use now for this account: TENDO_MCP_ENABLED AND installation on AND account on AND user on, then account maximum intersected with user scopes. Empty when any switch is off. A grant further narrows to its consented scopes.
+	// EffectiveScopes What an app may use now for this account, over all its households: TENDO_MCP_ENABLED AND installation on, then per permission the most specific explicit value (personal, household, instance). Empty when TENDO_MCP_ENABLED or the installation switch is off. A grant further narrows to its consented scopes.
 	EffectiveScopes McpEffectiveScopes `json:"effectiveScopes"`
 
 	// Enabled Administrator override. null means the account follows the installation default.
@@ -2424,7 +2509,7 @@ type McpAccountPolicy struct {
 	UserEnabled bool   `json:"userEnabled"`
 	UserId      string `json:"userId"`
 
-	// UserScopes The account owner's own scopes. They can only narrow.
+	// UserScopes The account owner's own scopes. A scope outside them is a personal deny for that scope.
 	UserScopes McpScopeList `json:"userScopes"`
 }
 
@@ -2564,8 +2649,11 @@ type McpClientRegistrationResponseScope string
 // McpClientRegistrationResponseTokenEndpointAuthMethod defines model for McpClientRegistrationResponse.TokenEndpointAuthMethod.
 type McpClientRegistrationResponseTokenEndpointAuthMethod string
 
-// McpEffectiveScopes Sorted, with tendo:read before tendo:write. Empty when the account cannot use MCP now.
+// McpEffectiveScopes Sorted, with tendo:read before tendo:write. Empty when TENDO_MCP_ENABLED or the installation switch is off, or when no level allows the permission. Each permission resolves on its own: the most specific explicit value (personal, then household, then the account's instance value) decides, and no level caps another.
 type McpEffectiveScopes = []string
+
+// McpEffectiveValue defines model for McpEffectiveValue.
+type McpEffectiveValue string
 
 // McpEventStream A finite text/event-stream body whose events carry JSON-RPC messages; it ends after the JSON-RPC response.
 type McpEventStream = string
@@ -2648,6 +2736,42 @@ type McpJsonRpcMessage struct {
 // McpJsonRpcMessageJsonrpc defines model for McpJsonRpcMessage.Jsonrpc.
 type McpJsonRpcMessageJsonrpc string
 
+// McpPermissionSource defines model for McpPermissionSource.
+type McpPermissionSource string
+
+// McpPermissionValue defines model for McpPermissionValue.
+type McpPermissionValue string
+
+// McpPersonalPermission One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value the permission chain gives in that household, ignoring availability; availability is reported separately by available on the response. source names the level that decides it.
+type McpPersonalPermission struct {
+	Effective McpEffectiveValue   `json:"effective"`
+	Household McpPermissionValue  `json:"household"`
+	Instance  McpEffectiveValue   `json:"instance"`
+	Personal  McpPermissionValue  `json:"personal"`
+	Source    McpPermissionSource `json:"source"`
+}
+
+// McpPersonalPermissions defines model for McpPersonalPermissions.
+type McpPersonalPermissions struct {
+	// Available Whether AI apps can be used at all: TENDO_MCP_ENABLED and the installation switch are both on. Reported apart from the values, which do not depend on them.
+	Available bool `json:"available"`
+
+	// HouseholdId The household the effective values are for, or null when none was selected.
+	HouseholdId *string `json:"householdId"`
+
+	// Read One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value the permission chain gives in that household, ignoring availability; availability is reported separately by available on the response. source names the level that decides it.
+	Read McpPersonalPermission `json:"read"`
+
+	// Write One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value the permission chain gives in that household, ignoring availability; availability is reported separately by available on the response. source names the level that decides it.
+	Write McpPersonalPermission `json:"write"`
+}
+
+// McpPersonalPermissionsUpdate Full replacement of the signed-in person's read and change values. inherit follows the household and instance levels.
+type McpPersonalPermissionsUpdate struct {
+	Read  McpPermissionValue `json:"read"`
+	Write McpPermissionValue `json:"write"`
+}
+
 // McpPlainTextError A plain-text refusal written by the MCP SDK transport layer.
 type McpPlainTextError = string
 
@@ -2657,13 +2781,25 @@ type McpPolicyEvent struct {
 	ActorLogin  *string `json:"actorLogin"`
 	ActorUserId string  `json:"actorUserId"`
 
+	// AllowedScopes Household or personal level: the scopes set to allow, empty when none. null for other levels.
+	AllowedScopes *McpPolicyEventScopes `json:"allowedScopes"`
+
 	// DefaultAccountEnabled Set only for the installation level.
-	DefaultAccountEnabled *bool                `json:"defaultAccountEnabled"`
-	Enabled               *bool                `json:"enabled"`
-	Id                    string               `json:"id"`
-	OccurredAt            time.Time            `json:"occurredAt"`
-	Policy                McpPolicyEventPolicy `json:"policy"`
-	Scopes                *McpScopeList        `json:"scopes"`
+	DefaultAccountEnabled *bool `json:"defaultAccountEnabled"`
+
+	// DeniedScopes Household or personal level: the scopes set to deny, empty when none. null for other levels.
+	DeniedScopes *McpPolicyEventScopes `json:"deniedScopes"`
+	Enabled      *bool                 `json:"enabled"`
+
+	// HouseholdId The household of a household-level event. Kept after the household is deleted.
+	HouseholdId *string `json:"householdId"`
+
+	// HouseholdName The household's current name, read with the list. null for other levels and once the household is deleted.
+	HouseholdName *string              `json:"householdName"`
+	Id            string               `json:"id"`
+	OccurredAt    time.Time            `json:"occurredAt"`
+	Policy        McpPolicyEventPolicy `json:"policy"`
+	Scopes        *McpScopeList        `json:"scopes"`
 
 	// TargetLogin The target account's current login, read with the list. null for the installation level and when the account has been deleted.
 	TargetLogin *string `json:"targetLogin"`
@@ -2682,6 +2818,9 @@ type McpPolicyEventList struct {
 	// NextCursor Opaque cursor for the next page. Absent or null on the last page.
 	NextCursor *string `json:"nextCursor"`
 }
+
+// McpPolicyEventScopes The scopes one household or personal audit event sets to allow or to deny. Empty when that value names none, so a list may be empty where McpScopeList requires one.
+type McpPolicyEventScopes = []string
 
 // McpPolicyValidationProblem defines model for McpPolicyValidationProblem.
 type McpPolicyValidationProblem struct {
@@ -2735,11 +2874,11 @@ type McpScopeList = []string
 
 // McpSettings The signed-in account's own MCP settings.
 type McpSettings struct {
-	// EffectiveScopes maximumScopes intersected with scopes while enabled
+	// EffectiveScopes The scopes any level allows the account now, with the owner's settings applied. Empty when TENDO_MCP_ENABLED or the installation switch is off.
 	EffectiveScopes McpEffectiveScopes `json:"effectiveScopes"`
 	Enabled         bool               `json:"enabled"`
 
-	// MaximumScopes What the operator
+	// MaximumScopes The scopes the household and instance levels allow, ignoring the owner's own settings. Empty when TENDO_MCP_ENABLED or the installation switch is off.
 	MaximumScopes McpEffectiveScopes `json:"maximumScopes"`
 	Scopes        McpScopeList       `json:"scopes"`
 }
@@ -3916,6 +4055,24 @@ type UndoItemCompletionParams struct {
 	IfMatch string `json:"If-Match"`
 }
 
+// GetHouseholdMcpPermissionsParams defines parameters for GetHouseholdMcpPermissions.
+type GetHouseholdMcpPermissionsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// UpdateHouseholdMcpPermissionsParams defines parameters for UpdateHouseholdMcpPermissions.
+type UpdateHouseholdMcpPermissionsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+
+	// IfMatch Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+	IfMatch HouseholdIfMatch `json:"If-Match"`
+}
+
 // ListMembersParams defines parameters for ListMembers.
 type ListMembersParams struct {
 	// Limit Maximum number of items per page.
@@ -4022,6 +4179,30 @@ type RevokeMcpGrantParams struct {
 
 	// Origin Must match the configured canonical public origin.
 	Origin string `json:"Origin"`
+}
+
+// GetMcpPermissionsParams defines parameters for GetMcpPermissions.
+type GetMcpPermissionsParams struct {
+	// HouseholdId The household to resolve for. Omit for instance then personal only. Given more than once, the request is 400 invalid_query.
+	HouseholdId *string `form:"householdId,omitempty" json:"householdId,omitempty"`
+
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// UpdateMcpPermissionsParams defines parameters for UpdateMcpPermissions.
+type UpdateMcpPermissionsParams struct {
+	// HouseholdId The household to resolve the response for. Omit for instance then personal only.
+	HouseholdId *string `form:"householdId,omitempty" json:"householdId,omitempty"`
+
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+
+	// IfMatch Strong account policy version from the ETag. Missing is 428; malformed, weak, a list, or stale is 412.
+	IfMatch string `json:"If-Match"`
 }
 
 // GetMcpSettingsParams defines parameters for GetMcpSettings.
@@ -4252,6 +4433,9 @@ type CreateItemCompletionJSONRequestBody = CreateCompletionRequest
 // UndoItemCompletionJSONRequestBody defines body for UndoItemCompletion for application/json ContentType.
 type UndoItemCompletionJSONRequestBody = UndoCompletionRequest
 
+// UpdateHouseholdMcpPermissionsJSONRequestBody defines body for UpdateHouseholdMcpPermissions for application/json ContentType.
+type UpdateHouseholdMcpPermissionsJSONRequestBody = HouseholdMcpPermissionsUpdate
+
 // TransferMemberPersonJSONRequestBody defines body for TransferMemberPerson for application/json ContentType.
 type TransferMemberPersonJSONRequestBody = TransferMemberPersonRequest
 
@@ -4266,6 +4450,9 @@ type AcceptInvitationJSONRequestBody = AcceptInvitationRequest
 
 // DecideMcpAuthorizationRequestJSONRequestBody defines body for DecideMcpAuthorizationRequest for application/json ContentType.
 type DecideMcpAuthorizationRequestJSONRequestBody = McpAuthorizationDecisionRequest
+
+// UpdateMcpPermissionsJSONRequestBody defines body for UpdateMcpPermissions for application/json ContentType.
+type UpdateMcpPermissionsJSONRequestBody = McpPersonalPermissionsUpdate
 
 // UpdateMcpSettingsJSONRequestBody defines body for UpdateMcpSettings for application/json ContentType.
 type UpdateMcpSettingsJSONRequestBody = McpSettingsUpdate

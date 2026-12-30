@@ -41,6 +41,53 @@ type policyRepo struct {
 	grants             map[string]MCPGrantRecord
 	revocations        map[string]MCPRevocation
 	accountRevocations map[string]MCPRevocation
+	// memberships maps "user/household" to a role; households maps a household
+	// id to its stored values (#942 household permissions).
+	memberships map[string]string
+	households  map[string]MCPHouseholdRow
+}
+
+func membershipKey(userID, householdID string) string { return userID + "/" + householdID }
+
+// LockHouseholdForMembership is the fake of the shared lock: a non-member is
+// not found, as the database answers.
+func (r *policyRepo) LockHouseholdForMembership(_ context.Context, userID, householdID string) error {
+	if err := r.step("lockHousehold"); err != nil {
+		return err
+	}
+	if _, member := r.memberships[membershipKey(userID, householdID)]; !member {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *policyRepo) GetMembership(_ context.Context, userID, householdID string) (string, error) {
+	if err := r.step("membership"); err != nil {
+		return "", err
+	}
+	role, member := r.memberships[membershipKey(userID, householdID)]
+	if !member {
+		return "", ErrNotFound
+	}
+	return role, nil
+}
+
+func (r *policyRepo) ReadHouseholdPolicy(_ context.Context, householdID string) (MCPHouseholdRow, error) {
+	if err := r.step("readHousehold"); err != nil {
+		return MCPHouseholdRow{}, err
+	}
+	if row, ok := r.households[householdID]; ok {
+		return row, nil
+	}
+	return MCPHouseholdRow{Read: MCPPermissionInherit, Write: MCPPermissionInherit, Version: 1}, nil
+}
+
+func (r *policyRepo) UpsertHouseholdPolicy(_ context.Context, householdID string, row MCPHouseholdRow, _ time.Time) error {
+	if err := r.step("upsertHousehold"); err != nil {
+		return err
+	}
+	r.households[householdID] = row
+	return nil
 }
 
 func newPolicyRepo() *policyRepo {
@@ -56,6 +103,8 @@ func newPolicyRepo() *policyRepo {
 		grants:             map[string]MCPGrantRecord{},
 		revocations:        map[string]MCPRevocation{},
 		accountRevocations: map[string]MCPRevocation{},
+		memberships:        map[string]string{},
+		households:         map[string]MCPHouseholdRow{},
 	}
 }
 
@@ -196,7 +245,32 @@ func (r *policyRepo) ReadLiveAccountPolicy(_ context.Context, userID string) (MC
 	record.AccountFound = true
 	record.AdminEnabled, record.AdminMaxScopes = row.AdminEnabled, row.AdminMaxScopes
 	record.UserEnabled, record.UserScopes = row.UserEnabled, row.UserScopes
+	record.UserAllowedScopes = row.UserAllowedScopes
+	// Household levels of every household the account belongs to, as the
+	// database reads them: a stored value, or none (inherit) for a membership.
+	for key := range r.memberships {
+		member, householdID, _ := strings.Cut(key, "/")
+		if member != userID {
+			continue
+		}
+		record.Households = append(record.Households, MCPHouseholdLevel{
+			HouseholdID: householdID, Explicit: r.explicitFor(householdID),
+		})
+	}
 	return record, row.Version, nil
+}
+
+// explicitFor is one household's stored values as explicit scope booleans.
+func (r *policyRepo) explicitFor(householdID string) map[string]bool {
+	explicit := map[string]bool{}
+	row := r.households[householdID]
+	if row.Read != MCPPermissionInherit {
+		explicit[MCPScopeRead] = row.Read == MCPPermissionAllow
+	}
+	if row.Write != MCPPermissionInherit {
+		explicit[MCPScopeWrite] = row.Write == MCPPermissionAllow
+	}
+	return explicit
 }
 
 func newPolicyService(t *testing.T, repo *policyRepo, mcpEnabled bool) *MCPPolicyService {
@@ -580,6 +654,44 @@ func TestMCPPolicySettingsUpdateChangeAuditsUserEvent(t *testing.T) {
 	}
 }
 
+// TestMCPPolicySettingsUpdateAuditsResultingAllowAndDeny checks finding 3: the
+// legacy settings event names the allow and deny the resulting row holds, the
+// same derivation the personal write uses. An opt-out (the owner switches off)
+// is denied for both scopes; a surviving allow is listed as allowed.
+func TestMCPPolicySettingsUpdateAuditsResultingAllowAndDeny(t *testing.T) {
+	t.Run("opt-out denies both scopes", func(t *testing.T) {
+		repo := newPolicyRepo()
+		row := policyRow(1, nil, nil, true, mcpBoth)
+		row.UserAllowedScopes = []string{MCPScopeRead}
+		repo.rows[policyTargetID] = row
+		if _, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, MCPSettingsChange{Enabled: false, Scopes: mcpBoth}, 1); err != nil {
+			t.Fatal(err)
+		}
+		ev := repo.events[len(repo.events)-1]
+		if !slices.Equal(ev.AllowedScopes, []string{}) || !slices.Equal(ev.DeniedScopes, mcpBoth) {
+			t.Fatalf("opt-out audit allowed=%v denied=%v, want [] and %v", ev.AllowedScopes, ev.DeniedScopes, mcpBoth)
+		}
+	})
+	t.Run("surviving allow is audited as allowed", func(t *testing.T) {
+		// Read is allowed and stays in scope; the write scope is removed, so it is
+		// denied by the scope list. The change itself is the audited write.
+		repo := newPolicyRepo()
+		row := policyRow(1, nil, nil, true, mcpBoth)
+		row.UserAllowedScopes = []string{MCPScopeRead}
+		repo.rows[policyTargetID] = row
+		if _, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, MCPSettingsChange{Enabled: true, Scopes: mcpReadOnly}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.events) != 1 {
+			t.Fatalf("events=%d want 1", len(repo.events))
+		}
+		ev := repo.events[0]
+		if !slices.Equal(ev.AllowedScopes, []string{MCPScopeRead}) || !slices.Equal(ev.DeniedScopes, []string{MCPScopeWrite}) {
+			t.Fatalf("surviving allow audit allowed=%v denied=%v, want [read] and [write]", ev.AllowedScopes, ev.DeniedScopes)
+		}
+	})
+}
+
 func TestMCPPolicySettingsUpdateStaleVersionWritesNothing(t *testing.T) {
 	repo := newPolicyRepo()
 	_, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, MCPSettingsChange{Enabled: false, Scopes: mcpReadOnly}, 9)
@@ -614,5 +726,44 @@ func TestMCPPolicySettingsUpdateRepositoryErrorAppendsNoEvent(t *testing.T) {
 	}
 	if len(repo.events) != 0 {
 		t.Fatal("event appended after a failed update")
+	}
+}
+
+// TestMCPPolicySettingsPutNeverCreatesAllowAndOnlyNarrows: the legacy PUT
+// stores the owner's scopes and switch, but a personal allow it did not set
+// is never created, and an existing allow survives only while the owner still
+// keeps the scope and the user is on.
+func TestMCPPolicySettingsPutNeverCreatesAllowAndOnlyNarrows(t *testing.T) {
+	cases := []struct {
+		name    string
+		allowed []string // stored user_allowed_scopes before the PUT
+		change  MCPSettingsChange
+		want    []string // stored user_allowed_scopes after the PUT
+	}{
+		{"no allow stored, PUT widens scopes", nil,
+			MCPSettingsChange{Enabled: true, Scopes: mcpBoth}, nil},
+		{"no allow stored, PUT switches on", nil,
+			MCPSettingsChange{Enabled: true, Scopes: mcpReadOnly}, nil},
+		{"allow kept while scope and user stay on", []string{MCPScopeRead},
+			MCPSettingsChange{Enabled: true, Scopes: mcpBoth}, []string{MCPScopeRead}},
+		{"allow dropped when the PUT removes its scope", []string{MCPScopeRead},
+			MCPSettingsChange{Enabled: true, Scopes: mcpWriteOne}, nil},
+		{"allow dropped when the PUT switches off", []string{MCPScopeRead},
+			MCPSettingsChange{Enabled: false, Scopes: mcpBoth}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newPolicyRepo()
+			row := policyRow(1, nil, nil, true, mcpBoth)
+			row.UserAllowedScopes = slices.Clone(tc.allowed)
+			repo.rows[policyTargetID] = row
+			if _, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, tc.change, 1); err != nil {
+				t.Fatal(err)
+			}
+			got := repo.rows[policyTargetID].UserAllowedScopes
+			if !slices.Equal(sortedMCPScopes(got), sortedMCPScopes(tc.want)) {
+				t.Fatalf("user_allowed_scopes=%v want %v", got, tc.want)
+			}
+		})
 	}
 }

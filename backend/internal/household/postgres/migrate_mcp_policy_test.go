@@ -13,12 +13,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// mcpPolicyTables are the three relations migration 032 creates (#457).
-var mcpPolicyTables = []string{"mcp_installation_policy", "mcp_account_policies", "mcp_policy_events"}
+// mcpPolicyTables are the relations the MCP policy migrations create: 032 (#457)
+// and 039 (#942, the household level).
+var mcpPolicyTables = []string{"mcp_installation_policy", "mcp_account_policies", "mcp_policy_events", "mcp_household_policies"}
 
 // mcpPolicyPrivileges is the exact runtime privilege set per table: the
-// installation row is updated, never inserted or deleted; account rows are
-// inserted and updated, never deleted; events are append-only.
+// installation row is updated, never inserted or deleted; account and household
+// rows are inserted and updated, never deleted (a household row goes with its
+// household's cascade); events are append-only.
 var mcpPolicyPrivileges = []struct {
 	table                          string
 	selectOK, insertOK, updateOK   bool
@@ -27,6 +29,7 @@ var mcpPolicyPrivileges = []struct {
 	{table: "mcp_installation_policy", selectOK: true, columnOK: true},
 	{table: "mcp_account_policies", selectOK: true, insertOK: true, columnOK: true},
 	{table: "mcp_policy_events", selectOK: true, insertOK: true},
+	{table: "mcp_household_policies", selectOK: true, insertOK: true, columnOK: true},
 }
 
 // asRuntimeRole runs work in one committed transaction as the restricted
@@ -92,7 +95,7 @@ func TestMigrationThirtyTwoUpAndPrivileges(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatal(err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 	if got := migrationString(t, ctx, admin, `SELECT enabled::text||'|'||default_account_enabled::text||'|'||array_to_string(default_max_scopes,',')||'|'||version::text||'|'||(updated_at IS NULL)::text FROM mcp_installation_policy`); got != "true|true|tendo:read,tendo:write|1|true" {
 		t.Fatalf("installation row=%s", got)
 	}
@@ -148,7 +151,7 @@ func TestMigrationThirtyTwoUpAndPrivileges(t *testing.T) {
 		{"user event without scopes", `INSERT INTO mcp_policy_events(actor_user_id,target_user_id,policy,enabled,occurred_at) VALUES ($1::uuid,$1::uuid,'user',true,now())`},
 		{"event with unknown scope", `INSERT INTO mcp_policy_events(actor_user_id,target_user_id,policy,enabled,scopes,occurred_at) VALUES ($1::uuid,$1::uuid,'user',true,ARRAY['tendo:admin'],now())`},
 		{"event without actor", `INSERT INTO mcp_policy_events(target_user_id,policy,enabled,scopes,occurred_at) VALUES ($1::uuid,'account',true,ARRAY['tendo:read'],now())`},
-		{"unknown event policy", `INSERT INTO mcp_policy_events(actor_user_id,target_user_id,policy,enabled,scopes,occurred_at) VALUES ($1::uuid,$1::uuid,'household',true,ARRAY['tendo:read'],now())`},
+		{"unknown event policy", `INSERT INTO mcp_policy_events(actor_user_id,target_user_id,policy,enabled,scopes,occurred_at) VALUES ($1::uuid,$1::uuid,'unknown',true,ARRAY['tendo:read'],now())`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			insertMigrationAccount(t, ctx, admin, "mcp_policy_other_"+strings.ReplaceAll(tc.name, " ", "_"))
@@ -221,7 +224,7 @@ func TestMigrationThirtyTwoUpgradeKeepsEffectiveScopes(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("migrate 31 to 32: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 	if got := migrationString(t, ctx, admin, grantsQuery); got != grants {
 		t.Fatalf("grants changed by 032:\nbefore=%s\nafter=%s", grants, got)
 	}
@@ -290,7 +293,7 @@ func TestMigrationThirtyTwoDownRefusesOnceUsed(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "migration 032 cannot be reversed") {
 				t.Fatalf("Down err=%v want refusal", err)
 			}
-			requireSchemaVersion(t, ctx, admin, 38)
+			requireSchemaVersion(t, ctx, admin, 39)
 			if err := execWithArgs(ctx, admin, tc.reset, grant); err != nil {
 				t.Fatalf("reset: %v", err)
 			}
@@ -309,8 +312,108 @@ func TestMigrationThirtyTwoDownRefusesOnceUsed(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 032: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 38)
+	requireSchemaVersion(t, ctx, admin, 39)
 	if got := migrationInt(t, ctx, admin, `SELECT count(*) FROM mcp_account_policies WHERE user_id=$1::uuid`, user); got != 1 {
 		t.Fatalf("account row after re-apply=%d", got)
 	}
+}
+
+// TestMigrationThirtyNineKeepsExistingOptOutsAsDenies upgrades a pre-039 policy
+// with a switched-off user and a user whose scopes exclude tendo:read. Each
+// stays denied after 039, nothing becomes a personal allow, and the rows are
+// not rewritten.
+func TestMigrationThirtyNineKeepsExistingOptOutsAsDenies(t *testing.T) {
+	admin := migrationFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, testpostgres.RevertVersion38SQL); err != nil {
+		t.Fatalf("reverse 039 and 038: %v", err)
+	}
+	requireSchemaVersion(t, ctx, admin, 37)
+
+	off := insertMigrationAccount(t, ctx, admin, "mcp_optout_switched_off")
+	narrow := insertMigrationAccount(t, ctx, admin, "mcp_optout_write_only")
+	if _, err := admin.Exec(ctx, `UPDATE mcp_account_policies SET user_enabled=false WHERE user_id=$1::uuid`, off); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `UPDATE mcp_account_policies SET user_scopes=ARRAY['tendo:write']::text[] WHERE user_id=$1::uuid`, narrow); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatalf("upgrade to 039: %v", err)
+	}
+	requireSchemaVersion(t, ctx, admin, 39)
+
+	for _, user := range []string{off, narrow} {
+		var enabled bool
+		var scopes, allowed []string
+		if err := admin.QueryRow(ctx, `SELECT user_enabled, user_scopes, user_allowed_scopes FROM mcp_account_policies WHERE user_id=$1::uuid`, user).Scan(&enabled, &scopes, &allowed); err != nil {
+			t.Fatal(err)
+		}
+		if len(allowed) != 0 {
+			t.Fatalf("user %s gained personal allows %v; an upgrade must not create one", user, allowed)
+		}
+	}
+	var offEnabled bool
+	if err := admin.QueryRow(ctx, `SELECT user_enabled FROM mcp_account_policies WHERE user_id=$1::uuid`, off).Scan(&offEnabled); err != nil || offEnabled {
+		t.Fatalf("switched-off user enabled=%v err=%v; the opt-out was rewritten", offEnabled, err)
+	}
+	var narrowScopes []string
+	if err := admin.QueryRow(ctx, `SELECT user_scopes FROM mcp_account_policies WHERE user_id=$1::uuid`, narrow).Scan(&narrowScopes); err != nil || len(narrowScopes) != 1 || narrowScopes[0] != "tendo:write" {
+		t.Fatalf("narrowed user scopes=%v err=%v; the opt-out was rewritten", narrowScopes, err)
+	}
+}
+
+// TestMigrationThirtyNineDownRefusesOnceHouseholdOrPersonalValueExists proves
+// 039 Down refuses while a household value, a personal allow or a new-shape
+// audit row exists, and succeeds once each is cleared.
+func TestMigrationThirtyNineDownRefusesOnceHouseholdOrPersonalValueExists(t *testing.T) {
+	admin := migrationFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatal(err)
+	}
+	user := insertMigrationAccount(t, ctx, admin, "mcp_039_down_user")
+	house := insertMigrationHousehold(t, ctx, admin, "mcp_039_down_house")
+
+	for _, tc := range []struct {
+		name, set, reset string
+		args             []any
+	}{
+		{"household value", `INSERT INTO mcp_household_policies(household_id, read_allowed) VALUES ($1::uuid, true)`,
+			`DELETE FROM mcp_household_policies WHERE household_id=$1::uuid`, []any{house}},
+		{"personal allow", `UPDATE mcp_account_policies SET user_allowed_scopes=ARRAY['tendo:read']::text[] WHERE user_id=$1::uuid`,
+			`UPDATE mcp_account_policies SET user_allowed_scopes=ARRAY[]::text[] WHERE user_id=$1::uuid`, []any{user}},
+		{"household audit row", `INSERT INTO mcp_policy_events(actor_user_id,target_user_id,policy,household_id,allowed_scopes,denied_scopes,occurred_at)
+			SELECT $1::uuid,NULL,'household',$2::uuid,ARRAY[]::text[],ARRAY['tendo:read']::text[],now()`,
+			`DELETE FROM mcp_policy_events WHERE policy='household'`, []any{user, house}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := execWithArgs(ctx, admin, tc.set, tc.args...); err != nil {
+				t.Fatalf("set: %v", err)
+			}
+			_, err := admin.Exec(ctx, testpostgres.RevertVersion39SQL)
+			if err == nil || !strings.Contains(err.Error(), "migration 039 cannot be reversed") {
+				t.Fatalf("Down err=%v want refusal", err)
+			}
+			requireSchemaVersion(t, ctx, admin, 39)
+			if err := execWithArgs(ctx, admin, tc.reset, tc.args...); err != nil {
+				t.Fatalf("reset: %v", err)
+			}
+		})
+	}
+
+	if _, err := admin.Exec(ctx, testpostgres.RevertVersion39SQL); err != nil {
+		t.Fatalf("Down on an unused 039: %v", err)
+	}
+	requireSchemaVersion(t, ctx, admin, 38)
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatalf("re-apply 039: %v", err)
+	}
+	requireSchemaVersion(t, ctx, admin, 39)
 }

@@ -92,7 +92,13 @@ test('n28. People, Members and invitations walk 1000+ rows with bounded pages an
         await expectPage(index, `${name} page ${index + 1}`);
         await expect.poll(() => responses.length, { message: `n28 ${name} one request per page` }).toBe(index + 1);
         expect(responses[index], `n28 ${name} page ${index + 1} response equals API walk`).toEqual(expected[index]!.map((row) => row.id));
-        expect(await actor.locator('*').count(), `n28 ${name} page ${index + 1} DOM bounded`).toBeLessThan(1500);
+        // One DOM query: every element minus the household AI apps section (its root and subtree). That section has a
+        // fixed size and mounts only on an administrator's Members page, so the bound still guards the rows.
+        const domElements = await actor.evaluate(() => {
+          const section = document.querySelector('section[aria-labelledby="admin-household-ai-apps-heading"]');
+          return document.querySelectorAll('*').length - (section ? section.querySelectorAll('*').length + 1 : 0);
+        });
+        expect(domElements, `n28 ${name} page ${index + 1} DOM bounded`).toBeLessThan(1500);
         if (index < expected.length - 1) await next.click();
       }
       await expect(next, `n28 ${name} last page has no Next`).toHaveCount(0);

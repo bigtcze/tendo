@@ -6,6 +6,7 @@ import { HOUSEHOLD_ID, household, installFakeServer, json, memberHousehold, sess
 import { itemRoutes } from '../test/fakeItems';
 import { App } from './App';
 import { findSignOut, openAccountMenu } from '../test/accountMenu';
+import { inheritedAiApps } from '../test/membersAdminRoutes';
 
 function renderApp() {
   return render(
@@ -754,6 +755,7 @@ describe('signed in', () => {
       [`GET /api/v1/households/${HOUSEHOLD_ID}/members`]: json(200, { items: [], nextCursor: null }),
       [`GET /api/v1/households/${HOUSEHOLD_ID}/invitations`]: json(200, { items: [], nextCursor: null }),
       [`GET /api/v1/households/${HOUSEHOLD_ID}/accounts`]: json(200, { items: [], nextCursor: null }),
+      [`GET /api/v1/households/${HOUSEHOLD_ID}/mcp-permissions`]: inheritedAiApps(),
       'GET /api/v1/auth/oidc': json(200, { enabled: false }),
     });
     renderApp();

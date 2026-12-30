@@ -92,9 +92,13 @@
 - OIDC login authenticates the human at the authorization step only. Never accept an upstream OIDC ID token as a Tendo MCP bearer token.
 - Each MCP request resolves its own user identity and authorized households. No shared singleton user state, no globally privileged API key, no ambient cookie elevation, no token forwarding to third parties, no anonymous write endpoint, no silent PAT fallback.
 - Disabled-MCP state is enforced at the endpoint, not only in admin UI.
-- Effective permission:
-  `effective = global_MCP_enabled AND user_MCP_enabled AND (admin_max_scopes ∩ user_selected_scopes ∩ OAuth_token_scopes ∩ active_household_permission)`
-  - user override only reduces;
+- Effective permission, per scope (`tendo:read` and `tendo:write` are independent):
+  `effective = global_MCP_enabled AND installation_enabled AND grant_consented_scope AND (most specific explicit value of: personal → household → instance)`
+  - the instance value is `(admin_enabled ?? default_account_enabled) AND scope in (admin_max_scopes ?? default_max_scopes)`;
+  - a personal value is Deny when the user is off or the scope is not in `user_scopes`, Allow when the scope is in `user_allowed_scopes`, and inherit otherwise;
+  - a household value is inherit, allow or deny per permission; no level is a ceiling for another, and the grant never gains a scope it did not consent to;
+  - the token-level union over current households only gates the token; each household tool call is checked again for its own `householdId`;
+  - the user's own settings no longer only reduce; an explicit personal Allow can switch on a scope the instance or household denies;
   - re-evaluated server-side on every request;
   - revocation takes effect on the next request;
   - both UI and backend expose and verify per-user grants; mutations are audited.

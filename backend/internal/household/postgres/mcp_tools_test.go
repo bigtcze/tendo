@@ -69,11 +69,12 @@ func newMCPToolsFixture(t *testing.T) *mcpEndpointFixture {
 		},
 		mapNotFound(membership, itemapp.ErrNotFound, itemapp.ErrUnavailable),
 		f.today.now)
-	tools := []identityhttp.MCPTool{householdmcp.ListHouseholds(households)}
-	tools = append(tools, itemmcp.ReadTools(items)...)
-	tools = append(tools, subjectmcp.ReadTools(subjects)...)
-	tools = append(tools, itemmcp.WriteTools(items)...)
-	tools = append(tools, subjectmcp.WriteTools(subjects)...)
+	// The live MCP service is the policy source, exactly as cmd/tendo wires it.
+	tools := []identityhttp.MCPTool{householdmcp.ListHouseholds(households, f.mcp)}
+	tools = append(tools, itemmcp.ReadTools(items, f.mcp)...)
+	tools = append(tools, subjectmcp.ReadTools(subjects, f.mcp)...)
+	tools = append(tools, itemmcp.WriteTools(items, f.mcp)...)
+	tools = append(tools, subjectmcp.WriteTools(subjects, f.mcp)...)
 	endpoint, err := identityhttp.NewMCPEndpoint(f.mcp, mcpEndpointIssuer, 5*time.Second, tools)
 	if err != nil {
 		t.Fatal(err)

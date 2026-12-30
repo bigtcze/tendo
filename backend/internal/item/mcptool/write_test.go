@@ -88,7 +88,7 @@ func (f *fakeWriter) Get(_ context.Context, userID, householdID, itemID string) 
 
 func writeSession(t *testing.T, user string, scopes []string, grant string, service Writer) *session {
 	t.Helper()
-	return newSessionGrant(t, user, scopes, grant, WriteTools(service)...)
+	return newSessionGrant(t, user, scopes, grant, WriteTools(service, allowAllPolicy{})...)
 }
 
 // writeWith calls one write tool as the write-scoped user of grant g1.
@@ -152,7 +152,7 @@ func nullState[T any](n item.Nullable[T]) string {
 
 func TestItemWriteToolsDeclareWriteScopeAndAnnotations(t *testing.T) {
 	destructive := map[string]bool{CreateItemName: false, UpdateItemName: true, CompleteItemName: false, UndoCompletionName: true}
-	tools := WriteTools(&fakeWriter{})
+	tools := WriteTools(&fakeWriter{}, allowAllPolicy{})
 	if len(tools) != len(destructive) {
 		t.Fatalf("got %d tools, want %d", len(tools), len(destructive))
 	}

@@ -375,6 +375,7 @@ test('capture every route and state across widths, languages and themes', async 
     await expect(target.getByRole('main').locator('[data-invitation-details]')).toHaveText([
       `${catalog['members.invitation.created'].replace('{{date}}', dates.created)} · ${catalog['members.invitation.expires'].replace('{{date}}', dates.expires)}`,
     ]);
+    await expect(target.getByRole('main').locator('[data-permission-now]')).toHaveCount(2);
   });
 
   await shots.state(page, 'account', async (target, catalog) => {
@@ -388,6 +389,7 @@ test('capture every route and state across widths, languages and themes', async 
     await expect(target.getByRole('heading', { level: 1, name: catalog['members.title'] })).toBeVisible();
     await expect(target.getByText(catalog['admin.loading'], { exact: true })).toHaveCount(0);
     await expect(target.getByRole('main').getByRole('list', { name: catalog['members.list.title'] })).toBeVisible();
+    await expect(target.getByRole('main').locator('[data-permission-now]')).toHaveCount(2);
   });
 
   await shots.state(page, 'not-found', async (target, catalog) => {

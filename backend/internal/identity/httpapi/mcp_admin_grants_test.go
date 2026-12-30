@@ -37,6 +37,22 @@ func (f *fakeMCPPolicyService) RevokeAccountGrants(_ context.Context, actor, use
 	return f.grantErr
 }
 
+func (f *fakeMCPPolicyService) HouseholdPermissions(_ context.Context, _, _ string) (identity.MCPHouseholdPermissions, error) {
+	return identity.MCPHouseholdPermissions{}, f.permissionErr
+}
+
+func (f *fakeMCPPolicyService) UpdateHouseholdPermissions(_ context.Context, _, _ string, _ identity.MCPPermissionChange, _ int64) (identity.MCPHouseholdPermissions, error) {
+	return identity.MCPHouseholdPermissions{}, f.permissionErr
+}
+
+func (f *fakeMCPPolicyService) PersonalPermissions(_ context.Context, _ string, _ *string) (identity.MCPPersonalPermissions, error) {
+	return identity.MCPPersonalPermissions{}, f.permissionErr
+}
+
+func (f *fakeMCPPolicyService) UpdatePersonalPermissions(_ context.Context, _ string, _ *string, _ identity.MCPPermissionChange, _ int64) (identity.MCPPersonalPermissions, error) {
+	return identity.MCPPersonalPermissions{}, f.permissionErr
+}
+
 func adminGrantCalls() []policyCall {
 	return []policyCall{
 		{method: http.MethodGet, target: adminGrantsURL},

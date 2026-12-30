@@ -36,7 +36,7 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admi
 }
 
 const installationSwitch = () => screen.getByRole('switch', { name: 'Allow AI apps in Tendo' });
-const accountsSwitch = () => screen.getByRole('switch', { name: 'Allow accounts to use AI apps' });
+const accountsSwitch = () => screen.getByRole('switch', { name: 'Allow AI apps by default' });
 const read = () => screen.getByRole('checkbox', { name: /^Read/ });
 const change = () => screen.getByRole('checkbox', { name: /^Change/ });
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
@@ -137,8 +137,8 @@ describe('installation AI apps', () => {
     expect(saves(fake)).toHaveLength(0);
     expect(read()).toHaveFocus();
     expect(read()).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('group', { name: 'Maximum permissions' })).toHaveAccessibleDescription(
-      'Set the default maximum permissions for all accounts. Individual account settings can override this default. Users can further restrict their own permissions. Choose at least one.',
+    expect(screen.getByRole('group', { name: 'Default permissions' })).toHaveAccessibleDescription(
+      'Used where AI apps are allowed by default. Account settings, households and users can override them. Choose at least one.',
     );
 
     // Choosing one clears the message.
@@ -379,7 +379,7 @@ describe('installation AI apps', () => {
   it('reads in Czech without clipping the long labels', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['cs-CZ']);
     renderAt({ [readPath]: answer(settings({ operatorEnabled: false }), 1) });
-    expect(await screen.findByRole('switch', { name: 'Povolit AI aplikace uživatelům' })).toBeVisible();
+    expect(await screen.findByRole('switch', { name: 'Ve výchozím nastavení povolit AI aplikace' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: 'AI aplikace' })).toBeVisible();
     expect(screen.getByRole('checkbox', { name: /^Změny/ })).toBeChecked();
   });

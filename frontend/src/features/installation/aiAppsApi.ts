@@ -6,16 +6,19 @@ export type AiAppsAccess = components['schemas']['McpScopeList'][number];
 export type AccountAiApps = components['schemas']['McpAccountPolicy'];
 export type AccountAiAppsUpdate = components['schemas']['McpAccountPolicyUpdate'];
 export type AiAppsDraft = { enabled: boolean; defaultAccountEnabled: boolean; defaultMaxScopes: AiAppsAccess[] };
-export type OwnAiApps = components['schemas']['McpSettings'];
-export type OwnAiAppsUpdate = components['schemas']['McpSettingsUpdate'];
+export type PersonalPermissions = components['schemas']['McpPersonalPermissions'];
+export type HouseholdPermissions = components['schemas']['HouseholdMcpPermissions'];
+/** The read and change values a person or a household saves; both routes take the same shape. */
+export type PermissionsUpdate = components['schemas']['McpPersonalPermissionsUpdate'];
 
 const installationPath = '/api/v1/admin/mcp-policy';
 const accountPath = '/api/v1/admin/accounts/{userId}/mcp-policy';
-const ownPath = '/api/v1/mcp/settings';
+const personalPath = '/api/v1/mcp/permissions';
+const householdPath = '/api/v1/households/{householdId}/mcp-permissions';
 
 /**
- * Refusals every AI apps read and write can answer; only the grant code makes a 403 the calm refusal. `notFound` is
- * only ever the account a per-account route names: the installation settings have no such answer.
+ * Refusals every AI apps read and write can answer; only a missing administrator role makes a 403 the calm refusal.
+ * `notFound` is only ever the account a per-account route names: the other routes have no such answer.
  */
 type Refusal = { kind: 'unauthenticated' | 'forbidden' | 'rejected' | 'notFound' };
 
@@ -42,7 +45,8 @@ type Answer<T> = { data?: T; error?: unknown; response: Response };
 function refusal(status: number, error: unknown, account: boolean): Refusal | null {
   if (status === 401) return { kind: 'unauthenticated' };
   if (status === 403) {
-    return (error as { code?: string } | undefined)?.code === 'instance_admin_required' ? { kind: 'forbidden' } : { kind: 'rejected' };
+    const code = (error as { code?: string } | undefined)?.code;
+    return code === 'instance_admin_required' || code === 'admin_required' ? { kind: 'forbidden' } : { kind: 'rejected' };
   }
   if (status === 404 && account) return { kind: 'notFound' };
   return null;
@@ -114,17 +118,39 @@ export function saveAccountAiApps(userId: string, update: AccountAiAppsUpdate, v
   ));
 }
 
-/** The signed-in person's own AI apps: their switch and choice, what they are allowed and what apps may do now. */
-export function readOwnAiApps(signal?: AbortSignal): Promise<VersionedRead<OwnAiApps>> {
-  return answered(async () => readAnswer(await api.GET(ownPath, { signal }), false));
+/** A permission form offers only values the server takes, so a refused value is a refused save like any other. */
+function savePermissionsAnswer<T>(answer: Answer<T>): VersionedSave<T> {
+  const result = saveAnswer(answer, false);
+  return result.kind === 'invalidAccess' ? { kind: 'rejected' } : result;
 }
 
-/** Replaces the person's own switch and choice, naming the version they were read at. */
-export function saveOwnAiApps(update: OwnAiAppsUpdate, version: string): Promise<VersionedSave<OwnAiApps>> {
-  return answered(async () => saveAnswer(
-    await api.PUT(ownPath, { params: { header: writeHeaders(version) }, body: update }),
+const inHousehold = (householdId: string | null) => (householdId === null ? {} : { householdId });
+
+/** The signed-in person's own permissions, with what applies in the household named (or in none). */
+export function readPersonalPermissions(householdId: string | null, signal?: AbortSignal): Promise<VersionedRead<PersonalPermissions>> {
+  return answered(async () => readAnswer(
+    await api.GET(personalPath, { params: { query: inHousehold(householdId) }, signal }),
     false,
   ));
+}
+
+/** Replaces the person's own values, which apply in every household; the household only selects the answer. */
+export function savePersonalPermissions(householdId: string | null, update: PermissionsUpdate, version: string): Promise<VersionedSave<PersonalPermissions>> {
+  return answered(async () => savePermissionsAnswer(await api.PUT(personalPath, {
+    params: { query: inHousehold(householdId), header: writeHeaders(version) }, body: update,
+  })));
+}
+
+/** One household's permissions, readable by its members. */
+export function readHouseholdPermissions(householdId: string, signal?: AbortSignal): Promise<VersionedRead<HouseholdPermissions>> {
+  return answered(async () => readAnswer(await api.GET(householdPath, { params: { path: { householdId } }, signal }), false));
+}
+
+/** Replaces the household's values; only its administrators may. */
+export function saveHouseholdPermissions(householdId: string, update: PermissionsUpdate, version: string): Promise<VersionedSave<HouseholdPermissions>> {
+  return answered(async () => savePermissionsAnswer(await api.PUT(householdPath, {
+    params: { path: { householdId }, header: writeHeaders(version) }, body: update,
+  })));
 }
 
 export type AiAppsChange = components['schemas']['McpPolicyEvent'];
@@ -136,7 +162,7 @@ export type AiAppsChangesPage =
 
 const CHANGES_PAGE_SIZE = 20;
 
-/** One newest-first page of every change to AI apps: the installation's, one account's and people's own. */
+/** One newest-first page of every change to AI apps: installation, account, household and personal. */
 export async function listAiAppsChanges(cursor?: string, signal?: AbortSignal): Promise<AiAppsChangesPage> {
   try {
     const { data, error, response } = await api.GET('/api/v1/admin/mcp-policy-events', {

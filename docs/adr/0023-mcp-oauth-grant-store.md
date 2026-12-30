@@ -171,7 +171,20 @@ administration commands in "Administration commands" below.
 Every MCP path reaches an MCP row only after its account lock, so the account
 and credential locks serialize issuance with deletion and with password
 replacement. Locks that ADR 0019 takes earlier (`households`, advisory locks,
-invitations) are never taken by an MCP issuance, verification or owner path.
+invitations) are never taken by an MCP issuance, verification or owner path. The one
+exception is the household permission write, which takes the `households` row lock
+(step 2) as described below.
+
+**Household permission writes (#942).** `PUT /api/v1/households/{householdId}/mcp-permissions`
+is the one MCP-table write that takes a household lock. It runs in the ADR 0019
+order for `households` (step 2) and takes no account, credential or grant lock:
+`households FOR NO KEY UPDATE` through the caller's membership
+(`LockHouseholdForMCPMembership`), then the live membership role
+(`GetHouseholdMembershipRole`, the `household.RequireAdmin` protocol), then the
+`mcp_household_policies` row with a version guard. A non-member is `404`, a member
+who is not an administrator is `403 admin_required`, and both are decided under the
+lock. An issuance, verification or owner path never takes this lock, so the
+household write cannot deadlock with them.
 
 **Policy reads.** Issuance, exchange, refresh and the consent decision read
 `mcp_installation_policy` and `mcp_account_policies` without a lock, after the
@@ -359,16 +372,16 @@ the one the code was issued for.
   Sign out** and one button, **Back to the app**, which sends `deny`. Allow is
   never rendered or armed, and the hook refuses `approve` for a blocked request.
   A failed answer keeps the button and shows the decision alert.
-- The blocked hint says that the administrator sets the maximum, that the person can
-  review their own AI app settings in Account, and to restart from the app. It is the
-  same text for everyone, although a person who never narrowed their own choice sees
-  no such section in Account while nothing is allowed.
+- The blocked hint says that the person can allow the permissions under AI apps in
+  Account settings, and to restart the connection from the app. It is the same text
+  for everyone. It names no maximum, since no level is a ceiling.
 - The blocked card shows no expiry line. Back after the 5-minute request expired
   shows the expired state, and the app receives no `access_denied`; the app's own
   flow times out, as for any abandoned consent.
 - **Decision `scopes`.** `GET /api/v1/mcp/authorization-requests/{handle}` returns
   `allowedScopes`: the requested scopes that the stored policy allows the signed-in
-  account now (installation, administrator and own settings). It is never wider than
+  account now (installation, administrator, household and own settings, resolved per
+  scope as in "Effective rights"). It is never wider than
   the request, and it is empty when nothing is allowed. It is display only. The
   decision reads the policy again under the account lock, so a narrower policy at the
   decision wins over the screen. The screen trusts `allowedScopes` only for requested
@@ -764,13 +777,21 @@ text, not "temporarily unavailable". Other validation names only the argument.
 - Step-up is advisory and lives at the HTTP front, after the rate limits and body
   checks. It answers 403 `insufficient_scope` only for a single `tools/call`
   request with an id whose `params.name` is a registered tool, when the tool's
-  scope is not held and the account policy allows it now (`MCPAccess.Allowed`,
-  read in the same query as the effective scopes and never passed to a tool).
+  scope is not held and the policy allows it now. A call that names a `householdId`
+  is judged by that household's value (`HouseholdAllows`); without one, the
+  token-level union decides. The record is read in the same query as the effective
+  scopes and never passed to a tool.
 - The challenge's `scope` is the held allowed scopes plus the missing one, sorted.
 - Everything else passes through to the scope middleware, which stays the only
   authority. So a scope the policy refuses is the tool error result inside a 200.
 - A token holder learns whether its policy allows the scope of a public tool name.
   This is accepted.
+- A tool that takes a `householdId` runs `MCPHouseholdScope` after the scope check and
+  before its service call (#942). It passes the handler's exact `householdId`, and it
+  refuses with the same not-found error for a non-member, a denied household and a
+  switched-off installation. A read error is unavailable and fails closed. The gate
+  never reads the token-level union, and `list_households` omits households where
+  read is denied (the page cursor is unchanged).
 - A refused call is a tool error result inside a 200 JSON-RPC response. The scope
   middleware also refuses a tool name the build did not declare. Construction
   lists the server's tools over an in-memory client and fails unless they equal the
@@ -778,19 +799,45 @@ text, not "temporarily unavailable". Other validation names only the argument.
 
 ## Scopes and access policy
 
-### Effective rights
+### Effective rights (#942, permission inheritance)
 
 ```
-TENDO_MCP_ENABLED AND installation enabled AND account enabled AND user enabled
-AND (account maximum ∩ user scopes ∩ grant scopes)
+TENDO_MCP_ENABLED AND installation enabled AND grant consented scope
+AND (most specific explicit value per scope: personal -> household -> instance)
 ```
 
-- The account terms are the administrator's override when set and the installation
-  default otherwise. The user's own settings can only narrow. Every term is an
-  intersection, so no setting elevates past another.
-- A missing installation row or account row evaluates as inactive, never as a
-  default. Unknown stored scope values are dropped, so a corrupted row can only
-  narrow access.
+Each scope (`tendo:read`, `tendo:write`) resolves independently. A grant only ever
+keeps what it consented to; no level expands a grant.
+
+- **Instance** = `(admin_enabled ?? default_account_enabled) AND scope in
+  (admin_max_scopes ?? default_max_scopes)`. The administrator's per-account override
+  is this account's instance default.
+- **Household** is inherit, allow or deny per scope in `mcp_household_policies`, written
+  by a household administrator (slice 2). A household with no row inherits.
+- **Personal** is one value per user across households. Deny when the user is off or the
+  scope is not in `user_scopes`. Allow when the scope is in `user_allowed_scopes` and
+  not denied. Otherwise inherit. Existing opt-outs stay personal denies; migration 039
+  does not rewrite them and grants no allow.
+- Resolution order in code: personal deny, personal allow, household explicit, instance.
+  No level is a ceiling for another. A household allow can enable a scope the instance
+  denies; a personal deny overrides a household allow.
+- A missing installation row or account row evaluates as inactive, never as a default.
+  Unknown stored scope values are dropped.
+- **Token level.** A token's allowed scopes are the union over the account's current
+  household memberships of the per-household effective scopes (with no membership, the
+  instance and personal levels). Verification, consent, exchange and refresh intersect
+  that union with the grant. The union only decides whether a token may call a tool.
+- **Tool level.** A tool with a `householdId` checks (user, household, scope) on each
+  call through the shared gate `MCPHouseholdScope`, using that call's exact
+  `householdId`. The check is not cached. A household the account does not belong to,
+  a deny and a switched-off installation all answer the same not-found error, so a
+  refusal does not reveal membership. A read error is different: it answers
+  unavailable and fails closed (`ErrMCPToolUnavailable`), so it is not not-found.
+- **Legacy API.** `effectiveScopes` on `GET /api/v1/mcp/settings` is the token-level
+  union, and it is empty while the operator or installation switch is off.
+  `maximumScopes` is the instance and household levels only; it ignores the owner's
+  personal terms. Both are legacy fields and keep their names. `PUT` never creates an
+  allow: a stored scope is `user_allowed_scopes ∩ (enabled ? scopes : none)`.
 - The scope wire values `tendo:read` and `tendo:write` are enum values that are not
   lowercase `snake_case` (`.agents/API_CONTRACT.md`, "Naming"). They are OAuth scope
   tokens (RFC 6749 section 3.3) that MCP clients send and compare verbatim, so they
@@ -812,8 +859,17 @@ AND (account maximum ∩ user scopes ∩ grant scopes)
   NULL while the account follows the installation default. The user columns
   default to on with read and write. The runtime role may insert and update, and
   never delete or change `user_id`.
+- `mcp_household_policies` (migration 039): one row per household with a nullable
+  boolean `read_allowed` and `write_allowed` (NULL inherit, true allow, false deny) and
+  a version. Household deletion cascades. The runtime role may insert and update only
+  these value columns, never delete.
+- `mcp_account_policies.user_allowed_scopes` (migration 039): the owner's personal
+  allows, empty by default.
 - `mcp_policy_events`: append-only audit of policy changes (see "Audit"). The actor
-  is required. No secret or household content is stored.
+  is required. No secret or household content is stored. Migration 039 adds the
+  `household` level with `household_id`, and `allowed_scopes` and `denied_scopes` for
+  household and personal values. Migration 039 Down refuses once any household value,
+  personal allow or new-shape event exists.
 - Revoke reason `admin` is added to `mcp_grants` and `mcp_grant_events` (migration
   032). `mcp_grant_events` stays the only grant audit.
 
@@ -824,8 +880,9 @@ AND (account maximum ∩ user scopes ∩ grant scopes)
   resource is the configured one. Only an access token Tendo issued is accepted: an
   upstream OIDC ID token is never a bearer token.
 - `/mcp`: an account or user switched off, or a policy that leaves the grant no
-  scope, is 401 `invalid_token`. Otherwise the request proceeds with the effective
-  scopes only.
+  scope, is 401 `invalid_token`. Otherwise the request proceeds with the token-level
+  effective scopes; each household tool call is then checked again for its
+  `householdId` (see "Effective rights").
 - The token endpoint refuses while the account or user is off, or while no
   consented scope is allowed. The refusal is `invalid_grant`, and it writes nothing
   (see "Refresh" and "Code exchange").
@@ -951,8 +1008,11 @@ first and answers `403 instance_admin_required` before the query, the rate limit
 
 - `GET`/`PUT /api/v1/mcp/settings`: the signed-in account's own switch and scopes.
   The response also reports `maximumScopes` (what the operator, the installation
-  and the administrator allow) and `effectiveScopes`. Owner settings can only
-  narrow: storing a scope the maximum lacks grants nothing.
+  and the administrator allow, without the owner's personal terms) and
+  `effectiveScopes` (the token-level union; see "Effective rights"). A `PUT` never
+  creates a personal allow: a stored scope is `user_allowed_scopes ∩ (enabled ? scopes :
+  none)`, so storing a scope the maximum lacks grants nothing. Personal allows are
+  written by `/api/v1/mcp/permissions` (see "Household and personal permissions").
 - Session cookie only. An MCP bearer token is never a session. Writes need the
   canonical `Origin` and a strong `If-Match` (428 missing, 412 stale or malformed).
   The routes work whether or not `TENDO_MCP_ENABLED` is set. While it is off, the
@@ -960,6 +1020,39 @@ first and answers `403 instance_admin_required` before the query, the rate limit
 - Owner settings writes have their own per-user limit of 30 per minute, checked after
   the session check and before any other database call (`mcpSettingsWritePerUser`,
   `httpapi/mcp_policy.go`).
+
+### Household and personal permissions (#942 slice 2)
+
+- `GET`/`PUT /api/v1/households/{householdId}/mcp-permissions`: the household's own
+  `read` and `write` values, each `inherit`, `allow` or `deny`. Each permission also
+  reports the installation `instance` default and the `effective` value (the household
+  value when explicit, else the instance default). The personal choice is never in
+  this answer. `GET` is open to any member. `PUT` needs a live household administrator,
+  checked under the household lock (see "Lock order"). The strong `ETag` is the
+  household row version; a household with no row reads and writes as version 1.
+- `GET`/`PUT /api/v1/mcp/permissions?householdId=...`: the signed-in person's own
+  values. Each permission reports `personal` (the value across every household),
+  `household` (the selected household's value, `inherit` when none is selected),
+  `instance`, and the `effective` `allow|deny` with its `source`
+  (`instance`, `household` or `personal`) for the selected household. Without
+  `householdId` the chain is instance then personal. A malformed or non-member
+  household is `404`. `available` reports the operator switch and the installation
+  switch apart from the values. The `ETag` is the account policy version.
+- Both `PUT`s replace both permissions and take a strong `If-Match`, the canonical
+  `Origin`, and the 30-per-minute per-user settings limit. The personal `PUT` is
+  session only; an MCP bearer token is refused.
+- Denying both personal permissions is the same state as the legacy switch off:
+  `user_enabled` is false. A personal allow stores the scope in
+  `user_allowed_scopes`; a personal `PUT` never widens the legacy settings meaning.
+- Audit: a real change appends one `mcp_policy_events` row (`household` with
+  `household_id`, or `user` with the owner as actor and target). A `PUT` that changes
+  nothing appends no row and keeps the version. The one exception is the personal repair
+  of a live account with no policy row: that `PUT` always stores and appends one audited
+  row, even when the submitted values equal the defaults (see "Version and audit"). A
+  household with no row needs no repair, since its inherited default is the stored value.
+  Household and personal rows report
+  `allowedScopes` and `deniedScopes` as empty arrays when a list is empty, never
+  `null`.
 
 ### Version and audit
 
@@ -985,6 +1078,10 @@ first and answers `403 instance_admin_required` before the query, the rate limit
 - The cursor is opaque and versioned with the prefix `p1` (`mcp_installation_api.go`).
   The grant list uses `g1`. A malformed cursor is refused before any SQL runs.
 - Items are `McpPolicyEvent` and pages are `McpPolicyEventList {items, nextCursor?}`.
+- For `household` and `user` events the item adds `allowedScopes` and `deniedScopes`
+  (empty arrays, never `null`). A `household` event adds `householdId`, and
+  `householdName` (the current name, or `null` once the household is deleted). Other
+  levels report `null` for these fields. The additions are additive to the contract.
 - Each `McpPolicyEvent` carries `actorLogin` and `targetLogin`, both required and
   `string | null`. The logins are read in the same statement as the page:
   `ListMCPPolicyEvents` left-joins `user_accounts` twice, once for the actor and
@@ -1073,10 +1170,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   someone else. The screen reads them again, shows what is stored and says they
   changed. The losing edit is not kept, and the form stays disabled until the
   re-read lands.
-- A 422 marks the field and moves focus to it. An empty installation maximum is
-  refused on the field before any request, with the same field message. A radio
-  maximum has no empty state, so nothing is refused locally; a 422 on it moves focus
-  to the chosen option.
+- A 422 marks the field and moves focus to it. The installation's default permissions
+  are two checkboxes, and an empty set is refused locally ("Choose at least one.")
+  with no request. A 422 on the checkboxes marks the field as well.
 - A 428 on save (no version sent) and a foreign 403 refuse the save, keep the edit
   and send nothing new. A 401 hands over to sign-in. A 503 or network failure keeps
   the edit and offers a retry. A read refused with any other 4xx says so without a
@@ -1098,12 +1194,30 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - The screen is the third installation section of the Admin center, next to
   **Households** and **Accounts**.
 - One form holds the installation switch, the default for accounts and the default
-  maximum. **Read** and **Change** are two separate checkboxes, because
-  `tendo:write` does not imply `tendo:read`. An empty maximum is refused as above.
+  permissions. **Read** and **Change** are two separate checkboxes, because
+  `tendo:write` does not imply `tendo:read`. The defaults are what accounts use where
+  they have no own choice; households and people can override them, so the form
+  describes no ceiling. An empty set is refused as above.
 - When `operatorEnabled` is false, one neutral sentence says that the server
   configuration keeps apps off. The form stays editable, because the routes work
   regardless and an administrator may prepare the settings first.
-- Recent changes (below) sit on the same screen.
+- Recent changes (below) sit on this screen, after the form.
+
+### Household AI apps (`Members`, household administrators)
+
+- A section **AI apps** on the household's Members page, after the accounts and
+  before the household settings. It mounts only after the account list has confirmed
+  administrator access, so a member gets no controls and makes no request for it.
+- Per **Read** and **Change**: **Inherit**, **Allow** or **Deny**. Above the choices
+  stands what applies now and which level decides it (household or Tendo default),
+  both as the server last answered. The line under **Inherit** says that each member
+  follows their own default: the Tendo default allows or doesn't allow the permission,
+  and an administrator can set individual accounts differently. It names no value for
+  a particular member, and it claims no "yours". The section also says the settings
+  apply while AI apps are available in Tendo.
+- Saved whole with the household's version as `If-Match`. A 412 reads again and says
+  the settings changed; a refused or failed save keeps the edit. Only a household
+  administrator can save; a member sees the section gone, not a refusal.
 
 ### Account screen (`/admin/accounts/{userId}/ai-apps`)
 
@@ -1116,13 +1230,15 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   state for that visit only. It is never kept in history or storage, and it is
   dropped for another account. A direct visit, Back or Forward shows a generic
   heading instead of a second read.
-- Read only: what apps may do now (the server's effective scopes, never worked out
-  on screen) and the person's own choice, with the note that only that person
-  changes it and it can allow less, never more.
-- The form holds the administrator's choice. The account has a three-way radio:
-  use account defaults (`null`), allowed, not allowed. The maximum has a four-way
-  radio: use account defaults (`null`), Read, Change, Read and change.
-- **Not allowed** says that the account's apps are paused, not disconnected.
+- Read only: what apps may do now, as the server reports it for the account across its
+  households, and what the person has denied, with the note that only that person
+  changes it. A person's own **Deny** applies in every household, and an own **Allow**
+  applies even where a household denies (see "Household and personal permissions").
+- The form holds the administrator's default. The account has a three-way radio:
+  use account defaults (`null`), allowed, not allowed. Its default permissions have a
+  four-way radio: use account defaults (`null`), Read, Change, Read and change.
+- **Not allowed** sets the account's default to off. Apps that depend on it stop, but a
+  household or the person can still allow them, and nothing is disconnected.
 - The owner's own saves share the version, so after a 412 the facts follow the
   re-read. A server 422 on the access field clears on any edit that leaves the draft
   acceptable.
@@ -1160,9 +1276,12 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 ### Recent changes
 
 - One row per audit event, newest first, 20 a page, **Show more** by cursor. Each
-  row says who the change was for (everyone, one account by its login, or a person's
-  own choice), what the setting became, in the words the settings use, and who made
-  it and when, in the browser's time zone.
+  row says who the change was for (everyone, one account by its login, a household by
+  its current name, or a person's own choices), what the setting became, in the words
+  the settings use, and who made it and when, in the browser's time zone. A household
+  or personal row states each permission as allow, inherit or deny. A household that
+  no longer exists has no name in the list, so its row says "AI apps in a deleted
+  household".
 - A row is the whole setting as it stood after the change, never a diff: the audit
   row stores the result. An account row with `null` terms says that it uses the
   account defaults.
@@ -1188,23 +1307,34 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 
 ### Owner settings on Account
 
-- The section appears when it applies: the administrator allows AI apps for the
-  account, or the person's own choice differs from the default (on, read and change),
-  or the read failed. An installation that never allows AI apps sees no change,
-  unless the read fails; then the section shows its error.
+- The section appears when it applies: AI apps are available (the operator and
+  installation switches are on, the server's `available`), or the person has an own
+  value that is not inherit for either permission, or the read failed or was refused.
+  An installation that has AI apps off and no own value sees no section, unless the
+  read fails; then the section shows its error. A household or instance denial never
+  hides it, because the person may allow the permission.
 - Once shown, the section stays for the visit, so a save never removes the form from
   under the reader. A retry shows a loading line inside it.
-- It sits after the household stack and before **Connected apps**. It shows what apps
-  may do now, the person's own switch (which pauses and never disconnects) and the
-  read/change choice, saved whole with the version read.
-- The own choice can only narrow. An option the administrator does not allow stays a
-  choice with one line saying so. With nothing allowed, one notice says the choice
-  waits, instead of a line under each option. While the maximum is empty because of the
-  server configuration or the installation switch, the notice still names the
-  administrator as the person to ask.
-- Saves: a 412 reads again and says the settings changed elsewhere. A 422, and an
-  empty choice (refused locally, with no request), mark the field and move focus to
-  it. A 429 says nothing changed and to try again in a minute. A 503 or no answer
+- It sits after the household stack and before **Connected apps**. It names the
+  selected household ("Showing what applies in {household}"), and the household is
+  the one the session's default household names. A household switch remounts the
+  signed-in tree, so a read never shows the values of the household left behind.
+- It holds two read and change choices, each **Inherit**, **Allow** or **Deny**, saved
+  whole with the version read. Above each choice stands what applies now and which
+  level decides it (instance, household or personal), as the server last answered. The
+  line under **Inherit** names what it gives in the selected household. When AI apps
+  are unavailable (the operator or installation switch is off), a notice says no app
+  can use these permissions now, and that the values shown apply once they are
+  available again; `available` is reported apart from `effective`, which is unchanged,
+  and the person can still save their own values.
+- The personal values apply in every household. Only the selected household changes
+  what the screen reads.
+- An explicit personal **Allow** applies even where a household denies, and a personal
+  **Deny** applies in every household. Clearing a choice to **Inherit** restores live
+  inheritance for that permission only. The other permission keeps its own value.
+- Saves: a 412 reads again and says the settings changed elsewhere. A 422 marks the
+  field and moves focus to it. Each choice group always has one value chosen, so
+  there is no empty choice to refuse locally. A 429 says nothing changed and to try again in a minute. A 503 or no answer
   shows the retryable message. A 401 hands over to sign-in. A 403, a 428 (never sent
   without a version) and any other 4xx show the refusal message. The administrator
   forms name no rate-limit message and keep their refusal message for a 429.
@@ -1216,8 +1346,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - `mcp_grant_events` (see "Tables and grants") is the grant audit. It records
   creation and every revocation with its reason and actor, and it is append-only for
   the runtime role.
-- `mcp_policy_events` records each policy change at the installation, account or
-  user level. It is append-only for the runtime role; the no-UPDATE and no-DELETE
+- `mcp_policy_events` records each policy change at the installation, account,
+  household or user level (#942 added `household`, with `household_id` and no foreign
+  key so the event survives the household's deletion). It is append-only for the runtime role; the no-UPDATE and no-DELETE
   grant is proven by `TestMigrationThirtyTwoUpAndPrivileges`
   (`backend/internal/household/postgres/migrate_mcp_policy_test.go`).
 - Audit rows hold no secret and no household content. A policy event stores the
@@ -1396,10 +1527,10 @@ close that follows is bounded by the same deadline.
   and replays a subject, and a read tool call is the step-up 403 naming both scopes.
 - **Administrator checks in the smoke.** The account switched off refuses `/mcp` and
   refresh. The override cleared lets the same access token work and the same refresh
-  token rotate, because the refusal did not consume it. A read-only maximum turns
-  `complete_item` into the scope tool error while a read tool still works. The
-  administrator's revocation ends the grant, and its one `revoked` event has reason
-  `admin`. Each override is cleared after its check, whether the check passes or
+  token rotate, because the refusal did not consume it. A read-only account override
+  (`tendo:read` only) turns `complete_item` into the scope tool error while a read tool
+  still works. The administrator's revocation ends the grant, and its one `revoked` event
+  has reason `admin`. Each override is cleared after its check, whether the check passes or
   fails. A clear that also fails is reported with the check's own failure.
 - **Cross-household isolation.** Grant M's check covers the write tools too:
   `complete_item`, `update_item`, `create_item` and `create_subject` against another
