@@ -196,10 +196,11 @@ export async function listAllItems(
   return { kind: 'error' };
 }
 const summaryPath = '/api/v1/households/{householdId}/items/summary';
+// Overview (Home) reads only the member's own and unassigned items; All items reads never send this.
 export async function getItemsSummary(householdId: string, signal?: AbortSignal): Promise<{ kind: 'ok'; summary: ItemSummary } | { kind: 'noHousehold' } | Failure> {
   await afterItemWrites();
   try {
-    const { data, response } = await api.GET(summaryPath, { params: { path: { householdId } }, signal });
+    const { data, response } = await api.GET(summaryPath, { params: { path: { householdId }, query: { mineOrUnassigned: 'true' } }, signal });
     if (data && response.status === 200) return { kind: 'ok', summary: data };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 404) return { kind: 'noHousehold' };
@@ -208,7 +209,7 @@ export async function getItemsSummary(householdId: string, signal?: AbortSignal)
 }
 export async function listItemGroup(householdId: string, group: ItemGroup, attentionDate: string, cursor?: string, signal?: AbortSignal): Promise<ItemGroupPage> {
   await afterItemWrites();
-  const query = groupQuery(group, attentionDate, {}, cursor);
+  const query = { ...groupQuery(group, attentionDate, {}, cursor), mineOrUnassigned: 'true' as const };
   try {
     const { data, error, response } = await api.GET(listPath, { params: { path: { householdId }, query }, signal });
     if (data && response.status === 200) return { kind: 'ok', items: data.items, nextCursor: data.nextCursor };

@@ -806,7 +806,7 @@ describe('Home items', () => {
     }
     expect(within(group).getAllByRole('listitem')).toHaveLength(100);
     expect(within(group).queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
-    const link = within(group).getByRole('link', { name: 'View all 130 items' });
+    const link = within(group).getByRole('link', { name: 'View all items' });
     expect(link).toHaveAttribute('href', '/items?status=upcoming');
     expect(link).toHaveAttribute('data-group-all', 'upcoming');
     await waitFor(() => expect(link).toHaveFocus());
@@ -865,7 +865,7 @@ describe('Home items', () => {
     const main = screen.getByRole('main');
     for (const remaining of [76, 51, 26]) await userEvent.click(await within(main).findByRole('button', { name: `Show more (${remaining} remaining)` }));
     await act(async () => { setterRef.current?.('cs'); });
-    expect(await within(main).findByRole('link', { name: 'Zobrazit všechny položky (101)' })).toHaveAttribute('href', '/items?status=upcoming');
+    expect(await within(main).findByRole('link', { name: 'Zobrazit všechny položky' })).toHaveAttribute('href', '/items?status=upcoming');
   });
 
   it('Show more requests only newly visible subject IDs and locale changes reuse labels', async () => {
@@ -2306,12 +2306,12 @@ describe('Home items', () => {
     const requests = requestsOf(fake.requests, 'GET', `${base}/items`);
     expect(requests).toHaveLength(2);
     expect(requests.map((request) => Object.fromEntries(request.query.entries()))).toEqual([
-      { limit: '25', sort: 'attention_on', attentionDate: '2026-01-15', workflowState: 'open', attention: 'needs_attention' },
-      { limit: '25', sort: 'attention_on', attentionDate: '2026-01-15', workflowState: 'open', attention: 'upcoming' },
+      { limit: '25', sort: 'attention_on', attentionDate: '2026-01-15', workflowState: 'open', attention: 'needs_attention', mineOrUnassigned: 'true' },
+      { limit: '25', sort: 'attention_on', attentionDate: '2026-01-15', workflowState: 'open', attention: 'upcoming', mineOrUnassigned: 'true' },
     ]);
     expect(screen.getByRole('heading', { level: 2, name: 'Coming up 101 items' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: 'Needs attention 1 item' })).toBeVisible();
-    expect(requestsOf(fake.requests, 'GET', `${base}/items/summary`)[0]!.query.size).toBe(0);
+    expect(Object.fromEntries(requestsOf(fake.requests, 'GET', `${base}/items/summary`)[0]!.query.entries())).toEqual({ mineOrUnassigned: 'true' });
   });
 
   it.each([false, true])('does not steal focus from another group while Show more resolves (final page %s)', async (finalPage) => {
@@ -2382,7 +2382,7 @@ describe('Home items', () => {
     const summaries = requestsOf(fake.requests, 'GET', `${base}/items/summary`);
     expect(summaries).toHaveLength(2);
     const upcoming = requestsOf(fake.requests, 'GET', `${base}/items`).find((request) => request.query.get('attention') === 'upcoming' && request.query.has('attentionDate'))!;
-    expect(Object.fromEntries(upcoming.query.entries())).toEqual({ limit: '25', sort: 'attention_on', attentionDate: '2026-01-15', workflowState: 'open', attention: 'upcoming' });
+    expect(Object.fromEntries(upcoming.query.entries())).toEqual({ limit: '25', sort: 'attention_on', attentionDate: '2026-01-15', workflowState: 'open', attention: 'upcoming', mineOrUnassigned: 'true' });
   });
 
   it('deduplicates a continuation page containing an already loaded ID and updates page-two remaining count', async () => {

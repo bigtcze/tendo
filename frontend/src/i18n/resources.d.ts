@@ -663,7 +663,6 @@ export default interface Resources {
     "items.group.inProgress": "In progress",
     "items.group.needs": "Needs attention",
     "items.group.paused": "Paused",
-    "items.group.seeAll": "View all {{total}} items",
     "items.group.seeAllNoCount": "View all items",
     "items.group.upcoming": "Coming up",
     "items.group.waiting": "Waiting",

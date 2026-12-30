@@ -172,7 +172,7 @@ test('n11. home groups use complete server counts and per-group pagination', asy
   }
   await expect(upcoming.getByRole('listitem')).toHaveCount(100);
   const seeAll = upcoming.locator('[data-group-all="upcoming"]');
-  await expect(seeAll).toHaveText(`View all ${counts.upcoming} items`);
+  await expect(seeAll).toHaveText('View all items');
   await expect(seeAll).toBeFocused();
   await seeAll.click();
   await expect(page).toHaveURL('/items?status=upcoming');

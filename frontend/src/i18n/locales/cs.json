@@ -736,7 +736,6 @@
   "items.group.count_many": "{{count}} položky",
   "items.group.count_other": "{{count}} položek",
   "items.showMore": "Zobrazit další (zbývá {{remaining}})",
-  "items.group.seeAll": "Zobrazit všechny položky ({{total}})",
   "items.group.seeAllNoCount": "Zobrazit všechny položky",
   "items.moreLoading": "Načítání…",
   "items.retry": "Zkusit znovu",

@@ -492,7 +492,7 @@ describe('signed in', () => {
     const main = screen.getByRole('main');
     const group = within(main).getByRole('heading', { level: 2, name: 'Needs attention 101 items' }).closest('section')!;
     for (const remaining of [76, 51, 26]) await userEvent.click(within(group).getByRole('button', { name: `Show more (${remaining} remaining)` }));
-    await userEvent.click(within(group).getByRole('link', { name: 'View all 101 items' }));
+    await userEvent.click(within(group).getByRole('link', { name: 'View all items' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'All items' })).toHaveFocus();
     expect(window.location.pathname + window.location.search).toBe('/items?status=needs');
     const allMain = screen.getByRole('main');

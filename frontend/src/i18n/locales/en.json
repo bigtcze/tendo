@@ -724,7 +724,6 @@
   "items.group.count_one": "{{count}} item",
   "items.group.count_other": "{{count}} items",
   "items.showMore": "Show more ({{remaining}} remaining)",
-  "items.group.seeAll": "View all {{total}} items",
   "items.group.seeAllNoCount": "View all items",
   "items.moreLoading": "Loading…",
   "items.retry": "Try again",
