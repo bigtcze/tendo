@@ -40,15 +40,15 @@ const renames = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'PATCH' && request.path.startsWith('/api/v1/admin/accounts/'));
 const directoryReads = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts').length;
-const renameTrigger = (login: string) => screen.getByRole('button', { name: `Rename login: ${login}` });
+const renameTrigger = (login: string) => screen.getByRole('button', { name: `Change username: ${login}` });
 
-/** Opens the rename dialog through the row's own action and returns its login field. */
+/** Opens the rename dialog through the row's own action and returns its username field. */
 async function openFor(login: string) {
   await userEvent.click(renameTrigger(login));
   const dialog = await screen.findByRole('dialog');
-  return { dialog, field: within(dialog).getByLabelText('New login') };
+  return { dialog, field: within(dialog).getByLabelText('New username') };
 }
-const submitButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Rename login' });
+const submitButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Change username' });
 
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
@@ -66,10 +66,10 @@ describe('renaming an installation account login', () => {
 
     expect(renameTrigger('petr')).toBeEnabled();
     expect(renameTrigger('anna')).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Rename login: jana' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change username: jana' })).not.toBeInTheDocument();
 
     const { dialog, field } = await openFor('petr');
-    expect(dialog).toHaveTextContent('Rename petr?');
+    expect(dialog).toHaveTextContent('Change petr’s username?');
     expect(field).toHaveValue('petr');
     expect(field).toHaveAttribute('autocapitalize', 'none');
     // Nothing is sent until the reader changes the login.
@@ -89,7 +89,7 @@ describe('renaming an installation account login', () => {
     await userEvent.type(field, 'petra');
     await userEvent.click(submitButton(dialog));
 
-    expect(await screen.findByText('petra is now the login for this account.')).toBeVisible();
+    expect(await screen.findByText('petra is now this account’s username.')).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const [request] = renames(fake);
     expect(JSON.parse(request.body)).toEqual({ login: 'petra', currentLogin: 'petr' });
@@ -108,7 +108,7 @@ describe('renaming an installation account login', () => {
     await userEvent.type(field, 'anna');
 
     await userEvent.click(submitButton(dialog));
-    expect(await within(dialog).findByText('Another account already uses this login.')).toBeVisible();
+    expect(await within(dialog).findByText('Another account already uses this username.')).toBeVisible();
     await waitFor(() => expect(field).toHaveFocus());
     expect(field).toHaveAttribute('aria-invalid', 'true');
     expect(field).toHaveValue('anna');
@@ -131,7 +131,9 @@ describe('renaming an installation account login', () => {
 
     await userEvent.click(submitButton(dialog));
     expect(
-      await within(dialog).findByText('Use 3 to 64 lowercase letters, digits, dots, hyphens or underscores. Start with a letter or digit.'),
+      await within(dialog).findByText(
+        '3 to 64 characters: lowercase letters a–z, digits, dots, hyphens or underscores. Start with a letter or digit.',
+      ),
     ).toBeVisible();
     await waitFor(() => expect(field).toHaveFocus());
   });
@@ -148,14 +150,16 @@ describe('renaming an installation account login', () => {
     await userEvent.type(field, 'pavel');
 
     await userEvent.click(submitButton(dialog));
-    expect(await screen.findByText('That account’s login has changed since the list was read. The list has been refreshed.')).toBeVisible();
+    expect(
+      await screen.findByText('That account’s username has changed since the list was read. The list has been refreshed.'),
+    ).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(logins()).toEqual(['petra']));
     expect(reads).toBe(2);
   });
 
-  it('keeps the dialog with a calm sentence when the account has a local password', async () => {
-    renderAt({
+  it('closes and refreshes when the account has a Tendo password, since retrying cannot succeed', async () => {
+    const fake = renderAt({
       [directoryPath]: json(200, { items: [petr], nextCursor: null }),
       [renamePath]: problem(409, 'login_not_renameable'),
     });
@@ -166,9 +170,87 @@ describe('renaming an installation account login', () => {
 
     await userEvent.click(submitButton(dialog));
     expect(
-      await within(dialog).findByText('This account has a local password, so its login can’t be changed here. Nothing was changed.'),
+      await screen.findByText('That account has a Tendo password, so its username can’t be changed here. The list has been refreshed.'),
     ).toBeVisible();
-    expect(field).toHaveValue('pavel');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(renames(fake)).toHaveLength(1);
+    expect(directoryReads(fake)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('submits with Enter in the field and sends nothing while the login is unchanged', async () => {
+    const fake = renderAt({
+      [directoryPath]: json(200, { items: [petr], nextCursor: null }),
+      [renamePath]: json(200, { userId: petr.userId, login: 'petra' }),
+    });
+    await waitFor(() => expect(logins()).toEqual(['petr']));
+    const { dialog, field } = await openFor('petr');
+
+    // Enter on the unchanged login is a no-op: nothing is sent.
+    await userEvent.type(field, '{Enter}');
+    expect(renames(fake)).toHaveLength(0);
+    expect(dialog).toBeVisible();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'petra{Enter}');
+    expect(await screen.findByText('petra is now this account’s username.')).toBeVisible();
+    expect(renames(fake)).toHaveLength(1);
+  });
+
+  it('keeps the field focusable and read-only while saving, and does not drop focus', async () => {
+    let release: (value: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    renderAt({
+      [directoryPath]: json(200, { items: [petr], nextCursor: null }),
+      [renamePath]: () => pending,
+    });
+    await waitFor(() => expect(logins()).toEqual(['petr']));
+    const { dialog, field } = await openFor('petr');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'petra');
+    await userEvent.click(submitButton(dialog));
+
+    await waitFor(() => expect(field).toHaveAttribute('readonly'));
+    expect(within(dialog).getByRole('button', { name: 'Saving…' })).toHaveAttribute('aria-disabled', 'true');
+    release(json(200, { userId: petr.userId, login: 'petra' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('shows the username rule as a hint tied to the field, and the same rule on an invalid answer', async () => {
+    renderAt({
+      [directoryPath]: json(200, { items: [petr], nextCursor: null }),
+      [renamePath]: problem(422, 'invalid_format', 'login'),
+    });
+    await waitFor(() => expect(logins()).toEqual(['petr']));
+    const { dialog, field } = await openFor('petr');
+    const rule = '3 to 64 characters: lowercase letters a–z, digits, dots, hyphens or underscores. Start with a letter or digit.';
+    expect(field).toHaveAccessibleDescription(rule);
+    await userEvent.clear(field);
+    await userEvent.type(field, 'P');
+    await userEvent.click(submitButton(dialog));
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(rule);
+  });
+
+  it('moves focus to the list heading when the renamed account no longer matches the search', async () => {
+    renderAt({
+      [directoryPath]: json(200, { items: [petr], nextCursor: null }),
+      [renamePath]: json(200, { userId: petr.userId, login: 'pavel' }),
+    });
+    await waitFor(() => expect(logins()).toEqual(['petr']));
+    // A search for petr: the rename to pavel takes the row out of the filtered list.
+    const queryField = screen.getByLabelText('Username', { exact: true });
+    await userEvent.type(queryField, 'petr');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(logins()).toEqual(['petr']));
+
+    const { field } = await openFor('petr');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'pavel{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Accounts' })).toHaveFocus());
   });
 
   it('says the account is gone and refreshes the list when it no longer exists', async () => {
@@ -201,12 +283,12 @@ describe('renaming an installation account login', () => {
     await waitFor(() => expect(logins()).toEqual(['anna']));
     await userEvent.click(renameTrigger('anna'));
     const dialog = await screen.findByRole('dialog');
-    const field = within(dialog).getByLabelText('New login');
+    const field = within(dialog).getByLabelText('New username');
     await userEvent.clear(field);
     await userEvent.type(field, 'anka');
     await userEvent.click(submitButton(dialog));
 
-    expect(await screen.findByText('anka is now the login for this account.')).toBeVisible();
+    expect(await screen.findByText('anka is now this account’s username.')).toBeVisible();
     await waitFor(() => expect(sessionReads).toBeGreaterThanOrEqual(2));
     // The shell's own account control names the login it shows, so it must now be the new one.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Account: anka' })).toBeInTheDocument());

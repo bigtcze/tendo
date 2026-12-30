@@ -8,12 +8,14 @@ import { type AdminAccountRename, renameAdminAccount } from './instanceAdminRena
  * other one is a calm sentence under the field, and the reader decides whether to try again.
  */
 export type RenameFailure = {
-  kind: 'invalid' | 'unavailable' | 'notRenameable' | 'rejected' | 'error';
+  kind: 'invalid' | 'unavailable' | 'rejected' | 'error';
 };
 
 type Outcomes = {
   /** The signed-in account: renaming it changes the login the shell shows. */
   viewerId: string;
+  /** The search the list shows: a renamed row that no longer matches it leaves the list, and focus must go somewhere. */
+  needle: string;
   onSignedOut: () => void;
   /** An authoritative refusal of the installation grant: the screen drops its rows and the shell re-reads the session. */
   onForbidden: () => void;
@@ -42,16 +44,22 @@ type Settle = {
 function settle({ account, result, out, setTarget, setFailure, returnFocusRef }: Settle) {
   if (result.kind === 'ok') {
     setTarget(null);
+    // The row's own control is gone when the new username no longer matches the search: the list heading takes over.
+    if (!matches(result.login, out.needle)) returnFocusRef.current = out.landingRef.current;
     out.onNotice({ key: 'install.notice.renamed', params: { login: result.login }, tone: 'success' });
     if (account.userId === out.viewerId) out.onOwnLoginChanged();
     out.onReload();
     return;
   }
-  if (result.kind === 'changed') {
-    // The stored login moved on: the reader saw a stale row. Close and read the server's list again.
+  // The rule was not met on an account that is not renameable here, or the stored username moved on: the reader saw a
+  // stale row. Close and read the server's list again; retrying the same request cannot succeed.
+  if (result.kind === 'changed' || result.kind === 'notRenameable') {
     returnFocusRef.current = out.landingRef.current;
     setTarget(null);
-    out.onNotice({ key: 'install.notice.renameChanged', tone: 'neutral' });
+    out.onNotice({
+      key: result.kind === 'changed' ? 'install.notice.renameChanged' : 'install.notice.renameNotRenameable',
+      tone: 'neutral',
+    });
     out.onReload();
     return;
   }
@@ -80,11 +88,12 @@ function settle({ account, result, out, setTarget, setFailure, returnFocusRef }:
     setFailure({ kind: 'unavailable' });
     return;
   }
-  if (result.kind === 'notRenameable') {
-    setFailure({ kind: 'notRenameable' });
-    return;
-  }
   setFailure({ kind: result.kind });
+}
+
+/** Whether a username is a hit for the submitted search: the same case-insensitive substring the server matches. */
+function matches(login: string, needle: string) {
+  return needle === '' || login.toLowerCase().includes(needle.toLowerCase());
 }
 
 /**

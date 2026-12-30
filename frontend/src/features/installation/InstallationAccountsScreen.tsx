@@ -67,6 +67,7 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
   });
   const rename = useAccountRename({
     viewerId,
+    needle: submitted.needle,
     onSignedOut,
     onForbidden: () => { refusedByDeletionRef.current = true; list.markForbidden(); onForbidden(); },
     onNotice: setNotice,
