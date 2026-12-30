@@ -727,12 +727,12 @@ export interface paths {
         };
         /**
          * Read one account's MCP policy
-         * @description Instance administrator only (ADR 0023, slice B1b1). Returns the administrator columns and the account owner's own settings of one account, with the effective scopes an app may use now: TENDO_MCP_ENABLED, the installation switch, the account switch and the owner's switch must all be on, and then the account maximum is intersected with the owner's scopes. effectiveScopes is empty when any switch is off. The policy version is shared by the administrator columns and the owner's own settings, so a concurrent change by either is a 412 for the other. Session cookie only; an MCP bearer token is never accepted. Reads need no Origin header; writes need the canonical Origin. The instance-administrator grant is checked before any lookup, and a malformed, unknown or deleted account is the same 404 not_found.
+         * @description Instance administrator only (ADR 0023, slice B1b1). Returns the administrator columns and the account owner's own settings of one account, with the effective scopes an app may use now. Per permission the most specific explicit value decides: the owner's personal value, then a household value, then this account's instance value (the administrator override, or the installation default when it is null). The owner's personal deny is final, but nothing caps a household or personal allow, so effectiveScopes can list a scope while the administrator override is off. effectiveScopes is empty when TENDO_MCP_ENABLED or the installation switch is off. The policy version is shared by the administrator columns and the owner's own settings, so a concurrent change by either is a 412 for the other. Session cookie only; an MCP bearer token is never accepted. Reads need no Origin header; writes need the canonical Origin. The instance-administrator grant is checked before any lookup, and a malformed, unknown or deleted account is the same 404 not_found.
          */
         get: operations["getAdminAccountMcpPolicy"];
         /**
          * Replace one account's MCP administrator policy
-         * @description Instance administrator only (ADR 0023, slice B1b1). Full replacement of the administrator columns enabled and maxScopes of one account, where null returns that term to the installation default. The owner's own settings are not changed by this route. A change appends one row to the policy audit (mcp_policy_events) with the administrator as actor and bumps the version; a PUT that changes nothing writes no audit row and keeps the version. Switching an account off pauses its apps on their next request; it does not revoke them. Session cookie only; an MCP bearer token is never accepted. Writes need the canonical Origin header.
+         * @description Instance administrator only (ADR 0023, slice B1b1). Full replacement of the administrator columns enabled and maxScopes of one account, where null returns that term to the installation default. The owner's own settings are not changed by this route. A change appends one row to the policy audit (mcp_policy_events) with the administrator as actor and bumps the version; a PUT that changes nothing writes no audit row and keeps the version. Switching an account off changes only its instance default: a household or personal allow still applies, and grants are not revoked. Session cookie only; an MCP bearer token is never accepted. Writes need the canonical Origin header.
          */
         put: operations["updateAdminAccountMcpPolicy"];
         post?: never;
@@ -834,6 +834,30 @@ export interface paths {
          * @description Household admin only. The caller must be an admin of this household; a member receives 403 admin_required and a non-member or unknown household receives 404 not_found. Requires the canonical Origin header and a strong If-Match quoting the household version from GET or the previous PATCH. The name follows the household creation rules: trimmed, 1–100 characters, no control characters; a violation is 422 with field name. The response is the household representation with a new ETag. The deletable capability is present for the admin caller and advisory: the server still refuses a later deletion of the last household with 409 last_household.
          */
         patch: operations["renameHousehold"];
+        trace?: never;
+    };
+    "/api/v1/households/{householdId}/mcp-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a household's AI app permissions
+         * @description Any member of the household may read. Returns each permission (read and change) with its household value (inherit, allow or deny), the account instance value it inherits, and the effective value for this household without any personal choice. A non-member, an unknown household and a malformed identifier return the same 404 not_found. Session cookie only; an MCP bearer token is never accepted. The ETag is the strong household version.
+         */
+        get: operations["getHouseholdMcpPermissions"];
+        /**
+         * Change a household's AI app permissions
+         * @description Household administrator only. Full replacement of the read and change values, each inherit, allow or deny. A member receives 403 admin_required; a non-member or unknown household receives 404 not_found. Requires the canonical Origin header and a strong If-Match quoting the household version from the GET. A change to a permission applies to every member of the household on their next request and is audited with the household as the target. A PUT that changes nothing writes no audit row and keeps the version. Session cookie only; an MCP bearer token is never accepted.
+         */
+        put: operations["updateHouseholdMcpPermissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/households/{householdId}/subjects": {
@@ -1196,6 +1220,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the signed-in person's AI app permissions
+         * @description The signed-in person's own read and change values, with the household and instance levels for the selected household and the source that decides each permission. householdId is optional: without it the chain is instance then personal. A householdId the person is not a member of, or a malformed one, is 404 not_found. available reports whether TENDO_MCP_ENABLED and the installation switch are on, apart from the values. Session cookie only; an MCP bearer token is never accepted. Reads need no Origin header. The ETag is the account policy version.
+         */
+        get: operations["getMcpPermissions"];
+        /**
+         * Change the signed-in person's AI app permissions
+         * @description Full replacement of the signed-in person's read and change values. A personal allow applies in every household and is audited; a personal deny of both permissions switches AI apps off for the person, the same as the settings route. The response is the view for the selected householdId. A PUT that changes nothing writes no audit row and keeps the version. Session cookie only; an MCP bearer token is never accepted. Writes need the canonical Origin header. Rate limited per account (30 per minute).
+         */
+        put: operations["updateMcpPermissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/settings": {
         parameters: {
             query?: never;
@@ -1205,12 +1253,12 @@ export interface paths {
         };
         /**
          * Read the signed-in account's own MCP settings
-         * @description Returns the signed-in account's own MCP switch and scopes, with maximumScopes (what the operator, the installation and the administrator currently allow this account; empty when any of them switches MCP off) and effectiveScopes (maximumScopes intersected with scopes while enabled, else empty). The route works whether or not TENDO_MCP_ENABLED is set. Session cookie only; an MCP bearer token is never accepted. Reads need no Origin header; writes need the canonical Origin.
+         * @description Returns the signed-in account's own MCP switch and scopes, with maximumScopes (the union, over the households the account belongs to, of what the household and instance levels allow, ignoring the owner's own settings; empty when TENDO_MCP_ENABLED or the installation switch is off) and effectiveScopes (the scopes any level allows the account now, with the owner's personal values applied; empty when TENDO_MCP_ENABLED or the installation switch is off). The personal permissions route at /api/v1/mcp/permissions shows each permission and its source for one household. The route works whether or not TENDO_MCP_ENABLED is set. Session cookie only; an MCP bearer token is never accepted. Reads need no Origin header; writes need the canonical Origin.
          */
         get: operations["getMcpSettings"];
         /**
          * Change the signed-in account's own MCP settings
-         * @description Full replacement of the signed-in account's own MCP switch and scopes. The settings can only narrow what the administrator allows: storing a scope the maximum lacks grants nothing. Session cookie only; an MCP bearer token is never accepted. Writes need the canonical Origin header. A change appends one row to the policy audit (mcp_policy_events) with the account as actor and bumps the version; a PUT that changes nothing writes no audit row and keeps the version. Switching MCP off pauses the account's apps on their next request; it does not revoke them. Rate limited per account (30 per minute). Works whether or not TENDO_MCP_ENABLED is set.
+         * @description Full replacement of the signed-in account's own MCP switch and scopes. The settings are the owner's personal level. A scope listed in scopes is not denied; it still follows the household and instance values, so storing a scope does not grant it when the household and instance refuse it. This route never creates a personal allow: an allow set through the personal permissions route survives only while the owner keeps that scope and MCP on. Session cookie only; an MCP bearer token is never accepted. Writes need the canonical Origin header. A change appends one row to the policy audit (mcp_policy_events) with the account as actor and bumps the version; a PUT that changes nothing writes no audit row and keeps the version. Switching MCP off makes every permission a personal deny for the account; it does not revoke grants. Rate limited per account (30 per minute). Works whether or not TENDO_MCP_ENABLED is set.
          */
         put: operations["updateMcpSettings"];
         post?: never;
@@ -1513,7 +1561,7 @@ export interface components {
             nextCursor: string | null;
         };
         McpScopeList: ("tendo:read" | "tendo:write")[];
-        /** @description Sorted, with tendo:read before tendo:write. Empty when the account cannot use MCP now. */
+        /** @description Sorted, with tendo:read before tendo:write. Empty when TENDO_MCP_ENABLED or the installation switch is off, or when no level allows the permission. Each permission resolves on its own: the most specific explicit value (personal, then household, then the account's instance value) decides, and no level caps another. */
         McpEffectiveScopes: ("tendo:read" | "tendo:write")[];
         /** @description The administrator columns and the owner's own settings of one account, with the effective scopes an app may use now. Shares one policy version (ETag) with the owner's own settings. */
         McpAccountPolicy: {
@@ -1525,9 +1573,9 @@ export interface components {
             maxScopes: components["schemas"]["McpScopeList"] | null;
             /** @description The account owner's own switch. */
             userEnabled: boolean;
-            /** @description The account owner's own scopes. They can only narrow. */
+            /** @description The account owner's own scopes. A scope outside them is a personal deny for that scope. */
             userScopes: components["schemas"]["McpScopeList"];
-            /** @description What an app may use now for this account: TENDO_MCP_ENABLED AND installation on AND account on AND user on, then account maximum intersected with user scopes. Empty when any switch is off. A grant further narrows to its consented scopes. */
+            /** @description What an app may use now for this account, over all its households: TENDO_MCP_ENABLED AND installation on, then per permission the most specific explicit value (personal, household, instance). Empty when TENDO_MCP_ENABLED or the installation switch is off. A grant further narrows to its consented scopes. */
             effectiveScopes: components["schemas"]["McpEffectiveScopes"];
         };
         /** @description Full replacement of the administrator columns. null returns that term to the installation default. */
@@ -1557,7 +1605,18 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            policy: "installation" | "account" | "user";
+            policy: "installation" | "account" | "user" | "household";
+            /**
+             * Format: uuid
+             * @description The household of a household-level event. Kept after the household is deleted.
+             */
+            householdId?: string | null;
+            /** @description The household's current name, read with the list. null for other levels and once the household is deleted. */
+            householdName?: string | null;
+            /** @description Household or personal level: the scopes set to allow. null for other levels. */
+            allowedScopes?: components["schemas"]["McpScopeList"] | null;
+            /** @description Household or personal level: the scopes set to deny. null for other levels. */
+            deniedScopes?: components["schemas"]["McpScopeList"] | null;
             /** Format: uuid */
             actorUserId: string;
             /** @description The actor's current login, read with the list. null when the account has been deleted; a deleted account's former login is never returned. */
@@ -1586,15 +1645,61 @@ export interface components {
         McpSettings: {
             enabled: boolean;
             scopes: components["schemas"]["McpScopeList"];
-            /** @description What the operator */
+            /** @description The scopes the household and instance levels allow, ignoring the owner's own settings. Empty when TENDO_MCP_ENABLED or the installation switch is off. */
             maximumScopes: components["schemas"]["McpEffectiveScopes"];
-            /** @description maximumScopes intersected with scopes while enabled */
+            /** @description The scopes any level allows the account now, with the owner's settings applied. Empty when TENDO_MCP_ENABLED or the installation switch is off. */
             effectiveScopes: components["schemas"]["McpEffectiveScopes"];
         };
         /** @description Full replacement of the signed-in account's own MCP settings. */
         McpSettingsUpdate: {
             enabled: boolean;
             scopes: components["schemas"]["McpScopeList"];
+        };
+        /** @enum {string} */
+        McpPermissionValue: "inherit" | "allow" | "deny";
+        /** @enum {string} */
+        McpEffectiveValue: "allow" | "deny";
+        /** @enum {string} */
+        McpPermissionSource: "instance" | "household" | "personal";
+        /** @description One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. The personal choice is not included. */
+        HouseholdMcpPermission: {
+            value: components["schemas"]["McpPermissionValue"];
+            instance: components["schemas"]["McpEffectiveValue"];
+            effective: components["schemas"]["McpEffectiveValue"];
+        };
+        /** @description The household's read and change permissions. */
+        HouseholdMcpPermissions: {
+            read: components["schemas"]["HouseholdMcpPermission"];
+            write: components["schemas"]["HouseholdMcpPermission"];
+        };
+        /** @description Full replacement of the household's read and change values. inherit clears the household value. */
+        HouseholdMcpPermissionsUpdate: {
+            read: components["schemas"]["McpPermissionValue"];
+            write: components["schemas"]["McpPermissionValue"];
+        };
+        /** @description One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value an app may use now in that household. source names the level that decides it. */
+        McpPersonalPermission: {
+            personal: components["schemas"]["McpPermissionValue"];
+            household: components["schemas"]["McpPermissionValue"];
+            instance: components["schemas"]["McpEffectiveValue"];
+            effective: components["schemas"]["McpEffectiveValue"];
+            source: components["schemas"]["McpPermissionSource"];
+        };
+        McpPersonalPermissions: {
+            /** @description Whether AI apps can be used at all: TENDO_MCP_ENABLED and the installation switch are both on. Reported apart from the values, which do not depend on them. */
+            available: boolean;
+            /**
+             * Format: uuid
+             * @description The household the effective values are for, or null when none was selected.
+             */
+            householdId: string | null;
+            read: components["schemas"]["McpPersonalPermission"];
+            write: components["schemas"]["McpPersonalPermission"];
+        };
+        /** @description Full replacement of the signed-in person's read and change values. inherit follows the household and instance levels. */
+        McpPersonalPermissionsUpdate: {
+            read: components["schemas"]["McpPermissionValue"];
+            write: components["schemas"]["McpPermissionValue"];
         };
         McpPolicyValidationProblem: components["schemas"]["Problem"] & {
             /** @enum {string} */
@@ -13355,6 +13460,376 @@ export interface operations {
             };
         };
     };
+    getHouseholdMcpPermissions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /**
+                 * @description Household identifier. Authorization context; access is checked against membership.
+                 * @example 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61
+                 */
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The household's AI app permissions. */
+            200: {
+                headers: {
+                    /**
+                     * @description Strong household version entity tag.
+                     * @example "1"
+                     */
+                    ETag?: string;
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "read": {
+                     *         "value": "inherit",
+                     *         "instance": "allow",
+                     *         "effective": "allow"
+                     *       },
+                     *       "write": {
+                     *         "value": "deny",
+                     *         "instance": "allow",
+                     *         "effective": "deny"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HouseholdMcpPermissions"];
+                };
+            };
+            /** @description Trusted forwarded request metadata is malformed or inconsistent. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie. A stale single cookie is cleared. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Origin is foreign, malformed, or duplicated. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The identifier is malformed, the household does not exist, or the caller is not a member. All three cases are indistinguishable. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Misdirected Request",
+                     *       "status": 421
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence unavailable. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateHouseholdMcpPermissions: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+                /**
+                 * @description Must match the configured canonical public origin.
+                 * @example https://tendo.example
+                 */
+                Origin: string;
+                /**
+                 * @description Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+                 * @example "1"
+                 */
+                "If-Match": components["parameters"]["HouseholdIfMatch"];
+            };
+            path: {
+                /**
+                 * @description Household identifier. Authorization context; access is checked against membership.
+                 * @example 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61
+                 */
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "read": "allow",
+                 *       "write": "inherit"
+                 *     }
+                 */
+                "application/json": components["schemas"]["HouseholdMcpPermissionsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated household permissions, or the current ones for a PUT that changes nothing. */
+            200: {
+                headers: {
+                    /**
+                     * @description Strong household version entity tag.
+                     * @example "2"
+                     */
+                    ETag?: string;
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdMcpPermissions"];
+                };
+            };
+            /** @description Malformed JSON, unknown or duplicate keys, null values, wrong value types, or malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "invalid_request"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller is a household member but not an admin, or Origin is missing, malformed, duplicated, or foreign. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The identifier is malformed, the household does not exist, or the caller is not a member. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match is malformed, weak, listed, or stale. */
+            412: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Precondition Failed",
+                     *       "status": 412,
+                     *       "code": "precondition_failed"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description read or write is missing or not inherit, allow or deny. */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Validation Failed",
+                     *       "status": 422,
+                     *       "code": "invalid_value",
+                     *       "field": "read"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match is required. */
+            428: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Precondition Required",
+                     *       "status": 428,
+                     *       "code": "precondition_required"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence is unavailable; the permissions may not have changed. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listSubjects: {
         parameters: {
             query?: {
@@ -17213,6 +17688,416 @@ export interface operations {
                 };
             };
             /** @description Persistence is unavailable; the app may not have been disconnected. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMcpPermissions: {
+        parameters: {
+            query?: {
+                /** @description The household to resolve for. Omit for instance then personal only. */
+                householdId?: string;
+            };
+            header?: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The permissions for the selected household. */
+            200: {
+                headers: {
+                    /** @description Strong account policy version entity tag. */
+                    ETag?: string;
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpPersonalPermissions"];
+                };
+            };
+            /** @description Malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie; a stale single cookie is cleared. An MCP token is never accepted. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The householdId is malformed, or the person is not a member of that household. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Misdirected Request",
+                     *       "status": 421
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence is unavailable. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateMcpPermissions: {
+        parameters: {
+            query?: {
+                /** @description The household to resolve the response for. Omit for instance then personal only. */
+                householdId?: string;
+            };
+            header: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+                /**
+                 * @description Must match the configured canonical public origin.
+                 * @example https://tendo.example
+                 */
+                Origin: string;
+                /**
+                 * @description Strong account policy version from the ETag. Missing is 428; malformed, weak, a list, or stale is 412.
+                 * @example "1"
+                 */
+                "If-Match": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "read": "allow",
+                 *       "write": "inherit"
+                 *     }
+                 */
+                "application/json": components["schemas"]["McpPersonalPermissionsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated permissions, or the current ones for a PUT that changes nothing. */
+            200: {
+                headers: {
+                    /** @description Strong account policy version entity tag. */
+                    ETag?: string;
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpPersonalPermissions"];
+                };
+            };
+            /** @description Invalid body (invalid_request): malformed JSON, unknown or duplicate keys, null values, or wrong types; or malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "invalid_request"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie, or the account was deleted meanwhile; the session cookie is cleared. An MCP token is never accepted. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Origin is missing, malformed, duplicated, or foreign. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The householdId is malformed, or the person is not a member of that household. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match is malformed, weak, a list, or stale. */
+            412: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Precondition Failed",
+                     *       "status": 412,
+                     *       "code": "precondition_failed"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB. */
+            413: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Content Too Large",
+                     *       "status": 413,
+                     *       "code": "content_too_large"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported request media type. */
+            415: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unsupported Media Type",
+                     *       "status": 415,
+                     *       "code": "unsupported_media_type"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Misdirected Request",
+                     *       "status": 421
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description read or write is not inherit, allow or deny. */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Validation Failed",
+                     *       "status": 422,
+                     *       "code": "invalid_value",
+                     *       "field": "read"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match is required. */
+            428: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Precondition Required",
+                     *       "status": 428,
+                     *       "code": "precondition_required"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The per-account limit (30 per minute) is reached. */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: "60";
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "rate_limited"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence is unavailable; the permissions may not have changed. */
             503: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];

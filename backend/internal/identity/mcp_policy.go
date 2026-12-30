@@ -146,18 +146,103 @@ func (p MCPPolicyRecord) resolve(scope string, household map[string]bool, withPe
 	if !p.InstallationActive() || !p.AccountFound {
 		return false
 	}
+	allowed, _ := p.decide(scope, household, withPersonal)
+	return allowed
+}
+
+// Sources name the level that decides one permission (#942 "source").
+const (
+	MCPSourceInstance  = "instance"
+	MCPSourceHousehold = "household"
+	MCPSourcePersonal  = "personal"
+)
+
+// decide is the value of one scope before the hard gates, with the level that
+// decides it. resolve adds the gates; the permission views report the value
+// without them and the `available` flag separately. It is the only rule.
+func (p MCPPolicyRecord) decide(scope string, household map[string]bool, withPersonal bool) (bool, string) {
 	if withPersonal {
-		if !p.UserEnabled || !slices.Contains(p.UserScopes, scope) {
-			return false
-		}
-		if slices.Contains(p.UserAllowedScopes, scope) {
-			return true
+		switch personalValue(p.UserEnabled, p.UserScopes, p.UserAllowedScopes, scope) {
+		case MCPPermissionDeny:
+			return false, MCPSourcePersonal
+		case MCPPermissionAllow:
+			return true, MCPSourcePersonal
 		}
 	}
 	if value, explicit := household[scope]; explicit {
-		return value
+		return value, MCPSourceHousehold
 	}
-	return p.instanceAllows(scope)
+	return p.instanceAllows(scope), MCPSourceInstance
+}
+
+// MCPPermissionValue is one explicit value a level stores for a permission:
+// inherit (no value), allow or deny. Instance and effective values use only
+// allow and deny.
+type MCPPermissionValue string
+
+const (
+	MCPPermissionInherit MCPPermissionValue = "inherit"
+	MCPPermissionAllow   MCPPermissionValue = "allow"
+	MCPPermissionDeny    MCPPermissionValue = "deny"
+)
+
+// personalValue is the owner's own value of one scope, across every household:
+// a switched-off owner, or a scope outside their scopes, is deny; a scope in
+// their allowed scopes is allow; anything else inherits.
+func personalValue(enabled bool, scopes, allowed []string, scope string) MCPPermissionValue {
+	if !enabled || !slices.Contains(scopes, scope) {
+		return MCPPermissionDeny
+	}
+	if slices.Contains(allowed, scope) {
+		return MCPPermissionAllow
+	}
+	return MCPPermissionInherit
+}
+
+// explicitValue reads one household's stored value of a scope.
+func explicitValue(explicit map[string]bool, scope string) MCPPermissionValue {
+	value, set := explicit[scope]
+	switch {
+	case !set:
+		return MCPPermissionInherit
+	case value:
+		return MCPPermissionAllow
+	default:
+		return MCPPermissionDeny
+	}
+}
+
+// boolValue turns a resolved decision into the allow or deny an API reports.
+func boolValue(allowed bool) MCPPermissionValue {
+	if allowed {
+		return MCPPermissionAllow
+	}
+	return MCPPermissionDeny
+}
+
+// levelFor returns the explicit values of one household the account is in, or
+// nil when it is not a member. A non-member has no household level.
+func (p MCPPolicyRecord) levelFor(householdID string) (map[string]bool, bool) {
+	id := strings.ToLower(householdID)
+	for _, level := range p.Households {
+		if level.HouseholdID == id {
+			return level.Explicit, true
+		}
+	}
+	return nil, false
+}
+
+// withDefaults fills the defaults of a missing account row: the owner is on
+// with both scopes and no personal allow, so every value inherits.
+func (p MCPPolicyRecord) withDefaults() MCPPolicyRecord {
+	if p.AccountFound {
+		return p
+	}
+	p.AccountFound = true
+	p.UserEnabled = true
+	p.UserScopes = allMCPScopes()
+	p.UserAllowedScopes = nil
+	return p
 }
 
 // instanceAllows is the account's instance default for one scope. The account

@@ -154,14 +154,14 @@ The account that completed first-time setup administers the whole installation. 
 - **Maximum permissions** is the most an app may do by default. Choose at least one:
   - **Read**: view households, items, people and things.
   - **Change**: add and edit items, add people and things, complete items and undo completions. Change does not include reading, so choose both if apps need to read too.
-- People can allow less for themselves, never more.
+- People set their own choice for every household. A household administrator can allow a permission for one household, even when **Maximum permissions** does not include it. A person's own denial applies in every household.
 
 **Recent changes** lists changes to these settings. **Show more** loads older ones.
 
 To set one account differently, open **Accounts** and choose **AI apps** on its row.
 
 - Under **AI apps for this account**, choose **Use account defaults**, **Allowed** or **Not allowed**.
-- **Not allowed** pauses the account's apps and prevents new connections. It does not disconnect them.
+- **Not allowed** sets this account's default to off. It prevents new connections and stops apps that depend on the default. Apps in a household where that household allows the permission keep working. Nothing is disconnected.
 - Under **Maximum permissions** for the account, choose **Use account defaults**, **Read**, **Change** or **Read and change**.
 
 Only the person can change their **User preferences** in **Account settings**. Their choices cannot go beyond these limits.

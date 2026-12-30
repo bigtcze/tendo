@@ -80,7 +80,7 @@ If the app asks for more than your account allows, the page lists the extra perm
 
 - **Allow my AI apps to access Tendo** pauses all your apps when turned off: no app can be connected, and connected apps stop working. They stay listed and work again when you turn it back on.
 - **Allowed permissions** has **Read** and **Change**. Choose at least one.
-- You can allow less than the installation administrator allows, never more. Each app stays limited to the permissions you approved when connecting it, even if you later allow more.
+- Your own choice is one value for every household. A household administrator can allow a permission for that household even when the installation administrator does not allow it by default. Your own choice to deny a permission still applies in every household. Each app stays limited to the permissions you approved when connecting it.
 - Only you can change these settings.
 
 Select **Save**. Nothing changes before that. If your settings changed elsewhere, for example in another tab, Tendo shows the current settings and asks you to make your change again.

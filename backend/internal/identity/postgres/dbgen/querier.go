@@ -151,6 +151,7 @@ type Querier interface {
 	// A deleted account has no login to report: redemption answers it as an
 	// invalid link (ADR 0022).
 	FindUserLogin(ctx context.Context, id pgtype.UUID) (string, error)
+	GetHouseholdMembershipRole(ctx context.Context, arg GetHouseholdMembershipRoleParams) (string, error)
 	GrantInstanceAdmin(ctx context.Context, userID pgtype.UUID) error
 	HasLocalCredential(ctx context.Context, userID pgtype.UUID) (bool, error)
 	IncrementNotificationVerificationAttempts(ctx context.Context, userID pgtype.UUID) error
@@ -190,6 +191,10 @@ type Querier interface {
 	// FOR NO KEY UPDATE, never FOR UPDATE: a session insert takes KEY SHARE here
 	// and must not be blocked into a deadlock (ADR 0018, ADR 0019 step 4).
 	LockDeletableAccount(ctx context.Context, id pgtype.UUID) (string, error)
+	// The household row FOR NO KEY UPDATE, through the caller's membership: the
+	// shared admin protocol of household.RequireAdmin (ADR 0019, ADR 0023 "Lock
+	// order"). A non-member gets no row.
+	LockHouseholdForMCPMembership(ctx context.Context, arg LockHouseholdForMCPMembershipParams) (pgtype.UUID, error)
 	// Email notification preferences and the verified notification address (#841).
 	// Every write runs in a transaction that first locks the live account row FOR
 	// NO KEY UPDATE (see LockLiveAccount), so a deleted account can never gain a row.
@@ -260,6 +265,8 @@ type Querier interface {
 	// The explicit household values of every household the user belongs to now. A
 	// NULL column is inherit. Read on every decision, never cached (#942).
 	ReadMCPHouseholdPermissions(ctx context.Context, userID pgtype.UUID) ([]ReadMCPHouseholdPermissionsRow, error)
+	// One household's stored values. No row is the default: inherit, version 1.
+	ReadMCPHouseholdPolicy(ctx context.Context, householdID pgtype.UUID) (ReadMCPHouseholdPolicyRow, error)
 	// The installation row without a lock. No row is a missing installation, which
 	// the caller refuses rather than defaulting.
 	ReadMCPInstallationPolicy(ctx context.Context) (ReadMCPInstallationPolicyRow, error)
@@ -366,6 +373,9 @@ type Querier interface {
 	// The caller holds the row FOR UPDATE. The version guard turns a lost lock into
 	// a zero-row update, which the caller refuses.
 	UpdateMCPInstallationPolicy(ctx context.Context, arg UpdateMCPInstallationPolicyParams) (int64, error)
+	// The caller holds the household lock, so no other administrator writes this
+	// row concurrently; the version is the caller's next value.
+	UpsertMCPHouseholdPolicy(ctx context.Context, arg UpsertMCPHouseholdPolicyParams) error
 	// The caller computes the complete next row and the version; this statement
 	// only stores it.
 	UpsertNotificationSettings(ctx context.Context, arg UpsertNotificationSettingsParams) error

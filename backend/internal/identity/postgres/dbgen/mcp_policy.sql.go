@@ -66,6 +66,23 @@ func (q *Queries) EnsureMCPAccountPolicy(ctx context.Context, userID pgtype.UUID
 	return result.RowsAffected(), nil
 }
 
+const getHouseholdMembershipRole = `-- name: GetHouseholdMembershipRole :one
+SELECT role FROM household_memberships
+WHERE user_id = $1::uuid AND household_id = $2::uuid
+`
+
+type GetHouseholdMembershipRoleParams struct {
+	UserID      pgtype.UUID
+	HouseholdID pgtype.UUID
+}
+
+func (q *Queries) GetHouseholdMembershipRole(ctx context.Context, arg GetHouseholdMembershipRoleParams) (string, error) {
+	row := q.db.QueryRow(ctx, getHouseholdMembershipRole, arg.UserID, arg.HouseholdID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
 const isMCPPolicyInstanceAdmin = `-- name: IsMCPPolicyInstanceAdmin :one
 SELECT EXISTS (
   SELECT 1 FROM instance_admins g JOIN user_accounts u ON u.id = g.user_id
@@ -84,10 +101,11 @@ func (q *Queries) IsMCPPolicyInstanceAdmin(ctx context.Context, userID pgtype.UU
 const listMCPPolicyEvents = `-- name: ListMCPPolicyEvents :many
 SELECT e.id, e.policy, e.actor_user_id, e.target_user_id, e.enabled, e.default_account_enabled, e.scopes, e.occurred_at,
   e.household_id, e.allowed_scopes, e.denied_scopes,
-  actor.login AS actor_login, target.login AS target_login
+  actor.login AS actor_login, target.login AS target_login, household.name AS household_name
 FROM mcp_policy_events e
 LEFT JOIN user_accounts actor ON actor.id = e.actor_user_id AND actor.deleted_at IS NULL
 LEFT JOIN user_accounts target ON target.id = e.target_user_id AND target.deleted_at IS NULL
+LEFT JOIN households household ON household.id = e.household_id
 WHERE ($1::uuid IS NULL OR e.id < $1::uuid)
 ORDER BY e.id DESC
 LIMIT $2::int
@@ -112,6 +130,7 @@ type ListMCPPolicyEventsRow struct {
 	DeniedScopes          []string
 	ActorLogin            pgtype.Text
 	TargetLogin           pgtype.Text
+	HouseholdName         pgtype.Text
 }
 
 // The audit list across all levels, newest first by uuidv7 id. A null after_id
@@ -141,6 +160,7 @@ func (q *Queries) ListMCPPolicyEvents(ctx context.Context, arg ListMCPPolicyEven
 			&i.DeniedScopes,
 			&i.ActorLogin,
 			&i.TargetLogin,
+			&i.HouseholdName,
 		); err != nil {
 			return nil, err
 		}
@@ -150,6 +170,28 @@ func (q *Queries) ListMCPPolicyEvents(ctx context.Context, arg ListMCPPolicyEven
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockHouseholdForMCPMembership = `-- name: LockHouseholdForMCPMembership :one
+SELECT h.id FROM households h
+WHERE h.id = $1::uuid
+  AND EXISTS (SELECT 1 FROM household_memberships m WHERE m.household_id = h.id AND m.user_id = $2::uuid)
+FOR NO KEY UPDATE OF h
+`
+
+type LockHouseholdForMCPMembershipParams struct {
+	HouseholdID pgtype.UUID
+	UserID      pgtype.UUID
+}
+
+// The household row FOR NO KEY UPDATE, through the caller's membership: the
+// shared admin protocol of household.RequireAdmin (ADR 0019, ADR 0023 "Lock
+// order"). A non-member gets no row.
+func (q *Queries) LockHouseholdForMCPMembership(ctx context.Context, arg LockHouseholdForMCPMembershipParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockHouseholdForMCPMembership, arg.HouseholdID, arg.UserID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockMCPAccountPolicy = `-- name: LockMCPAccountPolicy :one
@@ -287,6 +329,25 @@ func (q *Queries) ReadMCPHouseholdPermissions(ctx context.Context, userID pgtype
 	return items, nil
 }
 
+const readMCPHouseholdPolicy = `-- name: ReadMCPHouseholdPolicy :one
+SELECT read_allowed, write_allowed, version FROM mcp_household_policies
+WHERE household_id = $1::uuid
+`
+
+type ReadMCPHouseholdPolicyRow struct {
+	ReadAllowed  pgtype.Bool
+	WriteAllowed pgtype.Bool
+	Version      int64
+}
+
+// One household's stored values. No row is the default: inherit, version 1.
+func (q *Queries) ReadMCPHouseholdPolicy(ctx context.Context, householdID pgtype.UUID) (ReadMCPHouseholdPolicyRow, error) {
+	row := q.db.QueryRow(ctx, readMCPHouseholdPolicy, householdID)
+	var i ReadMCPHouseholdPolicyRow
+	err := row.Scan(&i.ReadAllowed, &i.WriteAllowed, &i.Version)
+	return i, err
+}
+
 const readMCPInstallationPolicy = `-- name: ReadMCPInstallationPolicy :one
 SELECT enabled, default_account_enabled, default_max_scopes, version
 FROM mcp_installation_policy WHERE singleton
@@ -413,4 +474,34 @@ func (q *Queries) UpdateMCPInstallationPolicy(ctx context.Context, arg UpdateMCP
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertMCPHouseholdPolicy = `-- name: UpsertMCPHouseholdPolicy :exec
+INSERT INTO mcp_household_policies(household_id, read_allowed, write_allowed, version, updated_at)
+VALUES ($1::uuid, $2::boolean, $3::boolean,
+  $4::bigint, $5::timestamptz)
+ON CONFLICT (household_id) DO UPDATE SET
+  read_allowed = EXCLUDED.read_allowed, write_allowed = EXCLUDED.write_allowed,
+  version = EXCLUDED.version, updated_at = EXCLUDED.updated_at
+`
+
+type UpsertMCPHouseholdPolicyParams struct {
+	HouseholdID  pgtype.UUID
+	ReadAllowed  pgtype.Bool
+	WriteAllowed pgtype.Bool
+	Version      int64
+	UpdatedAt    pgtype.Timestamptz
+}
+
+// The caller holds the household lock, so no other administrator writes this
+// row concurrently; the version is the caller's next value.
+func (q *Queries) UpsertMCPHouseholdPolicy(ctx context.Context, arg UpsertMCPHouseholdPolicyParams) error {
+	_, err := q.db.Exec(ctx, upsertMCPHouseholdPolicy,
+		arg.HouseholdID,
+		arg.ReadAllowed,
+		arg.WriteAllowed,
+		arg.Version,
+		arg.UpdatedAt,
+	)
+	return err
 }

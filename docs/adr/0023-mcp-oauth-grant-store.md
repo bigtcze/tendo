@@ -173,6 +173,17 @@ and credential locks serialize issuance with deletion and with password
 replacement. Locks that ADR 0019 takes earlier (`households`, advisory locks,
 invitations) are never taken by an MCP issuance, verification or owner path.
 
+**Household permission writes (#942).** `PUT /api/v1/households/{householdId}/mcp-permissions`
+is the one MCP-table write that takes a household lock. It runs in the ADR 0019
+order for `households` (step 2) and takes no account, credential or grant lock:
+`households FOR NO KEY UPDATE` through the caller's membership
+(`LockHouseholdForMCPMembership`), then the live membership role
+(`GetHouseholdMembershipRole`, the `household.RequireAdmin` protocol), then the
+`mcp_household_policies` row with a version guard. A non-member is `404`, a member
+who is not an administrator is `403 admin_required`, and both are decided under the
+lock. An issuance, verification or owner path never takes this lock, so the
+household write cannot deadlock with them.
+
 **Policy reads.** Issuance, exchange, refresh and the consent decision read
 `mcp_installation_policy` and `mcp_account_policies` without a lock, after the
 account lock and before any MCP row is written. Verification reads them in its
@@ -999,7 +1010,7 @@ first and answers `403 instance_admin_required` before the query, the rate limit
   `effectiveScopes` (the token-level union; see "Effective rights"). A `PUT` never
   creates a personal allow: a stored scope is `user_allowed_scopes ∩ (enabled ? scopes :
   none)`, so storing a scope the maximum lacks grants nothing. Personal allows are
-  written by the slice 2 routes.
+  written by `/api/v1/mcp/permissions` (see "Household and personal permissions").
 - Session cookie only. An MCP bearer token is never a session. Writes need the
   canonical `Origin` and a strong `If-Match` (428 missing, 412 stale or malformed).
   The routes work whether or not `TENDO_MCP_ENABLED` is set. While it is off, the
@@ -1007,6 +1018,35 @@ first and answers `403 instance_admin_required` before the query, the rate limit
 - Owner settings writes have their own per-user limit of 30 per minute, checked after
   the session check and before any other database call (`mcpSettingsWritePerUser`,
   `httpapi/mcp_policy.go`).
+
+### Household and personal permissions (#942 slice 2)
+
+- `GET`/`PUT /api/v1/households/{householdId}/mcp-permissions`: the household's own
+  `read` and `write` values, each `inherit`, `allow` or `deny`. Each permission also
+  reports the installation `instance` default and the `effective` value (the household
+  value when explicit, else the instance default). The personal choice is never in
+  this answer. `GET` is open to any member. `PUT` needs a live household administrator,
+  checked under the household lock (see "Lock order"). The strong `ETag` is the
+  household row version; a household with no row reads and writes as version 1.
+- `GET`/`PUT /api/v1/mcp/permissions?householdId=...`: the signed-in person's own
+  values. Each permission reports `personal` (the value across every household),
+  `household` (the selected household's value, `inherit` when none is selected),
+  `instance`, and the `effective` `allow|deny` with its `source`
+  (`instance`, `household` or `personal`) for the selected household. Without
+  `householdId` the chain is instance then personal. A malformed or non-member
+  household is `404`. `available` reports the operator switch and the installation
+  switch apart from the values. The `ETag` is the account policy version.
+- Both `PUT`s replace both permissions and take a strong `If-Match`, the canonical
+  `Origin`, and the 30-per-minute per-user settings limit. The personal `PUT` is
+  session only; an MCP bearer token is refused.
+- Denying both personal permissions is the same state as the legacy switch off:
+  `user_enabled` is false. A personal allow stores the scope in
+  `user_allowed_scopes`; a personal `PUT` never widens the legacy settings meaning.
+- Audit: a real change appends one `mcp_policy_events` row (`household` with
+  `household_id`, or `user` with the owner as actor and target). A `PUT` that changes
+  nothing appends no row and keeps the version. Household and personal rows report
+  `allowedScopes` and `deniedScopes` as empty arrays when a list is empty, never
+  `null`.
 
 ### Version and audit
 
@@ -1032,6 +1072,10 @@ first and answers `403 instance_admin_required` before the query, the rate limit
 - The cursor is opaque and versioned with the prefix `p1` (`mcp_installation_api.go`).
   The grant list uses `g1`. A malformed cursor is refused before any SQL runs.
 - Items are `McpPolicyEvent` and pages are `McpPolicyEventList {items, nextCursor?}`.
+- For `household` and `user` events the item adds `allowedScopes` and `deniedScopes`
+  (empty arrays, never `null`). A `household` event adds `householdId`, and
+  `householdName` (the current name, or `null` once the household is deleted). Other
+  levels report `null` for these fields. The additions are additive to the contract.
 - Each `McpPolicyEvent` carries `actorLogin` and `targetLogin`, both required and
   `string | null`. The logins are read in the same statement as the page:
   `ListMCPPolicyEvents` left-joins `user_accounts` twice, once for the actor and
@@ -1244,7 +1288,10 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - It sits after the household stack and before **Connected apps**. It shows what apps
   may do now, the person's own switch (which pauses and never disconnects) and the
   read/change choice, saved whole with the version read.
-- The own choice can only narrow. An option the administrator does not allow stays a
+- The own choice does not only narrow: a personal allow, or a household allow, can
+  enable a scope the administrator's maximum denies (see "Effective rights"). The
+  screen (slice 3) must show the effective value and its source rather than assume a
+  ceiling. An option the administrator does not allow stays a
   choice with one line saying so. With nothing allowed, one notice says the choice
   waits, instead of a line under each option. While the maximum is empty because of the
   server configuration or the installation switch, the notice still names the
@@ -1263,8 +1310,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - `mcp_grant_events` (see "Tables and grants") is the grant audit. It records
   creation and every revocation with its reason and actor, and it is append-only for
   the runtime role.
-- `mcp_policy_events` records each policy change at the installation, account or
-  user level. It is append-only for the runtime role; the no-UPDATE and no-DELETE
+- `mcp_policy_events` records each policy change at the installation, account,
+  household or user level (#942 added `household`, with `household_id` and no foreign
+  key so the event survives the household's deletion). It is append-only for the runtime role; the no-UPDATE and no-DELETE
   grant is proven by `TestMigrationThirtyTwoUpAndPrivileges`
   (`backend/internal/household/postgres/migrate_mcp_policy_test.go`).
 - Audit rows hold no secret and no household content. A policy event stores the

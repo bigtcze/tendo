@@ -207,6 +207,96 @@ func (t *mcpPolicyTx) UpdateAccountPolicy(ctx context.Context, userID string, ro
 	return err
 }
 
+// LockHouseholdForMembership takes the household row FOR NO KEY UPDATE through
+// the caller's membership. A non-member is ErrNotFound.
+func (t *mcpPolicyTx) LockHouseholdForMembership(ctx context.Context, userID, householdID string) error {
+	user, err := scanUUID(userID)
+	if err != nil {
+		return identity.ErrNotFound
+	}
+	house, err := scanUUID(householdID)
+	if err != nil {
+		return identity.ErrNotFound
+	}
+	_, err = t.q.LockHouseholdForMCPMembership(ctx, identitydb.LockHouseholdForMCPMembershipParams{HouseholdID: house, UserID: user})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return identity.ErrNotFound
+	}
+	return err
+}
+
+// GetMembership returns the caller's role in the household, or ErrNotFound.
+func (t *mcpPolicyTx) GetMembership(ctx context.Context, userID, householdID string) (string, error) {
+	user, err := scanUUID(userID)
+	if err != nil {
+		return "", identity.ErrNotFound
+	}
+	house, err := scanUUID(householdID)
+	if err != nil {
+		return "", identity.ErrNotFound
+	}
+	role, err := t.q.GetHouseholdMembershipRole(ctx, identitydb.GetHouseholdMembershipRoleParams{UserID: user, HouseholdID: house})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", identity.ErrNotFound
+	}
+	return role, err
+}
+
+// ReadHouseholdPolicy reads one household's stored values. No row is the
+// default: all inherit at version 1.
+func (t *mcpPolicyTx) ReadHouseholdPolicy(ctx context.Context, householdID string) (identity.MCPHouseholdRow, error) {
+	house, err := scanUUID(householdID)
+	if err != nil {
+		return identity.MCPHouseholdRow{}, err
+	}
+	row, err := t.q.ReadMCPHouseholdPolicy(ctx, house)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return identity.MCPHouseholdRow{Read: identity.MCPPermissionInherit, Write: identity.MCPPermissionInherit, Version: 1}, nil
+	}
+	if err != nil {
+		return identity.MCPHouseholdRow{}, err
+	}
+	return identity.MCPHouseholdRow{
+		Read: permissionValue(row.ReadAllowed), Write: permissionValue(row.WriteAllowed), Version: row.Version,
+	}, nil
+}
+
+// UpsertHouseholdPolicy stores one household's values under the caller's lock.
+func (t *mcpPolicyTx) UpsertHouseholdPolicy(ctx context.Context, householdID string, row identity.MCPHouseholdRow, now time.Time) error {
+	house, err := scanUUID(householdID)
+	if err != nil {
+		return err
+	}
+	return t.q.UpsertMCPHouseholdPolicy(ctx, identitydb.UpsertMCPHouseholdPolicyParams{
+		HouseholdID: house, ReadAllowed: explicitBool(row.Read), WriteAllowed: explicitBool(row.Write),
+		Version: row.Version, UpdatedAt: ts(now),
+	})
+}
+
+// permissionValue maps a stored nullable boolean to inherit, allow or deny.
+func permissionValue(v pgtype.Bool) identity.MCPPermissionValue {
+	switch {
+	case !v.Valid:
+		return identity.MCPPermissionInherit
+	case v.Bool:
+		return identity.MCPPermissionAllow
+	default:
+		return identity.MCPPermissionDeny
+	}
+}
+
+// explicitBool maps inherit to NULL, allow to true and deny to false.
+func explicitBool(v identity.MCPPermissionValue) pgtype.Bool {
+	switch v {
+	case identity.MCPPermissionAllow:
+		return pgtype.Bool{Bool: true, Valid: true}
+	case identity.MCPPermissionDeny:
+		return pgtype.Bool{Bool: false, Valid: true}
+	default:
+		return pgtype.Bool{}
+	}
+}
+
 // AppendPolicyEvent writes one audit row. An empty TargetUserID is the
 // installation level, stored as NULL.
 func (t *mcpPolicyTx) AppendPolicyEvent(ctx context.Context, event identity.MCPPolicyEvent) error {
@@ -230,9 +320,25 @@ func (t *mcpPolicyTx) AppendPolicyEvent(ctx context.Context, event identity.MCPP
 		ActorUserID: actor, TargetUserID: target, Policy: string(event.Kind),
 		Enabled: optionalBool(event.Enabled), DefaultAccountEnabled: optionalBool(event.DefaultAccountEnabled),
 		Scopes: event.Scopes, HouseholdID: household,
-		AllowedScopes: nilIfEmpty(event.AllowedScopes), DeniedScopes: nilIfEmpty(event.DeniedScopes),
+		AllowedScopes: scopeListFor(event), DeniedScopes: deniedScopeListFor(event),
 		OccurredAt: ts(event.OccurredAt),
 	})
+}
+
+// scopeListFor and deniedScopeListFor keep migration 039's rule: a household
+// event always stores both lists, empty rather than NULL.
+func scopeListFor(event identity.MCPPolicyEvent) []string {
+	if event.Kind == identity.MCPPolicyEventHousehold {
+		return nonNilStrings(event.AllowedScopes)
+	}
+	return nilIfEmpty(event.AllowedScopes)
+}
+
+func deniedScopeListFor(event identity.MCPPolicyEvent) []string {
+	if event.Kind == identity.MCPPolicyEventHousehold {
+		return nonNilStrings(event.DeniedScopes)
+	}
+	return nilIfEmpty(event.DeniedScopes)
 }
 
 // ReadInstallationPolicy reads the installation row without a lock. No row is
@@ -317,6 +423,9 @@ func listPolicyEvents(ctx context.Context, q *identitydb.Queries, afterID string
 		}
 		if row.HouseholdID.Valid {
 			event.HouseholdID = row.HouseholdID.String()
+		}
+		if row.HouseholdName.Valid {
+			event.HouseholdName = row.HouseholdName.String
 		}
 		event.AllowedScopes, event.DeniedScopes = row.AllowedScopes, row.DeniedScopes
 		out = append(out, event)

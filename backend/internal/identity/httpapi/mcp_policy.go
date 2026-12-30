@@ -40,6 +40,11 @@ type mcpPolicyService interface {
 	AccountGrants(ctx context.Context, actorID, userID string, limit int, cursor string) (identity.MCPGrantPage, error)
 	RevokeAccountGrant(ctx context.Context, actorID, userID, grantID string) error
 	RevokeAccountGrants(ctx context.Context, actorID, userID string) error
+	// #942 slice 2: household and personal AI app permissions.
+	HouseholdPermissions(ctx context.Context, userID, householdID string) (identity.MCPHouseholdPermissions, error)
+	UpdateHouseholdPermissions(ctx context.Context, actorID, householdID string, change identity.MCPPermissionChange, expected int64) (identity.MCPHouseholdPermissions, error)
+	PersonalPermissions(ctx context.Context, userID string, householdID *string) (identity.MCPPersonalPermissions, error)
+	UpdatePersonalPermissions(ctx context.Context, userID string, householdID *string, change identity.MCPPermissionChange, expected int64) (identity.MCPPersonalPermissions, error)
 }
 
 // MCPPolicyHandler serves the administrator's account policy and the account
@@ -76,6 +81,7 @@ func (h *MCPPolicyHandler) Register(r chi.Router) {
 	h.registerAdminGrants(r, admin)
 	r.Get(mcpSettingsPath, h.sessions.RequireSession(http.HandlerFunc(h.getSettings)).ServeHTTP)
 	r.Put(mcpSettingsPath, h.sessions.RequireSession(http.HandlerFunc(h.updateSettings)).ServeHTTP)
+	h.registerPermissions(r)
 }
 
 // requireInstanceAdmin orders the 403 before If-Match, body validation and any
@@ -182,6 +188,8 @@ func (h *MCPPolicyHandler) writeError(w http.ResponseWriter, r *http.Request, er
 	switch {
 	case errors.Is(err, identity.ErrInstanceAdminRequired):
 		problem(w, http.StatusForbidden, "instance_admin_required")
+	case errors.Is(err, identity.ErrHouseholdAdminRequired):
+		problem(w, http.StatusForbidden, "admin_required")
 	case errors.Is(err, identity.ErrNotFound):
 		problem(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, identity.ErrMCPPolicyPreconditionFailed):

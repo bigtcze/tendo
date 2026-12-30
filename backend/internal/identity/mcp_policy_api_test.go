@@ -41,6 +41,53 @@ type policyRepo struct {
 	grants             map[string]MCPGrantRecord
 	revocations        map[string]MCPRevocation
 	accountRevocations map[string]MCPRevocation
+	// memberships maps "user/household" to a role; households maps a household
+	// id to its stored values (#942 household permissions).
+	memberships map[string]string
+	households  map[string]MCPHouseholdRow
+}
+
+func membershipKey(userID, householdID string) string { return userID + "/" + householdID }
+
+// LockHouseholdForMembership is the fake of the shared lock: a non-member is
+// not found, as the database answers.
+func (r *policyRepo) LockHouseholdForMembership(_ context.Context, userID, householdID string) error {
+	if err := r.step("lockHousehold"); err != nil {
+		return err
+	}
+	if _, member := r.memberships[membershipKey(userID, householdID)]; !member {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *policyRepo) GetMembership(_ context.Context, userID, householdID string) (string, error) {
+	if err := r.step("membership"); err != nil {
+		return "", err
+	}
+	role, member := r.memberships[membershipKey(userID, householdID)]
+	if !member {
+		return "", ErrNotFound
+	}
+	return role, nil
+}
+
+func (r *policyRepo) ReadHouseholdPolicy(_ context.Context, householdID string) (MCPHouseholdRow, error) {
+	if err := r.step("readHousehold"); err != nil {
+		return MCPHouseholdRow{}, err
+	}
+	if row, ok := r.households[householdID]; ok {
+		return row, nil
+	}
+	return MCPHouseholdRow{Read: MCPPermissionInherit, Write: MCPPermissionInherit, Version: 1}, nil
+}
+
+func (r *policyRepo) UpsertHouseholdPolicy(_ context.Context, householdID string, row MCPHouseholdRow, _ time.Time) error {
+	if err := r.step("upsertHousehold"); err != nil {
+		return err
+	}
+	r.households[householdID] = row
+	return nil
 }
 
 func newPolicyRepo() *policyRepo {
@@ -56,6 +103,8 @@ func newPolicyRepo() *policyRepo {
 		grants:             map[string]MCPGrantRecord{},
 		revocations:        map[string]MCPRevocation{},
 		accountRevocations: map[string]MCPRevocation{},
+		memberships:        map[string]string{},
+		households:         map[string]MCPHouseholdRow{},
 	}
 }
 
@@ -196,7 +245,32 @@ func (r *policyRepo) ReadLiveAccountPolicy(_ context.Context, userID string) (MC
 	record.AccountFound = true
 	record.AdminEnabled, record.AdminMaxScopes = row.AdminEnabled, row.AdminMaxScopes
 	record.UserEnabled, record.UserScopes = row.UserEnabled, row.UserScopes
+	record.UserAllowedScopes = row.UserAllowedScopes
+	// Household levels of every household the account belongs to, as the
+	// database reads them: a stored value, or none (inherit) for a membership.
+	for key := range r.memberships {
+		member, householdID, _ := strings.Cut(key, "/")
+		if member != userID {
+			continue
+		}
+		record.Households = append(record.Households, MCPHouseholdLevel{
+			HouseholdID: householdID, Explicit: r.explicitFor(householdID),
+		})
+	}
 	return record, row.Version, nil
+}
+
+// explicitFor is one household's stored values as explicit scope booleans.
+func (r *policyRepo) explicitFor(householdID string) map[string]bool {
+	explicit := map[string]bool{}
+	row := r.households[householdID]
+	if row.Read != MCPPermissionInherit {
+		explicit[MCPScopeRead] = row.Read == MCPPermissionAllow
+	}
+	if row.Write != MCPPermissionInherit {
+		explicit[MCPScopeWrite] = row.Write == MCPPermissionAllow
+	}
+	return explicit
 }
 
 func newPolicyService(t *testing.T, repo *policyRepo, mcpEnabled bool) *MCPPolicyService {

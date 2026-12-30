@@ -59,6 +59,34 @@ VALUES (sqlc.arg(actor_user_id)::uuid, sqlc.narg(target_user_id)::uuid, sqlc.arg
   sqlc.narg(household_id)::uuid, sqlc.narg(allowed_scopes)::text[], sqlc.narg(denied_scopes)::text[],
   sqlc.arg(occurred_at)::timestamptz);
 
+-- name: LockHouseholdForMCPMembership :one
+-- The household row FOR NO KEY UPDATE, through the caller's membership: the
+-- shared admin protocol of household.RequireAdmin (ADR 0019, ADR 0023 "Lock
+-- order"). A non-member gets no row.
+SELECT h.id FROM households h
+WHERE h.id = sqlc.arg(household_id)::uuid
+  AND EXISTS (SELECT 1 FROM household_memberships m WHERE m.household_id = h.id AND m.user_id = sqlc.arg(user_id)::uuid)
+FOR NO KEY UPDATE OF h;
+
+-- name: GetHouseholdMembershipRole :one
+SELECT role FROM household_memberships
+WHERE user_id = sqlc.arg(user_id)::uuid AND household_id = sqlc.arg(household_id)::uuid;
+
+-- name: ReadMCPHouseholdPolicy :one
+-- One household's stored values. No row is the default: inherit, version 1.
+SELECT read_allowed, write_allowed, version FROM mcp_household_policies
+WHERE household_id = sqlc.arg(household_id)::uuid;
+
+-- name: UpsertMCPHouseholdPolicy :exec
+-- The caller holds the household lock, so no other administrator writes this
+-- row concurrently; the version is the caller's next value.
+INSERT INTO mcp_household_policies(household_id, read_allowed, write_allowed, version, updated_at)
+VALUES (sqlc.arg(household_id)::uuid, sqlc.narg(read_allowed)::boolean, sqlc.narg(write_allowed)::boolean,
+  sqlc.arg(version)::bigint, sqlc.arg(updated_at)::timestamptz)
+ON CONFLICT (household_id) DO UPDATE SET
+  read_allowed = EXCLUDED.read_allowed, write_allowed = EXCLUDED.write_allowed,
+  version = EXCLUDED.version, updated_at = EXCLUDED.updated_at;
+
 -- name: ReadMCPHouseholdPermissions :many
 -- The explicit household values of every household the user belongs to now. A
 -- NULL column is inherit. Read on every decision, never cached (#942).
@@ -100,10 +128,11 @@ WHERE singleton AND version = sqlc.arg(version)::bigint - 1;
 -- old login nor its tombstone is shown; the installation level has no target.
 SELECT e.id, e.policy, e.actor_user_id, e.target_user_id, e.enabled, e.default_account_enabled, e.scopes, e.occurred_at,
   e.household_id, e.allowed_scopes, e.denied_scopes,
-  actor.login AS actor_login, target.login AS target_login
+  actor.login AS actor_login, target.login AS target_login, household.name AS household_name
 FROM mcp_policy_events e
 LEFT JOIN user_accounts actor ON actor.id = e.actor_user_id AND actor.deleted_at IS NULL
 LEFT JOIN user_accounts target ON target.id = e.target_user_id AND target.deleted_at IS NULL
+LEFT JOIN households household ON household.id = e.household_id
 WHERE (sqlc.narg(after_id)::uuid IS NULL OR e.id < sqlc.narg(after_id)::uuid)
 ORDER BY e.id DESC
 LIMIT sqlc.arg(page_limit)::int;

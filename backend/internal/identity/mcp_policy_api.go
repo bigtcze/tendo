@@ -44,7 +44,16 @@ const (
 	MCPPolicyEventInstallation MCPPolicyEventKind = "installation"
 	MCPPolicyEventAccount      MCPPolicyEventKind = "account"
 	MCPPolicyEventUser         MCPPolicyEventKind = "user"
+	MCPPolicyEventHousehold    MCPPolicyEventKind = "household"
 )
+
+// MCPHouseholdRow is one household's stored values (#942). A missing row reads
+// as all inherit at version 1.
+type MCPHouseholdRow struct {
+	Read    MCPPermissionValue
+	Write   MCPPermissionValue
+	Version int64
+}
 
 // MCPPolicyEvent is one append-only audit row: the policy as it stood after the
 // change and the human who made it. ID is the uuidv7 that orders the list.
@@ -66,6 +75,8 @@ type MCPPolicyEvent struct {
 	// HouseholdID names the household of a household-level event (#942). It has
 	// no foreign key, so history survives the household's deletion.
 	HouseholdID string
+	// HouseholdName is the household's current name, read with the list only.
+	HouseholdName string
 	// AllowedScopes and DeniedScopes are the scopes a household or personal
 	// value set to allow or deny. Only the household and personal levels use them.
 	AllowedScopes []string
@@ -104,6 +115,16 @@ type MCPPolicyTransaction interface {
 	// live account without a lock. A deleted, unknown or malformed account is
 	// ErrNotFound. A missing account row is AccountFound false with version 0.
 	ReadLiveAccountPolicy(ctx context.Context, userID string) (MCPPolicyRecord, int64, error)
+
+	// Household permissions (#942). LockHouseholdForMembership and GetMembership
+	// are household.AdminGate, the shared admin lock protocol (household.RequireAdmin).
+	LockHouseholdForMembership(ctx context.Context, userID, householdID string) error
+	GetMembership(ctx context.Context, userID, householdID string) (string, error)
+	// ReadHouseholdPolicy reads one household's stored values without a lock.
+	ReadHouseholdPolicy(ctx context.Context, householdID string) (MCPHouseholdRow, error)
+	// UpsertHouseholdPolicy stores one household's values and version under the
+	// household lock the caller holds.
+	UpsertHouseholdPolicy(ctx context.Context, householdID string, row MCPHouseholdRow, now time.Time) error
 
 	// Slice B1b3: the administrator grant list and revocations.
 
