@@ -1,7 +1,7 @@
--- name: LockHouseholdForNameChange :one
--- FOR NO KEY UPDATE (ADR 0019 step 2): a rename changes no key a foreign key
--- references, so it does not block key-share inserts. Returns the version the
--- rename compares against.
+-- name: LockHouseholdForUpdate :one
+-- FOR NO KEY UPDATE (ADR 0019 step 2): an update of name or timezone changes no key
+-- a foreign key references, so it does not block key-share inserts. Returns the
+-- version the update compares against.
 SELECT version FROM households WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: UpdateHousehold :one

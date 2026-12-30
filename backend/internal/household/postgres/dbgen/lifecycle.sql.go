@@ -52,15 +52,15 @@ func (q *Queries) DeleteHouseholdPermanently(ctx context.Context, arg DeleteHous
 	return err
 }
 
-const lockHouseholdForNameChange = `-- name: LockHouseholdForNameChange :one
+const lockHouseholdForUpdate = `-- name: LockHouseholdForUpdate :one
 SELECT version FROM households WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// FOR NO KEY UPDATE (ADR 0019 step 2): a rename changes no key a foreign key
-// references, so it does not block key-share inserts. Returns the version the
-// rename compares against.
-func (q *Queries) LockHouseholdForNameChange(ctx context.Context, id pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, lockHouseholdForNameChange, id)
+// FOR NO KEY UPDATE (ADR 0019 step 2): an update of name or timezone changes no key
+// a foreign key references, so it does not block key-share inserts. Returns the
+// version the update compares against.
+func (q *Queries) LockHouseholdForUpdate(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, lockHouseholdForUpdate, id)
 	var version int64
 	err := row.Scan(&version)
 	return version, err

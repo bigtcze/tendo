@@ -82,10 +82,10 @@ type Querier interface {
 	// is locked by its ID alone, in the same mode as LockHouseholdForMembership.
 	LockHouseholdByID(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockHouseholdForMembership(ctx context.Context, arg LockHouseholdForMembershipParams) (pgtype.UUID, error)
-	// FOR NO KEY UPDATE (ADR 0019 step 2): a rename changes no key a foreign key
-	// references, so it does not block key-share inserts. Returns the version the
-	// rename compares against.
-	LockHouseholdForNameChange(ctx context.Context, id pgtype.UUID) (int64, error)
+	// FOR NO KEY UPDATE (ADR 0019 step 2): an update of name or timezone changes no key
+	// a foreign key references, so it does not block key-share inserts. Returns the
+	// version the update compares against.
+	LockHouseholdForUpdate(ctx context.Context, id pgtype.UUID) (int64, error)
 	// FOR SHARE: every instance-admin command takes the installation row in share
 	// mode so a future grant revoke, which must take it FOR UPDATE, serializes with
 	// in-flight commands (ADR 0020). Concurrent instance-admin commands do not

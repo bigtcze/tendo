@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// HouseholdLifecycleRepository renames and permanently deletes households. The
+// HouseholdLifecycleRepository updates and permanently deletes households. The
 // runtime role cannot delete a household directly (migration 033); deletion
 // goes through public.delete_household (migration 034), which takes the same
-// locks as the rename in the order ADR 0019 requires.
+// locks as an update in the order ADR 0019 requires.
 type HouseholdLifecycleRepository struct {
 	pool accountPool
 }
@@ -47,7 +47,7 @@ func (r *HouseholdLifecycleRepository) UpdateHousehold(ctx context.Context, acto
 		return household.Household{}, err
 	}
 	q := dbgen.New(tx)
-	currentVersion, err := q.LockHouseholdForNameChange(ctx, house)
+	currentVersion, err := q.LockHouseholdForUpdate(ctx, house)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return household.Household{}, household.ErrNotFound
 	}

@@ -828,7 +828,7 @@ export interface paths {
         post?: never;
         /**
          * Permanently delete a household
-         * @description Household admin only, with the same admin, Origin and If-Match rules as rename. Permanently removes the household and its content: items, history, people and things, invitations, reset links, and household audit records. Accounts are never deleted. Each member whose default household was this one moves to their lowest-id remaining household, or to none. Reusing the original household creation Idempotency-Key later creates a new household. Deleting the last remaining household returns 409 last_household and changes nothing. The deletable capability on GET is advisory; this response is the authority.
+         * @description Household admin only, with the same admin, Origin and If-Match rules as the household update. Permanently removes the household and its content: items, history, people and things, invitations, reset links, and household audit records. Accounts are never deleted. Each member whose default household was this one moves to their lowest-id remaining household, or to none. Reusing the original household creation Idempotency-Key later creates a new household. Deleting the last remaining household returns 409 last_household and changes nothing. The deletable capability on GET is advisory; this response is the authority.
          */
         delete: operations["deleteHousehold"];
         options?: never;
@@ -10161,7 +10161,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Persistence unavailable, including the read after a committed rename. */
+            /** @description Persistence unavailable, including the read after a committed update. */
             503: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -13657,7 +13657,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Persistence unavailable, including the viewer read after a committed rename. */
+            /** @description Persistence unavailable, including the viewer read after a committed update. */
             503: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];

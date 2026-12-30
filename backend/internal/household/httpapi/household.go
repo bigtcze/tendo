@@ -112,9 +112,9 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, householdResponse(found, deletable))
 }
 
-// rename applies a household-admin rename. The rename does not return the
+// rename applies a household-admin update (name, timezone or both). The update does not return the
 // caller's viewer fields, so they are read after the commit. A failed read
-// after a committed rename returns 503 rather than a partial body.
+// after a committed update returns 503 rather than a partial body.
 func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
 	userID, ok := h.userID(r.Context())
 	if !ok {
@@ -128,7 +128,7 @@ func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
 	}
 	viewer, err := h.service.Get(r.Context(), userID, householdID)
 	if err != nil {
-		// The rename already committed, so any read failure, including a
+		// The update already committed, so any read failure, including a
 		// membership removed in the meantime, is 503 rather than a 404 for a
 		// change that happened.
 		problem(w, http.StatusServiceUnavailable, "unavailable")

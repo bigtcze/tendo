@@ -25,7 +25,7 @@ type LifecycleRepository interface {
 }
 
 // LifecycleService is the one core behind the household-admin and
-// instance-admin rename and deletion routes. The authority argument
+// instance-admin update and deletion routes. The authority argument
 // (AuthorityHouseholdAdmin or AuthorityInstanceAdmin) is the only difference.
 type LifecycleService struct {
 	repository LifecycleRepository

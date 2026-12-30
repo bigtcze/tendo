@@ -150,7 +150,7 @@ this order, and every check that depends on a lock runs under that lock:
 Rename runs in `household_lifecycle.go`. It checks authority through the shared
 `RequireAdmin` protocol, which takes the household row `FOR NO KEY UPDATE`
 through the caller's membership, then locks the household with
-`LockHouseholdForNameChange`, also `FOR NO KEY UPDATE`. A rename changes no
+`LockHouseholdForUpdate`, also `FOR NO KEY UPDATE`. An update changes no
 column that a foreign key references, so this is the mode ADR 0019 step 2 calls
 for. Rename stops after step 2 and does not touch invitations, accounts or the
 cascade.
@@ -230,15 +230,15 @@ would hide a capability the server still enforces.
   for the runtime role and that deletion happens only through the audited
   function.
 - The PATCH routes read after the commit, so a failure there is `503` even
-  though the rename happened. There are two such reads, and each one answers
+  though the update happened. There are two such reads, and each one answers
   `503 unavailable`:
   - On the household `PATCH`, the viewer row (`ViewerRole`,
     `ViewerMembershipVersion`) is read after the commit, and for an admin the
     `deletable` count is read after it too. Either failing answers `503`, even
-    though the new name is stored.
+    though the new name or time zone is stored.
   - On the admin `PATCH`, only the `deletable` count is read after the commit.
-    A failure answers `503` even though the new name is stored.
-  The client must not assume the rename failed. It re-reads the household,
-  which shows the new name and version, before deciding whether to rename
-  again. A retry with the old `If-Match` is refused with `412`, because the
-  version has moved; it is not a second rename.
+    A failure answers `503` even though the new name or time zone is stored.
+  The client must not assume the update failed. It re-reads the household,
+  which shows the stored name, zone and version, before deciding whether to
+  change it again. A retry with the old `If-Match` is refused with `412`,
+  because the version has moved; it is not a second change.

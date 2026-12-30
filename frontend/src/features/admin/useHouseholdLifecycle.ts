@@ -12,7 +12,7 @@ import type { NoticeSpec } from './useRoleChange';
 export type HouseholdSummary = { id: string; name: string; timezone: string; deletable?: boolean };
 
 /** The settings a household admin can change; a request carries exactly one of them. */
-export type HouseholdField = 'name' | 'timezone';
+type HouseholdField = 'name' | 'timezone';
 
 type Refusal = 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error';
 type ReadResult<H> = { kind: 'ok'; household: H; etag: string } | { kind: Refusal };
@@ -39,7 +39,7 @@ type Outcomes<H extends HouseholdSummary> = {
   /** The viewer lost the household-admin or installation grant: the caller re-reads the session. */
   onForbidden: () => void;
   /** The household has the new name or zone; the shell updates its heading, switcher and installation list. */
-  onUpdated: (household: H, field: HouseholdField) => void;
+  onUpdated: (household: H) => void;
   /** The household is gone: the caller decides where the viewer lands (session re-read or the list). */
   onDeleted: () => void;
   read: (householdId: string) => Promise<ReadResult<H>>;
@@ -124,7 +124,7 @@ export function useHouseholdLifecycle<H extends HouseholdSummary>(outcomes: Outc
     close();
     setError(null);
     if (answer.kind === 'ok') {
-      out.onUpdated(answer.household, field);
+      out.onUpdated(answer.household);
       out.onNotice(updatedNotice(field, answer.household, i18n.language));
       return;
     }

@@ -260,7 +260,7 @@ func withContentType(headers map[string]string, contentType string) map[string]s
 	return out
 }
 
-// A membership removed after a committed rename must not turn the successful
+// A membership removed after a committed update must not turn the successful
 // rename into a 404: the read failure is reported as 503.
 func TestRenameHouseholdPostCommitReadFailureIsUnavailable(t *testing.T) {
 	lifecycle := &lifecycleFake{renamed: household.Household{ID: memberID, Name: "Home", Timezone: "UTC", Version: 2}}
