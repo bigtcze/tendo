@@ -79,6 +79,78 @@ func (f *loginRenameFixture) ssoAccount(login string) string {
 	return userID
 }
 
+// TestLoginRenameSameAccountRaceAgainstPostgres queues two renames of one account
+// behind its row lock (ADR 0028). Both read the same stored login and send the
+// same currentLogin with different targets. The lock makes the order
+// deterministic: the first rename holds the account row, the second waits on it.
+// Once the first commits, the second re-reads the winner's login under the lock
+// and must answer login_changed, so exactly one rename succeeds, the final login
+// is the winner's, and exactly one audit row exists.
+func TestLoginRenameSameAccountRaceAgainstPostgres(t *testing.T) {
+	ctx, f := newLoginRenameFixture(t)
+	f.prepare()
+	actor := f.newUserWithLogin("rename_same_actor")
+	f.grantInstanceAdmin(actor)
+	target := f.ssoAccount("same.original")
+
+	// Hold the account row FOR NO KEY UPDATE, the lock LockRenameableAccount takes.
+	holder, err := f.app.Begin(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(f.ctx, `SELECT 1 FROM user_accounts WHERE id=$1::uuid FOR NO KEY UPDATE`, target); err != nil {
+		t.Fatalf("hold the account row: %v", err)
+	}
+
+	type outcome struct {
+		result household.LoginRenameResult
+		err    error
+	}
+	results := make([]outcome, 2)
+	done := make(chan struct{}, 2)
+	start := func(i int, login string) {
+		go func() {
+			results[i].result, results[i].err = f.renames.RenameLogin(ctx, actor, target, login, "same.original")
+			done <- struct{}{}
+		}()
+	}
+	// Both goroutines queue behind the held row: the first is observably waiting before the second starts, and the
+	// second before the holder commits, so neither can run ahead of the lock.
+	start(0, "same.first")
+	waitForAppLockWaiters(t, f.ctx, f.app, 1)
+	start(1, "same.second")
+	waitForAppLockWaiters(t, f.ctx, f.app, 2)
+	if err := holder.Commit(f.ctx); err != nil {
+		t.Fatalf("release the account row: %v", err)
+	}
+	<-done
+	<-done
+
+	var winner string
+	var succeeded, refused int
+	for i, r := range results {
+		switch {
+		case r.err == nil && r.result.Changed:
+			succeeded++
+			winner = []string{"same.first", "same.second"}[i]
+		case errors.Is(r.err, household.ErrLoginChanged):
+			refused++
+		default:
+			t.Fatalf("unexpected outcome result=%+v err=%v", r.result, r.err)
+		}
+	}
+	if succeeded != 1 || refused != 1 {
+		t.Fatalf("succeeded=%d refused=%d want exactly one of each", succeeded, refused)
+	}
+	if got := f.loginOf(target); got != winner {
+		t.Fatalf("final login=%q want the winner %q", got, winner)
+	}
+	if n := f.renameAuditRows(target); n != 1 {
+		t.Fatalf("audit rows=%d want 1", n)
+	}
+}
+
 // TestLoginRenameAgainstPostgres covers the rename end to end on real
 // PostgreSQL: the grant gate, the success path and its audit row, the
 // idempotent replay, the stored-login precondition, the password refusal, the

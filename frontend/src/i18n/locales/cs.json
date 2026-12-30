@@ -511,7 +511,6 @@
   "install.accounts.rename.hint": "3 až 64 znaků: malá písmena bez diakritiky, číslice, tečky, pomlčky nebo podtržítka. Začněte písmenem nebo číslicí.",
   "install.accounts.rename.working": "Ukládání…",
   "install.accounts.rename.error.unavailable": "Toto uživatelské jméno už používá jiný účet.",
-  "install.accounts.rename.error.notRenameable": "Tento účet má heslo k Tendu, takže uživatelské jméno tu změnit nejde. Nic se nezměnilo.",
   "install.accounts.rename.error.rejected": "Uživatelské jméno se nepodařilo změnit. Žádné změny nebyly provedeny.",
   "install.accounts.rename.error.failed": "Uživatelské jméno se nepodařilo změnit. Zkuste to za chvíli znovu.",
   "install.notice.renamed": "{{login}} je nyní uživatelské jméno tohoto účtu.",

@@ -132,7 +132,7 @@ describe('renaming an installation account login', () => {
     await userEvent.click(submitButton(dialog));
     expect(
       await within(dialog).findByText(
-        '3 to 64 characters: lowercase letters a–z, digits, dots, hyphens or underscores. Start with a letter or digit.',
+        '3 to 64 characters: lowercase letters a–z without accents, digits, dots, hyphens or underscores. Start with a letter or digit.',
       ),
     ).toBeVisible();
     await waitFor(() => expect(field).toHaveFocus());
@@ -224,7 +224,8 @@ describe('renaming an installation account login', () => {
     });
     await waitFor(() => expect(logins()).toEqual(['petr']));
     const { dialog, field } = await openFor('petr');
-    const rule = '3 to 64 characters: lowercase letters a–z, digits, dots, hyphens or underscores. Start with a letter or digit.';
+    const rule =
+      '3 to 64 characters: lowercase letters a–z without accents, digits, dots, hyphens or underscores. Start with a letter or digit.';
     expect(field).toHaveAccessibleDescription(rule);
     await userEvent.clear(field);
     await userEvent.type(field, 'P');
