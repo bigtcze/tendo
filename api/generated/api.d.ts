@@ -599,8 +599,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename any household
-         * @description Instance administrator only (ADR 0021); membership is not required. The instance-administrator grant is checked before any household lookup, body read, or validation. Requires the canonical Origin header and a strong If-Match quoting the household version. The name follows the household creation rules; a violation is 422 with field name. The response is the household with a new ETag and the advisory deletable capability. The server still refuses a later deletion of the last household with 409 last_household.
+         * Update any household's name or timezone
+         * @description Instance administrator only (ADR 0021); membership is not required. The instance-administrator grant is checked before any household lookup, body read, or validation. Requires the canonical Origin header and a strong If-Match quoting the household version. The body sets name, timezone, or both; at least one is required and an omitted field is unchanged. The name follows the household creation rules; a violation is 422 with field name. The timezone must be a valid named IANA zone; otherwise it is 422 with field timezone and code invalid_iana_timezone. A rejected request changes nothing. The response is the household with a new ETag and the advisory deletable capability. The server still refuses a later deletion of the last household with 409 last_household.
          */
         patch: operations["renameAdminHousehold"];
         trace?: never;
@@ -834,8 +834,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a household
-         * @description Household admin only. The caller must be an admin of this household; a member receives 403 admin_required and a non-member or unknown household receives 404 not_found. Requires the canonical Origin header and a strong If-Match quoting the household version from GET or the previous PATCH. The name follows the household creation rules: trimmed, 1–100 characters, no control characters; a violation is 422 with field name. The response is the household representation with a new ETag. The deletable capability is present for the admin caller and advisory: the server still refuses a later deletion of the last household with 409 last_household.
+         * Update a household's name or timezone
+         * @description Household admin only. The caller must be an admin of this household; a member receives 403 admin_required and a non-member or unknown household receives 404 not_found. Requires the canonical Origin header and a strong If-Match quoting the household version from GET or the previous PATCH. The body sets name, timezone, or both; at least one is required and an omitted field is unchanged. The name follows the household creation rules: trimmed, 1–100 characters, no control characters; a violation is 422 with field name. The timezone must be a valid named IANA zone; otherwise it is 422 with field timezone and code invalid_iana_timezone. A rejected request changes nothing. The response is the household representation with a new ETag. The deletable capability is present for the admin caller and advisory: the server still refuses a later deletion of the last household with 409 last_household.
          */
         patch: operations["renameHousehold"];
         trace?: never;
@@ -2157,16 +2157,19 @@ export interface components {
         UpdateAccountRoleRequest: {
             role: components["schemas"]["AccountRole"];
         };
-        RenameHouseholdRequest: {
+        /** @description Household update. At least one of name and timezone is required; an omitted field is unchanged. */
+        UpdateHouseholdRequest: {
             /** @description Trimmed before validation; the same rules as household creation. */
-            name: string;
+            name?: string;
+            /** @description Valid named IANA timezone; UTC accepted; Local and fixed offsets are not accepted. */
+            timezone?: string;
         };
-        /** @description Household rename 422. Only name is validated here. */
-        RenameHouseholdProblem: components["schemas"]["Problem"] & {
+        /** @description Household update 422. Name and timezone are validated here. */
+        UpdateHouseholdProblem: components["schemas"]["Problem"] & {
             /** @enum {string} */
-            field: "name";
+            field: "name" | "timezone";
             /** @enum {string} */
-            code: "invalid_length" | "invalid_characters";
+            code: "invalid_length" | "invalid_characters" | "invalid_iana_timezone";
         };
         AdminAccountDeletionRequest: {
             /**
@@ -9949,14 +9952,15 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "name": "Veselí home"
+                 *       "name": "Veselí home",
+                 *       "timezone": "Europe/Prague"
                  *     }
                  */
-                "application/json": components["schemas"]["RenameHouseholdRequest"];
+                "application/json": components["schemas"]["UpdateHouseholdRequest"];
             };
         };
         responses: {
-            /** @description Renamed household. */
+            /** @description Updated household. */
             200: {
                 headers: {
                     /**
@@ -10118,7 +10122,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The name violates the household name rules. */
+            /** @description The name violates the household name rules, or the timezone is not a valid named IANA zone. */
             422: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -10135,7 +10139,7 @@ export interface operations {
                      *       "field": "name"
                      *     }
                      */
-                    "application/problem+json": components["schemas"]["RenameHouseholdProblem"];
+                    "application/problem+json": components["schemas"]["UpdateHouseholdProblem"];
                 };
             };
             /** @description If-Match is required. */
@@ -13442,14 +13446,15 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "name": "Veselí home"
+                 *       "name": "Veselí home",
+                 *       "timezone": "Europe/Prague"
                  *     }
                  */
-                "application/json": components["schemas"]["RenameHouseholdRequest"];
+                "application/json": components["schemas"]["UpdateHouseholdRequest"];
             };
         };
         responses: {
-            /** @description Renamed household. */
+            /** @description Updated household. */
             200: {
                 headers: {
                     /**
@@ -13613,7 +13618,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The name violates the household name rules. */
+            /** @description The name violates the household name rules, or the timezone is not a valid named IANA zone. */
             422: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -13630,7 +13635,7 @@ export interface operations {
                      *       "field": "name"
                      *     }
                      */
-                    "application/problem+json": components["schemas"]["RenameHouseholdProblem"];
+                    "application/problem+json": components["schemas"]["UpdateHouseholdProblem"];
                 };
             };
             /** @description If-Match is required. */

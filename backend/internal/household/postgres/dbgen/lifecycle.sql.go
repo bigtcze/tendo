@@ -66,18 +66,23 @@ func (q *Queries) LockHouseholdForNameChange(ctx context.Context, id pgtype.UUID
 	return version, err
 }
 
-const renameHousehold = `-- name: RenameHousehold :one
-UPDATE households SET name = $2, version = version + 1 WHERE id = $1
+const updateHousehold = `-- name: UpdateHousehold :one
+UPDATE households
+SET name = COALESCE($1::varchar(100), name),
+    timezone = COALESCE($2::varchar(128), timezone),
+    version = version + 1
+WHERE id = $3
 RETURNING id::text AS id, name, timezone, created_at, version,
   (SELECT count(*) FROM household_memberships a WHERE a.household_id = households.id AND a.role = 'admin') AS admin_count
 `
 
-type RenameHouseholdParams struct {
-	ID   pgtype.UUID
-	Name string
+type UpdateHouseholdParams struct {
+	Name     pgtype.Text
+	Timezone pgtype.Text
+	ID       pgtype.UUID
 }
 
-type RenameHouseholdRow struct {
+type UpdateHouseholdRow struct {
 	ID         string
 	Name       string
 	Timezone   string
@@ -87,12 +92,15 @@ type RenameHouseholdRow struct {
 }
 
 // Runs after the caller's authority is established and the household row is
-// locked (see household_lifecycle.go). The version bump is the only change to
-// the row besides the name; memberships are untouched. admin_count is the
-// advisory count after the rename, returned for the PATCH response.
-func (q *Queries) RenameHousehold(ctx context.Context, arg RenameHouseholdParams) (RenameHouseholdRow, error) {
-	row := q.db.QueryRow(ctx, renameHousehold, arg.ID, arg.Name)
-	var i RenameHouseholdRow
+// locked (see household_lifecycle.go). A NULL argument leaves that column as it
+// is, so a name-only, timezone-only or combined update is one committed write
+// with one version bump. Memberships and every other row are untouched. The
+// stored timezone is only the household's zone; no due date or timestamp is
+// rewritten. admin_count is the advisory count after the update, returned for
+// the PATCH response.
+func (q *Queries) UpdateHousehold(ctx context.Context, arg UpdateHouseholdParams) (UpdateHouseholdRow, error) {
+	row := q.db.QueryRow(ctx, updateHousehold, arg.Name, arg.Timezone, arg.ID)
+	var i UpdateHouseholdRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,

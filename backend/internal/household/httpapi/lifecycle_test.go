@@ -23,17 +23,26 @@ type lifecycleFake struct {
 	renamed      household.Household
 	calls        []string
 	lastAuth     string
-	lastName     string
+	lastName     *string
+	lastTimezone *string
 	lastExpected int64
 }
 
-func (f *lifecycleFake) Rename(_ context.Context, _, _, authority, name string, expected int64) (household.Household, error) {
-	f.calls = append(f.calls, "Rename")
-	f.lastAuth, f.lastName, f.lastExpected = authority, name, expected
+func (f *lifecycleFake) Update(_ context.Context, _, _, authority string, change household.HouseholdChange, expected int64) (household.Household, error) {
+	f.calls = append(f.calls, "Update")
+	f.lastAuth, f.lastName, f.lastTimezone, f.lastExpected = authority, change.Name, change.Timezone, expected
 	if f.renameErr != nil {
 		return household.Household{}, f.renameErr
 	}
 	return f.renamed, nil
+}
+
+// lastNameValue reports the name the service received, or "" when it was omitted.
+func (f *lifecycleFake) lastNameValue() string {
+	if f.lastName == nil {
+		return ""
+	}
+	return *f.lastName
 }
 
 func (f *lifecycleFake) Delete(_ context.Context, _, _, authority string, expected int64) error {
@@ -75,8 +84,8 @@ func TestRenameHouseholdHTTPContractAndDeletable(t *testing.T) {
 	if body["deletable"] != true || body["viewerRole"] != "admin" || body["name"] != "Veselí home" || body["adminCount"] != float64(2) {
 		t.Fatalf("admin PATCH body=%v", body)
 	}
-	if lifecycle.lastAuth != household.AuthorityHouseholdAdmin || lifecycle.lastName != "Veselí home" || lifecycle.lastExpected != 1 {
-		t.Fatalf("rename args auth=%q name=%q expected=%d", lifecycle.lastAuth, lifecycle.lastName, lifecycle.lastExpected)
+	if lifecycle.lastAuth != household.AuthorityHouseholdAdmin || lifecycle.lastNameValue() != "Veselí home" || lifecycle.lastExpected != 1 {
+		t.Fatalf("rename args auth=%q name=%q expected=%d", lifecycle.lastAuth, lifecycle.lastNameValue(), lifecycle.lastExpected)
 	}
 }
 
@@ -194,6 +203,55 @@ func TestRenameHouseholdBodyRefusalsRunBeforeService(t *testing.T) {
 	}
 }
 
+// The update body accepts name, timezone, or both. An omitted field reaches the
+// service as nil, so it is left unchanged; an empty object never does.
+func TestUpdateHouseholdBodyFieldsAndEmptyObject(t *testing.T) {
+	ifMatch := map[string]string{"If-Match": `"1"`}
+	target := "/api/v1/households/" + memberID
+
+	lifecycle := &lifecycleFake{renamed: household.Household{ID: memberID, Name: "Home", Timezone: "UTC", Version: 2}}
+	r := householdRouter(&fakeService{viewerRole: household.RoleAdmin}, lifecycle)
+	if w := serve(t, r, http.MethodPatch, target, `{"timezone":"Europe/Prague"}`, ifMatch); w.Code != 200 {
+		t.Fatalf("timezone-only status=%d body=%s", w.Code, w.Body)
+	}
+	if lifecycle.lastName != nil || lifecycle.lastTimezone == nil || *lifecycle.lastTimezone != "Europe/Prague" {
+		t.Fatalf("timezone-only passed name=%v timezone=%v", lifecycle.lastName, lifecycle.lastTimezone)
+	}
+
+	lifecycle = &lifecycleFake{renamed: household.Household{ID: memberID, Name: "Home", Timezone: "UTC", Version: 2}}
+	r = householdRouter(&fakeService{viewerRole: household.RoleAdmin}, lifecycle)
+	if w := serve(t, r, http.MethodPatch, target, `{"name":"Home","timezone":"Europe/Prague"}`, ifMatch); w.Code != 200 {
+		t.Fatalf("combined status=%d body=%s", w.Code, w.Body)
+	}
+	if lifecycle.lastNameValue() != "Home" || lifecycle.lastTimezone == nil || *lifecycle.lastTimezone != "Europe/Prague" {
+		t.Fatalf("combined passed name=%v timezone=%v", lifecycle.lastName, lifecycle.lastTimezone)
+	}
+
+	empty := &lifecycleFake{}
+	r = householdRouter(&fakeService{}, empty)
+	if w := serve(t, r, http.MethodPatch, target, `{}`, ifMatch); w.Code != 400 || problemCode(t, w) != "invalid_request" {
+		t.Fatalf("empty object status=%d body=%s", w.Code, w.Body)
+	}
+	if len(empty.calls) != 0 {
+		t.Fatalf("empty object reached the service: %v", empty.calls)
+	}
+}
+
+// An invalid timezone is the service's 422 with field timezone and code
+// invalid_iana_timezone; the transport maps it without a new code path.
+func TestUpdateHouseholdTimezoneValidationProblem(t *testing.T) {
+	r := householdRouter(&fakeService{}, &lifecycleFake{renameErr: &household.ValidationError{Field: "timezone", Code: "invalid_iana_timezone"}})
+	w := serve(t, r, http.MethodPatch, "/api/v1/households/"+memberID, `{"timezone":"Nowhere/Nothing"}`, map[string]string{"If-Match": `"1"`})
+	if w.Code != 422 {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body)
+	}
+	var body map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	if body["field"] != "timezone" || body["code"] != "invalid_iana_timezone" {
+		t.Fatalf("problem=%s", w.Body)
+	}
+}
+
 func withContentType(headers map[string]string, contentType string) map[string]string {
 	out := map[string]string{"Content-Type": contentType}
 	for key, value := range headers {
@@ -212,8 +270,8 @@ func TestRenameHouseholdPostCommitReadFailureIsUnavailable(t *testing.T) {
 	if w.Code != 503 || problemCode(t, w) != "unavailable" {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body)
 	}
-	if lifecycle.lastName != "Veselí home" {
-		t.Fatalf("rename did not run before the read: name=%q", lifecycle.lastName)
+	if lifecycle.lastNameValue() != "Veselí home" {
+		t.Fatalf("rename did not run before the read: name=%q", lifecycle.lastNameValue())
 	}
 }
 
@@ -285,6 +343,23 @@ func TestAdminRenameAndDeleteHTTPContract(t *testing.T) {
 	w = serve(t, r, http.MethodDelete, target, "", map[string]string{"If-Match": `"4"`})
 	if w.Code != 204 || lifecycle.lastAuth != household.AuthorityInstanceAdmin || lifecycle.lastExpected != 4 {
 		t.Fatalf("admin delete status=%d auth=%q expected=%d", w.Code, lifecycle.lastAuth, lifecycle.lastExpected)
+	}
+}
+
+// The admin PATCH takes a timezone-only body too, and hands the zone to the same core with the instance-admin authority.
+func TestAdminUpdateTimezoneOnlyPassesThrough(t *testing.T) {
+	lifecycle := &lifecycleFake{renamed: household.Household{ID: adminHouseholdID, Name: "Home", Timezone: "Europe/Prague", Version: 4}}
+	r := chi.NewRouter()
+	NewAdmin(&instanceAdminFake{}, lifecycle, func(next http.Handler) http.Handler { return next }, func(context.Context) (string, bool) { return "instance-admin", true }).Register(r)
+	target := "/api/v1/admin/households/" + adminHouseholdID
+
+	w := serve(t, r, http.MethodPatch, target, `{"timezone":"Europe/Prague"}`, map[string]string{"If-Match": `"3"`})
+	requireStatus(t, w, http.StatusOK)
+	if lifecycle.lastAuth != household.AuthorityInstanceAdmin || lifecycle.lastName != nil || lifecycle.lastTimezone == nil || *lifecycle.lastTimezone != "Europe/Prague" {
+		t.Fatalf("admin timezone update auth=%q name=%v timezone=%v", lifecycle.lastAuth, lifecycle.lastName, lifecycle.lastTimezone)
+	}
+	if lifecycle.lastExpected != 3 {
+		t.Fatalf("admin timezone update expected=%d", lifecycle.lastExpected)
 	}
 }
 

@@ -179,7 +179,7 @@ func (h *AdminHandler) getHousehold(w http.ResponseWriter, r *http.Request) {
 // under the lock.
 func (h *AdminHandler) renameHousehold(w http.ResponseWriter, r *http.Request) {
 	householdID := chi.URLParam(r, "householdId")
-	house, ok := renameHouseholdCore(w, r, h.lifecycle, h.actor(r), householdID, household.AuthorityInstanceAdmin)
+	house, ok := updateHouseholdCore(w, r, h.lifecycle, h.actor(r), householdID, household.AuthorityInstanceAdmin)
 	if !ok {
 		return
 	}

@@ -1,22 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import type { PlainKey } from '../../i18n';
+import { formatTimezoneLabel } from '../auth/onboardingModel';
 import type { NoticeSpec } from './useRoleChange';
 
-/** A household as the lifecycle needs it: its id and name, and the advisory `deletable`, which the server sends only to administrators. */
-export type HouseholdSummary = { id: string; name: string; deletable?: boolean };
+/**
+ * A household as the lifecycle needs it: its id, name and zone, and the advisory `deletable`, which the server sends
+ * only to administrators.
+ */
+export type HouseholdSummary = { id: string; name: string; timezone: string; deletable?: boolean };
+
+/** The settings a household admin can change; a request carries exactly one of them. */
+export type HouseholdField = 'name' | 'timezone';
+export type HouseholdChange = { name: string } | { timezone: string };
 
 type Refusal = 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error';
 type ReadResult<H> = { kind: 'ok'; household: H; etag: string } | { kind: Refusal };
-type RenameResult<H> =
+type UpdateCode = 'invalid_length' | 'invalid_characters' | 'invalid_iana_timezone';
+type UpdateResult<H> =
   | { kind: 'ok'; household: H }
-  | { kind: 'invalid'; code: 'invalid_length' | 'invalid_characters' }
+  | { kind: 'invalid'; field: HouseholdField; code: UpdateCode }
   | { kind: 'stale' | Refusal };
 type DeleteResult = { kind: 'ok' } | { kind: 'lastHousehold' | 'stale' | Refusal };
 type Fresh<T> = { refused: Refusal } | { answer: T };
 
-const RENAME_MESSAGES: Record<'invalid_length' | 'invalid_characters', PlainKey> = {
+const UPDATE_MESSAGES: Record<UpdateCode, PlainKey> = {
   invalid_length: 'household.rename.error.length',
   invalid_characters: 'household.rename.error.characters',
+  invalid_iana_timezone: 'household.timezone.error.invalid',
 };
 
 type Outcomes<H extends HouseholdSummary> = {
@@ -27,12 +39,12 @@ type Outcomes<H extends HouseholdSummary> = {
   onReload: () => void;
   /** The viewer lost the household-admin or installation grant: the caller re-reads the session. */
   onForbidden: () => void;
-  /** The household now has the new name; the shell updates its heading, switcher and installation list. */
-  onRenamed: (household: H) => void;
+  /** The household has the new name or zone; the shell updates its heading, switcher and installation list. */
+  onUpdated: (household: H, field: HouseholdField) => void;
   /** The household is gone: the caller decides where the viewer lands (session re-read or the list). */
   onDeleted: () => void;
   read: (householdId: string) => Promise<ReadResult<H>>;
-  rename: (householdId: string, name: string, etag: string) => Promise<RenameResult<H>>;
+  update: (householdId: string, change: HouseholdChange, etag: string) => Promise<UpdateResult<H>>;
   remove: (householdId: string, etag: string) => Promise<DeleteResult>;
 };
 
@@ -53,13 +65,34 @@ function speakRefusal<H extends HouseholdSummary>(out: Outcomes<H>, kind: string
 }
 
 /**
- * Rename and permanent deletion of one household, shared by the household Admin center and the installation screen.
- * Both actions read the household for a fresh version right before the write, quote that exact tag, and change
- * nothing on screen until the server answers. Routes are injected so each screen supplies its own API.
+ * A zone change moves the household-local day, so every cached item list and facet of this household reads again:
+ * derived attention states depend on the zone, and the cache keys hold the household id at index 3 and `items` at 4.
+ */
+function rereadItems(queryClient: QueryClient, householdId: string): void {
+  void queryClient.invalidateQueries({
+    predicate: (query) => query.queryKey[2] === 'household' && query.queryKey[3] === householdId && query.queryKey[4] === 'items',
+  });
+}
+
+/** The success notice names the new value, a zone in the same readable label the settings show, never the raw IANA name. */
+function updatedNotice(field: HouseholdField, household: HouseholdSummary, locale: string): NoticeSpec {
+  return field === 'name'
+    ? { key: 'household.notice.renamed', params: { household: household.name }, tone: 'success' }
+    : { key: 'household.notice.timezoneChanged', params: { timezone: formatTimezoneLabel(household.timezone, locale) }, tone: 'success' };
+}
+
+/**
+ * Rename, time zone and permanent deletion of one household, shared by the household Admin center and the installation
+ * screen. Each action reads the household for a fresh version right before the write, quotes that exact tag, and
+ * changes nothing on screen until the server answers. Routes are injected so each screen supplies its own API.
  */
 export function useHouseholdLifecycle<H extends HouseholdSummary>(outcomes: Outcomes<H>) {
+  const queryClient = useQueryClient();
+  const { i18n } = useTranslation();
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameError, setRenameError] = useState<PlainKey | null>(null);
+  const [zoneOpen, setZoneOpen] = useState(false);
+  const [zoneError, setZoneError] = useState<PlainKey | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -89,19 +122,23 @@ export function useHouseholdLifecycle<H extends HouseholdSummary>(outcomes: Outc
     }
   }
 
-  /** The server's rules decide the name; a field refusal keeps the dialog open with the typed name still in it. */
-  async function submitRename(name: string): Promise<void> {
+  /**
+   * One write for either field. The server's rules decide the value; a field refusal keeps the dialog open with the
+   * typed value still in it, and every other outcome closes it.
+   */
+  async function write(field: HouseholdField, change: HouseholdChange, close: () => void, setError: (key: PlainKey | null) => void): Promise<void> {
     const out = outcomesRef.current;
-    const outcome = await run(() => withFreshEtag(out, (etag) => out.rename(out.householdId, name, etag)));
+    const outcome = await run(() => withFreshEtag(out, (etag) => out.update(out.householdId, change, etag)));
     if (outcome === null) return;
-    if ('refused' in outcome) { setRenameOpen(false); speakRefusal(out, outcome.refused); return; }
+    if ('refused' in outcome) { close(); speakRefusal(out, outcome.refused); return; }
     const answer = outcome.answer;
-    if (answer.kind === 'invalid') { setRenameError(RENAME_MESSAGES[answer.code]); return; }
-    setRenameOpen(false);
-    setRenameError(null);
+    if (answer.kind === 'invalid') { setError(UPDATE_MESSAGES[answer.code]); return; }
+    close();
+    setError(null);
     if (answer.kind === 'ok') {
-      out.onRenamed(answer.household);
-      out.onNotice({ key: 'household.notice.renamed', params: { household: answer.household.name }, tone: 'success' });
+      out.onUpdated(answer.household, field);
+      if (field === 'timezone') rereadItems(queryClient, out.householdId);
+      out.onNotice(updatedNotice(field, answer.household, i18n.language));
       return;
     }
     speakRefusal(out, answer.kind);
@@ -123,12 +160,17 @@ export function useHouseholdLifecycle<H extends HouseholdSummary>(outcomes: Outc
   return {
     renameOpen,
     renameError,
+    zoneOpen,
+    zoneError,
     deleteOpen,
     busy,
     triggerRef,
     openRename: (trigger: HTMLElement) => whenIdle(() => { triggerRef.current = trigger; setRenameError(null); setRenameOpen(true); }),
     closeRename: () => whenIdle(() => { setRenameError(null); setRenameOpen(false); }),
-    submitRename,
+    submitRename: (name: string) => write('name', { name }, () => setRenameOpen(false), setRenameError),
+    openZone: (trigger: HTMLElement) => whenIdle(() => { triggerRef.current = trigger; setZoneError(null); setZoneOpen(true); }),
+    closeZone: () => whenIdle(() => { setZoneError(null); setZoneOpen(false); }),
+    submitZone: (timezone: string) => write('timezone', { timezone }, () => setZoneOpen(false), setZoneError),
     openDelete: (trigger: HTMLElement) => whenIdle(() => { triggerRef.current = trigger; setDeleteOpen(true); }),
     closeDelete: () => whenIdle(() => setDeleteOpen(false)),
     confirmDelete,

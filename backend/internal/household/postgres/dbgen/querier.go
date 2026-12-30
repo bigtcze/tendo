@@ -118,10 +118,13 @@ type Querier interface {
 	// reminder job to recheck membership immediately before a send.
 	MembershipExists(ctx context.Context, arg MembershipExistsParams) (bool, error)
 	// Runs after the caller's authority is established and the household row is
-	// locked (see household_lifecycle.go). The version bump is the only change to
-	// the row besides the name; memberships are untouched. admin_count is the
-	// advisory count after the rename, returned for the PATCH response.
-	RenameHousehold(ctx context.Context, arg RenameHouseholdParams) (RenameHouseholdRow, error)
+	// locked (see household_lifecycle.go). A NULL argument leaves that column as it
+	// is, so a name-only, timezone-only or combined update is one committed write
+	// with one version bump. Memberships and every other row are untouched. The
+	// stored timezone is only the household's zone; no due date or timestamp is
+	// rewritten. admin_count is the advisory count after the update, returned for
+	// the PATCH response.
+	UpdateHousehold(ctx context.Context, arg UpdateHouseholdParams) (UpdateHouseholdRow, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) (int64, error)
 }
 

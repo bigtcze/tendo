@@ -13,22 +13,33 @@ const (
 )
 
 type fakeLifecycle struct {
-	calls      int
-	renameErr  error
-	deleteErr  error
-	countErr   error
-	count      int64
-	lastName   string
-	lastAuth   string
-	lastAt     time.Time
-	hasTimeout bool
+	calls        int
+	renameErr    error
+	deleteErr    error
+	countErr     error
+	count        int64
+	lastName     string
+	lastTimezone string
+	lastAuth     string
+	lastAt       time.Time
+	hasTimeout   bool
 }
 
-func (f *fakeLifecycle) RenameHousehold(ctx context.Context, _, _, authority, name string, _ int64) (Household, error) {
+// nameChange is a change that sets only the name.
+func nameChange(name string) HouseholdChange { return HouseholdChange{Name: &name} }
+
+func (f *fakeLifecycle) UpdateHousehold(ctx context.Context, _, _, authority string, change HouseholdChange, _ int64) (Household, error) {
 	f.calls++
-	f.lastAuth, f.lastName = authority, name
+	f.lastAuth = authority
+	f.lastName, f.lastTimezone = "", ""
+	if change.Name != nil {
+		f.lastName = *change.Name
+	}
+	if change.Timezone != nil {
+		f.lastTimezone = *change.Timezone
+	}
 	_, f.hasTimeout = ctx.Deadline()
-	return Household{Name: name}, f.renameErr
+	return Household{Name: f.lastName}, f.renameErr
 }
 
 func (f *fakeLifecycle) DeleteHousehold(ctx context.Context, _, _, authority string, _ int64, at time.Time) error {
@@ -47,7 +58,7 @@ func (f *fakeLifecycle) CountHouseholds(ctx context.Context) (int64, error) {
 func TestLifecycleRenameValidatesBeforePersistence(t *testing.T) {
 	repo := &fakeLifecycle{}
 	svc := NewLifecycleService(repo, nil)
-	_, err := svc.Rename(context.Background(), lifecycleActor, lifecycleHouse, AuthorityHouseholdAdmin, "  \u200b  ", 1)
+	_, err := svc.Update(context.Background(), lifecycleActor, lifecycleHouse, AuthorityHouseholdAdmin, nameChange("  \u200b  "), 1)
 	var validation *ValidationError
 	if !errors.As(err, &validation) || validation.Field != "name" || validation.Code != "invalid_characters" {
 		t.Fatalf("err=%v", err)
@@ -57,10 +68,54 @@ func TestLifecycleRenameValidatesBeforePersistence(t *testing.T) {
 	}
 }
 
+// An unknown timezone is refused with the creation rules and never persisted;
+// the stored zone and version stay as they were.
+func TestLifecycleUpdateValidatesTimezoneBeforePersistence(t *testing.T) {
+	for _, zone := range []string{"Nowhere/Nothing", "Local", "+02:00", ""} {
+		repo := &fakeLifecycle{}
+		svc := NewLifecycleService(repo, nil)
+		_, err := svc.Update(context.Background(), lifecycleActor, lifecycleHouse, AuthorityHouseholdAdmin, HouseholdChange{Timezone: &zone}, 1)
+		var validation *ValidationError
+		if !errors.As(err, &validation) || validation.Field != "timezone" || validation.Code != "invalid_iana_timezone" {
+			t.Fatalf("zone %q err=%v", zone, err)
+		}
+		if repo.calls != 0 {
+			t.Fatalf("zone %q reached persistence", zone)
+		}
+	}
+}
+
+// A timezone-only change passes the zone to the repository and leaves the name
+// unset, so the repository keeps the stored name.
+func TestLifecycleUpdateTimezoneOnly(t *testing.T) {
+	repo := &fakeLifecycle{}
+	svc := NewLifecycleService(repo, nil)
+	zone := "Europe/Prague"
+	if _, err := svc.Update(context.Background(), lifecycleActor, lifecycleHouse, AuthorityInstanceAdmin, HouseholdChange{Timezone: &zone}, 3); err != nil {
+		t.Fatal(err)
+	}
+	if repo.lastTimezone != "Europe/Prague" || repo.lastName != "" || repo.lastAuth != AuthorityInstanceAdmin {
+		t.Fatalf("timezone=%q name=%q auth=%q", repo.lastTimezone, repo.lastName, repo.lastAuth)
+	}
+}
+
+// An update that changes no field must not reach the repository, so it cannot
+// bump the version.
+func TestLifecycleUpdateEmptyChangeNeverPersists(t *testing.T) {
+	repo := &fakeLifecycle{}
+	svc := NewLifecycleService(repo, nil)
+	if _, err := svc.Update(context.Background(), lifecycleActor, lifecycleHouse, AuthorityHouseholdAdmin, HouseholdChange{}, 1); !errors.Is(err, errEmptyUpdate) {
+		t.Fatalf("err=%v", err)
+	}
+	if repo.calls != 0 {
+		t.Fatal("empty change reached persistence")
+	}
+}
+
 func TestLifecycleRenameTrimsNameAndBoundsCall(t *testing.T) {
 	repo := &fakeLifecycle{}
 	svc := NewLifecycleService(repo, nil)
-	house, err := svc.Rename(context.Background(), lifecycleActor, lifecycleHouse, AuthorityInstanceAdmin, "  Home  ", 2)
+	house, err := svc.Update(context.Background(), lifecycleActor, lifecycleHouse, AuthorityInstanceAdmin, nameChange("  Home  "), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +130,7 @@ func TestLifecycleRenameTrimsNameAndBoundsCall(t *testing.T) {
 func TestLifecycleRejectsMalformedIdentifiersWithoutPersistence(t *testing.T) {
 	repo := &fakeLifecycle{}
 	svc := NewLifecycleService(repo, nil)
-	if _, err := svc.Rename(context.Background(), lifecycleActor, "not-a-uuid", AuthorityHouseholdAdmin, "Home", 1); !errors.Is(err, ErrNotFound) {
+	if _, err := svc.Update(context.Background(), lifecycleActor, "not-a-uuid", AuthorityHouseholdAdmin, nameChange("Home"), 1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("rename err=%v", err)
 	}
 	if err := svc.Delete(context.Background(), "nope", lifecycleHouse, AuthorityHouseholdAdmin, 1); !errors.Is(err, ErrNotFound) {
@@ -101,7 +156,7 @@ func TestLifecycleDeleteUsesInjectedClockAndPassesRefusals(t *testing.T) {
 func TestLifecycleInfrastructureFailureIsOpaque(t *testing.T) {
 	secret := errors.New("pq: password authentication failed for user tendo")
 	svc := NewLifecycleService(&fakeLifecycle{renameErr: secret, deleteErr: secret, countErr: secret}, nil)
-	_, renameErr := svc.Rename(context.Background(), lifecycleActor, lifecycleHouse, AuthorityHouseholdAdmin, "Home", 1)
+	_, renameErr := svc.Update(context.Background(), lifecycleActor, lifecycleHouse, AuthorityHouseholdAdmin, nameChange("Home"), 1)
 	if !errors.Is(renameErr, errUnavailable) {
 		t.Fatalf("rename err=%v want errUnavailable", renameErr)
 	}

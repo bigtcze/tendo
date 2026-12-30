@@ -8,19 +8,27 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/platform/httpx"
 )
 
-// renameHouseholdCore is the rename body for both the household-admin and the
-// instance-admin routes (ADR 0025). Only authority differs. It writes the
-// problem response on failure and reports whether the rename succeeded.
-func renameHouseholdCore(w http.ResponseWriter, r *http.Request, svc lifecycleService, actorID, householdID, authority string) (household.Household, bool) {
+// updateHouseholdCore is the name and timezone update body for both the
+// household-admin and the instance-admin routes (ADR 0025). Only authority
+// differs. It writes the problem response on failure and reports whether the
+// update succeeded. An omitted key is nil, so it is left unchanged.
+func updateHouseholdCore(w http.ResponseWriter, r *http.Request, svc lifecycleService, actorID, householdID, authority string) (household.Household, bool) {
 	expected, ok := httpx.ParseIfMatch(w, r)
 	if !ok {
 		return household.Household{}, false
 	}
-	values, ok := httpx.ReadObject(w, r, renameHouseholdFields, accountBodyLimit)
+	values, ok := httpx.ReadObject(w, r, updateHouseholdFields, accountBodyLimit)
 	if !ok {
 		return household.Household{}, false
 	}
-	house, err := svc.Rename(r.Context(), actorID, householdID, authority, values["name"].(string), expected)
+	var change household.HouseholdChange
+	if name, present := values["name"].(string); present {
+		change.Name = &name
+	}
+	if timezone, present := values["timezone"].(string); present {
+		change.Timezone = &timezone
+	}
+	house, err := svc.Update(r.Context(), actorID, householdID, authority, change, expected)
 	if err != nil {
 		writeLifecycleError(w, err)
 		return household.Household{}, false

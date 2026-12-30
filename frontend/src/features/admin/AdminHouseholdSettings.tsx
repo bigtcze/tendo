@@ -1,4 +1,4 @@
-import { deleteHousehold, readHouseholdEtag, renameHousehold } from './adminApi';
+import { deleteHousehold, readHouseholdEtag, updateHousehold } from './adminApi';
 import { HouseholdSettingsSection } from './HouseholdSettingsSection';
 import { useHouseholdLifecycle } from './useHouseholdLifecycle';
 import type { NoticeSpec } from './useRoleChange';
@@ -25,10 +25,10 @@ export function AdminHouseholdSettings({ household, onSignedOut, onNotice, onFor
     onNotice,
     onReload: onRefresh,
     onForbidden,
-    onRenamed: onRefresh,
+    onUpdated: onRefresh,
     onDeleted: () => onDeleted(household.name),
     read: readHouseholdEtag,
-    rename: renameHousehold,
+    update: updateHousehold,
     remove: deleteHousehold,
   });
   return <HouseholdSettingsSection household={household} lifecycle={lifecycle} headingId="admin-household-settings-heading" />;

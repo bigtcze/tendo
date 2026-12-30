@@ -4,12 +4,19 @@
 -- rename compares against.
 SELECT version FROM households WHERE id = $1 FOR NO KEY UPDATE;
 
--- name: RenameHousehold :one
+-- name: UpdateHousehold :one
 -- Runs after the caller's authority is established and the household row is
--- locked (see household_lifecycle.go). The version bump is the only change to
--- the row besides the name; memberships are untouched. admin_count is the
--- advisory count after the rename, returned for the PATCH response.
-UPDATE households SET name = $2, version = version + 1 WHERE id = $1
+-- locked (see household_lifecycle.go). A NULL argument leaves that column as it
+-- is, so a name-only, timezone-only or combined update is one committed write
+-- with one version bump. Memberships and every other row are untouched. The
+-- stored timezone is only the household's zone; no due date or timestamp is
+-- rewritten. admin_count is the advisory count after the update, returned for
+-- the PATCH response.
+UPDATE households
+SET name = COALESCE(sqlc.narg('name')::varchar(100), name),
+    timezone = COALESCE(sqlc.narg('timezone')::varchar(128), timezone),
+    version = version + 1
+WHERE id = sqlc.arg('id')
 RETURNING id::text AS id, name, timezone, created_at, version,
   (SELECT count(*) FROM household_memberships a WHERE a.household_id = households.id AND a.role = 'admin') AS admin_count;
 

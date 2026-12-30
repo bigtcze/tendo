@@ -35,6 +35,11 @@ Migration 033 removed that privilege, and migration 034 added the only path: the
 | `PATCH /api/v1/admin/households/{householdId}` | instance administrator | `200` admin household, new `ETag` |
 | `DELETE /api/v1/admin/households/{householdId}` | instance administrator | `204` |
 
+Both `PATCH` routes take an optional `name`, an optional `timezone`, or both,
+and at least one of them. Each is applied in one transaction under the same lock
+and version check, with one version bump. An omitted field keeps its stored
+value; a body with neither field, or with `null`, is `400 invalid_request`.
+
 The two families share one core, `household.LifecycleService`. Only the
 `authority` argument differs (`household_admin` or `instance_admin`), so the
 lock order, the version check, the name rules and the last-household rule exist
@@ -54,7 +59,31 @@ Refusals follow the existing vocabulary:
 - A rename violation is `422` with `field: name` and the same codes as
   household creation (`invalid_length`, `invalid_characters`). Name validation
   is `validateHouseholdName`, the rule set creation already uses.
+- A time zone violation is `422` with `field: timezone` and
+  `code: invalid_iana_timezone`. Zone validation is `validateTimezone`, the rule
+  set household setup already uses. Validation runs before any write, so a
+  refused request changes neither field.
 - Infrastructure failure is opaque `503 unavailable`.
+
+### Time zone change
+
+A household admin, or an instance administrator, may change the household time
+zone with the same `PATCH` routes and the same authority, lock and version rules
+as a rename. The change touches only the `timezone` column of that household.
+
+- Stored values are not rewritten. Due dates, completions, history and every
+  other timestamp keep the values they were stored with.
+- Derived values follow the new zone from the next read. Attention states and
+  household-local dates are computed per request from the household's current
+  zone, so the new zone applies as soon as the change commits.
+- Reminders follow the new zone. A household's run is claimed for its local day
+  only when that day is strictly later than the last claimed day
+  (`reminder_household_runs`), so a change within one local day sends nothing
+  again, and a move back to an earlier day claims nothing. A digest row is
+  replaced only by a later day. The claim rule is tested against PostgreSQL in
+  `TestClaimRunAcrossZoneChangeSendsEachLocalDayOnce`.
+- The user interface drops its cached item lists for the household after a
+  successful change, because their derived states depend on the zone.
 
 ### SECURITY DEFINER deletion
 

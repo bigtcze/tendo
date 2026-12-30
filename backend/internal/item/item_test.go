@@ -684,6 +684,33 @@ func TestAttentionDerivationUsesHouseholdTimezoneBoundary(t *testing.T) {
 	}
 }
 
+// A household time zone change moves the local day the item reads are derived on, while the stored due date and version
+// stay as they were. The clock is fixed at 2026-03-02 00:30 UTC: already March 2 in Prague, still March 1 in New York.
+func TestZoneChangeMovesDerivedAttentionAndKeepsStoredDates(t *testing.T) {
+	e := newEnv("America/New_York")
+	e.now = time.Date(2026, time.March, 2, 0, 30, 0, 0, time.UTC)
+	created := e.create(t, item.NewItem{Title: "due", AttentionOn: ptr("2026-03-02")})
+	if created.Attention != schedule.Upcoming {
+		t.Fatalf("new york attention=%s want upcoming", created.Attention)
+	}
+	before, _ := e.repo.Row(created.ID)
+
+	// The household zone is changed to Prague; the same stored item now reads as due.
+	e.zone = "Europe/Prague"
+	got, err := e.svc.Get(context.Background(), userID, householdID, created.ID)
+	if err != nil || got.Attention != schedule.NeedsAttention {
+		t.Fatalf("prague attention=%s err=%v want needs_attention", got.Attention, err)
+	}
+	page, err := e.svc.List(context.Background(), userID, householdID, item.ListQuery{})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Attention != schedule.NeedsAttention {
+		t.Fatalf("prague list=%+v err=%v", page, err)
+	}
+	after, _ := e.repo.Row(created.ID)
+	if after.Version != before.Version || after.AttentionOn == nil || after.AttentionOn.String() != "2026-03-02" || !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("zone change rewrote the stored item: before=%+v after=%+v", before, after)
+	}
+}
+
 func TestBusinessDateClockBoundaryAndCompletion(t *testing.T) {
 	e := newEnv("Europe/Prague")
 	e.now = time.Date(2026, 1, 15, 22, 59, 59, 0, time.UTC)

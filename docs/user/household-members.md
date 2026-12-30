@@ -120,11 +120,12 @@ Each person's row has an **Actions for** menu.
 
 Tendo asks you to confirm and names the person. A household always needs at least one administrator, so the last administrator cannot be made a member. Make someone else an administrator first. If you make yourself a member while another administrator exists, you lose the ability to manage members straight away.
 
-### Rename or delete the household
+### Rename, change the time zone or delete the household
 
-Both actions are in **Household settings**, at the end of the **Members** page.
+These actions are in **Household settings**, at the end of the **Members** page. The settings also show the household's current time zone.
 
 - **Rename household** changes only the name. It must be 1 to 100 characters. Members, items and history stay as they are.
+- **Change time zone** sets the zone the household's dates and reminders use. Tendo works out "today", overdue items and the daily email from this zone. Items keep their due dates and history keeps its times; only how they are read changes. Choose the zone where the household lives.
 - **Delete household** permanently deletes the household, including:
   - its items, history, people and things;
   - its invitations and password reset links.

@@ -222,32 +222,41 @@ export async function readHouseholdEtag(householdId: string): Promise<HouseholdE
   return { kind: 'error' };
 }
 
-export type HouseholdRename =
+export type HouseholdUpdate =
   | { kind: 'ok'; household: components['schemas']['Household'] }
-  | { kind: 'invalid'; code: 'invalid_length' | 'invalid_characters' }
+  | { kind: 'invalid'; field: 'name'; code: 'invalid_length' | 'invalid_characters' }
+  | { kind: 'invalid'; field: 'timezone'; code: 'invalid_iana_timezone' }
   | { kind: 'stale' }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
-const renameCodes: readonly string[] = ['invalid_length', 'invalid_characters'];
+/** Exactly one field is sent: a rename sends the name, a zone change sends the timezone. */
+export type HouseholdChange = { name: string } | { timezone: string };
 
-/** Renames a household; the name is trimmed by the server, and a 422 names the `name` field and its rule. */
-export async function renameHousehold(householdId: string, name: string, etag: string): Promise<HouseholdRename> {
+/** A 422 that names a field and a code the field allows; anything else is a rejection that changed nothing. */
+function updateInvalid(error: unknown): HouseholdUpdate {
+  const field = (error as { field?: string } | undefined)?.field;
+  const code = problemCode(error);
+  if (field === 'name' && (code === 'invalid_length' || code === 'invalid_characters')) return { kind: 'invalid', field, code };
+  if (field === 'timezone' && code === 'invalid_iana_timezone') return { kind: 'invalid', field, code };
+  return { kind: 'rejected' };
+}
+
+/**
+ * Changes a household's name or timezone with the server's rules. A 422 names the field and its code, so the caller
+ * can answer on that field; any other 422 is a rejection that changed nothing.
+ */
+export async function updateHousehold(householdId: string, change: HouseholdChange, etag: string): Promise<HouseholdUpdate> {
   try {
     const { data, error, response } = await api.PATCH(householdPath, {
       params: { path: { householdId }, header: { 'If-Match': etag } },
-      body: { name },
+      body: change,
     });
     if (data && response.status === 200) return { kind: 'ok', household: data };
+    if (response.status === 422) return updateInvalid(error);
+    if (response.status === 412) return { kind: 'stale' };
     if (response.status === 401) return { kind: 'unauthenticated' };
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
-    if (response.status === 412) return { kind: 'stale' };
-    if (response.status === 422) {
-      const code = problemCode(error);
-      const field = (error as { field?: string } | undefined)?.field;
-      if (field === 'name' && code && renameCodes.includes(code)) return { kind: 'invalid', code: code as 'invalid_length' | 'invalid_characters' };
-      return { kind: 'rejected' };
-    }
   } catch { /* fall through */ }
   return { kind: 'error' };
 }

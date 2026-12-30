@@ -832,6 +832,33 @@ describe('installation household detail', () => {
     expectNoHouseholdReads(fake);
   });
 
+  it('changes this household’s time zone on the installation route and shows the saved zone', async () => {
+    const changed = { ...veseli, timezone: 'America/New_York', deletable: true };
+    let current: AdminHousehold = { ...veseli, deletable: true };
+    const fake = renderAt({
+      [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
+      [`GET ${householdLink}`]: () => new Response(JSON.stringify(current), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"4"' },
+      }),
+      [`PATCH ${householdLink}`]: () => { current = changed; return new Response(JSON.stringify(changed), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"5"' },
+      }); },
+    });
+    await waitFor(() => expect(screen.getByText(/^Prague · /, { selector: '[data-household-timezone]' })).toBeVisible());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change time zone' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Household time zone'), 'America/New_York');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save time zone' }));
+
+    expect(await screen.findByText(/^The household time zone is now New York · /)).toBeVisible();
+    expect(screen.getByText(/^New York · /, { selector: '[data-household-timezone]' })).toBeVisible();
+    const patch = fake.requests.find((request) => request.method === 'PATCH' && request.path === householdLink);
+    expect(JSON.parse(patch!.body)).toEqual({ timezone: 'America/New_York' });
+    expect(patch!.headers.get('If-Match')).toBe('"4"');
+    expectNoHouseholdReads(fake);
+  });
+
   it('keeps a failed read recoverable', async () => {
     let attempt = 0;
     renderAt({

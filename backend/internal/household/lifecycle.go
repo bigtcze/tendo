@@ -10,12 +10,16 @@ import (
 
 const lifecycleBudget = 5 * time.Second
 
-// LifecycleRepository renames and permanently deletes a household (ADR 0025).
+// errEmptyUpdate is a programming error: an update with no field to change.
+// It is never a client refusal, because the transport rejects an empty body.
+var errEmptyUpdate = errors.New("household update changes no field")
+
+// LifecycleRepository updates and permanently deletes a household (ADR 0025).
 // Each write authorizes the actor under the household lock and compares the
 // expected version in the same transaction. CountHouseholds is advisory only;
 // the deletion re-counts under its own locks.
 type LifecycleRepository interface {
-	RenameHousehold(ctx context.Context, actorID, householdID, authority, name string, expectedVersion int64) (Household, error)
+	UpdateHousehold(ctx context.Context, actorID, householdID, authority string, change HouseholdChange, expectedVersion int64) (Household, error)
 	DeleteHousehold(ctx context.Context, actorID, householdID, authority string, expectedVersion int64, at time.Time) error
 	CountHouseholds(ctx context.Context) (int64, error)
 }
@@ -35,21 +39,44 @@ func NewLifecycleService(repository LifecycleRepository, clock func() time.Time)
 	return &LifecycleService{repository: repository, clock: clock}
 }
 
-// Rename changes the household name. The name is validated with the creation
-// rules before identifiers are checked, the same order as ChangeRole, so a
-// malformed body never reaches persistence. Authority and the version are
-// checked by the repository under the lock.
-func (s *LifecycleService) Rename(ctx context.Context, actorID, householdID, authority, name string, expectedVersion int64) (Household, error) {
-	trimmed, err := validateHouseholdName(name)
-	if err != nil {
-		return Household{}, err
+// HouseholdChange is a partial household update. A nil field is unchanged. The
+// fields are validated by the service before any persistence call, so a
+// rejected change never reaches the repository.
+type HouseholdChange struct {
+	Name     *string
+	Timezone *string
+}
+
+// Update changes the household name, its timezone, or both in one committed
+// write. Each supplied field is validated with the creation rules before
+// identifiers are checked, so a malformed body never reaches persistence.
+// Authority and the version are checked by the repository under the lock.
+func (s *LifecycleService) Update(ctx context.Context, actorID, householdID, authority string, change HouseholdChange, expectedVersion int64) (Household, error) {
+	var validated HouseholdChange
+	if change.Name != nil {
+		trimmed, err := validateHouseholdName(*change.Name)
+		if err != nil {
+			return Household{}, err
+		}
+		validated.Name = &trimmed
+	}
+	if change.Timezone != nil {
+		if err := validateTimezone(*change.Timezone); err != nil {
+			return Household{}, err
+		}
+		validated.Timezone = change.Timezone
+	}
+	if validated.Name == nil && validated.Timezone == nil {
+		// The transport rejects an empty body with 400 before this point; an
+		// empty change here is a caller bug and must not write a version bump.
+		return Household{}, errEmptyUpdate
 	}
 	if !ids.IsCanonicalUUID(actorID) || !ids.IsCanonicalUUID(householdID) {
 		return Household{}, ErrNotFound
 	}
 	bounded, cancel := context.WithTimeout(ctx, lifecycleBudget)
 	defer cancel()
-	house, err := s.repository.RenameHousehold(bounded, actorID, householdID, authority, trimmed, expectedVersion)
+	house, err := s.repository.UpdateHousehold(bounded, actorID, householdID, authority, validated, expectedVersion)
 	if err != nil {
 		return Household{}, lifecycleError(err)
 	}

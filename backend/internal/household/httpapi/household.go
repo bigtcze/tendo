@@ -20,15 +20,19 @@ type service interface {
 // lifecycleService is the rename and deletion core shared with the
 // instance-administrator routes (ADR 0025). authority selects who may act.
 type lifecycleService interface {
-	Rename(ctx context.Context, actorID, householdID, authority, name string, expectedVersion int64) (household.Household, error)
+	Update(ctx context.Context, actorID, householdID, authority string, change household.HouseholdChange, expectedVersion int64) (household.Household, error)
 	Delete(ctx context.Context, actorID, householdID, authority string, expectedVersion int64) error
 	Deletable(ctx context.Context) (bool, error)
 }
 
-// renameHouseholdFields is the rename body. The name rules are applied by the
-// service, so the transport checks only the shape.
-var renameHouseholdFields = map[string]httpx.Field{
-	"name": {Kind: httpx.KindString, Required: true},
+// updateHouseholdFields is the household update body: name, timezone or both.
+// Neither key is required by the transport, so an omitted key leaves that field
+// unchanged; the empty object is refused by the reader, which returns 400. The
+// name and timezone rules are applied by the service, so the transport checks
+// only the shape.
+var updateHouseholdFields = map[string]httpx.Field{
+	"name":     {Kind: httpx.KindString},
+	"timezone": {Kind: httpx.KindString},
 }
 
 // Handler serves household resources. Authentication is injected so this
@@ -118,7 +122,7 @@ func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	householdID := chi.URLParam(r, "householdId")
-	house, ok := renameHouseholdCore(w, r, h.lifecycle, userID, householdID, household.AuthorityHouseholdAdmin)
+	house, ok := updateHouseholdCore(w, r, h.lifecycle, userID, householdID, household.AuthorityHouseholdAdmin)
 	if !ok {
 		return
 	}
