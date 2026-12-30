@@ -257,6 +257,9 @@ type Querier interface {
 	// evaluate as inactive.
 	ReadLiveMCPAccountPolicy(ctx context.Context, id pgtype.UUID) (ReadLiveMCPAccountPolicyRow, error)
 	ReadLocalCredential(ctx context.Context, userID pgtype.UUID) (ReadLocalCredentialRow, error)
+	// The explicit household values of every household the user belongs to now. A
+	// NULL column is inherit. Read on every decision, never cached (#942).
+	ReadMCPHouseholdPermissions(ctx context.Context, userID pgtype.UUID) ([]ReadMCPHouseholdPermissionsRow, error)
 	// The installation row without a lock. No row is a missing installation, which
 	// the caller refuses rather than defaulting.
 	ReadMCPInstallationPolicy(ctx context.Context) (ReadMCPInstallationPolicyRow, error)

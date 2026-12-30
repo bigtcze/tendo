@@ -150,13 +150,14 @@ type McpAccessToken struct {
 }
 
 type McpAccountPolicy struct {
-	UserID         pgtype.UUID
-	AdminEnabled   pgtype.Bool
-	AdminMaxScopes []string
-	UserEnabled    bool
-	UserScopes     []string
-	Version        int64
-	UpdatedAt      pgtype.Timestamptz
+	UserID            pgtype.UUID
+	AdminEnabled      pgtype.Bool
+	AdminMaxScopes    []string
+	UserEnabled       bool
+	UserScopes        []string
+	Version           int64
+	UpdatedAt         pgtype.Timestamptz
+	UserAllowedScopes []string
 }
 
 type McpAuthorizationCode struct {
@@ -218,6 +219,14 @@ type McpGrantEvent struct {
 	OccurredAt  pgtype.Timestamptz
 }
 
+type McpHouseholdPolicy struct {
+	HouseholdID  pgtype.UUID
+	ReadAllowed  pgtype.Bool
+	WriteAllowed pgtype.Bool
+	Version      int64
+	UpdatedAt    pgtype.Timestamptz
+}
+
 type McpInstallationPolicy struct {
 	Singleton             bool
 	Enabled               bool
@@ -236,6 +245,9 @@ type McpPolicyEvent struct {
 	DefaultAccountEnabled pgtype.Bool
 	Scopes                []string
 	OccurredAt            pgtype.Timestamptz
+	HouseholdID           pgtype.UUID
+	AllowedScopes         []string
+	DeniedScopes          []string
 }
 
 type McpRefreshToken struct {

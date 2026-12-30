@@ -360,10 +360,10 @@ func normalizeMCPScopes(requested []string) ([]string, error) {
 type MCPAccess struct {
 	GrantID, UserID, ClientID string
 	Scopes                    []string
-	// Allowed is the scopes the account's policy allows now (Scopes is the
-	// subset the grant was consented for). It decides the step-up challenge at
-	// the endpoint and never reaches a tool.
-	Allowed []string
+	// Policy is the account's policy read for this request. The endpoint's
+	// step-up challenge decides with it, per household a call names. It never
+	// authorizes a tool call on its own.
+	Policy MCPPolicyRecord
 }
 
 // VerifyAccessToken resolves a bearer token for the configured resource. The
@@ -396,7 +396,30 @@ func (s *MCPService) VerifyAccessToken(ctx context.Context, token string) (MCPAc
 	if len(scopes) == 0 {
 		return MCPAccess{}, ErrMCPInvalidToken
 	}
-	return MCPAccess{GrantID: grant.ID, UserID: grant.UserID, ClientID: grant.ClientID, Scopes: scopes, Allowed: active.Policy.Allowed()}, nil
+	return MCPAccess{GrantID: grant.ID, UserID: grant.UserID, ClientID: grant.ClientID, Scopes: scopes, Policy: active.Policy}, nil
+}
+
+// HouseholdPolicy reads the caller's policy for one tool call (#942). It runs
+// on every call, never cached, and returns ErrMCPDisabled while the installation
+// is off. A tool decides a household scope with MCPPolicyRecord.HouseholdAllows
+// on this record, so the decision and the service read see the same policy.
+func (s *MCPService) HouseholdPolicy(ctx context.Context, userID string) (MCPPolicyRecord, error) {
+	var policy MCPPolicyRecord
+	err := s.repository.WithMCPTransaction(ctx, func(tx MCPTransaction) error {
+		p, e := tx.ReadPolicy(ctx, userID)
+		if e != nil {
+			return e
+		}
+		policy = p
+		return nil
+	})
+	if err != nil {
+		return MCPPolicyRecord{}, err
+	}
+	if !policy.InstallationActive() {
+		return MCPPolicyRecord{}, ErrMCPDisabled
+	}
+	return policy, nil
 }
 
 // readAllowedScopes reads the account's policy and returns the allowed scopes.

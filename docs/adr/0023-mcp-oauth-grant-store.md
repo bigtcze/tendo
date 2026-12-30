@@ -764,13 +764,21 @@ text, not "temporarily unavailable". Other validation names only the argument.
 - Step-up is advisory and lives at the HTTP front, after the rate limits and body
   checks. It answers 403 `insufficient_scope` only for a single `tools/call`
   request with an id whose `params.name` is a registered tool, when the tool's
-  scope is not held and the account policy allows it now (`MCPAccess.Allowed`,
-  read in the same query as the effective scopes and never passed to a tool).
+  scope is not held and the policy allows it now. A call that names a `householdId`
+  is judged by that household's value (`HouseholdAllows`); without one, the
+  token-level union decides. The record is read in the same query as the effective
+  scopes and never passed to a tool.
 - The challenge's `scope` is the held allowed scopes plus the missing one, sorted.
 - Everything else passes through to the scope middleware, which stays the only
   authority. So a scope the policy refuses is the tool error result inside a 200.
 - A token holder learns whether its policy allows the scope of a public tool name.
   This is accepted.
+- A tool that takes a `householdId` runs `MCPHouseholdScope` after the scope check and
+  before its service call (#942). It passes the handler's exact `householdId`, and it
+  refuses with the same not-found error for a non-member, a denied household and a
+  switched-off installation. A read error is unavailable and fails closed. The gate
+  never reads the token-level union, and `list_households` omits households where
+  read is denied (the page cursor is unchanged).
 - A refused call is a tool error result inside a 200 JSON-RPC response. The scope
   middleware also refuses a tool name the build did not declare. Construction
   lists the server's tools over an in-memory client and fails unless they equal the
@@ -778,19 +786,44 @@ text, not "temporarily unavailable". Other validation names only the argument.
 
 ## Scopes and access policy
 
-### Effective rights
+### Effective rights (#942, permission inheritance)
 
 ```
-TENDO_MCP_ENABLED AND installation enabled AND account enabled AND user enabled
-AND (account maximum ∩ user scopes ∩ grant scopes)
+TENDO_MCP_ENABLED AND installation enabled AND grant consented scope
+AND (most specific explicit value per scope: personal -> household -> instance)
 ```
 
-- The account terms are the administrator's override when set and the installation
-  default otherwise. The user's own settings can only narrow. Every term is an
-  intersection, so no setting elevates past another.
-- A missing installation row or account row evaluates as inactive, never as a
-  default. Unknown stored scope values are dropped, so a corrupted row can only
-  narrow access.
+Each scope (`tendo:read`, `tendo:write`) resolves independently. A grant only ever
+keeps what it consented to; no level expands a grant.
+
+- **Instance** = `(admin_enabled ?? default_account_enabled) AND scope in
+  (admin_max_scopes ?? default_max_scopes)`. The administrator's per-account override
+  is this account's instance default.
+- **Household** is inherit, allow or deny per scope in `mcp_household_policies`, written
+  by a household administrator (slice 2). A household with no row inherits.
+- **Personal** is one value per user across households. Deny when the user is off or the
+  scope is not in `user_scopes`. Allow when the scope is in `user_allowed_scopes` and
+  not denied. Otherwise inherit. Existing opt-outs stay personal denies; migration 039
+  does not rewrite them and grants no allow.
+- Resolution order in code: personal deny, personal allow, household explicit, instance.
+  No level is a ceiling for another. A household allow can enable a scope the instance
+  denies; a personal deny overrides a household allow.
+- A missing installation row or account row evaluates as inactive, never as a default.
+  Unknown stored scope values are dropped.
+- **Token level.** A token's allowed scopes are the union over the account's current
+  household memberships of the per-household effective scopes (with no membership, the
+  instance and personal levels). Verification, consent, exchange and refresh intersect
+  that union with the grant. The union only decides whether a token may call a tool.
+- **Tool level.** A tool with a `householdId` checks (user, household, scope) on each
+  call through the shared gate `MCPHouseholdScope`, using that call's exact
+  `householdId`. The check is not cached. A household the account does not belong to,
+  a deny, a switched-off installation and a read error all answer the same not-found
+  error, so a refusal does not reveal membership.
+- **Legacy API.** `effectiveScopes` on `GET /api/v1/mcp/settings` is the token-level
+  union, and it is empty while the operator or installation switch is off.
+  `maximumScopes` is the instance and household levels only; it ignores the owner's
+  personal terms. Both are legacy fields and keep their names. `PUT` never creates an
+  allow: a stored scope is `user_allowed_scopes ∩ (enabled ? scopes : none)`.
 - The scope wire values `tendo:read` and `tendo:write` are enum values that are not
   lowercase `snake_case` (`.agents/API_CONTRACT.md`, "Naming"). They are OAuth scope
   tokens (RFC 6749 section 3.3) that MCP clients send and compare verbatim, so they
@@ -812,8 +845,17 @@ AND (account maximum ∩ user scopes ∩ grant scopes)
   NULL while the account follows the installation default. The user columns
   default to on with read and write. The runtime role may insert and update, and
   never delete or change `user_id`.
+- `mcp_household_policies` (migration 039): one row per household with a nullable
+  boolean `read_allowed` and `write_allowed` (NULL inherit, true allow, false deny) and
+  a version. Household deletion cascades. The runtime role may insert and update only
+  these value columns, never delete.
+- `mcp_account_policies.user_allowed_scopes` (migration 039): the owner's personal
+  allows, empty by default.
 - `mcp_policy_events`: append-only audit of policy changes (see "Audit"). The actor
-  is required. No secret or household content is stored.
+  is required. No secret or household content is stored. Migration 039 adds the
+  `household` level with `household_id`, and `allowed_scopes` and `denied_scopes` for
+  household and personal values. Migration 039 Down refuses once any household value,
+  personal allow or new-shape event exists.
 - Revoke reason `admin` is added to `mcp_grants` and `mcp_grant_events` (migration
   032). `mcp_grant_events` stays the only grant audit.
 
@@ -824,8 +866,9 @@ AND (account maximum ∩ user scopes ∩ grant scopes)
   resource is the configured one. Only an access token Tendo issued is accepted: an
   upstream OIDC ID token is never a bearer token.
 - `/mcp`: an account or user switched off, or a policy that leaves the grant no
-  scope, is 401 `invalid_token`. Otherwise the request proceeds with the effective
-  scopes only.
+  scope, is 401 `invalid_token`. Otherwise the request proceeds with the token-level
+  effective scopes; each household tool call is then checked again for its
+  `householdId` (see "Effective rights").
 - The token endpoint refuses while the account or user is off, or while no
   consented scope is allowed. The refusal is `invalid_grant`, and it writes nothing
   (see "Refresh" and "Code exchange").
@@ -951,8 +994,11 @@ first and answers `403 instance_admin_required` before the query, the rate limit
 
 - `GET`/`PUT /api/v1/mcp/settings`: the signed-in account's own switch and scopes.
   The response also reports `maximumScopes` (what the operator, the installation
-  and the administrator allow) and `effectiveScopes`. Owner settings can only
-  narrow: storing a scope the maximum lacks grants nothing.
+  and the administrator allow, without the owner's personal terms) and
+  `effectiveScopes` (the token-level union; see "Effective rights"). A `PUT` never
+  creates a personal allow: a stored scope is `user_allowed_scopes ∩ (enabled ? scopes :
+  none)`, so storing a scope the maximum lacks grants nothing. Personal allows are
+  written by the slice 2 routes.
 - Session cookie only. An MCP bearer token is never a session. Writes need the
   canonical `Origin` and a strong `If-Match` (428 missing, 412 stale or malformed).
   The routes work whether or not `TENDO_MCP_ENABLED` is set. While it is off, the

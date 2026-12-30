@@ -29,13 +29,13 @@ type Writer interface {
 }
 
 // WriteTools returns the item write tools, each requiring tendo:write.
-func WriteTools(service Writer) []identityhttp.MCPTool {
-	return []identityhttp.MCPTool{CreateItem(service), UpdateItem(service), CompleteItem(service), UndoCompletion(service)}
+func WriteTools(service Writer, policy identityhttp.MCPHouseholdPolicy) []identityhttp.MCPTool {
+	return []identityhttp.MCPTool{CreateItem(service, policy), UpdateItem(service, policy), CompleteItem(service, policy), UndoCompletion(service, policy)}
 }
 
 // CreateItem is create_item: add an item about one subject of a household. A
 // retry with the same idempotencyKey returns the item it created.
-func CreateItem(service Writer) identityhttp.MCPTool {
+func CreateItem(service Writer, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        CreateItemName,
 		Description: "Create an item about one subject of a household. Retry with the same idempotencyKey to get the same item back.",
@@ -57,6 +57,9 @@ func CreateItem(service Writer) identityhttp.MCPTool {
 		if err != nil {
 			return nil, Item{}, err
 		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeWrite); err != nil {
+			return nil, Item{}, err
+		}
 		created, err := service.Create(ctx, userID, in.HouseholdID, key, newItemFromInput(in))
 		if err != nil {
 			return nil, Item{}, writeError(err, createItemArgs)
@@ -69,7 +72,7 @@ func CreateItem(service Writer) identityhttp.MCPTool {
 // UpdateItem is update_item: change the named fields of an item, guarded by the
 // version the caller read. Absent fields stay as they are; null clears a
 // nullable field.
-func UpdateItem(service Writer) identityhttp.MCPTool {
+func UpdateItem(service Writer, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name: UpdateItemName,
 		Description: "Change fields of one item. Pass the version you read; a stale version is refused. " +
@@ -94,6 +97,9 @@ func UpdateItem(service Writer) identityhttp.MCPTool {
 		if err != nil {
 			return nil, Item{}, err
 		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeWrite); err != nil {
+			return nil, Item{}, err
+		}
 		updated, err := service.Update(ctx, userID, in.HouseholdID, in.ItemID, in.Version, patchFromInput(in))
 		if err != nil {
 			return nil, Item{}, writeError(err, updateItemArgs)
@@ -106,7 +112,7 @@ func UpdateItem(service Writer) identityhttp.MCPTool {
 // CompleteItem is complete_item: mark an item done, or record a completion of a
 // repeating item and schedule its next cycle. A retry with the same
 // idempotencyKey returns the completion it recorded.
-func CompleteItem(service Writer) identityhttp.MCPTool {
+func CompleteItem(service Writer, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        CompleteItemName,
 		Description: "Complete an item, today or on a past date. Retry with the same idempotencyKey to get the same completion back.",
@@ -124,6 +130,9 @@ func CompleteItem(service Writer) identityhttp.MCPTool {
 		if err != nil {
 			return nil, CompleteItemOutput{}, err
 		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeWrite); err != nil {
+			return nil, CompleteItemOutput{}, err
+		}
 		done, replayed, err := service.Complete(ctx, userID, in.HouseholdID, in.ItemID, in.Version, key,
 			item.CompletionRequest{CompletedOn: in.CompletedOn})
 		if err != nil {
@@ -139,7 +148,7 @@ func CompleteItem(service Writer) identityhttp.MCPTool {
 // already undone returns it unchanged. The result carries the item as one read
 // right after the undo; a failed read leaves Item null and never fails the
 // committed undo.
-func UndoCompletion(service Writer) identityhttp.MCPTool {
+func UndoCompletion(service Writer, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        UndoCompletionName,
 		Description: "Undo the latest completion of an item. Pass the item version you read; a stale version is refused.",
@@ -154,6 +163,9 @@ func UndoCompletion(service Writer) identityhttp.MCPTool {
 	handler := func(ctx context.Context, req *mcp.CallToolRequest, in UndoCompletionInput) (*mcp.CallToolResult, UndoCompletionOutput, error) {
 		userID, err := caller(req)
 		if err != nil {
+			return nil, UndoCompletionOutput{}, err
+		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeWrite); err != nil {
 			return nil, UndoCompletionOutput{}, err
 		}
 		undone, err := service.UndoCompletion(ctx, userID, in.HouseholdID, in.ItemID, in.CompletionID, in.Version)

@@ -27,8 +27,8 @@ type Reader interface {
 }
 
 // ReadTools returns the item read tools, each requiring tendo:read.
-func ReadTools(service Reader) []identityhttp.MCPTool {
-	return []identityhttp.MCPTool{ListItems(service), GetItem(service), ListCompletions(service)}
+func ReadTools(service Reader, policy identityhttp.MCPHouseholdPolicy) []identityhttp.MCPTool {
+	return []identityhttp.MCPTool{ListItems(service, policy), GetItem(service, policy), ListCompletions(service, policy)}
 }
 
 // ListItemsInput is the typed input of list_items.
@@ -90,7 +90,7 @@ var (
 )
 
 // ListItems is list_items: search and filter one household's items.
-func ListItems(service Reader) identityhttp.MCPTool {
+func ListItems(service Reader, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name: ListItemsName,
 		Description: "List or search the items of one household, one page at a time. Filters combine; " +
@@ -114,6 +114,9 @@ func ListItems(service Reader) identityhttp.MCPTool {
 		userID, ok := identityhttp.MCPUserID(req, identity.MCPScopeRead)
 		if !ok {
 			return nil, ListItemsOutput{}, identityhttp.ErrMCPToolNoPrincipal
+		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeRead); err != nil {
+			return nil, ListItemsOutput{}, err
 		}
 		binding := listItemsBinding(in)
 		cursor, ok := identityhttp.OpenMCPCursor(in.Cursor, ListItemsName, userID, binding...)
@@ -154,7 +157,7 @@ func listItemsBinding(in ListItemsInput) []string {
 }
 
 // GetItem is get_item: one item of one household.
-func GetItem(service Reader) identityhttp.MCPTool {
+func GetItem(service Reader, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        GetItemName,
 		Description: "Get one item of a household by its id.",
@@ -169,6 +172,9 @@ func GetItem(service Reader) identityhttp.MCPTool {
 		if !ok {
 			return nil, Item{}, identityhttp.ErrMCPToolNoPrincipal
 		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeRead); err != nil {
+			return nil, Item{}, err
+		}
 		found, err := service.Get(ctx, userID, in.HouseholdID, in.ItemID)
 		if err != nil {
 			return nil, Item{}, toolError(err, nil)
@@ -179,7 +185,7 @@ func GetItem(service Reader) identityhttp.MCPTool {
 }
 
 // ListCompletions is list_completions: the completion history of one item.
-func ListCompletions(service Reader) identityhttp.MCPTool {
+func ListCompletions(service Reader, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        ListCompletionsName,
 		Description: "List the completion history of one item, one page at a time, including completions that were undone.",
@@ -196,6 +202,9 @@ func ListCompletions(service Reader) identityhttp.MCPTool {
 		userID, ok := identityhttp.MCPUserID(req, identity.MCPScopeRead)
 		if !ok {
 			return nil, ListCompletionsOutput{}, identityhttp.ErrMCPToolNoPrincipal
+		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeRead); err != nil {
+			return nil, ListCompletionsOutput{}, err
 		}
 		binding := []string{strings.ToLower(in.HouseholdID), strings.ToLower(in.ItemID), in.Order}
 		cursor, ok := identityhttp.OpenMCPCursor(in.Cursor, ListCompletionsName, userID, binding...)

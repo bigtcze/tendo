@@ -30,7 +30,10 @@ type MCPPolicyRow struct {
 	AdminMaxScopes []string
 	UserEnabled    bool
 	UserScopes     []string
-	Version        int64
+	// UserAllowedScopes are the owner's personal allows (#942). The legacy
+	// settings write never adds one; it only drops what the new opt-out removes.
+	UserAllowedScopes []string
+	Version           int64
 }
 
 // MCPPolicyEventKind is the audited policy level, as mcp_policy_events.policy
@@ -60,7 +63,14 @@ type MCPPolicyEvent struct {
 	Enabled               *bool
 	DefaultAccountEnabled *bool
 	Scopes                []string
-	OccurredAt            time.Time
+	// HouseholdID names the household of a household-level event (#942). It has
+	// no foreign key, so history survives the household's deletion.
+	HouseholdID string
+	// AllowedScopes and DeniedScopes are the scopes a household or personal
+	// value set to allow or deny. Only the household and personal levels use them.
+	AllowedScopes []string
+	DeniedScopes  []string
+	OccurredAt    time.Time
 }
 
 // MCPPolicyTransaction is the transaction-scoped surface of the policy writes.
@@ -297,6 +307,9 @@ func (s *MCPPolicyService) UpdateSettings(ctx context.Context, userID string, ch
 		}
 		if inserted || row.UserEnabled != change.Enabled || !slices.Equal(sortedMCPScopes(row.UserScopes), scopes) {
 			row.UserEnabled, row.UserScopes = change.Enabled, scopes
+			// The legacy settings never create an allow: an allow survives only
+			// while the owner's scopes still include it and the user is on.
+			row.UserAllowedScopes = intersectMCPScopes(row.UserAllowedScopes, scopesIfEnabled(change.Enabled, scopes))
 			enabled := change.Enabled
 			if row, err = writePolicy(ctx, tx, userID, row, MCPPolicyEvent{
 				Kind: MCPPolicyEventUser, ActorUserID: userID, TargetUserID: userID,
@@ -349,6 +362,15 @@ func (s *MCPPolicyService) allowed(record MCPPolicyRecord) []string {
 	return nonNil(record.Allowed())
 }
 
+// maximum is the legacy maximumScopes: what the instance and household levels
+// allow, ignoring the owner's own terms, empty while MCP is off.
+func (s *MCPPolicyService) maximum(record MCPPolicyRecord) []string {
+	if !s.mcpEnabled {
+		return []string{}
+	}
+	return nonNil(record.Maximum())
+}
+
 // accountView reports a missing account row with the values its repair would
 // insert and version 1, so If-Match "1" repairs it. Its effective set is empty:
 // a missing row is inactive.
@@ -375,12 +397,19 @@ func (s *MCPPolicyService) settingsView(record MCPPolicyRecord, version int64) M
 	if !record.AccountFound {
 		return MCPSettings{Enabled: true, Scopes: allMCPScopes(), Maximum: []string{}, Effective: []string{}, Version: 1}
 	}
-	unrestricted := record
-	unrestricted.UserEnabled, unrestricted.UserScopes = true, allMCPScopes()
 	return MCPSettings{
 		Enabled: record.UserEnabled, Scopes: sortedMCPScopes(record.UserScopes),
-		Maximum: s.allowed(unrestricted), Effective: s.allowed(record), Version: version,
+		Maximum: s.maximum(record), Effective: s.allowed(record), Version: version,
 	}
+}
+
+// scopesIfEnabled is the set the owner's settings keep: nothing while the owner
+// is switched off, otherwise the owner's scopes.
+func scopesIfEnabled(enabled bool, scopes []string) []string {
+	if !enabled {
+		return nil
+	}
+	return scopes
 }
 
 // canonicalMCPScopes validates a submitted scope list: at least one, every value

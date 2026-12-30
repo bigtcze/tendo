@@ -18,7 +18,7 @@ SELECT EXISTS (
 -- evaluate as inactive.
 SELECT i.enabled AS installation_enabled, i.default_account_enabled, i.default_max_scopes,
   p.user_id AS policy_user_id, p.admin_enabled, p.admin_max_scopes, p.user_enabled, p.user_scopes,
-  p.version AS policy_version
+  p.user_allowed_scopes, p.version AS policy_version
 FROM user_accounts u
 LEFT JOIN mcp_installation_policy i ON i.singleton
 LEFT JOIN mcp_account_policies p ON p.user_id = u.id
@@ -33,7 +33,7 @@ INSERT INTO mcp_account_policies(user_id) VALUES ($1) ON CONFLICT (user_id) DO N
 -- name: LockMCPAccountPolicy :one
 -- The account row FOR UPDATE, after the live account lock (ADR 0023 lock
 -- order). Administrator and owner writes of one account serialize here.
-SELECT admin_enabled, admin_max_scopes, user_enabled, user_scopes, version
+SELECT admin_enabled, admin_max_scopes, user_enabled, user_scopes, user_allowed_scopes, version
 FROM mcp_account_policies WHERE user_id = $1 FOR UPDATE;
 
 -- name: UpdateMCPAccountPolicy :execrows
@@ -44,6 +44,7 @@ UPDATE mcp_account_policies SET
   admin_max_scopes = sqlc.narg(admin_max_scopes)::text[],
   user_enabled = sqlc.arg(user_enabled)::boolean,
   user_scopes = sqlc.arg(user_scopes)::text[],
+  user_allowed_scopes = sqlc.arg(user_allowed_scopes)::text[],
   version = sqlc.arg(version)::bigint,
   updated_at = sqlc.arg(updated_at)::timestamptz
 WHERE user_id = sqlc.arg(user_id)::uuid AND version = sqlc.arg(version)::bigint - 1;
@@ -51,10 +52,20 @@ WHERE user_id = sqlc.arg(user_id)::uuid AND version = sqlc.arg(version)::bigint 
 -- name: AppendMCPPolicyEvent :exec
 -- Append-only. The target is NULL for the installation level, which also sets
 -- default_account_enabled; the table checks keep the two shapes apart.
-INSERT INTO mcp_policy_events(actor_user_id, target_user_id, policy, enabled, default_account_enabled, scopes, occurred_at)
+INSERT INTO mcp_policy_events(actor_user_id, target_user_id, policy, enabled, default_account_enabled, scopes,
+  household_id, allowed_scopes, denied_scopes, occurred_at)
 VALUES (sqlc.arg(actor_user_id)::uuid, sqlc.narg(target_user_id)::uuid, sqlc.arg(policy)::text,
   sqlc.narg(enabled)::boolean, sqlc.narg(default_account_enabled)::boolean, sqlc.narg(scopes)::text[],
+  sqlc.narg(household_id)::uuid, sqlc.narg(allowed_scopes)::text[], sqlc.narg(denied_scopes)::text[],
   sqlc.arg(occurred_at)::timestamptz);
+
+-- name: ReadMCPHouseholdPermissions :many
+-- The explicit household values of every household the user belongs to now. A
+-- NULL column is inherit. Read on every decision, never cached (#942).
+SELECT m.household_id, hp.read_allowed, hp.write_allowed
+FROM household_memberships m
+LEFT JOIN mcp_household_policies hp ON hp.household_id = m.household_id
+WHERE m.user_id = sqlc.arg(user_id)::uuid;
 
 -- name: ReadMCPInstallationPolicy :one
 -- The installation row without a lock. No row is a missing installation, which
@@ -88,6 +99,7 @@ WHERE singleton AND version = sqlc.arg(version)::bigint - 1;
 -- same statement (slice B4a3a). A deleted account reads as NULL, so neither its
 -- old login nor its tombstone is shown; the installation level has no target.
 SELECT e.id, e.policy, e.actor_user_id, e.target_user_id, e.enabled, e.default_account_enabled, e.scopes, e.occurred_at,
+  e.household_id, e.allowed_scopes, e.denied_scopes,
   actor.login AS actor_login, target.login AS target_login
 FROM mcp_policy_events e
 LEFT JOIN user_accounts actor ON actor.id = e.actor_user_id AND actor.deleted_at IS NULL

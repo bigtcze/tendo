@@ -31,8 +31,8 @@ type Reader interface {
 }
 
 // ReadTools returns the subject read tools, each requiring tendo:read.
-func ReadTools(service Reader) []identityhttp.MCPTool {
-	return []identityhttp.MCPTool{ListSubjects(service), GetSubject(service)}
+func ReadTools(service Reader, policy identityhttp.MCPHouseholdPolicy) []identityhttp.MCPTool {
+	return []identityhttp.MCPTool{ListSubjects(service, policy), GetSubject(service, policy)}
 }
 
 // Subject is one subject: a person, home, vehicle, pet or other thing items
@@ -69,7 +69,7 @@ type GetSubjectInput struct {
 }
 
 // ListSubjects is list_subjects: the subjects of one household.
-func ListSubjects(service Reader) identityhttp.MCPTool {
+func ListSubjects(service Reader, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        ListSubjectsName,
 		Description: "List the subjects (people and things items are about) of one household, one page at a time.",
@@ -84,6 +84,9 @@ func ListSubjects(service Reader) identityhttp.MCPTool {
 		userID, ok := identityhttp.MCPUserID(req, identity.MCPScopeRead)
 		if !ok {
 			return nil, ListSubjectsOutput{}, identityhttp.ErrMCPToolNoPrincipal
+		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeRead); err != nil {
+			return nil, ListSubjectsOutput{}, err
 		}
 		binding := []string{strings.ToLower(in.HouseholdID), strconv.FormatBool(in.Archived)}
 		cursor, ok := identityhttp.OpenMCPCursor(in.Cursor, ListSubjectsName, userID, binding...)
@@ -109,7 +112,7 @@ func ListSubjects(service Reader) identityhttp.MCPTool {
 }
 
 // GetSubject is get_subject: one subject of one household.
-func GetSubject(service Reader) identityhttp.MCPTool {
+func GetSubject(service Reader, policy identityhttp.MCPHouseholdPolicy) identityhttp.MCPTool {
 	tool := &mcp.Tool{
 		Name:        GetSubjectName,
 		Description: "Get one subject of a household by its id.",
@@ -123,6 +126,9 @@ func GetSubject(service Reader) identityhttp.MCPTool {
 		userID, ok := identityhttp.MCPUserID(req, identity.MCPScopeRead)
 		if !ok {
 			return nil, Subject{}, identityhttp.ErrMCPToolNoPrincipal
+		}
+		if err := identityhttp.MCPHouseholdScope(ctx, policy, req, in.HouseholdID, identity.MCPScopeRead); err != nil {
+			return nil, Subject{}, err
 		}
 		found, err := service.Get(ctx, userID, in.HouseholdID, in.SubjectID)
 		if err != nil {

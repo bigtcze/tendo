@@ -43,7 +43,7 @@ func (f *fakeSubjectWriter) Create(_ context.Context, userID, householdID, key, 
 func writeSession(t *testing.T, user string, scopes []string, grant string, service Writer) *mcp.ClientSession {
 	t.Helper()
 	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
-	for _, tool := range WriteTools(service) {
+	for _, tool := range WriteTools(service, allowAllPolicy{}) {
 		tool.Install(server)
 	}
 	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
@@ -98,7 +98,7 @@ func createSubjectArgs() map[string]any {
 }
 
 func TestCreateSubjectDeclaresWriteScopeAndAnnotations(t *testing.T) {
-	tools := WriteTools(&fakeSubjectWriter{})
+	tools := WriteTools(&fakeSubjectWriter{}, allowAllPolicy{})
 	if len(tools) != 1 {
 		t.Fatalf("got %d tools", len(tools))
 	}

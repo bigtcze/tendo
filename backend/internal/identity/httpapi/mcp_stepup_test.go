@@ -30,8 +30,14 @@ func writeNoopTool(name, scope string) MCPTool {
 	return tool
 }
 
+// access is a grant holding scopes on an account whose instance default allows
+// allowed and whose owner has both scopes on. It has no household, so the
+// token-level union decides, as before.
 func access(scopes, allowed []string) identity.MCPAccess {
-	return identity.MCPAccess{GrantID: "g1", UserID: testMCPUser, ClientID: "client", Scopes: scopes, Allowed: allowed}
+	return identity.MCPAccess{GrantID: "g1", UserID: testMCPUser, ClientID: "client", Scopes: scopes, Policy: identity.MCPPolicyRecord{
+		InstallationFound: true, InstallationEnabled: true, DefaultAccountEnabled: true, DefaultMaxScopes: allowed,
+		AccountFound: true, UserEnabled: true, UserScopes: []string{identity.MCPScopeRead, identity.MCPScopeWrite},
+	}}
 }
 
 func postMCP(e *MCPEndpoint, body string) *httptest.ResponseRecorder {
@@ -186,22 +192,23 @@ func TestMCPStepUpComesAfterTheBodyChecks(t *testing.T) {
 }
 
 // stepUpScope names the held scopes the policy still allows plus the missing
-// one, sorted, whatever the scope names are. A held scope the policy no longer
-// allows is not requested again.
+// one, sorted. A held scope the policy no longer allows is not requested again.
+// Scopes are the fixed set, so the cases use the two real names.
 func TestMCPStepUpScopeIsComputedFromGrantAndPolicy(t *testing.T) {
-	e := &MCPEndpoint{required: map[string]string{"a_tool": "tendo:alpha", "z_tool": "tendo:zulu"}}
+	read, write := identity.MCPScopeRead, identity.MCPScopeWrite
+	e := &MCPEndpoint{required: map[string]string{"read_tool": read, "write_tool": write}}
 	cases := map[string]struct {
 		held, allowed []string
 		tool, want    string
 		challenge     bool
 	}{
-		"missing sorts first":        {[]string{"tendo:zulu"}, []string{"tendo:alpha", "tendo:zulu"}, "a_tool", "tendo:alpha tendo:zulu", true},
-		"missing sorts last":         {[]string{"tendo:alpha"}, []string{"tendo:alpha", "tendo:zulu"}, "z_tool", "tendo:alpha tendo:zulu", true},
-		"held but no longer allowed": {[]string{"tendo:beta"}, []string{"tendo:alpha"}, "a_tool", "tendo:alpha", true},
-		"nothing held":               {nil, []string{"tendo:zulu"}, "z_tool", "tendo:zulu", true},
-		"held already":               {[]string{"tendo:zulu"}, []string{"tendo:zulu"}, "z_tool", "", false},
-		"not allowed":                {[]string{"tendo:alpha"}, []string{"tendo:alpha"}, "z_tool", "", false},
-		"unregistered tool":          {nil, []string{"tendo:alpha"}, "b_tool", "", false},
+		"missing sorts first":        {[]string{write}, []string{read, write}, "read_tool", "tendo:read tendo:write", true},
+		"missing sorts last":         {[]string{read}, []string{read, write}, "write_tool", "tendo:read tendo:write", true},
+		"held but no longer allowed": {[]string{write}, []string{read}, "read_tool", "tendo:read", true},
+		"nothing held":               {nil, []string{write}, "write_tool", "tendo:write", true},
+		"held already":               {[]string{write}, []string{write}, "write_tool", "", false},
+		"not allowed":                {[]string{read}, []string{read}, "write_tool", "", false},
+		"unregistered tool":          {nil, []string{read}, "b_tool", "", false},
 	}
 	for name, tc := range cases {
 		got, challenge := e.stepUpScope([]byte(callBody(`{"name":"`+tc.tool+`"}`)), access(tc.held, tc.allowed))

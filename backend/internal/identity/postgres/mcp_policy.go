@@ -19,6 +19,54 @@ var (
 	_ identity.MCPPolicyTransaction = (*mcpPolicyTx)(nil)
 )
 
+// mcpPolicyRecord maps the LEFT JOINed policy columns. A NULL installation
+// column means the singleton row is missing; a NULL policy user means the
+// account row is missing. Both evaluate as inactive.
+func mcpPolicyRecord(row identitydb.ReadMCPPolicyRow) identity.MCPPolicyRecord {
+	policy := identity.MCPPolicyRecord{
+		InstallationFound:     row.InstallationEnabled.Valid && row.DefaultAccountEnabled.Valid,
+		InstallationEnabled:   row.InstallationEnabled.Bool,
+		DefaultAccountEnabled: row.DefaultAccountEnabled.Bool,
+		DefaultMaxScopes:      row.DefaultMaxScopes,
+		AccountFound:          row.PolicyUserID.Valid && row.UserEnabled.Valid,
+		AdminMaxScopes:        row.AdminMaxScopes,
+		UserEnabled:           row.UserEnabled.Bool,
+		UserScopes:            row.UserScopes,
+		UserAllowedScopes:     row.UserAllowedScopes,
+	}
+	if row.AdminEnabled.Valid {
+		enabled := row.AdminEnabled.Bool
+		policy.AdminEnabled = &enabled
+	}
+	return policy
+}
+
+// householdLevels reads the explicit household values of every household the
+// account belongs to now. Membership is read per call, so a removed member
+// loses the household's levels on the next decision.
+func householdLevels(ctx context.Context, q *identitydb.Queries, userID string) ([]identity.MCPHouseholdLevel, error) {
+	user, err := scanUUID(userID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ReadMCPHouseholdPermissions(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	levels := make([]identity.MCPHouseholdLevel, 0, len(rows))
+	for _, row := range rows {
+		level := identity.MCPHouseholdLevel{HouseholdID: row.HouseholdID.String(), Explicit: map[string]bool{}}
+		if row.ReadAllowed.Valid {
+			level.Explicit[identity.MCPScopeRead] = row.ReadAllowed.Bool
+		}
+		if row.WriteAllowed.Valid {
+			level.Explicit[identity.MCPScopeWrite] = row.WriteAllowed.Bool
+		}
+		levels = append(levels, level)
+	}
+	return levels, nil
+}
+
 // WithMCPPolicyTransaction runs one account policy command at READ COMMITTED
 // with the explicit row locks of ADR 0023 "Slice B1b1".
 func (r *MCPRepository) WithMCPPolicyTransaction(ctx context.Context, work func(identity.MCPPolicyTransaction) error) error {
@@ -108,7 +156,11 @@ func (t *mcpPolicyTx) ReadLiveAccountPolicy(ctx context.Context, userID string) 
 		InstallationEnabled: row.InstallationEnabled, DefaultAccountEnabled: row.DefaultAccountEnabled,
 		DefaultMaxScopes: row.DefaultMaxScopes, PolicyUserID: row.PolicyUserID, AdminEnabled: row.AdminEnabled,
 		AdminMaxScopes: row.AdminMaxScopes, UserEnabled: row.UserEnabled, UserScopes: row.UserScopes,
+		UserAllowedScopes: row.UserAllowedScopes,
 	})
+	if record.Households, err = householdLevels(ctx, t.q, userID); err != nil {
+		return identity.MCPPolicyRecord{}, 0, err
+	}
 	return record, row.PolicyVersion.Int64, nil
 }
 
@@ -130,7 +182,7 @@ func (t *mcpPolicyTx) LockAccountPolicy(ctx context.Context, userID string) (ide
 	}
 	out := identity.MCPPolicyRow{
 		AdminMaxScopes: row.AdminMaxScopes, UserEnabled: row.UserEnabled,
-		UserScopes: row.UserScopes, Version: row.Version,
+		UserScopes: row.UserScopes, UserAllowedScopes: row.UserAllowedScopes, Version: row.Version,
 	}
 	if row.AdminEnabled.Valid {
 		enabled := row.AdminEnabled.Bool
@@ -146,7 +198,7 @@ func (t *mcpPolicyTx) UpdateAccountPolicy(ctx context.Context, userID string, ro
 	}
 	rows, err := t.q.UpdateMCPAccountPolicy(ctx, identitydb.UpdateMCPAccountPolicyParams{
 		AdminEnabled: optionalBool(row.AdminEnabled), AdminMaxScopes: row.AdminMaxScopes,
-		UserEnabled: row.UserEnabled, UserScopes: row.UserScopes,
+		UserEnabled: row.UserEnabled, UserScopes: row.UserScopes, UserAllowedScopes: nonNilStrings(row.UserAllowedScopes),
 		Version: row.Version, UpdatedAt: ts(now), UserID: user,
 	})
 	if err == nil && rows != 1 {
@@ -168,10 +220,18 @@ func (t *mcpPolicyTx) AppendPolicyEvent(ctx context.Context, event identity.MCPP
 			return err
 		}
 	}
+	var household pgtype.UUID
+	if event.HouseholdID != "" {
+		if household, err = scanUUID(event.HouseholdID); err != nil {
+			return err
+		}
+	}
 	return t.q.AppendMCPPolicyEvent(ctx, identitydb.AppendMCPPolicyEventParams{
 		ActorUserID: actor, TargetUserID: target, Policy: string(event.Kind),
 		Enabled: optionalBool(event.Enabled), DefaultAccountEnabled: optionalBool(event.DefaultAccountEnabled),
-		Scopes: event.Scopes, OccurredAt: ts(event.OccurredAt),
+		Scopes: event.Scopes, HouseholdID: household,
+		AllowedScopes: nilIfEmpty(event.AllowedScopes), DeniedScopes: nilIfEmpty(event.DeniedScopes),
+		OccurredAt: ts(event.OccurredAt),
 	})
 }
 
@@ -255,6 +315,10 @@ func listPolicyEvents(ctx context.Context, q *identitydb.Queries, afterID string
 			defaultOn := row.DefaultAccountEnabled.Bool
 			event.DefaultAccountEnabled = &defaultOn
 		}
+		if row.HouseholdID.Valid {
+			event.HouseholdID = row.HouseholdID.String()
+		}
+		event.AllowedScopes, event.DeniedScopes = row.AllowedScopes, row.DeniedScopes
 		out = append(out, event)
 	}
 	return out, nil
@@ -277,6 +341,24 @@ func installationMissing(err error) error {
 		return identity.ErrMCPInstallationMissing
 	}
 	return err
+}
+
+// nilIfEmpty stores an empty scope list as NULL. Only the household and
+// personal events carry scope lists; the others stay NULL.
+func nilIfEmpty(v []string) []string {
+	if len(v) == 0 {
+		return nil
+	}
+	return v
+}
+
+// nonNilStrings turns a nil slice into an empty one. The personal allow column
+// is NOT NULL, so nil would be refused by the database.
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 func optionalBool(v *bool) pgtype.Bool {

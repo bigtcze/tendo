@@ -123,7 +123,7 @@ func newSessionGrant(t *testing.T, user string, scopes []string, grant string, t
 }
 
 func readSession(t *testing.T, user string, service Reader) *session {
-	return newSession(t, user, []string{identity.MCPScopeRead}, ReadTools(service)...)
+	return newSession(t, user, []string{identity.MCPScopeRead}, ReadTools(service, allowAllPolicy{})...)
 }
 
 // call returns the structured result, or the tool error text.
@@ -150,7 +150,7 @@ func (s *session) call(name string, args map[string]any) (map[string]any, string
 
 func TestItemReadToolsDeclareReadScopeAndReadOnlyHint(t *testing.T) {
 	want := []string{ListItemsName, GetItemName, ListCompletionsName}
-	tools := ReadTools(&fakeItems{})
+	tools := ReadTools(&fakeItems{}, allowAllPolicy{})
 	if len(tools) != len(want) {
 		t.Fatalf("got %d tools, want %v", len(tools), want)
 	}
@@ -181,7 +181,7 @@ func TestItemReadToolsRefuseMissingPrincipalBeforeTheService(t *testing.T) {
 
 func TestItemReadToolsRefuseAWriteOnlyToken(t *testing.T) {
 	fake := &fakeItems{}
-	s := newSession(t, userA, []string{identity.MCPScopeWrite}, ReadTools(fake)...)
+	s := newSession(t, userA, []string{identity.MCPScopeWrite}, ReadTools(fake, allowAllPolicy{})...)
 	if _, msg := s.call(GetItemName, map[string]any{"householdId": houseA, "itemId": itemA}); msg != identityhttp.ErrMCPToolNoPrincipal.Error() || fake.calls != 0 {
 		t.Fatalf("write-only token: msg=%q calls=%d", msg, fake.calls)
 	}
@@ -310,7 +310,7 @@ func TestListItemsCursorContinuesOnlyTheSameCall(t *testing.T) {
 	if _, msg := other.call(ListItemsName, clone(args, "cursor", cursor)); msg != identityhttp.ErrMCPToolBadCursor.Error() {
 		t.Fatalf("other user: %q", msg)
 	}
-	other2 := newSession(t, userA, []string{identity.MCPScopeRead}, ListCompletions(fake))
+	other2 := newSession(t, userA, []string{identity.MCPScopeRead}, ListCompletions(fake, allowAllPolicy{}))
 	if _, msg := other2.call(ListCompletionsName, map[string]any{"householdId": houseA, "itemId": itemA, "cursor": cursor}); msg != identityhttp.ErrMCPToolBadCursor.Error() {
 		t.Fatalf("other tool: %q", msg)
 	}

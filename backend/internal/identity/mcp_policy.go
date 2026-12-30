@@ -5,15 +5,18 @@ import (
 	"slices"
 )
 
-// Slice B1a of #457 (ADR 0023 "Slice B1a: access policy"). The effective MCP
-// rights of a request are
+// MCP permission inheritance (#942, ADR 0023). Each permission (tendo:read,
+// tendo:write) is resolved on its own. The most specific explicit value wins:
 //
-//	TENDO_MCP_ENABLED AND installation enabled AND account enabled AND user
-//	enabled AND (account maximum ∩ user scopes ∩ grant scopes)
+//	personal (the account owner, every household)
+//	  -> household (the one being used)
+//	  -> instance (the account's default from the instance administrator)
 //
-// read from the database on every verification, exchange, refresh and consent
-// decision, never cached. Household access is the live membership the canonical
-// services check on every tool call; the policy adds no household term.
+// A personal deny is final. There is no ceiling at any level: a household or
+// personal allow can enable a permission the instance default refuses. Policy
+// never expands what a grant consented to, and the hard gates stay outside it:
+// TENDO_MCP_ENABLED, the installation switch, the live account, household
+// membership and the grant itself.
 
 // ErrMCPAccessDenied is a direct code issuance the policy does not allow: the
 // account or user is switched off, or no requested scope is allowed. The
@@ -41,8 +44,24 @@ type MCPPolicyRecord struct {
 	AdminEnabled *bool
 	// AdminMaxScopes is nil while the account follows DefaultMaxScopes.
 	AdminMaxScopes []string
-	UserEnabled    bool
-	UserScopes     []string
+	// UserEnabled and UserScopes are the owner's opt-outs: a switched-off user,
+	// or a scope outside UserScopes, is a personal deny.
+	UserEnabled bool
+	UserScopes  []string
+	// UserAllowedScopes are the owner's explicit personal allows. Only they make
+	// a personal allow; the legacy settings never add one.
+	UserAllowedScopes []string
+	// Households are the household levels of every household the account
+	// belongs to now. A household the account is not in is not listed.
+	Households []MCPHouseholdLevel
+}
+
+// MCPHouseholdLevel is one household's explicit values. Explicit maps a scope
+// to its household value (true allow, false deny); a scope absent from the map
+// inherits.
+type MCPHouseholdLevel struct {
+	HouseholdID string
+	Explicit    map[string]bool
 }
 
 // InstallationActive reports whether MCP is switched on for the whole
@@ -52,26 +71,20 @@ func (p MCPPolicyRecord) InstallationActive() bool {
 	return p.InstallationFound && p.InstallationEnabled
 }
 
-// Allowed returns the scopes the policy allows for the account, sorted, or nil
-// when the installation, the account or the user is switched off. It is the
-// account maximum intersected with the user's own scopes; the user's settings
-// can only narrow it.
+// Allowed returns the scopes any household or the personal level allows for
+// the account, sorted. It is the token-level set: a grant may use a scope when
+// some household the account is in allows it, so one token works across
+// households. It is empty while the installation, the account or the user is
+// switched off. It never authorizes a household tool call on its own; tools
+// check HouseholdAllows.
 func (p MCPPolicyRecord) Allowed() []string {
-	if !p.InstallationActive() || !p.AccountFound || !p.UserEnabled {
-		return nil
-	}
-	enabled := p.DefaultAccountEnabled
-	if p.AdminEnabled != nil {
-		enabled = *p.AdminEnabled
-	}
-	if !enabled {
-		return nil
-	}
-	maximum := p.DefaultMaxScopes
-	if p.AdminMaxScopes != nil {
-		maximum = p.AdminMaxScopes
-	}
-	return intersectMCPScopes(maximum, p.UserScopes)
+	return p.unionScopes(true)
+}
+
+// Maximum returns the scopes the instance and household levels allow, ignoring
+// the owner's own terms. It is the legacy maximumScopes field.
+func (p MCPPolicyRecord) Maximum() []string {
+	return p.unionScopes(false)
 }
 
 // Effective returns the scopes a grant may use now: the allowed scopes
@@ -80,12 +93,100 @@ func (p MCPPolicyRecord) Effective(grantScopes []string) []string {
 	return intersectMCPScopes(p.Allowed(), grantScopes)
 }
 
+// HouseholdAllows reports whether a tool call on householdID may use scope. A
+// household the account is not in gets no household level, so the instance and
+// personal levels decide; the household service then answers not-found, which
+// keeps non-members indistinguishable from today.
+func (p MCPPolicyRecord) HouseholdAllows(householdID, scope string) bool {
+	for _, level := range p.Households {
+		if level.HouseholdID == householdID {
+			return p.resolve(scope, level.Explicit, true)
+		}
+	}
+	return p.resolve(scope, nil, true)
+}
+
+// HouseholdMember reports whether the account belongs to householdID now. A
+// household the account is not in is not listed in Households.
+func (p MCPPolicyRecord) HouseholdMember(householdID string) bool {
+	for _, level := range p.Households {
+		if level.HouseholdID == householdID {
+			return true
+		}
+	}
+	return false
+}
+
+// unionScopes is the known scopes some level allows, sorted. withPersonal
+// false ignores the owner's terms entirely.
+func (p MCPPolicyRecord) unionScopes(withPersonal bool) []string {
+	var out []string
+	for _, scope := range allMCPScopes() {
+		if p.anyHouseholdAllows(scope, withPersonal) {
+			out = append(out, scope)
+		}
+	}
+	return out
+}
+
+// anyHouseholdAllows is the token-level union over the account's households.
+// With no household the instance and personal levels alone decide.
+func (p MCPPolicyRecord) anyHouseholdAllows(scope string, withPersonal bool) bool {
+	if len(p.Households) == 0 {
+		return p.resolve(scope, nil, withPersonal)
+	}
+	for _, level := range p.Households {
+		if p.resolve(scope, level.Explicit, withPersonal) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolve is the one rule for a scope's value. Order: a personal deny is final;
+// a personal allow beats the household; then the household's explicit value;
+// then the instance default. Nothing caps the result.
+func (p MCPPolicyRecord) resolve(scope string, household map[string]bool, withPersonal bool) bool {
+	if !p.InstallationActive() || !p.AccountFound {
+		return false
+	}
+	if withPersonal {
+		if !p.UserEnabled || !slices.Contains(p.UserScopes, scope) {
+			return false
+		}
+		if slices.Contains(p.UserAllowedScopes, scope) {
+			return true
+		}
+	}
+	if value, explicit := household[scope]; explicit {
+		return value
+	}
+	return p.instanceAllows(scope)
+}
+
+// instanceAllows is the account's instance default for one scope. The account
+// override, when set, replaces the installation default.
+func (p MCPPolicyRecord) instanceAllows(scope string) bool {
+	enabled := p.DefaultAccountEnabled
+	if p.AdminEnabled != nil {
+		enabled = *p.AdminEnabled
+	}
+	if !enabled {
+		return false
+	}
+	maximum := p.DefaultMaxScopes
+	if p.AdminMaxScopes != nil {
+		maximum = p.AdminMaxScopes
+	}
+	return slices.Contains(maximum, scope)
+}
+
 // intersectMCPScopes returns the known Tendo scopes present in both sets,
 // sorted and without duplicates. Unknown values never survive, so a corrupted
 // row can only narrow access.
 func intersectMCPScopes(a, b []string) []string {
 	var out []string
-	for _, scope := range []string{MCPScopeRead, MCPScopeWrite} {
+	for _, scope := range allMCPScopes() {
 		if slices.Contains(a, scope) && slices.Contains(b, scope) {
 			out = append(out, scope)
 		}

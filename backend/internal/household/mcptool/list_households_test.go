@@ -31,7 +31,7 @@ func (f *fakeLister) ListForMember(_ context.Context, userID, cursor string, lim
 }
 
 func TestListHouseholdsDeclaresReadScopeAndReadOnlyHint(t *testing.T) {
-	tool := ListHouseholds(&fakeLister{})
+	tool := ListHouseholds(&fakeLister{}, allowAllHouseholdPolicy{})
 	if tool.Scope != identity.MCPScopeRead {
 		t.Fatalf("scope=%q want tendo:read", tool.Scope)
 	}
@@ -41,7 +41,7 @@ func TestListHouseholdsDeclaresReadScopeAndReadOnlyHint(t *testing.T) {
 }
 
 func TestListHouseholdsRegistersExactlyOneTool(t *testing.T) {
-	tool := ListHouseholds(&fakeLister{})
+	tool := ListHouseholds(&fakeLister{}, allowAllHouseholdPolicy{})
 	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
 	tool.Install(server)
 	client := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil)
@@ -77,7 +77,7 @@ func TestListHouseholdsHandlerReturnsTypedPageForPrincipal(t *testing.T) {
 		rows: []household.ListedHousehold{{ID: "h1", Name: "Home", ViewerRole: household.RoleAdmin}},
 		next: "h1next",
 	}
-	handler := listHandler(fake)
+	handler := listHandler(fake, allowAllHouseholdPolicy{})
 	req := principalRequest(t, testUser, "g1")
 	_, out, err := handler(context.Background(), req, ListHouseholdsInput{})
 	if err != nil {
@@ -93,7 +93,7 @@ func TestListHouseholdsHandlerReturnsTypedPageForPrincipal(t *testing.T) {
 
 func TestListHouseholdsRefusesMissingPrincipalWithoutServiceCall(t *testing.T) {
 	fake := &fakeLister{}
-	_, _, err := listHandler(fake)(context.Background(), &mcp.CallToolRequest{}, ListHouseholdsInput{})
+	_, _, err := listHandler(fake, allowAllHouseholdPolicy{})(context.Background(), &mcp.CallToolRequest{}, ListHouseholdsInput{})
 	if err == nil || fake.called {
 		t.Fatalf("missing principal must fail closed before the service: err=%v called=%v", err, fake.called)
 	}
@@ -106,7 +106,7 @@ func TestListHouseholdsRefusesOversizedCursor(t *testing.T) {
 	for i := range long {
 		long[i] = 'a'
 	}
-	_, _, err := listHandler(fake)(context.Background(), req, ListHouseholdsInput{Cursor: string(long)})
+	_, _, err := listHandler(fake, allowAllHouseholdPolicy{})(context.Background(), req, ListHouseholdsInput{Cursor: string(long)})
 	if err == nil || fake.called {
 		t.Fatalf("oversized cursor must be refused before the service: err=%v called=%v", err, fake.called)
 	}
@@ -124,7 +124,7 @@ func TestListHouseholdsFixedErrorMessages(t *testing.T) {
 	}
 	for name, tc := range cases {
 		fake := &fakeLister{err: tc.err}
-		_, _, err := listHandler(fake)(context.Background(), req, ListHouseholdsInput{})
+		_, _, err := listHandler(fake, allowAllHouseholdPolicy{})(context.Background(), req, ListHouseholdsInput{})
 		if err == nil || err.Error() != tc.want {
 			t.Fatalf("%s: err=%v want %q", name, err, tc.want)
 		}
@@ -144,4 +144,17 @@ func principalRequest(t *testing.T, userID, grant string) *mcp.CallToolRequest {
 			Extra:  map[string]any{"grant_id": grant},
 		}},
 	}
+}
+
+// allowAllHouseholdPolicy is a fully enabled account: every household allows
+// both scopes, so the list is unfiltered. Filtering is tested separately.
+type allowAllHouseholdPolicy struct{}
+
+func (allowAllHouseholdPolicy) HouseholdPolicy(context.Context, string) (identity.MCPPolicyRecord, error) {
+	return identity.MCPPolicyRecord{
+		InstallationFound: true, InstallationEnabled: true, DefaultAccountEnabled: true,
+		DefaultMaxScopes: []string{identity.MCPScopeRead, identity.MCPScopeWrite},
+		AccountFound:     true, UserEnabled: true,
+		UserScopes: []string{identity.MCPScopeRead, identity.MCPScopeWrite},
+	}, nil
 }
