@@ -717,6 +717,8 @@ assert psql(f"SELECT count(*) FROM household_memberships WHERE household_id='{ho
 assert psql(f"SELECT count(*) FROM household_member_assignments WHERE household_id='{household}' AND target_user_id='{direct_user}' AND actor_authority='household_admin'")=='1','direct add audit row'
 st,_,direct_again,_=xreq('POST',accounts_base,DIRECT_ACC,{'login':'direct_smoke'},owner_mut)
 assert st==200 and direct_again['userId']==direct_user,('direct add replay',st,direct_again)
+st,_,direct_unknown,_=xreq('POST',accounts_base,DIRECT_ACC,{'login':'nobody_here'},owner_mut)
+assert st==404 and direct_unknown['code']=='account_not_found',('direct add unknown login',st,direct_unknown)
 # Administrator MCP policy of one account (ADR 0023, slice B1b1). The owner is the
 # instance administrator; the member account owns its own switch and scopes, which
 # stay untouched here. Each administrator change appends one account audit row.
@@ -932,9 +934,9 @@ assert st==200 and admin_households['nextCursor'] is None and {h['id'] for h in 
 assert all({'id','name','timezone','createdAt'}<=set(h) and 'viewerRole' not in h and 'items' not in h for h in admin_households['items']),('admin household items carry no household content',admin_households)
 assert any(h['id']==other_id and h['name']=='Other' and h['timezone']=='UTC' for h in admin_households['items']),('admin household list content',admin_households)
 st,_,admin_directory=aareq('GET',ADM_DIRECTORY+'?q=free',ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and admin_directory['items']==[{'userId':free_user,'login':'free_smoke','loginRenameable':False}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
+assert st==200 and admin_directory['items']==[{'userId':free_user,'login':'free_smoke','loginRenameable':False,'instanceAdmin':False}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
 st,_,all_directory=aareq('GET',ADM_DIRECTORY,ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login','loginRenameable'} and isinstance(a['loginRenameable'],bool) for a in all_directory['items']),('admin account directory',st,all_directory)
+assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login','loginRenameable','instanceAdmin'} and isinstance(a['loginRenameable'],bool) and a['instanceAdmin'] is (a['login']=='owner_smoke') for a in all_directory['items']),('admin account directory',st,all_directory)
 # Login rename (ADR 0028): an SSO-only account (no local credential) is renamed through the real route. The first answer
 # is 200 and the stored row and audit row prove it; a replay of the same request is an idempotent 200 with no new audit
 # row; a stale currentLogin is 409 login_changed and changes nothing. Only the owner's grant is exercised here.
