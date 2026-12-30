@@ -1,5 +1,6 @@
 import type { components } from '../../../../api/generated/api';
 import { api } from '../../lib/api';
+import type { HouseholdChange } from '../admin/adminApi';
 
 export type AdminHousehold = components['schemas']['AdminHousehold'];
 export type AdminHouseholdAccount = components['schemas']['AdminAccount'];
@@ -312,11 +313,8 @@ export type AdminHouseholdUpdate =
   | { kind: 'stale' }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
-/** Exactly one field is sent: a rename sends the name, a zone change sends the timezone. */
-export type AdminHouseholdChange = { name: string } | { timezone: string };
-
 /** Changes a household's name or timezone with the required `If-Match`; a 422 is answered on the field it names. */
-export async function updateAdminHousehold(householdId: string, change: AdminHouseholdChange, etag: string): Promise<AdminHouseholdUpdate> {
+export async function updateAdminHousehold(householdId: string, change: HouseholdChange, etag: string): Promise<AdminHouseholdUpdate> {
   try {
     const { data, error, response } = await api.PATCH(householdPath, {
       params: { path: { householdId }, header: { 'If-Match': etag } },

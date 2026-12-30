@@ -229,7 +229,7 @@ export type HouseholdUpdate =
   | { kind: 'stale' }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
-/** Exactly one field is sent: a rename sends the name, a zone change sends the timezone. */
+/** Exactly one field is sent: a rename sends the name, a zone change sends the timezone. The one declaration both screens share. */
 export type HouseholdChange = { name: string } | { timezone: string };
 
 /** A 422 that names a field and a code the field allows; anything else is a rejection that changed nothing. */

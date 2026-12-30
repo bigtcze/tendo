@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { PlainKey } from '../../i18n';
 import { formatTimezoneLabel } from '../auth/onboardingModel';
+import type { HouseholdChange } from './adminApi';
 import type { NoticeSpec } from './useRoleChange';
 
 /**
@@ -13,7 +13,6 @@ export type HouseholdSummary = { id: string; name: string; timezone: string; del
 
 /** The settings a household admin can change; a request carries exactly one of them. */
 export type HouseholdField = 'name' | 'timezone';
-export type HouseholdChange = { name: string } | { timezone: string };
 
 type Refusal = 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error';
 type ReadResult<H> = { kind: 'ok'; household: H; etag: string } | { kind: Refusal };
@@ -64,16 +63,6 @@ function speakRefusal<H extends HouseholdSummary>(out: Outcomes<H>, kind: string
   else out.onNotice({ key: 'admin.error.action', tone: 'neutral' });
 }
 
-/**
- * A zone change moves the household-local day, so every cached item list and facet of this household reads again:
- * derived attention states depend on the zone, and the cache keys hold the household id at index 3 and `items` at 4.
- */
-function rereadItems(queryClient: QueryClient, householdId: string): void {
-  void queryClient.invalidateQueries({
-    predicate: (query) => query.queryKey[2] === 'household' && query.queryKey[3] === householdId && query.queryKey[4] === 'items',
-  });
-}
-
 /** The success notice names the new value, a zone in the same readable label the settings show, never the raw IANA name. */
 function updatedNotice(field: HouseholdField, household: HouseholdSummary, locale: string): NoticeSpec {
   return field === 'name'
@@ -87,7 +76,6 @@ function updatedNotice(field: HouseholdField, household: HouseholdSummary, local
  * changes nothing on screen until the server answers. Routes are injected so each screen supplies its own API.
  */
 export function useHouseholdLifecycle<H extends HouseholdSummary>(outcomes: Outcomes<H>) {
-  const queryClient = useQueryClient();
   const { i18n } = useTranslation();
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameError, setRenameError] = useState<PlainKey | null>(null);
@@ -137,7 +125,6 @@ export function useHouseholdLifecycle<H extends HouseholdSummary>(outcomes: Outc
     setError(null);
     if (answer.kind === 'ok') {
       out.onUpdated(answer.household, field);
-      if (field === 'timezone') rereadItems(queryClient, out.householdId);
       out.onNotice(updatedNotice(field, answer.household, i18n.language));
       return;
     }

@@ -82,8 +82,9 @@ as a rename. The change touches only the `timezone` column of that household.
   again, and a move back to an earlier day claims nothing. A digest row is
   replaced only by a later day. The claim rule is tested against PostgreSQL in
   `TestClaimRunAcrossZoneChangeSendsEachLocalDayOnce`.
-- The user interface drops its cached item lists for the household after a
-  successful change, because their derived states depend on the zone.
+- The admin screens do not read item lists, so they need no item refresh. Item
+  queries are dropped when unmounted (`gcTime: 0`), so Home and All items read
+  the new zone on their next mount.
 
 ### SECURITY DEFINER deletion
 
