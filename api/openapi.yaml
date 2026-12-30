@@ -4698,6 +4698,13 @@ components:
       maxItems: 2
       uniqueItems: true
       items: { type: string, enum: [tendo:read, tendo:write] }
+    McpPolicyEventScopes:
+      description: 'The scopes one household or personal audit event sets to allow or to deny. Empty when that value names none, so a list may be empty where McpScopeList requires one.'
+      type: array
+      minItems: 0
+      maxItems: 2
+      uniqueItems: true
+      items: { type: string, enum: [tendo:read, tendo:write] }
     McpEffectiveScopes:
       type: array
       description: 'Sorted, with tendo:read before tendo:write. Empty when TENDO_MCP_ENABLED or the installation switch is off, or when no level allows the permission. Each permission resolves on its own: the most specific explicit value (personal, then household, then the account''s instance value) decides, and no level caps another.'
@@ -4757,8 +4764,8 @@ components:
         policy: { type: string, enum: [installation, account, user, household] }
         householdId: { type: [string, 'null'], format: uuid, x-go-type: string, description: The household of a household-level event. Kept after the household is deleted. }
         householdName: { type: [string, 'null'], description: 'The household''s current name, read with the list. null for other levels and once the household is deleted.' }
-        allowedScopes: { oneOf: [{ $ref: '#/components/schemas/McpScopeList' }, { type: 'null' }], description: 'Household or personal level: the scopes set to allow. null for other levels.' }
-        deniedScopes: { oneOf: [{ $ref: '#/components/schemas/McpScopeList' }, { type: 'null' }], description: 'Household or personal level: the scopes set to deny. null for other levels.' }
+        allowedScopes: { oneOf: [{ $ref: '#/components/schemas/McpPolicyEventScopes' }, { type: 'null' }], description: 'Household or personal level: the scopes set to allow, empty when none. null for other levels.' }
+        deniedScopes: { oneOf: [{ $ref: '#/components/schemas/McpPolicyEventScopes' }, { type: 'null' }], description: 'Household or personal level: the scopes set to deny, empty when none. null for other levels.' }
         actorUserId: { type: string, format: uuid, x-go-type: string }
         actorLogin: { type: [string, 'null'], description: 'The actor''s current login, read with the list. null when the account has been deleted; a deleted account''s former login is never returned.' }
         targetUserId:

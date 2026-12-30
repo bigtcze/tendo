@@ -830,8 +830,9 @@ keeps what it consented to; no level expands a grant.
 - **Tool level.** A tool with a `householdId` checks (user, household, scope) on each
   call through the shared gate `MCPHouseholdScope`, using that call's exact
   `householdId`. The check is not cached. A household the account does not belong to,
-  a deny, a switched-off installation and a read error all answer the same not-found
-  error, so a refusal does not reveal membership.
+  a deny and a switched-off installation all answer the same not-found error, so a
+  refusal does not reveal membership. A read error is different: it answers
+  unavailable and fails closed (`ErrMCPToolUnavailable`), so it is not not-found.
 - **Legacy API.** `effectiveScopes` on `GET /api/v1/mcp/settings` is the token-level
   union, and it is empty while the operator or installation switch is off.
   `maximumScopes` is the instance and household levels only; it ignores the owner's
@@ -1170,8 +1171,8 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   changed. The losing edit is not kept, and the form stays disabled until the
   re-read lands.
 - A 422 marks the field and moves focus to it. The installation's default permissions
-  are radio choices with no empty state, so nothing is refused locally; a 422 on them
-  moves focus to the chosen option.
+  are two checkboxes, and an empty set is refused locally ("Choose at least one.")
+  with no request. A 422 on the checkboxes marks the field as well.
 - A 428 on save (no version sent) and a foreign 403 refuse the save, keep the edit
   and send nothing new. A 401 hands over to sign-in. A 503 or network failure keeps
   the edit and offers a retry. A read refused with any other 4xx says so without a
@@ -1197,6 +1198,7 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   `tendo:write` does not imply `tendo:read`. The defaults are what accounts use where
   they have no own choice; households and people can override them, so the form
   describes no ceiling. An empty set is refused as above.
+- Recent changes (below) sit on this screen, after the form.
 
 ### Household AI apps (`Members`, household administrators)
 
@@ -1216,8 +1218,6 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - When `operatorEnabled` is false, one neutral sentence says that the server
   configuration keeps apps off. The form stays editable, because the routes work
   regardless and an administrator may prepare the settings first.
-- Recent changes (below) sit on the same screen.
-
 ### Account screen (`/admin/accounts/{userId}/ai-apps`)
 
 - Reached from an **AI apps** link on every row of the account directory, the
@@ -1306,12 +1306,12 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 
 ### Owner settings on Account
 
-- The section appears when it applies: AI apps can be used for the person (the
-  operator and installation switches are on and the account is allowed), or the person
-  has an own value that is not inherit for either permission, or the read failed. An
-  installation that never allows AI apps and has no own value sees no change, unless
-  the read fails; then the section shows its error. A household or instance denial
-  never hides it, because the person may allow the permission.
+- The section appears when it applies: AI apps are available (the operator and
+  installation switches are on, the server's `available`), or the person has an own
+  value that is not inherit for either permission, or the read failed or was refused.
+  An installation that has AI apps off and no own value sees no section, unless the
+  read fails; then the section shows its error. A household or instance denial never
+  hides it, because the person may allow the permission.
 - Once shown, the section stays for the visit, so a save never removes the form from
   under the reader. A retry shows a loading line inside it.
 - It sits after the household stack and before **Connected apps**. It names the
@@ -1331,9 +1331,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - An explicit personal **Allow** applies even where a household denies, and a personal
   **Deny** applies in every household. Clearing a choice to **Inherit** restores live
   inheritance for that permission only. The other permission keeps its own value.
-- Saves: a 412 reads again and says the settings changed elsewhere. A 422, and an
-  empty choice (refused locally, with no request), mark the field and move focus to
-  it. A 429 says nothing changed and to try again in a minute. A 503 or no answer
+- Saves: a 412 reads again and says the settings changed elsewhere. A 422 marks the
+  field and moves focus to it. Each choice group always has one value chosen, so
+  there is no empty choice to refuse locally. A 429 says nothing changed and to try again in a minute. A 503 or no answer
   shows the retryable message. A 401 hands over to sign-in. A 403, a 428 (never sent
   without a version) and any other 4xx show the refusal message. The administrator
   forms name no rate-limit message and keep their refusal message for a 429.
@@ -1526,9 +1526,9 @@ close that follows is bounded by the same deadline.
   and replays a subject, and a read tool call is the step-up 403 naming both scopes.
 - **Administrator checks in the smoke.** The account switched off refuses `/mcp` and
   refresh. The override cleared lets the same access token work and the same refresh
-  token rotate, because the refusal did not consume it. A Change-only instance default
-  with a household Deny for Change turns `complete_item` into the scope tool error while
-  a read tool still works. The
+  token rotate, because the refusal did not consume it. A read-only account override
+  (`tendo:read` only) turns `complete_item` into the scope tool error while a read tool
+  still works. The
   administrator's revocation ends the grant, and its one `revoked` event has reason
   `admin`. Each override is cleared after its check, whether the check passes or
   fails. A clear that also fails is reported with the check's own failure.

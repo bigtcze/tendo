@@ -239,14 +239,6 @@ type authorizationRequestJSON struct {
 	ExpiresAt          string   `json:"expiresAt"`
 }
 
-// nonNil keeps an empty scope list a JSON array, never null.
-func nonNil(scopes []string) []string {
-	if scopes == nil {
-		return []string{}
-	}
-	return scopes
-}
-
 func (h *MCPHandler) getAuthorizationRequest(w http.ResponseWriter, r *http.Request) {
 	handle := chi.URLParam(r, "requestHandle")
 	binding, ok := h.consentBinding(r)
@@ -270,7 +262,7 @@ func (h *MCPHandler) getAuthorizationRequest(w http.ResponseWriter, r *http.Requ
 	default:
 		writeJSON(w, http.StatusOK, authorizationRequestJSON{
 			ClientName: view.ClientName, ClientNameVerified: false, RedirectURI: view.RedirectURI,
-			Scopes: nonNil(view.Scopes), AllowedScopes: nonNil(view.AllowedScopes),
+			Scopes: identity.NonNilScopes(view.Scopes), AllowedScopes: identity.NonNilScopes(view.AllowedScopes),
 			ExpiresAt: view.ExpiresAt.UTC().Format(time.RFC3339),
 		})
 	}

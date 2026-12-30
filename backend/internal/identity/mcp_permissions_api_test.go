@@ -226,5 +226,50 @@ func TestMCPPersonalNonMemberHouseholdIsNotFound(t *testing.T) {
 	}
 }
 
+// TestMCPPermissionUnknownValueIsValidationBeforeWrite checks the real service
+// rule: a value outside inherit, allow and deny is refused as a validation
+// error, and nothing is written, on both the household and the personal write.
+func TestMCPPermissionUnknownValueIsValidationBeforeWrite(t *testing.T) {
+	repo := newPolicyRepo()
+	repo.memberships[membershipKey(policyAdminID, permHouseholdA)] = "admin"
+	repo.memberships[membershipKey(policyTargetID, permHouseholdA)] = "member"
+	service := newPolicyService(t, repo, true)
+	ctx := context.Background()
+	bad := MCPPermissionChange{Read: MCPPermissionValue("maybe"), Write: MCPPermissionInherit}
+	household := permHouseholdA
+
+	var ve *ValidationError
+	if _, err := service.UpdateHouseholdPermissions(ctx, policyAdminID, permHouseholdA, bad, 1); !errors.As(err, &ve) || ve.Field != "read" || ve.Code != "invalid_value" {
+		t.Fatalf("household unknown value: got %v, want invalid_value on read", err)
+	}
+	if _, err := service.UpdatePersonalPermissions(ctx, policyTargetID, &household, bad, 1); !errors.As(err, &ve) || ve.Field != "read" || ve.Code != "invalid_value" {
+		t.Fatalf("personal unknown value: got %v, want invalid_value on read", err)
+	}
+	if len(repo.events) != 0 || len(repo.households) != 0 {
+		t.Fatal("a refused permission value must change nothing")
+	}
+}
+
+// TestMCPPersonalMalformedHouseholdIsNotFound checks the real rule behind
+// requireMemberOf: a householdId that is not a canonical UUID is not-found on
+// the read and the write, before any membership lookup.
+func TestMCPPersonalMalformedHouseholdIsNotFound(t *testing.T) {
+	repo := newPolicyRepo()
+	service := newPolicyService(t, repo, true)
+	ctx := context.Background()
+	malformed := "not-a-uuid"
+	change := MCPPermissionChange{Read: MCPPermissionInherit, Write: MCPPermissionInherit}
+
+	if _, err := service.PersonalPermissions(ctx, policyTargetID, &malformed); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("personal read with malformed household: got %v, want ErrNotFound", err)
+	}
+	if _, err := service.UpdatePersonalPermissions(ctx, policyTargetID, &malformed, change, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("personal write with malformed household: got %v, want ErrNotFound", err)
+	}
+	if len(repo.events) != 0 {
+		t.Fatal("a malformed household write must change nothing")
+	}
+}
+
 // slicesClone copies a scope list so each test owns its state.
 func slicesClone(in []string) []string { return append([]string(nil), in...) }

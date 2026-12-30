@@ -120,8 +120,8 @@ func mcpPolicyEventJSON(event identity.MCPPolicyEvent) apimodel.McpPolicyEvent {
 	// #942: household and personal levels name the scopes they set. Those
 	// levels always report both lists, empty rather than null.
 	if event.Kind == identity.MCPPolicyEventHousehold || event.Kind == identity.MCPPolicyEventUser {
-		allowed := apimodel.McpScopeList(nonNilScopes(event.AllowedScopes))
-		denied := apimodel.McpScopeList(nonNilScopes(event.DeniedScopes))
+		allowed := apimodel.McpPolicyEventScopes(identity.NonNilScopes(event.AllowedScopes))
+		denied := apimodel.McpPolicyEventScopes(identity.NonNilScopes(event.DeniedScopes))
 		out.AllowedScopes = &allowed
 		out.DeniedScopes = &denied
 	}
@@ -134,11 +134,4 @@ func mcpPolicyEventJSON(event identity.MCPPolicyEvent) apimodel.McpPolicyEvent {
 		}
 	}
 	return out
-}
-
-func nonNilScopes(scopes []string) []string {
-	if scopes == nil {
-		return []string{}
-	}
-	return scopes
 }

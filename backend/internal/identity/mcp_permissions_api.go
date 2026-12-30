@@ -185,12 +185,12 @@ func (s *MCPPolicyService) UpdatePersonalPermissions(ctx context.Context, userID
 		}
 		next := personalRow(row, change)
 		if inserted || !samePersonal(row, next) {
+			allowed, denied := personalScopeLists(next)
 			if row, err = writePolicy(ctx, tx, userID, next, MCPPolicyEvent{
 				Kind: MCPPolicyEventUser, ActorUserID: userID, TargetUserID: userID,
 				Enabled: permissionEnabled(next.UserEnabled), Scopes: next.UserScopes,
-				AllowedScopes: scopesWithValue(MCPPermissionAllow, change.Read, change.Write),
-				DeniedScopes:  scopesWithValue(MCPPermissionDeny, change.Read, change.Write),
-				OccurredAt:    now,
+				AllowedScopes: allowed, DeniedScopes: denied,
+				OccurredAt: now,
 			}); err != nil {
 				return err
 			}
@@ -328,6 +328,23 @@ func samePersonal(a, b MCPPolicyRow) bool {
 	return a.UserEnabled == b.UserEnabled &&
 		slices.Equal(sortedMCPScopes(a.UserScopes), sortedMCPScopes(b.UserScopes)) &&
 		slices.Equal(sortedMCPScopes(a.UserAllowedScopes), sortedMCPScopes(b.UserAllowedScopes))
+}
+
+// personalScopeLists is the audit's allowed and denied lists for a personal row,
+// read off the resulting row by the same rule the gates use (personalValue).
+// The personal write and the legacy settings write both record it, so the two
+// events cannot disagree about what an opt-out or an allow means.
+func personalScopeLists(row MCPPolicyRow) (allowed, denied []string) {
+	allowed, denied = []string{}, []string{}
+	for _, scope := range allMCPScopes() {
+		switch personalValue(row.UserEnabled, row.UserScopes, row.UserAllowedScopes, scope) {
+		case MCPPermissionAllow:
+			allowed = append(allowed, scope)
+		case MCPPermissionDeny:
+			denied = append(denied, scope)
+		}
+	}
+	return allowed, denied
 }
 
 // scopesWithValue lists the scopes whose value is want, read then change.

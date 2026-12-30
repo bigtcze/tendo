@@ -18,9 +18,11 @@ type MCPHouseholdPolicy interface {
 // take a householdId (#942). It runs after MCPUserID and before the service
 // call, and householdID must be the exact value the handler passes to the
 // service. It admits a call only when the caller's policy allows scope on that
-// household. Any read error, a switched-off installation, or a deny refuses
-// with ErrMCPToolNotFound, the answer a non-member gets, so a refused household
-// cannot be told apart from one the caller never belonged to.
+// household. A switched-off installation or a deny refuses with
+// ErrMCPToolNotFound, the answer a non-member gets, so a refused household
+// cannot be told apart from one the caller never belonged to. A read error
+// refuses with ErrMCPToolUnavailable instead: it is not a not-found, and it
+// fails closed.
 //
 // The token-level union (MCPAccess.Scopes) never reaches this check: it only
 // decides whether a token may call tools at all.

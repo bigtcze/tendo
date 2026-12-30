@@ -332,9 +332,11 @@ func (s *MCPPolicyService) UpdateSettings(ctx context.Context, userID string, ch
 			// while the owner's scopes still include it and the user is on.
 			row.UserAllowedScopes = intersectMCPScopes(row.UserAllowedScopes, scopesIfEnabled(change.Enabled, scopes))
 			enabled := change.Enabled
+			allowed, denied := personalScopeLists(row)
 			if row, err = writePolicy(ctx, tx, userID, row, MCPPolicyEvent{
 				Kind: MCPPolicyEventUser, ActorUserID: userID, TargetUserID: userID,
-				Enabled: &enabled, Scopes: scopes, OccurredAt: now,
+				Enabled: &enabled, Scopes: scopes,
+				AllowedScopes: allowed, DeniedScopes: denied, OccurredAt: now,
 			}); err != nil {
 				return err
 			}
@@ -456,6 +458,12 @@ func sortedMCPScopes(scopes []string) []string {
 }
 
 func allMCPScopes() []string { return []string{MCPScopeRead, MCPScopeWrite} }
+
+// NonNilScopes keeps an empty scope list an empty array, never null. It is the
+// one definition the HTTP layer uses for scope arrays.
+func NonNilScopes(scopes []string) []string {
+	return nonNil(scopes)
+}
 
 func nonNil(scopes []string) []string {
 	if scopes == nil {

@@ -2781,15 +2781,15 @@ type McpPolicyEvent struct {
 	ActorLogin  *string `json:"actorLogin"`
 	ActorUserId string  `json:"actorUserId"`
 
-	// AllowedScopes Household or personal level: the scopes set to allow. null for other levels.
-	AllowedScopes *McpScopeList `json:"allowedScopes"`
+	// AllowedScopes Household or personal level: the scopes set to allow, empty when none. null for other levels.
+	AllowedScopes *McpPolicyEventScopes `json:"allowedScopes"`
 
 	// DefaultAccountEnabled Set only for the installation level.
 	DefaultAccountEnabled *bool `json:"defaultAccountEnabled"`
 
-	// DeniedScopes Household or personal level: the scopes set to deny. null for other levels.
-	DeniedScopes *McpScopeList `json:"deniedScopes"`
-	Enabled      *bool         `json:"enabled"`
+	// DeniedScopes Household or personal level: the scopes set to deny, empty when none. null for other levels.
+	DeniedScopes *McpPolicyEventScopes `json:"deniedScopes"`
+	Enabled      *bool                 `json:"enabled"`
 
 	// HouseholdId The household of a household-level event. Kept after the household is deleted.
 	HouseholdId *string `json:"householdId"`
@@ -2818,6 +2818,9 @@ type McpPolicyEventList struct {
 	// NextCursor Opaque cursor for the next page. Absent or null on the last page.
 	NextCursor *string `json:"nextCursor"`
 }
+
+// McpPolicyEventScopes The scopes one household or personal audit event sets to allow or to deny. Empty when that value names none, so a list may be empty where McpScopeList requires one.
+type McpPolicyEventScopes = []string
 
 // McpPolicyValidationProblem defines model for McpPolicyValidationProblem.
 type McpPolicyValidationProblem struct {

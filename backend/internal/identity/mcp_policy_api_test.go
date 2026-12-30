@@ -654,6 +654,44 @@ func TestMCPPolicySettingsUpdateChangeAuditsUserEvent(t *testing.T) {
 	}
 }
 
+// TestMCPPolicySettingsUpdateAuditsResultingAllowAndDeny checks finding 3: the
+// legacy settings event names the allow and deny the resulting row holds, the
+// same derivation the personal write uses. An opt-out (the owner switches off)
+// is denied for both scopes; a surviving allow is listed as allowed.
+func TestMCPPolicySettingsUpdateAuditsResultingAllowAndDeny(t *testing.T) {
+	t.Run("opt-out denies both scopes", func(t *testing.T) {
+		repo := newPolicyRepo()
+		row := policyRow(1, nil, nil, true, mcpBoth)
+		row.UserAllowedScopes = []string{MCPScopeRead}
+		repo.rows[policyTargetID] = row
+		if _, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, MCPSettingsChange{Enabled: false, Scopes: mcpBoth}, 1); err != nil {
+			t.Fatal(err)
+		}
+		ev := repo.events[len(repo.events)-1]
+		if !slices.Equal(ev.AllowedScopes, []string{}) || !slices.Equal(ev.DeniedScopes, mcpBoth) {
+			t.Fatalf("opt-out audit allowed=%v denied=%v, want [] and %v", ev.AllowedScopes, ev.DeniedScopes, mcpBoth)
+		}
+	})
+	t.Run("surviving allow is audited as allowed", func(t *testing.T) {
+		// Read is allowed and stays in scope; the write scope is removed, so it is
+		// denied by the scope list. The change itself is the audited write.
+		repo := newPolicyRepo()
+		row := policyRow(1, nil, nil, true, mcpBoth)
+		row.UserAllowedScopes = []string{MCPScopeRead}
+		repo.rows[policyTargetID] = row
+		if _, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, MCPSettingsChange{Enabled: true, Scopes: mcpReadOnly}, 1); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.events) != 1 {
+			t.Fatalf("events=%d want 1", len(repo.events))
+		}
+		ev := repo.events[0]
+		if !slices.Equal(ev.AllowedScopes, []string{MCPScopeRead}) || !slices.Equal(ev.DeniedScopes, []string{MCPScopeWrite}) {
+			t.Fatalf("surviving allow audit allowed=%v denied=%v, want [read] and [write]", ev.AllowedScopes, ev.DeniedScopes)
+		}
+	})
+}
+
 func TestMCPPolicySettingsUpdateStaleVersionWritesNothing(t *testing.T) {
 	repo := newPolicyRepo()
 	_, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, MCPSettingsChange{Enabled: false, Scopes: mcpReadOnly}, 9)

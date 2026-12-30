@@ -612,3 +612,30 @@ test('error examples name only codes the server sends and listInvitations docume
   const undocumentedQueryParameters = queryNames.filter(name => !enumValues.includes(name))
   assert.deepEqual({ unsentCodes: offenders, undocumentedQueryParameters }, { unsentCodes: [], undocumentedQueryParameters: [] })
 })
+
+test('MCP policy event scope lists accept empty arrays and still reject a non-scope value (#942)', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { parse } = await import('yaml')
+  const Ajv2020 = (await import('ajv/dist/2020.js')).default
+  const contract = parse(await readFile(new URL('./openapi.yaml', import.meta.url), 'utf8'))
+  const ajv = new Ajv2020({ strict: false })
+  for (const [name, schema] of Object.entries(contract.components.schemas)) ajv.addSchema(schema, `#/components/schemas/${name}`)
+  const validate = ajv.compile(contract.components.schemas.McpPolicyEvent)
+  // The bodies the Go test TestPolicyEventScopeListsSerializeEmptyArrays pins.
+  const household = {
+    id: '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b70', policy: 'household', householdId: '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4c01',
+    actorUserId: '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63', actorLogin: null, targetUserId: null, targetLogin: null,
+    enabled: null, defaultAccountEnabled: null, scopes: null, allowedScopes: [], deniedScopes: ['tendo:read', 'tendo:write'],
+    occurredAt: '2026-11-24T10:00:00Z',
+  }
+  const personal = {
+    id: '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b71', policy: 'user',
+    actorUserId: '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63', actorLogin: null, targetUserId: '0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b63', targetLogin: null,
+    enabled: true, defaultAccountEnabled: null, scopes: ['tendo:read'], allowedScopes: ['tendo:read'], deniedScopes: [],
+    occurredAt: '2026-11-24T10:00:00Z',
+  }
+  assert.equal(validate(household), true, JSON.stringify(validate.errors))
+  assert.equal(validate(personal), true, JSON.stringify(validate.errors))
+  assert.equal(validate({ ...personal, deniedScopes: ['tendo:admin'] }), false)
+  assert.equal(validate({ ...personal, allowedScopes: ['tendo:read', 'tendo:read'] }), false)
+})

@@ -1561,6 +1561,8 @@ export interface components {
             nextCursor: string | null;
         };
         McpScopeList: ("tendo:read" | "tendo:write")[];
+        /** @description The scopes one household or personal audit event sets to allow or to deny. Empty when that value names none, so a list may be empty where McpScopeList requires one. */
+        McpPolicyEventScopes: ("tendo:read" | "tendo:write")[];
         /** @description Sorted, with tendo:read before tendo:write. Empty when TENDO_MCP_ENABLED or the installation switch is off, or when no level allows the permission. Each permission resolves on its own: the most specific explicit value (personal, then household, then the account's instance value) decides, and no level caps another. */
         McpEffectiveScopes: ("tendo:read" | "tendo:write")[];
         /** @description The administrator columns and the owner's own settings of one account, with the effective scopes an app may use now. Shares one policy version (ETag) with the owner's own settings. */
@@ -1613,10 +1615,10 @@ export interface components {
             householdId?: string | null;
             /** @description The household's current name, read with the list. null for other levels and once the household is deleted. */
             householdName?: string | null;
-            /** @description Household or personal level: the scopes set to allow. null for other levels. */
-            allowedScopes?: components["schemas"]["McpScopeList"] | null;
-            /** @description Household or personal level: the scopes set to deny. null for other levels. */
-            deniedScopes?: components["schemas"]["McpScopeList"] | null;
+            /** @description Household or personal level: the scopes set to allow, empty when none. null for other levels. */
+            allowedScopes?: components["schemas"]["McpPolicyEventScopes"] | null;
+            /** @description Household or personal level: the scopes set to deny, empty when none. null for other levels. */
+            deniedScopes?: components["schemas"]["McpPolicyEventScopes"] | null;
             /** Format: uuid */
             actorUserId: string;
             /** @description The actor's current login, read with the list. null when the account has been deleted; a deleted account's former login is never returned. */

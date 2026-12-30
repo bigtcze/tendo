@@ -104,13 +104,8 @@ func (p MCPPolicyRecord) Effective(grantScopes []string) []string {
 // household lookup (the tool gate, step-up and the list filter) goes through
 // here, so a case difference can never skip an explicit household value.
 func (p MCPPolicyRecord) HouseholdAllows(householdID, scope string) bool {
-	id := strings.ToLower(householdID)
-	for _, level := range p.Households {
-		if level.HouseholdID == id {
-			return p.resolve(scope, level.Explicit, true)
-		}
-	}
-	return p.resolve(scope, nil, true)
+	explicit, _ := p.levelFor(householdID)
+	return p.resolve(scope, explicit, true)
 }
 
 // unionScopes is the known scopes some level allows, sorted. withPersonal

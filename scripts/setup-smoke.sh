@@ -776,6 +776,50 @@ assert st==403 and member_inst_put['code']=='instance_admin_required',('member w
 st,_,anon_events=call('GET',ADM_EVENTS,template=ADM_EVENTS,sink=fixtures)[:3]
 assert st==401 and anon_events['code']=='unauthenticated',('audit list without cookie',st,anon_events)
 assert psql("SELECT count(*) FROM mcp_policy_events WHERE policy='installation'")=='2','refusals must not write audit rows'
+# Household and personal MCP permissions (#942 slice 2). Each route has one
+# success and one refusal: the household write by its administrator, the
+# household read by a member, the personal write with the owner's version, and
+# the personal read for a household the owner is not in. The owner's personal
+# values are restored to inherit before the block ends.
+HOUSEHOLD_PERMS='/api/v1/households/{householdId}/mcp-permissions'
+PERSONAL_PERMS='/api/v1/mcp/permissions'
+def hperm_req(method,headers=None,body=None):
+  return call(method,f'/api/v1/households/{household}/mcp-permissions',template=HOUSEHOLD_PERMS,body=body,headers=headers,sink=fixtures)[:3]
+def pperm_req(method,query='',headers=None,body=None):
+  return call(method,PERSONAL_PERMS+query,template=PERSONAL_PERMS,body=body,headers=headers,sink=fixtures)[:3]
+st,h,hperm=hperm_req('GET',cookie_header)
+assert st==200 and h['ETag']=='"1"' and h['Cache-Control']=='no-store' and hperm['read']['value']=='inherit' and hperm['write']['value']=='inherit',('read household mcp permissions',st,hperm,dict(h))
+st,_,hperm_member=hperm_req('GET',member_cookie)
+assert st==200 and hperm_member['read']['value']=='inherit',('member reads household mcp permissions',st,hperm_member)
+st,_,hperm_anon=hperm_req('GET')
+assert st==401 and hperm_anon['code']=='unauthenticated',('household mcp permissions without cookie',st,hperm_anon)
+st,_,hperm_no_if_match=hperm_req('PUT',owner_mut,{'read':'allow','write':'inherit'})
+assert st==428 and hperm_no_if_match['code']=='precondition_required',('household mcp permissions without If-Match',st,hperm_no_if_match)
+st,h,hperm_set=hperm_req('PUT',{**owner_mut,'If-Match':'"1"'},{'read':'allow','write':'inherit'})
+assert st==200 and hperm_set['read']['value']=='allow' and h['ETag']=='"2"' and h['Cache-Control']=='no-store',('set household mcp permissions',st,hperm_set,dict(h))
+assert psql(f"SELECT count(*)||'|'||COALESCE(min(policy),'')||'|'||COALESCE(min(household_id::text),'')||'|'||COALESCE(min(array_to_string(allowed_scopes,',')),'')||'|'||COALESCE(min(array_to_string(denied_scopes,',')),'') FROM mcp_policy_events WHERE policy='household' AND household_id='{household}'")=='1|household|'+household+'|tendo:read|','household mcp permissions audit row'
+st,_,hperm_member_put=hperm_req('PUT',{**member_cookie,'Origin':origin,'If-Match':'"2"'},{'read':'inherit','write':'inherit'})
+assert st==403 and hperm_member_put['code']=='admin_required',('member writes household mcp permissions',st,hperm_member_put)
+st,_,hperm_stale=hperm_req('PUT',{**owner_mut,'If-Match':'"1"'},{'read':'inherit','write':'inherit'})
+assert st==412 and hperm_stale['code']=='precondition_failed',('household mcp permissions stale If-Match',st,hperm_stale)
+st,h,hperm_restored=hperm_req('PUT',{**owner_mut,'If-Match':'"2"'},{'read':'inherit','write':'inherit'})
+assert st==200 and hperm_restored['read']['value']=='inherit' and h['ETag']=='"3"',('restore household mcp permissions',st,hperm_restored,dict(h))
+st,h,pperm=pperm_req('GET',f'?householdId={household}',cookie_header)
+assert st==200 and pperm['read']['effective'] in ('allow','deny') and pperm['available'] in (True,False) and h['ETag']=='"2"' and h['Cache-Control']=='no-store',('read personal mcp permissions',st,pperm,dict(h))
+st,_,pperm_anon=pperm_req('GET',f'?householdId={household}')
+assert st==401 and pperm_anon['code']=='unauthenticated',('personal mcp permissions without cookie',st,pperm_anon)
+st,_,pperm_stranger=pperm_req('GET',f'?householdId={random_id}',cookie_header)
+assert st==404 and pperm_stranger['code']=='not_found',('personal mcp permissions non-member household',st,pperm_stranger)
+st,_,pperm_no_if_match=pperm_req('PUT','',{**owner_mut},{'read':'inherit','write':'inherit'})
+assert st==428 and pperm_no_if_match['code']=='precondition_required',('personal mcp permissions without If-Match',st,pperm_no_if_match)
+st,h,pperm_set=pperm_req('PUT',f'?householdId={household}',{**owner_mut,'If-Match':'"2"'},{'read':'allow','write':'inherit'})
+assert st==200 and pperm_set['read']['personal']=='allow' and pperm_set['read']['effective']=='allow' and h['ETag']=='"3"' and h['Cache-Control']=='no-store',('set personal mcp permissions',st,pperm_set,dict(h))
+assert psql(f"SELECT count(*)||'|'||COALESCE(min(policy),'')||'|'||COALESCE(min(array_to_string(allowed_scopes,',')),'')||'|'||COALESCE(min(array_to_string(denied_scopes,',')),'') FROM mcp_policy_events WHERE policy='user' AND target_user_id='{owner_id}' AND allowed_scopes IS NOT NULL AND cardinality(allowed_scopes)>0")=='1|user|tendo:read|','personal mcp permissions audit row'
+st,_,pperm_stale=pperm_req('PUT',f'?householdId={household}',{**owner_mut,'If-Match':'"2"'},{'read':'inherit','write':'inherit'})
+# The set above moved the version to 3, so If-Match "2" is stale.
+assert st==412 and pperm_stale['code']=='precondition_failed',('personal mcp permissions stale If-Match',st,pperm_stale)
+st,h,pperm_restored=pperm_req('PUT',f'?householdId={household}',{**owner_mut,'If-Match':'"3"'},{'read':'inherit','write':'inherit'})
+assert st==200 and pperm_restored['read']['personal']=='inherit' and h['ETag']=='"4"',('restore personal mcp permissions',st,pperm_restored,dict(h))
 # Administrator grant list and revocations (ADR 0023, slice B1b3). Two grants of
 # the member account use the smoke client seeded above; the owner revokes one,
 # then the rest. Each revocation is audited once with reason admin and the owner

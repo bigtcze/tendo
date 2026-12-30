@@ -151,9 +151,9 @@ The account that completed first-time setup administers the whole installation. 
   - Turning it off pauses every connected app. The apps stay connected, and they resume when you turn it on again.
   - If AI apps are disabled in the server configuration, Tendo says so. Enable them there before people can connect an app.
 - **Allow AI apps by default** applies to every account unless an account is set differently.
-- **Default permissions** sets what apps may do by default, for **Read** and for **Change** each: **Inherit**, **Allow** or **Deny** is chosen per household and per person, and the installation's value is used where neither sets one.
+- **Default permissions** sets what apps may do by default. It has two checkboxes, **Read** and **Change**, and at least one must be checked; Tendo asks you to choose one before you save an empty set. A checked box allows that permission by default. Households and people can set their own **Inherit**, **Allow** or **Deny** for each permission, and the installation's default applies where neither sets one.
   - **Read**: view households, items, people and things.
-  - **Change**: add and edit items, add people and things, complete items and undo completions. Change does not include reading, so allow both if apps need to read too.
+  - **Change**: add and edit items, add people and things, complete items and undo completions. Change does not include reading, so check both if apps need to read too.
 
 **Recent changes** lists changes to these settings, including those made to households and to people's own choices. **Show more** loads older ones.
 

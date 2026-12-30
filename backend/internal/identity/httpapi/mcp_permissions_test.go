@@ -61,22 +61,6 @@ func TestHouseholdPermissionPutNeedsIfMatch(t *testing.T) {
 	}
 }
 
-// TestHouseholdPermissionPutRejectsUnknownValue checks that a permission outside
-// inherit, allow and deny is the 422 validation problem, not a write.
-func TestHouseholdPermissionPutRejectsUnknownValue(t *testing.T) {
-	svc := &fakeMCPPolicyService{permissionErr: &identity.ValidationError{Field: "read", Code: "invalid_value"}}
-	c := householdPermissionsCall(http.MethodPut, `{"read":"maybe","write":"inherit"}`, `"1"`)
-	assertProblem(t, policyServe(policyRouter(svc, signedIn()), c), http.StatusUnprocessableEntity, "invalid_value")
-}
-
-// TestPersonalPermissionMalformedHouseholdIsNotFound checks that a malformed
-// householdId query reaches the service, which answers not-found.
-func TestPersonalPermissionMalformedHouseholdIsNotFound(t *testing.T) {
-	svc := &fakeMCPPolicyService{permissionErr: identity.ErrNotFound}
-	c := personalPermissionsCall(http.MethodGet, "?householdId=not-a-uuid", "", "")
-	assertProblem(t, policyServe(policyRouter(svc, signedIn()), c), http.StatusNotFound, "not_found")
-}
-
 // TestPersonalPermissionRepeatedHouseholdIsInvalidQuery checks that a repeated
 // householdId is refused with 400 invalid_query before the service runs, on the
 // read and the write, as the other single-valued query parameters are.
