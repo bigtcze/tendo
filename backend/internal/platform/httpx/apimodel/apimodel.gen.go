@@ -2166,6 +2166,11 @@ type CreateSubjectRequest struct {
 	Type SubjectType `json:"type"`
 }
 
+// DirectAddAccountRequest defines model for DirectAddAccountRequest.
+type DirectAddAccountRequest struct {
+	Login string `json:"login"`
+}
+
 // DirectoryAccount defines model for DirectoryAccount.
 type DirectoryAccount struct {
 	// InstanceAdmin True when the account holds the instance-administrator grant (ADR 0020). Shown in the instance-administrator directory only.
@@ -3858,6 +3863,15 @@ type ListHouseholdAccountsParams struct {
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 }
 
+// AddHouseholdAccountDirectlyParams defines parameters for AddHouseholdAccountDirectly.
+type AddHouseholdAccountDirectlyParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+}
+
 // RemoveHouseholdAccountParams defines parameters for RemoveHouseholdAccount.
 type RemoveHouseholdAccountParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
@@ -4434,6 +4448,9 @@ type CreateInitialOwnerJSONRequestBody = SetupRequest
 
 // RenameHouseholdJSONRequestBody defines body for RenameHousehold for application/json ContentType.
 type RenameHouseholdJSONRequestBody = RenameHouseholdRequest
+
+// AddHouseholdAccountDirectlyJSONRequestBody defines body for AddHouseholdAccountDirectly for application/json ContentType.
+type AddHouseholdAccountDirectlyJSONRequestBody = DirectAddAccountRequest
 
 // UpdateHouseholdAccountRoleJSONRequestBody defines body for UpdateHouseholdAccountRole for application/json ContentType.
 type UpdateHouseholdAccountRoleJSONRequestBody = UpdateAccountRoleRequest

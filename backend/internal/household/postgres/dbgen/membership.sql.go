@@ -12,7 +12,7 @@ import (
 )
 
 const addInvitedMember = `-- name: AddInvitedMember :exec
-INSERT INTO household_memberships(user_id, household_id, role) VALUES($1, $2, 'member')
+INSERT INTO household_memberships(user_id, household_id, role, added_directly) VALUES($1, $2, 'member', false)
 `
 
 type AddInvitedMemberParams struct {

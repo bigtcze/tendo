@@ -6,11 +6,53 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/household"
 	householdpostgres "github.com/bigtcze/tendo/backend/internal/household/postgres"
 	householddb "github.com/bigtcze/tendo/backend/internal/household/postgres/dbgen"
+	identityhttp "github.com/bigtcze/tendo/backend/internal/identity/httpapi"
 	identitypostgres "github.com/bigtcze/tendo/backend/internal/identity/postgres"
 	itempostgres "github.com/bigtcze/tendo/backend/internal/item/postgres"
 	subjectpostgres "github.com/bigtcze/tendo/backend/internal/subject/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Direct-add budgets per actor (ADR 0029): a short burst window and a longer
+// hourly window, both from the shared limiter. Every attempt spends budget,
+// including one that finds no account.
+const (
+	directAddBurstLimit  = 5
+	directAddHourlyLimit = 20
+)
+
+// newDirectAssignmentPolicy wires the household-admin direct add: the identity
+// login lock, the assignment effects of the identity and subject modules, and
+// the two per-actor budgets. Registration state is passed in, so the refusal
+// is decided by the same configuration as the registration route.
+func newDirectAssignmentPolicy(pool *pgxpool.Pool, registrationEnabled bool) household.DirectAssignmentPolicy {
+	burst := identityhttp.NewAdmitFunc(directAddBurstLimit, time.Minute)
+	hourly := identityhttp.NewAdmitFunc(directAddHourlyLimit, time.Hour)
+	return household.DirectAssignmentPolicy{
+		Repository: householdpostgres.NewDirectAssignmentRepository(pool,
+			func(tx householddb.DBTX) household.DirectAccountLocker {
+				return identitypostgres.NewAssignmentEffects(tx)
+			},
+			func(tx householddb.DBTX) household.AssignableAccountLocker {
+				return identitypostgres.NewAssignmentEffects(tx)
+			},
+			func(tx householddb.DBTX) household.AssignmentDefaultSetter {
+				return identitypostgres.NewAssignmentEffects(tx)
+			},
+			func(tx householddb.DBTX) household.AssignmentPersonProvisioner {
+				return subjectpostgres.NewMemberPersonProvisioner(tx)
+			}),
+		Admit: func(actorID string) bool {
+			// Both windows always count the attempt, so a denied burst still
+			// spends hourly budget; short-circuiting would let an actor probe
+			// faster than the hourly window allows.
+			inBurst := burst(actorID)
+			inHour := hourly(actorID)
+			return inBurst && inHour
+		},
+		RegistrationEnabled: registrationEnabled,
+	}
+}
 
 // newInstanceAdminCenter wires the instance-admin household center (ADR 0020):
 // the removal effects of ADR 0019 plus the assignment effects of the identity

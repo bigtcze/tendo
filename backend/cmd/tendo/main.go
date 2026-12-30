@@ -161,7 +161,7 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	passwordResetRepository := identitypostgres.NewPasswordResetRepository(pool, func(tx householddb.DBTX) identitypostgres.PasswordResetHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx)
 	})
-	accountService := householdpostgres.AccountServiceFor(pool, identityRepository, identityRepository, passwordResetRepository, time.Now)
+	accountService := householdpostgres.AccountServiceFor(pool, identityRepository, identityRepository, passwordResetRepository, time.Now).WithDirectAssignment(newDirectAssignmentPolicy(pool, cfg.RegistrationEnabled))
 	memberRemovalService := newMemberRemovalService(pool)
 	householdhttp.NewAccounts(household.NewAccountCenter(accountService, memberRemovalService), sessionHandler.RequireSession, principalID).Register(routes)
 	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository), lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)

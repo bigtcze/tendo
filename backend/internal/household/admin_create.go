@@ -92,7 +92,10 @@ func (s *InstanceAdminCenter) createHousehold(ctx context.Context, actorID, key,
 		}); err != nil {
 			return err
 		}
-		if _, _, err = s.assignLocked(ctx, tx, effects.Assignment, house.ID, normalizedAdmin, actorID, RoleAdmin, now); err != nil {
+		if _, _, err = assignLocked(ctx, tx, effects.Assignment, assignRequest{
+			HouseholdID: house.ID, TargetUserID: normalizedAdmin, ActorUserID: actorID,
+			Role: RoleAdmin, Authority: AuthorityInstanceAdmin,
+		}, now); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				return errAdminAccountUnavailable
 			}

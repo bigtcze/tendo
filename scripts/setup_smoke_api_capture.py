@@ -29,7 +29,7 @@ COVERAGE_SCOPE = ','.join((
     'createAdminAccountDeletion', 'renameAdminAccount',
     'updateSubject', 'transferMemberPerson', 'createItem', 'listItems', 'createItemCompletion',
     'listItemCompletions', 'undoItemCompletion', 'getItemsSummary', 'getItem',
-    'updateItem', 'listHouseholdAccounts', 'getHouseholdAccount',
+    'updateItem', 'listHouseholdAccounts', 'addHouseholdAccountDirectly', 'getHouseholdAccount',
     'updateHouseholdAccountRole', 'removeHouseholdAccount',
     'issueHouseholdAccountPasswordReset',
     'revokeHouseholdAccountPasswordReset', 'redeemPasswordReset',

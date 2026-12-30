@@ -23,6 +23,8 @@ type accountsFake struct {
 	lastRole    string
 	lastExp     int64
 	lastRemoved string
+	lastLogin   string
+	created     bool
 	calls       int
 }
 
@@ -33,6 +35,11 @@ func (f *accountsFake) ListAccounts(_ context.Context, _, _, cursor string, _ in
 	}
 	return f.items, f.next, f.err
 }
+func (f *accountsFake) AddDirectly(_ context.Context, _, _, login string) (household.Account, bool, error) {
+	f.lastLogin = login
+	return f.account, f.created, f.err
+}
+
 func (f *accountsFake) GetAccount(context.Context, string, string, string) (household.Account, error) {
 	f.calls++
 	return f.account, f.err
@@ -217,6 +224,67 @@ func TestUpdateAccountRoleHTTPIfMatchStrictBodyAndErrors(t *testing.T) {
 		t.Fatalf("validation status=%d body=%s", w.Code, w.Body)
 	}
 	w = serve(t, accountsRouter(service, "", false), http.MethodPatch, target, `{"role":"admin"}`, map[string]string{"If-Match": `"1"`})
+	if w.Code != 401 || problemCode(t, w) != "unauthenticated" {
+		t.Fatalf("unauthenticated status=%d body=%s", w.Code, w.Body)
+	}
+}
+
+func TestAddDirectlyHTTPStatusesStrictBodyAndErrors(t *testing.T) {
+	service := &accountsFake{account: household.Account{UserID: "u2", Login: "anna", Role: household.RoleMember, Version: 1, SignInMethods: household.SignInMethods{Password: true}}, created: true}
+	r := accountsRouter(service, "u1", true)
+	const target = "/api/v1/households/h/accounts"
+
+	w := serve(t, r, http.MethodPost, target, `{"login":"anna"}`, nil)
+	if w.Code != 201 || service.lastLogin != "anna" || w.Header().Get("ETag") != `"1"` {
+		t.Fatalf("created status=%d login=%q etag=%q body=%s", w.Code, service.lastLogin, w.Header().Get("ETag"), w.Body)
+	}
+	var body apimodel.Account
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Role != apimodel.AccountRole(household.RoleMember) {
+		t.Fatalf("created body role=%q err=%v body=%s", body.Role, err, w.Body)
+	}
+
+	service.created = false
+	if w := serve(t, r, http.MethodPost, target, `{"login":"anna"}`, nil); w.Code != 200 {
+		t.Fatalf("idempotent status=%d body=%s", w.Code, w.Body)
+	}
+
+	for name, body := range map[string]string{
+		"unknown key": `{"login":"anna","role":"admin"}`,
+		"duplicate":   `{"login":"anna","login":"bob"}`,
+		"null":        `{"login":null}`,
+		"missing":     `{}`,
+		"array":       `[]`,
+	} {
+		calls := service.calls
+		if w := serve(t, r, http.MethodPost, target, body, nil); w.Code != 400 || problemCode(t, w) != "invalid_request" {
+			t.Fatalf("%s status=%d body=%s", name, w.Code, w.Body)
+		}
+		if service.calls != calls {
+			t.Fatalf("%s reached the service", name)
+		}
+	}
+
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{household.ErrNotFound, 404, "not_found"},
+		{household.ErrAdminRequired, 403, "admin_required"},
+		{household.ErrAlreadyMember, 409, "already_member"},
+		{household.ErrDirectAssignmentUnavailable, 409, "direct_assignment_unavailable"},
+		{household.ErrAccountNotFound, 404, "account_not_found"},
+		{household.ErrRateLimited, 429, "rate_limited"},
+	} {
+		service.err = tc.err
+		w = serve(t, r, http.MethodPost, target, `{"login":"anna"}`, nil)
+		if w.Code != tc.status || problemCode(t, w) != tc.code {
+			t.Fatalf("err=%v status=%d body=%s", tc.err, w.Code, w.Body)
+		}
+	}
+	service.err = nil
+
+	w = serve(t, accountsRouter(service, "", false), http.MethodPost, target, `{"login":"anna"}`, nil)
 	if w.Code != 401 || problemCode(t, w) != "unauthenticated" {
 		t.Fatalf("unauthenticated status=%d body=%s", w.Code, w.Body)
 	}

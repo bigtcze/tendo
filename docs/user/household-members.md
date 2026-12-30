@@ -86,6 +86,15 @@ If the link cannot be shown, for example because the connection dropped:
 1. Select **Check again**.
 2. If the invitation was created, Tendo cannot show its link again. Select **Revoke that invitation**, then create a new link.
 
+### Add an existing account directly
+
+An administrator can add a person who already has a Tendo account to the household, without an invitation link. The API route is `POST /api/v1/households/{householdId}/accounts` with the account's username. The person is added as a member and is never made an administrator.
+
+- It is available only while public self-registration is off (`TENDO_REGISTRATION_ENABLED=false`). While it is on, the route refuses every household administrator; use an invitation link instead.
+- Only the household's own administrators can add people to it. An administrator of another household cannot.
+- The person did not accept the membership. It is marked as added directly, and it cannot be used to reset their password. Their password can still be reset through a membership they joined themselves. They can leave the household like any member.
+- An unknown, deleted or not-yet-set-up username gets the same refusal. The route does still tell an administrator whether a live account has that username, so do not treat usernames as private from household administrators.
+
 ### Manage members
 
 Each person's row has an **Actions for** menu.
@@ -126,6 +135,7 @@ Creating a new link replaces the old one. Only one link can be active for a pers
 - A password belongs to the person, not to one household. Only an administrator of every household they belong to can reset it.
 - Only an installation administrator can reset the password of another installation administrator.
 - A link stops working if, before it is used, the person joins a household you do not administer, or becomes an installation administrator while you are not one, or you stop administering this household.
+- A person whose every membership was added directly by an administrator (see [Add an existing account directly](#add-an-existing-account-directly)) cannot be reset. A membership added directly can be cancelled from that household only by an administrator who can reset the person's password in full.
 
 If the only administrator forgets their password, whoever runs the installation can set a new one from the host (see [Restore a forgotten password from the host](../admin/troubleshooting.md#restore-a-forgotten-password-from-the-host)).
 

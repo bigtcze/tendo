@@ -52,6 +52,15 @@ WHERE t.target_user_id = ANY($2::uuid[])
     WHERE a.user_id = t.created_by_user_id AND a.household_id = $1 AND a.role = 'admin'
   );
 
+-- name: MembershipAddedDirectly :one
+-- The membership's consent mark (ADR 0029). Callers check membership first.
+SELECT added_directly FROM household_memberships WHERE user_id=$1 AND household_id=$2;
+
+-- name: HasConsentedMembership :one
+-- At least one membership the target joined itself (ADR 0029). A target whose
+-- memberships were all added directly cannot be the subject of a new reset.
+SELECT EXISTS(SELECT 1 FROM household_memberships WHERE user_id=$1 AND NOT added_directly);
+
 -- name: PasswordResetPermitted :one
 -- A reset replaces the target's global credential, so the actor must
 -- administer every household the target belongs to, and only an instance

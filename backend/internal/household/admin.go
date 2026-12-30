@@ -77,43 +77,6 @@ type AccountDirectory interface {
 	ListDirectoryAccounts(context.Context, DirectoryPage) ([]DirectoryAccount, error)
 }
 
-// MemberAssignment is one audited instance-admin assignment of an existing
-// account into a household.
-type MemberAssignment struct {
-	HouseholdID, TargetUserID, ActorUserID, Role, ActorAuthority string
-	AssignedAt                                                   time.Time
-}
-
-// AssignableAccountLocker locks the target account row FOR NO KEY UPDATE and
-// returns its login (ErrNotFound when the account does not exist). It is owned
-// by the identity module and uses the same lock as invitation acceptance, so
-// an assignment and an acceptance for the same account serialize.
-type AssignableAccountLocker interface {
-	LockAssignableAccount(ctx context.Context, userID string) (string, error)
-}
-
-// AssignmentDefaultSetter points the account default at the household only
-// when the account has no default yet. An instance admin's assignment never
-// moves an existing navigation hint. Owned by the identity module.
-type AssignmentDefaultSetter interface {
-	SetDefaultHouseholdIfUnset(ctx context.Context, userID, householdID string) error
-}
-
-// AssignmentPersonProvisioner provisions the canonical member person of the
-// assigned account. Owned by the subject module.
-type AssignmentPersonProvisioner interface {
-	EnsureMemberPerson(ctx context.Context, householdID, userID, name string) error
-}
-
-// AssignmentEffects groups the transaction-scoped effects of an assignment on
-// tables other modules own. Like MemberRemovalEffects, every implementation
-// writes through the same transaction as the membership insert.
-type AssignmentEffects struct {
-	Accounts AssignableAccountLocker
-	Defaults AssignmentDefaultSetter
-	Persons  AssignmentPersonProvisioner
-}
-
 // InstanceAdminEffects carries the effect groups an instance-admin transaction
 // may need, plus the identity-owned account directory read and the login renamer
 // (ADR 0028), all on the same transaction so each runs under the grant check.
@@ -143,10 +106,7 @@ type InstanceAdminTransaction interface {
 	HouseholdExists(ctx context.Context, householdID string) error
 	ListHouseholds(ctx context.Context, afterID string, limit int) ([]AdminHousehold, error)
 	ListAccounts(ctx context.Context, householdID, afterUserID string, limit int) ([]AccountRecord, string, error)
-	// InsertMembership inserts the membership with the given role and returns
-	// its version. A concurrent duplicate surfaces as ErrAlreadyMember.
-	InsertMembership(ctx context.Context, householdID, userID, role string) (int64, error)
-	RecordMemberAssignment(ctx context.Context, assignment MemberAssignment) error
+	AssignmentTransaction
 	// InsertHousehold creates the household and returns it with its version.
 	InsertHousehold(ctx context.Context, name, timezone string, createdAt time.Time) (AdminHousehold, int64, error)
 	// InsertHouseholdCreation records the actor/key replay row. A concurrent
@@ -339,7 +299,10 @@ func (s *InstanceAdminCenter) AssignAccount(ctx context.Context, actorID, househ
 			return err
 		}
 		var err error
-		record, created, err = s.assignLocked(bounded, tx, effects.Assignment, householdID, targetUserID, actorID, role, s.clock().UTC())
+		record, created, err = assignLocked(bounded, tx, effects.Assignment, assignRequest{
+			HouseholdID: householdID, TargetUserID: targetUserID, ActorUserID: actorID,
+			Role: role, Authority: AuthorityInstanceAdmin,
+		}, s.clock().UTC())
 		return err
 	})
 	if err != nil {
@@ -347,60 +310,6 @@ func (s *InstanceAdminCenter) AssignAccount(ctx context.Context, actorID, househ
 	}
 	account, err := s.decorateOne(bounded, record)
 	return account, created, err
-}
-
-// assignLocked runs after the household row is locked. Order (ADR 0020):
-//  1. lock the account row FOR NO KEY UPDATE (as invitation acceptance does),
-//     so a concurrent acceptance or removal of the same account serializes;
-//  2. read the existing membership: same role is an idempotent replay,
-//     another role is ErrAlreadyMember;
-//  3. refuse a plain-member assignment into a household without an admin;
-//  4. insert the membership, provision the member person, set the account
-//     default only when it has none, and write the audit row.
-func (s *InstanceAdminCenter) assignLocked(ctx context.Context, tx InstanceAdminTransaction, effects AssignmentEffects, householdID, targetUserID, actorID, role string, now time.Time) (AccountRecord, bool, error) {
-	if effects.Accounts == nil || effects.Defaults == nil || effects.Persons == nil {
-		return AccountRecord{}, false, errors.New("assignment effects unavailable")
-	}
-	login, err := effects.Accounts.LockAssignableAccount(ctx, targetUserID)
-	if err != nil {
-		return AccountRecord{}, false, err
-	}
-	existing, err := tx.GetAccount(ctx, householdID, targetUserID)
-	if err == nil {
-		if existing.Role == role {
-			return existing, false, nil
-		}
-		return AccountRecord{}, false, ErrAlreadyMember
-	}
-	if !errors.Is(err, ErrNotFound) {
-		return AccountRecord{}, false, err
-	}
-	if role == RoleMember {
-		admins, err := tx.CountAdmins(ctx, householdID)
-		if err != nil {
-			return AccountRecord{}, false, err
-		}
-		if admins == 0 {
-			return AccountRecord{}, false, ErrHouseholdRequiresAdmin
-		}
-	}
-	version, err := tx.InsertMembership(ctx, householdID, targetUserID, role)
-	if err != nil {
-		return AccountRecord{}, false, err
-	}
-	if err := effects.Persons.EnsureMemberPerson(ctx, householdID, targetUserID, login); err != nil {
-		return AccountRecord{}, false, err
-	}
-	if err := effects.Defaults.SetDefaultHouseholdIfUnset(ctx, targetUserID, householdID); err != nil {
-		return AccountRecord{}, false, err
-	}
-	if err := tx.RecordMemberAssignment(ctx, MemberAssignment{
-		HouseholdID: householdID, TargetUserID: targetUserID, ActorUserID: actorID,
-		Role: role, ActorAuthority: AuthorityInstanceAdmin, AssignedAt: now,
-	}); err != nil {
-		return AccountRecord{}, false, err
-	}
-	return AccountRecord{UserID: targetUserID, Role: role, Version: version}, true, nil
 }
 
 // ChangeRole changes a membership role under the instance-admin grant through

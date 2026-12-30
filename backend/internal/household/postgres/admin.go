@@ -8,7 +8,6 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/household"
 	"github.com/bigtcze/tendo/backend/internal/household/postgres/dbgen"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -168,37 +167,4 @@ func (t *instanceAdminTx) ListHouseholds(ctx context.Context, afterID string, li
 		out = append(out, household.AdminHousehold{ID: row.ID, Name: row.Name, Timezone: row.Timezone, CreatedAt: row.CreatedAt.Time})
 	}
 	return out, nil
-}
-
-func (t *instanceAdminTx) InsertMembership(ctx context.Context, householdID, userID, role string) (int64, error) {
-	var user, house pgtype.UUID
-	if user.Scan(userID) != nil || house.Scan(householdID) != nil {
-		return 0, household.ErrNotFound
-	}
-	version, err := t.q.InsertAssignedMembership(ctx, dbgen.InsertAssignedMembershipParams{UserID: user, HouseholdID: house, Role: role})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return 0, household.ErrAlreadyMember
-	}
-	return version, err
-}
-
-func (t *instanceAdminTx) RecordMemberAssignment(ctx context.Context, assignment household.MemberAssignment) error {
-	house, err := scanUUID(assignment.HouseholdID)
-	if err != nil {
-		return household.ErrNotFound
-	}
-	target, err := scanUUID(assignment.TargetUserID)
-	if err != nil {
-		return household.ErrNotFound
-	}
-	actor, err := scanUUID(assignment.ActorUserID)
-	if err != nil {
-		return household.ErrNotFound
-	}
-	return t.q.InsertHouseholdMemberAssignment(ctx, dbgen.InsertHouseholdMemberAssignmentParams{
-		HouseholdID: house, TargetUserID: target, ActorUserID: actor,
-		Role: assignment.Role, ActorAuthority: assignment.ActorAuthority,
-		AssignedAt: pgtype.Timestamptz{Time: assignment.AssignedAt, Valid: true},
-	})
 }

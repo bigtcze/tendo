@@ -1135,6 +1135,110 @@ paths:
         '422': { description: 'The target subject is not eligible: subjectId is archived, not a person, already linked, or the same as currentSubjectId.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/MemberPersonTransferValidationProblem' }, example: { type: 'about:blank', title: Validation Failed, status: 422, code: not_eligible, field: subjectId } } } }
         '503': { description: 'Persistence unavailable.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable } } } }
   /api/v1/households/{householdId}/accounts:
+    post:
+      operationId: addHouseholdAccountDirectly
+      summary: Add an existing account to the household directly
+      description: 'Household admin only (ADR 0029). Puts the account with the given login into this household as a plain member, without its consent. The role is always member; promote it with the role change. Only the household admin gains authority here; an instance administrator without membership gets no extra authority. Refused with 409 direct_assignment_unavailable while TENDO_REGISTRATION_ENABLED is true, whatever the caller. Unknown, deleted and onboarding-pending logins all return the same 404 account_not_found. Every attempt spends the actor''s budget, including a failed one; an exhausted budget returns 429 rate_limited. Requires the canonical Origin header.'
+      tags: [Members]
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: '#/components/parameters/HouseholdId' }
+        - name: Origin
+          in: header
+          required: true
+          description: Must match the configured canonical public origin.
+          schema: { type: string, format: uri }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectAddAccountRequest' }
+            example: { login: anna }
+      responses:
+        '200':
+          description: The account is already a member of this household with the role member. Nothing changed; no version bump or audit row.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '201':
+          description: The account was added as a member.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400':
+          description: Malformed body.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: No valid session cookie.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The caller is a household member but not an admin, or Origin is missing or foreign.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                adminRequired: { value: { type: 'about:blank', title: Forbidden, status: 403, code: admin_required } }
+                originRejected: { value: { type: 'about:blank', title: Forbidden, status: 403 } }
+        '404':
+          description: Household is unknown or inaccessible, or no assignable account has this login (account_not_found).
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                accountNotFound: { value: { type: 'about:blank', title: Not Found, status: 404, code: account_not_found } }
+                notFound: { value: { type: 'about:blank', title: Not Found, status: 404, code: not_found } }
+        '409':
+          description: The account already holds the admin role here (already_member), or direct add is refused while open registration is enabled (direct_assignment_unavailable).
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                alreadyMember: { value: { type: 'about:blank', title: Conflict, status: 409, code: already_member } }
+                directUnavailable: { value: { type: 'about:blank', title: Conflict, status: 409, code: direct_assignment_unavailable } }
+        '413':
+          description: Request body exceeds 4 KiB.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '415':
+          description: Unsupported request media type.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '421':
+          description: Request authority does not match the configured public origin.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429':
+          description: The actor's direct-add attempt budget is exhausted (rate_limited).
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { type: 'about:blank', title: Too Many Requests, status: 429, code: rate_limited }
+        '503':
+          description: Persistence or identity lookup unavailable.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable }
     get:
       operationId: listHouseholdAccounts
       summary: List household member accounts
@@ -5274,6 +5378,12 @@ components:
     AccountRole:
       type: string
       enum: [admin, member]
+    DirectAddAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [login]
+      properties:
+        login: { type: string }
     AccountSignInMethods:
       type: object
       additionalProperties: false

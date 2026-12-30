@@ -27,6 +27,13 @@ func newWindowLimiter(maxAttempts int, window time.Duration) *limiter {
 	return &limiter{attempts: map[string][]time.Time{}, now: time.Now, maxAttempts: maxAttempts, window: window}
 }
 
+// NewAdmitFunc returns one attempt-budget decision as a plain function, so a
+// module can inject it without seeing the limiter type. It is the same limiter
+// as the HTTP throttles, not a second implementation (ADR 0029).
+func NewAdmitFunc(maxAttempts int, window time.Duration) func(string) bool {
+	return newWindowLimiter(maxAttempts, window).admitAttempt
+}
+
 // retryAfter returns how long until the key is admitted again, as the oldest
 // attempt still inside the window leaves it. It is read-only: it never spends a
 // budget. Zero means the key is not currently limited.

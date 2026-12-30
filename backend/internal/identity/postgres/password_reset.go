@@ -141,6 +141,25 @@ func (t *passwordResetTx) LockPasswordResetTarget(ctx context.Context, userValue
 	return row.ID, err
 }
 
+func (t *passwordResetTx) HasConsentedMembership(ctx context.Context, userValue string) (bool, error) {
+	var user pgtype.UUID
+	if err := user.Scan(userValue); err != nil {
+		return false, identity.ErrNotFound
+	}
+	return t.q.HasConsentedMembership(ctx, user)
+}
+
+func (t *passwordResetTx) MembershipAddedDirectly(ctx context.Context, userValue, householdValue string) (bool, error) {
+	var user, house pgtype.UUID
+	if err := user.Scan(userValue); err != nil {
+		return false, identity.ErrNotFound
+	}
+	if err := house.Scan(householdValue); err != nil {
+		return false, identity.ErrNotFound
+	}
+	return t.q.MembershipAddedDirectly(ctx, identitydb.MembershipAddedDirectlyParams{UserID: user, HouseholdID: house})
+}
+
 func (t *passwordResetTx) PasswordResetPermitted(ctx context.Context, actorValue, targetValue string) (bool, error) {
 	var actor, target pgtype.UUID
 	if err := actor.Scan(actorValue); err != nil {

@@ -2,7 +2,7 @@
 
 Tendo can offer sign-in through one OpenID Connect (OIDC) provider, such as Pocket ID. Signing in with a Tendo password keeps working and does not depend on the provider.
 
-A provider sign-in never makes anyone an administrator and never adds anyone to a household. People still need an invitation link.
+A provider sign-in never makes anyone an administrator and never adds anyone to a household. People still need an invitation link, or, while public self-registration is off, a direct add by a household administrator (ADR 0029). A directly added account is marked and cannot be used for a password reset through that membership alone.
 
 ## Before you start
 

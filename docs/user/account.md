@@ -146,7 +146,7 @@ After this one-time confirmation, **Sign in with …** takes you straight in.
 
 ### Joining a household
 
-A new account does not belong to a household. Tendo shows **Join a household by invitation**. Ask an administrator for an invitation link and open it while signed in.
+A new account does not belong to a household. Tendo shows **Join a household by invitation**. Ask an administrator for an invitation link and open it while signed in. On an installation where public self-registration is off, a household administrator can also add your existing account directly (see [Add an existing account directly](household-members.md#add-an-existing-account-directly)); you then do not need a link.
 
 - If you open the link first, select **Continue with …**. You join once sign-in is complete.
 - If the invitation is no longer valid, Tendo says so and you stay signed in.

@@ -338,6 +338,10 @@ func foreignCases(s foreignSeed) []foreignCase {
 		attack.actor, control.actor = "mallory", "victor"
 		cases = append(cases, notFound("foreign path "+write.name, attack, &control, write.status))
 	}
+	// Direct add into a foreign household (ADR 0029): the household admin check
+	// runs before any login lookup, so a non-member gets 404 for any login.
+	cases = append(cases, notFound("foreign path add account directly",
+		foreignRequest{actor: "mallory", method: http.MethodPost, path: b("/accounts"), body: `{"login":"nobody_matrix"}`}, nil, 0))
 	// Own household path carrying household B identifiers: 404, never a write.
 	for _, mixed := range []struct {
 		name          string

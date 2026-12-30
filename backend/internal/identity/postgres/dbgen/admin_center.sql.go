@@ -105,6 +105,22 @@ func (q *Queries) LockAssignableAccount(ctx context.Context, id pgtype.UUID) (st
 	return login, err
 }
 
+const lockAssignableAccountByLogin = `-- name: LockAssignableAccountByLogin :one
+SELECT id::text AS id FROM user_accounts
+WHERE login = $1::text AND deleted_at IS NULL AND NOT registration_onboarding_pending
+FOR NO KEY UPDATE
+`
+
+// Direct household-admin add (ADR 0029): resolves the login exactly as sign-in
+// matches it and locks the row in the same statement. Deleted and
+// onboarding-pending accounts are not found, like unknown logins.
+func (q *Queries) LockAssignableAccountByLogin(ctx context.Context, login string) (string, error) {
+	row := q.db.QueryRow(ctx, lockAssignableAccountByLogin, login)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockRenameableAccount = `-- name: LockRenameableAccount :one
 SELECT login, EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS has_password
 FROM user_accounts WHERE id = $1::uuid AND deleted_at IS NULL FOR NO KEY UPDATE

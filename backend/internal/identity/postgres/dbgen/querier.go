@@ -153,6 +153,9 @@ type Querier interface {
 	FindUserLogin(ctx context.Context, id pgtype.UUID) (string, error)
 	GetHouseholdMembershipRole(ctx context.Context, arg GetHouseholdMembershipRoleParams) (string, error)
 	GrantInstanceAdmin(ctx context.Context, userID pgtype.UUID) error
+	// At least one membership the target joined itself (ADR 0029). A target whose
+	// memberships were all added directly cannot be the subject of a new reset.
+	HasConsentedMembership(ctx context.Context, userID pgtype.UUID) (bool, error)
 	HasLocalCredential(ctx context.Context, userID pgtype.UUID) (bool, error)
 	// Unlocked. An instance administrator's read of an unknown household is not found.
 	HouseholdExists(ctx context.Context, householdID pgtype.UUID) (bool, error)
@@ -190,6 +193,10 @@ type Querier interface {
 	// account row without conflicting with session foreign-key key shares. A
 	// deleted account is not found, so it is never assignable.
 	LockAssignableAccount(ctx context.Context, id pgtype.UUID) (string, error)
+	// Direct household-admin add (ADR 0029): resolves the login exactly as sign-in
+	// matches it and locks the row in the same statement. Deleted and
+	// onboarding-pending accounts are not found, like unknown logins.
+	LockAssignableAccountByLogin(ctx context.Context, login string) (string, error)
 	LockCredentialForLogin(ctx context.Context, userID pgtype.UUID) (LockCredentialForLoginRow, error)
 	// FOR NO KEY UPDATE, never FOR UPDATE: a session insert takes KEY SHARE here
 	// and must not be blocked into a deadlock (ADR 0018, ADR 0019 step 4).
@@ -252,6 +259,8 @@ type Querier interface {
 	// Clamped to created_at against clock skew between instances.
 	MarkMCPAuthorizationCodeUsed(ctx context.Context, arg MarkMCPAuthorizationCodeUsedParams) (int64, error)
 	MemberLogins(ctx context.Context, dollar_1 []pgtype.UUID) ([]MemberLoginsRow, error)
+	// The membership's consent mark (ADR 0029). Callers check membership first.
+	MembershipAddedDirectly(ctx context.Context, arg MembershipAddedDirectlyParams) (bool, error)
 	// A link replaces the account-wide password, so it is reported whichever
 	// household it was issued through, but only when its issuer currently
 	// administers the household asking: any other link is void at redemption and

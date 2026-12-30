@@ -70,10 +70,11 @@ type HouseholdMemberRemoval struct {
 }
 
 type HouseholdMembership struct {
-	UserID      pgtype.UUID
-	HouseholdID pgtype.UUID
-	Role        string
-	Version     int64
+	UserID        pgtype.UUID
+	HouseholdID   pgtype.UUID
+	Role          string
+	Version       int64
+	AddedDirectly bool
 }
 
 type HouseholdRoleChange struct {

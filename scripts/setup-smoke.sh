@@ -706,6 +706,17 @@ assert st==201,('free account login',st)
 free_cookie={'Cookie':free_headers['Set-Cookie'].split(';',1)[0]}
 st,_,free_accept,_=xreq('POST',ACCEPT_EXISTING,ACCEPT_EXISTING,{'token':free_invite['token']},{**free_cookie,'Origin':origin})
 assert st==201 and free_accept['role']=='member',('free existing-account acceptance',st,free_accept)
+# Household-admin direct add (ADR 0029) runs while registration is off. A
+# second membership-less account is added as a member and marked as added directly.
+direct_user=psql("INSERT INTO user_accounts(login) VALUES ('direct_smoke') RETURNING id").splitlines()[0]
+psql(f"INSERT INTO local_credentials(user_id,password_hash) VALUES ('{direct_user}','{owner_hash}')")
+DIRECT_ACC='/api/v1/households/{householdId}/accounts'
+st,dh,direct_added,_=xreq('POST',accounts_base,DIRECT_ACC,{'login':'direct_smoke'},owner_mut)
+assert st==201 and direct_added['login']=='direct_smoke' and direct_added['role']=='member' and direct_added['userId']==direct_user,('direct add',st,direct_added)
+assert psql(f"SELECT count(*) FROM household_memberships WHERE household_id='{household}' AND user_id='{direct_user}' AND role='member' AND added_directly")=='1','direct add membership marked and member'
+assert psql(f"SELECT count(*) FROM household_member_assignments WHERE household_id='{household}' AND target_user_id='{direct_user}' AND actor_authority='household_admin'")=='1','direct add audit row'
+st,_,direct_again,_=xreq('POST',accounts_base,DIRECT_ACC,{'login':'direct_smoke'},owner_mut)
+assert st==200 and direct_again['userId']==direct_user,('direct add replay',st,direct_again)
 # Administrator MCP policy of one account (ADR 0023, slice B1b1). The owner is the
 # instance administrator; the member account owns its own switch and scopes, which
 # stay untouched here. Each administrator change appends one account audit row.

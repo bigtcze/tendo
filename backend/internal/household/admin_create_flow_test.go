@@ -80,7 +80,7 @@ func (f *adminCreateTxFake) GetAccount(context.Context, string, string) (Account
 	return AccountRecord{}, f.getAccountErr
 }
 
-func (f *adminCreateTxFake) InsertMembership(context.Context, string, string, string) (int64, error) {
+func (f *adminCreateTxFake) InsertMembership(context.Context, string, string, string, bool) (int64, error) {
 	return 1, f.insertMembershipErr
 }
 

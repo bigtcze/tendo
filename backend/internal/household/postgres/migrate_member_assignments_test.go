@@ -26,7 +26,7 @@ func TestMigrationTwentyFiveUpDownAndPrivileges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requireSchemaVersion(t, ctx, admin, 39)
+	requireSchemaVersion(t, ctx, admin, 40)
 	for _, relation := range []string{"household_member_assignments", "user_accounts_lower_login_id_idx"} {
 		if !migrationRelationExists(t, ctx, admin, relation) {
 			t.Fatalf("%s missing after migrate to the current version", relation)
@@ -81,10 +81,12 @@ func TestMigrationTwentyFiveUpDownAndPrivileges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Rejected authorities on all three audited tables.
+	// Rejected authorities on all three audited tables. Migration 040 widened
+	// the assignment table to household_admin, so the probe uses a value that
+	// is unknown on every table.
 	_, err := admin.Exec(ctx, `INSERT INTO household_member_assignments
 		(household_id,target_user_id,actor_user_id,role,actor_authority,assigned_at)
-		VALUES ($1::uuid,$2::uuid,$3::uuid,'member','household_admin',now())`, house, memberUser, adminUser)
+		VALUES ($1::uuid,$2::uuid,$3::uuid,'member','bogus',now())`, house, memberUser, adminUser)
 	requireSQLState(t, "23514", err)
 	_, err = admin.Exec(ctx, `INSERT INTO household_role_changes
 		(household_id,target_user_id,actor_user_id,previous_role,new_role,changed_at,actor_authority)
@@ -95,7 +97,13 @@ func TestMigrationTwentyFiveUpDownAndPrivileges(t *testing.T) {
 		VALUES ($1::uuid,$2::uuid,$3::uuid,'member',now(),'bogus')`, probe, memberUser, actorUser)
 	requireSQLState(t, "23514", err)
 
-	// The accepted authority values still insert.
+	// The accepted authority values still insert. Migration 040 adds
+	// household_admin to the assignment table only.
+	if _, err := admin.Exec(ctx, `INSERT INTO household_member_assignments
+		(household_id,target_user_id,actor_user_id,role,actor_authority,assigned_at)
+		VALUES ($1::uuid,$2::uuid,$3::uuid,'member','household_admin',now())`, house, memberUser, adminUser); err != nil {
+		t.Fatalf("household_admin assignment row: %v", err)
+	}
 	if _, err := admin.Exec(ctx, `INSERT INTO household_member_assignments
 		(household_id,target_user_id,actor_user_id,role,actor_authority,assigned_at)
 		VALUES ($1::uuid,$2::uuid,$3::uuid,'admin','instance_admin',now())`, house, memberUser, actorUser); err != nil {
@@ -116,6 +124,12 @@ func TestMigrationTwentyFiveUpDownAndPrivileges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := admin.Exec(ctx, `DELETE FROM household_member_removals WHERE household_id=$1::uuid`, probe); err != nil {
+		t.Fatal(err)
+	}
+	// Migration 040's Down refuses while a household_admin assignment exists,
+	// and the chain reverts 040 before 025. This probe row only proved the
+	// widened CHECK accepts the value, so remove it before reversing 025.
+	if _, err := admin.Exec(ctx, `DELETE FROM household_member_assignments WHERE actor_authority='household_admin'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -146,7 +160,7 @@ func TestMigrationTwentyFiveUpDownAndPrivileges(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 025 over populated version 24 schema: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 39)
+	requireSchemaVersion(t, ctx, admin, 40)
 	requireRemovalAuthority(t, ctx, admin, selfLeaveMember, "household_member")
 	requireRemovalAuthority(t, ctx, admin, adminRemoval, "household_admin")
 	requireRemovalAuthority(t, ctx, admin, selfLeaveAdmin, "household_admin")
@@ -176,7 +190,7 @@ func TestMigrationTwentyFiveUpDownAndPrivileges(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("third apply of 025: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 39)
+	requireSchemaVersion(t, ctx, admin, 40)
 	requireRemovalAuthority(t, ctx, admin, selfLeaveMember, "household_member")
 	requireRemovalAuthority(t, ctx, admin, adminRemoval, "household_admin")
 	requireRemovalAuthority(t, ctx, admin, selfLeaveAdmin, "household_admin")
@@ -194,8 +208,8 @@ func TestMigrationTwentyFiveUpDownAndPrivileges(t *testing.T) {
 	if after := migrationInt(t, ctx, admin, `SELECT count(*) FROM tendo_schema_migrations`); after != before {
 		t.Fatalf("ledger rows %d->%d after repeated Up", before, after)
 	}
-	if after := migrationInt(t, ctx, admin, `SELECT max(version) FROM tendo_schema_migrations`); after != beforeVersion || after != 39 {
-		t.Fatalf("ledger version=%d want 39", after)
+	if after := migrationInt(t, ctx, admin, `SELECT max(version) FROM tendo_schema_migrations`); after != beforeVersion || after != 40 {
+		t.Fatalf("ledger version=%d want 40", after)
 	}
 }
 
