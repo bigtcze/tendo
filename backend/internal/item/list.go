@@ -28,30 +28,37 @@ type ListQuery struct {
 	Done              bool
 	SubjectID         string
 	ResponsibleUserID string
-	WorkflowState     string
-	Attention         string
-	Recurring         *bool
-	Q                 string
+	// MineOrUnassigned keeps only items assigned to the signed-in member or to nobody.
+	MineOrUnassigned bool
+	WorkflowState    string
+	Attention        string
+	Recurring        *bool
+	Q                string
 	// Limit 0 selects DefaultLimit.
 	Limit  int
 	Cursor string
 }
+
+// CollectionFilters and ListFilters carry MineOrUnassignedUserID: the signed-in member, set by the service from the
+// session, or empty when the filter is off.
 type CollectionFilters struct {
-	SubjectID         string
-	ResponsibleUserID Nullable[string]
-	WorkflowState     WorkflowState
-	Attention         schedule.Attention
-	Recurring         *bool
-	Q                 string
+	SubjectID              string
+	ResponsibleUserID      Nullable[string]
+	MineOrUnassignedUserID string
+	WorkflowState          WorkflowState
+	Attention              schedule.Attention
+	Recurring              *bool
+	Q                      string
 }
 type ListFilters struct {
-	Archived, Done    bool
-	SubjectID         string
-	ResponsibleUserID Nullable[string]
-	WorkflowState     WorkflowState
-	Attention         schedule.Attention
-	Recurring         *bool
-	Q                 string
+	Archived, Done         bool
+	SubjectID              string
+	ResponsibleUserID      Nullable[string]
+	MineOrUnassignedUserID string
+	WorkflowState          WorkflowState
+	Attention              schedule.Attention
+	Recurring              *bool
+	Q                      string
 }
 type ListOptions struct {
 	Filters          ListFilters
@@ -71,7 +78,7 @@ func (s *Service) List(ctx context.Context, userID, householdID string, q ListQu
 	if err != nil {
 		return Page{}, err
 	}
-	prepared, err := prepareListQuery(q, today)
+	prepared, err := prepareListQuery(q, today, mineOrUnassignedUserID(q.MineOrUnassigned, userID))
 	if err != nil {
 		return Page{}, err
 	}
@@ -106,7 +113,15 @@ type listCursor struct {
 	extended       bool
 }
 
-func prepareListQuery(q ListQuery, today schedule.Date) (preparedList, error) {
+// mineOrUnassignedUserID resolves the Overview filter to the signed-in member, or "" when it is off.
+func mineOrUnassignedUserID(enabled bool, userID string) string {
+	if !enabled {
+		return ""
+	}
+	return userID
+}
+
+func prepareListQuery(q ListQuery, today schedule.Date, mineUserID string) (preparedList, error) {
 	prepared := preparedList{sort: q.Sort, limit: q.Limit}
 	if prepared.sort == "" {
 		prepared.sort = SortCreated
@@ -132,8 +147,8 @@ func prepareListQuery(q ListQuery, today schedule.Date) (preparedList, error) {
 	}
 	prepared.filters = ListFilters{
 		Archived: q.Archived, Done: q.Done, SubjectID: collection.SubjectID,
-		ResponsibleUserID: collection.ResponsibleUserID, WorkflowState: collection.WorkflowState,
-		Attention: collection.Attention, Recurring: collection.Recurring, Q: search,
+		ResponsibleUserID: collection.ResponsibleUserID, MineOrUnassignedUserID: mineUserID,
+		WorkflowState: collection.WorkflowState, Attention: collection.Attention, Recurring: collection.Recurring, Q: search,
 	}
 	if err := validateListSort(prepared.sort); err != nil {
 		return prepared, err
@@ -155,7 +170,7 @@ func validateListSort(sortBy ListSort) error {
 }
 
 func hasExtendedListQuery(q ListQuery, search string, sortBy ListSort, guardText string) bool {
-	return q.SubjectID != "" || q.ResponsibleUserID != "" || q.WorkflowState != "" ||
+	return q.SubjectID != "" || q.ResponsibleUserID != "" || q.MineOrUnassigned || q.WorkflowState != "" ||
 		q.Attention != "" || q.Recurring != nil || search != "" ||
 		sortBy == SortAttention || guardText != ""
 }
@@ -241,6 +256,9 @@ func listFingerprint(f ListFilters, sortBy ListSort, guardDate string) string {
 	}
 	if f.Q != "" {
 		fields = append(fields, "q", f.Q)
+	}
+	if f.MineOrUnassignedUserID != "" {
+		fields = append(fields, "mineOrUnassigned", f.MineOrUnassignedUserID)
 	}
 	b, _ := json.Marshal(fields)
 	d := sha256.Sum256(b)

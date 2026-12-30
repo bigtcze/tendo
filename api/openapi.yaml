@@ -2929,6 +2929,11 @@ paths:
           required: false
           description: Single UUID or exact lowercase unassigned; ANDed with other filters. Unknown or foreign IDs produce an empty result. Bound into filtered cursors.
           schema: { type: string, pattern: '^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|unassigned)$' }
+        - name: mineOrUnassigned
+          in: query
+          required: false
+          description: 'Single exact lowercase true or false. true keeps only items assigned to the signed-in member or to nobody, decided from the session, never from a client-supplied user; false or absent applies no such filter. ANDed with other filters, unaffected by responsibleUserId, and bound into filtered cursors.'
+          schema: { type: string, enum: ['true', 'false'] }
         - name: workflowState
           in: query
           required: false
@@ -3159,6 +3164,11 @@ paths:
           required: false
           description: 'Only items assigned to this member userId, or exactly `unassigned` for items without a responsible member.'
           schema: { type: string, pattern: '^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|unassigned)$' }
+        - name: mineOrUnassigned
+          in: query
+          required: false
+          description: 'Exact lowercase true or false. true counts only items assigned to the signed-in member or to nobody, decided from the session; false or absent applies no such filter. ANDed with other filters and not combined with responsibleUserId.'
+          schema: { type: string, enum: ['true', 'false'] }
         - name: workflowState
           in: query
           required: false

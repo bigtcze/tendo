@@ -44,7 +44,15 @@ func (r *Repository) Summary(ctx context.Context, householdID string, opts item.
 	if f.Recurring != nil {
 		recurring = pgtype.Bool{Bool: *f.Recurring, Valid: true}
 	}
-	counts, err := r.queries.SummarizeItems(ctx, dbgen.SummarizeItemsParams{HouseholdID: hid, SubjectID: subject, FilterResponsible: f.ResponsibleUserID.Set, ResponsibleUserID: responsible, WorkflowState: workflow, Attention: attention, Today: today, Recurring: recurring, Q: search})
+	var mine pgtype.UUID
+	if f.MineOrUnassignedUserID != "" {
+		var valid bool
+		mine, valid = parseUUID(f.MineOrUnassignedUserID)
+		if !valid {
+			return item.SummaryCounts{}, errPersistence
+		}
+	}
+	counts, err := r.queries.SummarizeItems(ctx, dbgen.SummarizeItemsParams{HouseholdID: hid, SubjectID: subject, FilterResponsible: f.ResponsibleUserID.Set, ResponsibleUserID: responsible, MineUserID: mine, WorkflowState: workflow, Attention: attention, Today: today, Recurring: recurring, Q: search})
 	if err != nil {
 		return item.SummaryCounts{}, errPersistence
 	}

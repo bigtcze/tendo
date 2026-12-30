@@ -303,14 +303,15 @@ WHERE items.household_id = $1
   AND items.id > $4
   AND ($5::uuid IS NULL OR items.subject_id = $5::uuid)
   AND (NOT $6::boolean OR items.responsible_user_id IS NOT DISTINCT FROM $7::uuid)
-  AND ($8::text IS NULL OR items.workflow_state = $8::text)
-  AND ($9::text IS NULL
-       OR ($9::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= $10::date))
-       OR ($9::text = 'upcoming' AND items.attention_on > $10::date))
-  AND ($11::boolean IS NULL OR (items.recurrence_interval_value IS NOT NULL) = $11::boolean)
-   AND ($12::text IS NULL OR items.search_text LIKE public.tendo_item_search_pattern($12::text) ESCAPE E'\\')
+  AND ($8::uuid IS NULL OR items.responsible_user_id IS NULL OR items.responsible_user_id = $8::uuid)
+  AND ($9::text IS NULL OR items.workflow_state = $9::text)
+  AND ($10::text IS NULL
+       OR ($10::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= $11::date))
+       OR ($10::text = 'upcoming' AND items.attention_on > $11::date))
+  AND ($12::boolean IS NULL OR (items.recurrence_interval_value IS NOT NULL) = $12::boolean)
+   AND ($13::text IS NULL OR items.search_text LIKE public.tendo_item_search_pattern($13::text) ESCAPE E'\\')
 ORDER BY items.id ASC
-LIMIT $13
+LIMIT $14
 `
 
 type ListItemsParams struct {
@@ -321,6 +322,7 @@ type ListItemsParams struct {
 	SubjectID         pgtype.UUID
 	FilterResponsible bool
 	ResponsibleUserID pgtype.UUID
+	MineUserID        pgtype.UUID
 	WorkflowState     pgtype.Text
 	Attention         pgtype.Text
 	Today             pgtype.Date
@@ -359,6 +361,7 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]ListIte
 		arg.SubjectID,
 		arg.FilterResponsible,
 		arg.ResponsibleUserID,
+		arg.MineUserID,
 		arg.WorkflowState,
 		arg.Attention,
 		arg.Today,
@@ -417,14 +420,15 @@ WHERE items.household_id = $1
   )
   AND ($6::uuid IS NULL OR items.subject_id = $6::uuid)
   AND (NOT $7::boolean OR items.responsible_user_id IS NOT DISTINCT FROM $8::uuid)
-  AND ($9::text IS NULL OR items.workflow_state = $9::text)
-  AND ($10::text IS NULL
-       OR ($10::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= $11::date))
-       OR ($10::text = 'upcoming' AND items.attention_on > $11::date))
-  AND ($12::boolean IS NULL OR (items.recurrence_interval_value IS NOT NULL) = $12::boolean)
-   AND ($13::text IS NULL OR items.search_text LIKE public.tendo_item_search_pattern($13::text) ESCAPE E'\\')
+  AND ($9::uuid IS NULL OR items.responsible_user_id IS NULL OR items.responsible_user_id = $9::uuid)
+  AND ($10::text IS NULL OR items.workflow_state = $10::text)
+  AND ($11::text IS NULL
+       OR ($11::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= $12::date))
+       OR ($11::text = 'upcoming' AND items.attention_on > $12::date))
+  AND ($13::boolean IS NULL OR (items.recurrence_interval_value IS NOT NULL) = $13::boolean)
+   AND ($14::text IS NULL OR items.search_text LIKE public.tendo_item_search_pattern($14::text) ESCAPE E'\\')
 ORDER BY items.attention_on ASC NULLS FIRST, items.id ASC
-LIMIT $14
+LIMIT $15
 `
 
 type ListItemsByAttentionParams struct {
@@ -436,6 +440,7 @@ type ListItemsByAttentionParams struct {
 	SubjectID         pgtype.UUID
 	FilterResponsible bool
 	ResponsibleUserID pgtype.UUID
+	MineUserID        pgtype.UUID
 	WorkflowState     pgtype.Text
 	Attention         pgtype.Text
 	Today             pgtype.Date
@@ -475,6 +480,7 @@ func (q *Queries) ListItemsByAttention(ctx context.Context, arg ListItemsByAtten
 		arg.SubjectID,
 		arg.FilterResponsible,
 		arg.ResponsibleUserID,
+		arg.MineUserID,
 		arg.WorkflowState,
 		arg.Attention,
 		arg.Today,
@@ -592,12 +598,13 @@ WITH classified AS (
   WHERE items.household_id = $2
     AND ($3::uuid IS NULL OR items.subject_id = $3::uuid)
     AND (NOT $4::boolean OR items.responsible_user_id IS NOT DISTINCT FROM $5::uuid)
-    AND ($6::text IS NULL OR items.workflow_state = $6::text)
-    AND ($7::text IS NULL
-         OR ($7::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= $1::date))
-         OR ($7::text = 'upcoming' AND items.attention_on > $1::date))
-    AND ($8::boolean IS NULL OR (items.recurrence_interval_value IS NOT NULL) = $8::boolean)
-   AND ($9::text IS NULL OR items.search_text LIKE public.tendo_item_search_pattern($9::text) ESCAPE E'\\')
+    AND ($6::uuid IS NULL OR items.responsible_user_id IS NULL OR items.responsible_user_id = $6::uuid)
+    AND ($7::text IS NULL OR items.workflow_state = $7::text)
+    AND ($8::text IS NULL
+         OR ($8::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= $1::date))
+         OR ($8::text = 'upcoming' AND items.attention_on > $1::date))
+    AND ($9::boolean IS NULL OR (items.recurrence_interval_value IS NOT NULL) = $9::boolean)
+   AND ($10::text IS NULL OR items.search_text LIKE public.tendo_item_search_pattern($10::text) ESCAPE E'\\')
 )
 SELECT count(*) AS total,
   count(*) FILTER (WHERE partition = 'needs_attention') AS needs_attention,
@@ -616,6 +623,7 @@ type SummarizeItemsParams struct {
 	SubjectID         pgtype.UUID
 	FilterResponsible bool
 	ResponsibleUserID pgtype.UUID
+	MineUserID        pgtype.UUID
 	WorkflowState     pgtype.Text
 	Attention         pgtype.Text
 	Recurring         pgtype.Bool
@@ -640,6 +648,7 @@ func (q *Queries) SummarizeItems(ctx context.Context, arg SummarizeItemsParams) 
 		arg.SubjectID,
 		arg.FilterResponsible,
 		arg.ResponsibleUserID,
+		arg.MineUserID,
 		arg.WorkflowState,
 		arg.Attention,
 		arg.Recurring,
