@@ -22,10 +22,11 @@ import { OwnAiAppsSection } from './OwnAiAppsSection';
  * Behavior stays covered by the per-screen suites; these assertions lock the shared presentation.
  */
 
-type Settings = components['schemas']['McpSettings'];
-const BOTH: Settings['scopes'] = ['tendo:read', 'tendo:write'];
-const settings: Settings = { enabled: true, scopes: BOTH, maximumScopes: BOTH, effectiveScopes: BOTH };
-const problem = (status: number, code: string) => json(status, { type: 'about:blank', title: 'x', status, code });
+const BOTH: McpGrant['scopes'] = ['tendo:read', 'tendo:write'];
+const inherited: components['schemas']['McpPersonalPermissions']['read'] = {
+  personal: 'inherit', household: 'inherit', instance: 'allow', effective: 'allow', source: 'instance',
+};
+const permissions = { available: true, householdId: null, read: inherited, write: inherited };
 const grant = (id: string, clientName: string): McpGrant => ({
   id, clientName, clientNameVerified: false, scopes: BOTH, createdAt: '2026-11-20T10:00:00Z', expiresAt: '2027-02-18T10:00:00Z',
 });
@@ -62,8 +63,8 @@ afterEach(() => {
 
 describe('AI apps calm surfaces', () => {
   it('keeps the own AI apps form on the section measure, so its rules end where the section rule ends', async () => {
-    installFakeServer({ 'GET /api/v1/mcp/settings': json(200, settings, { ETag: '"1"' }) });
-    render(<I18nProvider><SignedInQueryProvider><OwnAiAppsSection viewerId={USER_ID} onSignedOut={() => undefined} /></SignedInQueryProvider></I18nProvider>);
+    installFakeServer({ 'GET /api/v1/mcp/permissions': json(200, permissions, { ETag: '"1"' }) });
+    render(<I18nProvider><SignedInQueryProvider><OwnAiAppsSection viewerId={USER_ID} householdId={null} onSignedOut={() => undefined} /></SignedInQueryProvider></I18nProvider>);
     const heading = await screen.findByRole('heading', { level: 2, name: en['ownAiApps.title'] });
     const section = heading.closest('section') as HTMLElement;
     expect(section).toHaveClass('max-w-3xl');
@@ -126,20 +127,7 @@ describe('AI apps calm surfaces', () => {
     expect(empty).not.toHaveClass('text-ink');
   });
 
-  it('says a refused access choice at the shared field-error size', async () => {
-    installFakeServer({
-      'GET /api/v1/mcp/settings': json(200, settings, { ETag: '"1"' }),
-      'PUT /api/v1/mcp/settings': problem(422, 'invalid_value'),
-    });
-    render(<I18nProvider><SignedInQueryProvider><OwnAiAppsSection viewerId={USER_ID} onSignedOut={() => undefined} /></SignedInQueryProvider></I18nProvider>);
-    await screen.findByRole('heading', { level: 2, name: en['ownAiApps.title'] });
-    await userEvent.click(screen.getByRole('button', { name: en['aiApps.save'] }));
-    const error = await screen.findByText(en['aiApps.access.missing']);
-    expect(error).toHaveClass('text-small', 'text-danger');
-    expect(error).not.toHaveClass('text-meta');
-  });
-
-  it('says a refused account maximum at the shared field-error size', async () => {
+  it('says refused account default permissions at the shared field-error size', async () => {
     accountAiApps({
       [`PUT /api/v1/admin/accounts/${ACCOUNT}/mcp-policy`]: json(422, {
         type: 'about:blank', title: 'x', status: 422, code: 'invalid_value', field: 'maxScopes',

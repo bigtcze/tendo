@@ -15,9 +15,14 @@ export const accountPage = (items: Account[], nextCursor: string | null = null) 
 /** The members list as role discovery reads it: each account's id, login and role. */
 export const membersOf = (accounts: Account[]): Member[] => accounts.map(({ userId, login, role }) => ({ userId, login, role }));
 
+const inherited = { value: 'inherit', instance: 'allow', effective: 'allow' };
+
+/** A household that sets nothing about AI apps: both permissions follow each member's installation default. */
+export const inheritedAiApps = () => json(200, { read: inherited, write: inherited }, { ETag: '"1"' });
+
 /**
  * The routes the Members page reads for an administrator: the household, the members list (role discovery), the
- * accounts list (the admin view) and an empty invitations list. Spread it into `installFakeServer`, then add the
+ * accounts list (the admin view), an empty invitations list and the household's AI apps. Spread it into `installFakeServer`, then add the
  * account-specific routes a test needs. Any key in `overrides` replaces the default with the same key.
  */
 export function adminMembersRoutes(household: unknown, accounts: Account[], overrides: Record<string, unknown> = {}) {
@@ -28,6 +33,7 @@ export function adminMembersRoutes(household: unknown, accounts: Account[], over
     [`GET ${base}/members`]: memberPage(membersOf(accounts)),
     [`GET ${base}/accounts`]: accountPage(accounts),
     [`GET ${base}/invitations`]: json(200, { items: [], nextCursor: null }),
+    [`GET ${base}/mcp-permissions`]: inheritedAiApps(),
     ...overrides,
   };
 }

@@ -6,7 +6,8 @@ import { LoadError } from '../../components/ui/load-error';
 import { LoadingLine } from '../../components/ui/loading-line';
 import type { Translate, PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
-import { listAiAppsChanges, type AiAppsChange, type AiAppsChangesPage } from './aiAppsApi';
+import { listAiAppsChanges, type AiAppsAccess, type AiAppsChange, type AiAppsChangesPage } from './aiAppsApi';
+import type { PermissionValue } from './AiAppsFields';
 import { accessWord, type AccessWord } from './useAccountAiApps';
 
 const HEADING_ID = 'ai-apps-changes-heading';
@@ -35,29 +36,43 @@ export function useAiAppsChanges({ viewerId, onSignedOut, onForbidden }: {
   });
 }
 
-/** What apps may do, as words that finish “The most apps may do: …”; `null` hands it back to the default. */
-const MOST: Record<AccessWord | 'default', PlainKey> = {
+/** Default permissions, as words that finish “Default permissions: …”; `null` hands them back to the default. */
+const DEFAULTS: Record<AccessWord | 'default', PlainKey> = {
   default: 'aiApps.changes.access.default',
   none: 'aiApps.changes.access.default',
   read: 'aiApps.changes.access.read',
   write: 'aiApps.changes.access.write',
   both: 'aiApps.changes.access.both',
 };
-const OWN: Record<AccessWord, PlainKey> = {
-  none: 'accountAiApps.own.off',
-  read: 'accountAiApps.own.read',
-  write: 'accountAiApps.own.write',
-  both: 'accountAiApps.own.both',
+const VALUE: Record<PermissionValue, PlainKey> = {
+  inherit: 'aiApps.changes.value.inherit',
+  allow: 'aiApps.changes.value.allow',
+  deny: 'aiApps.changes.value.deny',
 };
 
-function most(change: AiAppsChange, t: Translate): string {
+function defaults(change: AiAppsChange, t: Translate): string {
   const word = change.scopes === null ? 'default' : accessWord(change.scopes);
-  return t('aiApps.changes.most', { access: t(MOST[word]) });
+  return t('aiApps.changes.most', { access: t(DEFAULTS[word]) });
 }
 
-/** Who the change was for, in the reader's words: everyone, one account, or a person's own choice. */
+/**
+ * A household's or a person's value for one permission. A person's row can also say it as their switch being off or
+ * the permission missing from their choice, which both deny.
+ */
+function permissionValue(change: AiAppsChange, access: AiAppsAccess): PermissionValue {
+  const denied = change.enabled === false || (change.scopes !== null && !change.scopes.includes(access))
+    || change.deniedScopes?.includes(access);
+  if (denied) return 'deny';
+  return change.allowedScopes?.includes(access) ? 'allow' : 'inherit';
+}
+
+/** Who the change was for, in the reader's words: everyone, one account, a household or a person's own choice. */
 function changeTitle(change: AiAppsChange, t: Translate): string {
   if (change.policy === 'installation') return t('aiApps.changes.everyone');
+  if (change.policy === 'household') {
+    const household = change.householdName;
+    return household ? t('aiApps.changes.household', { household }) : t('aiApps.changes.householdDeleted');
+  }
   const login = change.targetLogin;
   if (change.policy === 'account') return login ? t('accountAiApps.titleFor', { login }) : t('aiApps.changes.accountDeleted');
   return login ? t('aiApps.changes.own', { login }) : t('aiApps.changes.ownDeleted');
@@ -69,15 +84,18 @@ function changeBody(change: AiAppsChange, t: Translate): string {
     return [
       t(change.enabled ? 'aiApps.changes.installation.on' : 'aiApps.changes.installation.off'),
       t(change.defaultAccountEnabled ? 'aiApps.changes.accounts.on' : 'aiApps.changes.accounts.off'),
-      most(change, t),
+      defaults(change, t),
     ].join(' ');
   }
   if (change.policy === 'account') {
     let use: PlainKey = 'aiApps.changes.account.default';
     if (change.enabled !== null) use = change.enabled ? 'aiApps.changes.account.on' : 'aiApps.changes.account.off';
-    return `${t(use)} ${most(change, t)}`;
+    return `${t(use)} ${defaults(change, t)}`;
   }
-  return t(change.enabled ? OWN[accessWord(change.scopes ?? [])] : 'accountAiApps.own.off');
+  return t('aiApps.changes.permissions', {
+    read: t(VALUE[permissionValue(change, 'tendo:read')]),
+    write: t(VALUE[permissionValue(change, 'tendo:write')]),
+  });
 }
 
 function ChangeRow({ change, format, t }: { change: AiAppsChange; format: Intl.DateTimeFormat; t: Translate }) {

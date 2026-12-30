@@ -167,16 +167,16 @@ test.describe('Tendo production journey', () => {
       await expect(passwordSection.getByRole('form', { name: en['account.password.form.label'] })).toBeVisible();
       await expect(passwordSection.getByLabel(en['account.password.current'], { exact: true })).toBeFocused();
       // The whole input set of Account is the three password fields of that section, with email on the two reminder
-      // switches and the address field and, with MCP on, the own AI apps switch and its two access checkboxes, so no
+      // switches and the address field and, with MCP on, the own AI apps choice of three for each permission, so no
       // provider pairing form is mounted anywhere on the page.
       const ownAiApps = main.locator('section[aria-labelledby="account-ai-apps-heading"]');
-      await expect(ownAiApps.locator('input[type="checkbox"]')).toHaveCount(3);
+      await expect(ownAiApps.locator('input[type="radio"]')).toHaveCount(6);
       const emailSection = main.getByRole('region', { name: en['email.title'], exact: true });
       await expect(emailSection.locator('input[type="checkbox"]')).toHaveCount(2);
       await expect(emailSection.locator('input[type="email"]')).toHaveCount(1);
-      await expect(main.locator('input')).toHaveCount(9);
+      await expect(main.locator('input')).toHaveCount(12);
       await expect(main.locator('input[type="password"]')).toHaveCount(3);
-      await expect(ownAiApps.locator('input:not([type="checkbox"])')).toHaveCount(0);
+      await expect(ownAiApps.locator('input:not([type="radio"])')).toHaveCount(0);
       for (const [id, label, name] of [
         ['account-password-current', en['account.password.current'], 'current-password'],
         ['account-password-new', en['account.password.new'], 'new-password'],

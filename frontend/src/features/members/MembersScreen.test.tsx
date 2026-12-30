@@ -7,6 +7,7 @@ import { I18nProvider } from '../../i18n';
 import { HOUSEHOLD_ID, emptyHome, household, installFakeServer, json, session, type RecordedRequest } from '../../test/fakeServer';
 import { chooseRowAction } from '../../test/accountRows';
 import { SignedInQueryProvider } from '../../lib/queryClient';
+import { inheritedAiApps } from '../../test/membersAdminRoutes';
 
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
 const page = (items: unknown[]) => json(200, { items, nextCursor: null });
@@ -16,7 +17,7 @@ const accountRows = (rows: Array<{ userId: string; login: string; role: string }
 const accounts = (role = 'admin') => accountRows(members(role));
 const invitation = (id: string, status = 'pending') => ({ id, status, createdAt: '2026-01-01T00:00:00Z', expiresAt: '2026-01-08T00:00:00Z' });
 function renderApp() { return render(<I18nProvider><App /></I18nProvider>); }
-function defaults(): Record<string, Parameters<typeof installFakeServer>[0][string]> { return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), ...emptyHome, [`GET ${base}/members`]: page(members()), [`GET ${base}/accounts`]: page(accounts()), [`GET ${base}/invitations`]: page([]) }; }
+function defaults(): Record<string, Parameters<typeof installFakeServer>[0][string]> { return { 'GET /api/v1/session': json(200, session()), [`GET ${base}`]: json(200, household), ...emptyHome, [`GET ${base}/members`]: page(members()), [`GET ${base}/accounts`]: page(accounts()), [`GET ${base}/invitations`]: page([]), [`GET ${base}/mcp-permissions`]: inheritedAiApps() }; }
 const problem = (status: number, extra: Record<string, unknown> = {}) => json(status, { type: 'about:blank', title: 'x', status, ...extra });
 // Home reads members in a passive effect. If the Members click lands before that effect has run, React flushes it
 // after openMembers' pushState, so Home's read is recorded with documentPath '/members' and miscounted as discovery.
@@ -954,7 +955,8 @@ describe('members and invitations', () => {
     installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: problem(404) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     expect(await screen.findByText('This household isn’t available to your account.')).toBeVisible();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // The AI apps section keeps an empty alert host mounted for its own errors; only a said error counts here.
+    expect(screen.queryAllByRole('alert').filter((alert) => alert.textContent !== '')).toEqual([]);
   });
 
   it('create 401 signs out', async () => {

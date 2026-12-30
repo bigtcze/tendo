@@ -70,20 +70,22 @@ The app cannot invite or remove people, change roles, or change your account.
 
 If the app asks for more than your account allows, the page lists the extra permissions separately under **Your account does not allow these additional permissions:**. **Allow** does not grant them. If your account allows none of what the app asked for, the page says **… can’t be connected** and offers only **Back to the app**. To fix this:
 
-1. Ask an installation administrator to set the maximum permissions for your account.
-2. Check your own AI app settings in **Account settings** (see below).
+1. Ask an installation administrator to set the default permissions for your account.
+2. Check your own AI apps in **Account settings** (see below).
 3. Start again in the app.
 
 ### Limit your own AI apps
 
-**Account settings** shows an **AI apps** section when at least one permission is allowed for your account, or when your own settings are not the default (on, with **Read** and **Change**).
+**Account settings** shows an **AI apps** section when AI apps can be used for you, or when you have chosen a permission yourself. If AI apps are not available right now, the section says so, and you can still save your choices.
 
-- **Allow my AI apps to access Tendo** pauses all your apps when turned off: no app can be connected, and connected apps stop working. They stay listed and work again when you turn it back on.
-- **Allowed permissions** has **Read** and **Change**. Choose at least one.
-- Your own choice is one value for every household. A household administrator can allow a permission for that household even when the installation administrator does not allow it by default. Your own choice to deny a permission still applies in every household. Each app stays limited to the permissions you approved when connecting it.
-- Only you can change these settings.
+- **Read** and **Change** each have three choices: **Inherit**, **Allow** and **Deny**. **Inherit** follows your household's setting, and if the household has none, the Tendo default.
+- Above each choice, **Read** and **Change** say what applies now and who decides it: the Tendo default, your household's setting or your own choice. This is for the household selected at the top of the page. It changes when you switch households.
+- Your choices apply in all your households. Choosing **Allow** or **Deny** here affects every household you belong to. Choosing **Inherit** again restores the household's or Tendo's setting for each household.
+- Choosing **Deny** for **Read** or **Change** stops apps from doing that in every household. Choose **Deny** for both to stop all your apps without disconnecting them.
+- Each app stays limited to the permissions you approved when connecting it.
+- Only you can change these choices.
 
-Select **Save**. Nothing changes before that. If your settings changed elsewhere, for example in another tab, Tendo shows the current settings and asks you to make your change again.
+Select **Save**. Nothing changes before that. If your choices changed elsewhere, for example in another tab, Tendo shows the current choices and asks you to make your change again.
 
 ### Connected apps
 
@@ -93,7 +95,7 @@ Select **Save**. Nothing changes before that. If your settings changed elsewhere
 - To use Tendo again, the app must connect again.
 - A request already in progress may still finish.
 - If AI apps are switched off for the installation, your connected apps stop working but stay listed. You can still disconnect them.
-- To stop new connections for your account, an installation administrator can set AI apps for this account to **Not allowed**. Until then, connected apps can be reconnected.
+- To stop new connections for your account, an installation administrator can set AI apps for this account to **Not allowed by default**. A household or your own choice can still allow them. Until then, connected apps can be reconnected.
 
 ## Email notifications
 

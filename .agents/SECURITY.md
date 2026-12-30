@@ -98,7 +98,7 @@
   - a personal value is Deny when the user is off or the scope is not in `user_scopes`, Allow when the scope is in `user_allowed_scopes`, and inherit otherwise;
   - a household value is inherit, allow or deny per permission; no level is a ceiling for another, and the grant never gains a scope it did not consent to;
   - the token-level union over current households only gates the token; each household tool call is checked again for its own `householdId`;
-  - the user's own settings no longer only reduce; they can switch a scope on where the instance allows it;
+  - the user's own settings no longer only reduce; an explicit personal Allow can switch on a scope the instance or household denies;
   - re-evaluated server-side on every request;
   - revocation takes effect on the next request;
   - both UI and backend expose and verify per-user grants; mutations are audited.

@@ -7,7 +7,9 @@ import type { ConnectedApps, DisconnectOutcome } from './useConnectedApps';
 export type DialogError = 'rateLimited' | 'unavailable' | 'rejected';
 
 /** The notices a disconnect leaves: a one-app outcome names its app with `client`; the all-apps outcome takes none. */
-export type AppNotice = Extract<KeyedMessage, { key: 'connectedApps.notice.disconnected' | 'connectedApps.notice.alreadyGone' | 'accountApps.notice.allDisconnected' }>;
+export type AppNotice =
+  | Extract<KeyedMessage, { key: 'connectedApps.notice.disconnected' | 'connectedApps.notice.alreadyGone' }>
+  | { key: 'accountApps.notice.allDisconnected'; params?: undefined };
 
 /**
  * How long the outcome sentence stays on screen. Long enough for a screen reader to finish announcing it and for a

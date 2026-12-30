@@ -5,9 +5,9 @@ import {
 import { orderedAccess } from './useAiAppsSettings';
 import { useVersionedForm } from './useVersionedForm';
 
-/** The administrator's switch for one account: the installation's default for accounts, or a choice of its own. */
+/** Whether AI apps are on by default for one account: the installation's default, or a choice of its own. */
 export type AccountSwitch = 'default' | 'on' | 'off';
-/** The most apps may do for one account: the installation's default maximum, or one of the three it can be. */
+/** One account's default permissions: the installation's default, or one of the three it can be. */
 export type AccountMaximum = 'default' | 'read' | 'write' | 'both';
 export type AccountAiAppsDraft = { enabled: AccountSwitch; maximum: AccountMaximum };
 /** A set of access in the words the screen uses for it; `none` is the empty set. */
@@ -29,7 +29,7 @@ const SCOPES: Record<Exclude<AccountMaximum, 'default'>, NonNullable<AccountAiAp
 
 function draftOf(policy: AccountAiApps): AccountAiAppsDraft {
   const enabled: AccountSwitch = policy.enabled === null ? 'default' : (policy.enabled ? 'on' : 'off');
-  // A stored maximum is never empty, so it is always one of the three choices.
+  // Stored default permissions are never empty, so they are always one of the three choices.
   const word = policy.maxScopes === null ? 'default' : accessWord(orderedAccess(policy.maxScopes));
   return { enabled, maximum: word === 'none' ? 'default' : word };
 }
@@ -57,7 +57,7 @@ export function useAccountAiApps({ viewerId, userId, onSignedOut, onForbidden }:
     read: (signal) => readAccountAiApps(userId, signal),
     write: (draft, version) => saveAccountAiApps(userId, updateOf(draft), version),
     draftOf,
-    // Every choice on this form is one the server accepts; a refusal of the maximum is still said on its field.
+    // Every choice on this form is one the server accepts; a refusal of the permissions is still said on their field.
     refusedLocally: () => false,
     messages: {
       saved: 'accountAiApps.notice.saved', stale: 'accountAiApps.notice.stale',

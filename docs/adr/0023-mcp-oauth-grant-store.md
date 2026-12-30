@@ -372,10 +372,9 @@ the one the code was issued for.
   Sign out** and one button, **Back to the app**, which sends `deny`. Allow is
   never rendered or armed, and the hook refuses `approve` for a blocked request.
   A failed answer keeps the button and shows the decision alert.
-- The blocked hint says that the administrator sets the maximum, that the person can
-  review their own AI app settings in Account, and to restart from the app. It is the
-  same text for everyone, although a person who never narrowed their own choice sees
-  no such section in Account while nothing is allowed.
+- The blocked hint says that the person can allow the permissions under AI apps in
+  Account settings, and to restart the connection from the app. It is the same text
+  for everyone. It names no maximum, since no level is a ceiling.
 - The blocked card shows no expiry line. Back after the 5-minute request expired
   shows the expired state, and the app receives no `access_denied`; the app's own
   flow times out, as for any abandoned consent.
@@ -1170,10 +1169,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   someone else. The screen reads them again, shows what is stored and says they
   changed. The losing edit is not kept, and the form stays disabled until the
   re-read lands.
-- A 422 marks the field and moves focus to it. An empty installation maximum is
-  refused on the field before any request, with the same field message. A radio
-  maximum has no empty state, so nothing is refused locally; a 422 on it moves focus
-  to the chosen option.
+- A 422 marks the field and moves focus to it. The installation's default permissions
+  are radio choices with no empty state, so nothing is refused locally; a 422 on them
+  moves focus to the chosen option.
 - A 428 on save (no version sent) and a foreign 403 refuse the save, keep the edit
   and send nothing new. A 401 hands over to sign-in. A 503 or network failure keeps
   the edit and offers a retry. A read refused with any other 4xx says so without a
@@ -1195,8 +1193,23 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - The screen is the third installation section of the Admin center, next to
   **Households** and **Accounts**.
 - One form holds the installation switch, the default for accounts and the default
-  maximum. **Read** and **Change** are two separate checkboxes, because
-  `tendo:write` does not imply `tendo:read`. An empty maximum is refused as above.
+  permissions. **Read** and **Change** are two separate checkboxes, because
+  `tendo:write` does not imply `tendo:read`. The defaults are what accounts use where
+  they have no own choice; households and people can override them, so the form
+  describes no ceiling. An empty set is refused as above.
+
+### Household AI apps (`Members`, household administrators)
+
+- A section **AI apps** on the household's Members page, after the accounts and
+  before the household settings. It mounts only after the account list has confirmed
+  administrator access, so a member gets no controls and makes no request for it.
+- Per **Read** and **Change**: **Inherit**, **Allow** or **Deny**. Above the choices
+  stands what applies now and which level decides it (household or Tendo default),
+  both as the server last answered. The line under **Inherit** names what it gives
+  (the Tendo default's value).
+- Saved whole with the household's version as `If-Match`. A 412 reads again and says
+  the settings changed; a refused or failed save keeps the edit. Only a household
+  administrator can save; a member sees the section gone, not a refusal.
 - When `operatorEnabled` is false, one neutral sentence says that the server
   configuration keeps apps off. The form stays editable, because the routes work
   regardless and an administrator may prepare the settings first.
@@ -1213,15 +1226,15 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   state for that visit only. It is never kept in history or storage, and it is
   dropped for another account. A direct visit, Back or Forward shows a generic
   heading instead of a second read.
-- Read only: what apps may do now (the server's effective scopes, never worked out
-  on screen) and the person's own choice, with the note that only that person
-  changes it. It is not capped by the administrator's maximum: a person's own
-  denial applies in every household, and an own allow applies even where a household
-  denies (see "Household and personal permissions").
-- The form holds the administrator's choice. The account has a three-way radio:
-  use account defaults (`null`), allowed, not allowed. The maximum has a four-way
-  radio: use account defaults (`null`), Read, Change, Read and change.
-- **Not allowed** says that the account's apps are paused, not disconnected.
+- Read only: what apps may do now, as the server reports it for the account across its
+  households, and what the person has denied, with the note that only that person
+  changes it. A person's own **Deny** applies in every household, and an own **Allow**
+  applies even where a household denies (see "Household and personal permissions").
+- The form holds the administrator's default. The account has a three-way radio:
+  use account defaults (`null`), allowed, not allowed. Its default permissions have a
+  four-way radio: use account defaults (`null`), Read, Change, Read and change.
+- **Not allowed** sets the account's default to off. Apps that depend on it stop, but a
+  household or the person can still allow them, and nothing is disconnected.
 - The owner's own saves share the version, so after a 412 the facts follow the
   re-read. A server 422 on the access field clears on any edit that leaves the draft
   acceptable.
@@ -1259,9 +1272,12 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 ### Recent changes
 
 - One row per audit event, newest first, 20 a page, **Show more** by cursor. Each
-  row says who the change was for (everyone, one account by its login, or a person's
-  own choice), what the setting became, in the words the settings use, and who made
-  it and when, in the browser's time zone.
+  row says who the change was for (everyone, one account by its login, a household by
+  its current name, or a person's own choices), what the setting became, in the words
+  the settings use, and who made it and when, in the browser's time zone. A household
+  or personal row states each permission as allow, inherit or deny. A household that
+  no longer exists has no name in the list, so its row says "AI apps in a deleted
+  household".
 - A row is the whole setting as it stood after the change, never a diff: the audit
   row stores the result. An account row with `null` terms says that it uses the
   account defaults.
@@ -1287,23 +1303,29 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 
 ### Owner settings on Account
 
-- The section appears when it applies: the administrator allows AI apps for the
-  account, or the person's own choice differs from the default (on, read and change),
-  or the read failed. An installation that never allows AI apps sees no change,
-  unless the read fails; then the section shows its error.
+- The section appears when it applies: AI apps can be used for the person (the
+  operator and installation switches are on and the account is allowed), or the person
+  has an own value that is not inherit for either permission, or the read failed. An
+  installation that never allows AI apps and has no own value sees no change, unless
+  the read fails; then the section shows its error. A household or instance denial
+  never hides it, because the person may allow the permission.
 - Once shown, the section stays for the visit, so a save never removes the form from
   under the reader. A retry shows a loading line inside it.
-- It sits after the household stack and before **Connected apps**. It shows what apps
-  may do now, the person's own switch (which pauses and never disconnects) and the
-  read/change choice, saved whole with the version read.
-- The own choice does not only narrow: a personal allow, or a household allow, can
-  enable a scope the administrator's maximum denies (see "Effective rights"). The
-  screen (slice 3) must show the effective value and its source rather than assume a
-  ceiling. An option the administrator does not allow stays a
-  choice with one line saying so. With nothing allowed, one notice says the choice
-  waits, instead of a line under each option. While the maximum is empty because of the
-  server configuration or the installation switch, the notice still names the
-  administrator as the person to ask.
+- It sits after the household stack and before **Connected apps**. It names the
+  selected household ("Showing what applies in {household}"), and the household is
+  the one the session's default household names. A household switch remounts the
+  signed-in tree, so a read never shows the values of the household left behind.
+- It holds two read and change choices, each **Inherit**, **Allow** or **Deny**, saved
+  whole with the version read. Above each choice stands what applies now and which
+  level decides it (instance, household or personal), as the server last answered. The
+  line under **Inherit** names what it gives in the selected household. A notice says
+  when AI apps are unavailable (the operator or installation switch is off), and the
+  person can still save their own values for later.
+- The personal values apply in every household. Only the selected household changes
+  what the screen reads.
+- An explicit personal **Allow** applies even where a household denies, and a personal
+  **Deny** applies in every household. Clearing a choice to **Inherit** restores live
+  inheritance for that permission only. The other permission keeps its own value.
 - Saves: a 412 reads again and says the settings changed elsewhere. A 422, and an
   empty choice (refused locally, with no request), mark the field and move focus to
   it. A 429 says nothing changed and to try again in a minute. A 503 or no answer
@@ -1499,8 +1521,9 @@ close that follows is bounded by the same deadline.
   and replays a subject, and a read tool call is the step-up 403 naming both scopes.
 - **Administrator checks in the smoke.** The account switched off refuses `/mcp` and
   refresh. The override cleared lets the same access token work and the same refresh
-  token rotate, because the refusal did not consume it. A read-only maximum turns
-  `complete_item` into the scope tool error while a read tool still works. The
+  token rotate, because the refusal did not consume it. A Change-only instance default
+  with a household Deny for Change turns `complete_item` into the scope tool error while
+  a read tool still works. The
   administrator's revocation ends the grant, and its one `revoked` event has reason
   `admin`. Each override is cleared after its check, whether the check passes or
   fails. A clear that also fails is reported with the check's own failure.
