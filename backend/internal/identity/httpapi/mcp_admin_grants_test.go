@@ -74,7 +74,8 @@ func adminGrantCalls() []policyCall {
 func TestMCPAdminGrantRoutesRequireSessionCookie(t *testing.T) {
 	svc := &fakeMCPPolicyService{}
 	h := policyRouter(svc, signedIn())
-	for _, c := range adminGrantCalls() {
+	calls := append(adminGrantCalls(), adminHouseholdPermissionCalls()...)
+	for _, c := range calls {
 		c.authorization = "Bearer " + strings.Repeat("A", 43)
 		if w := policyServe(h, c); w.Code != http.StatusUnauthorized || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s %s bearer-only: status=%d cache=%q", c.method, c.target, w.Code, w.Header().Get("Cache-Control"))

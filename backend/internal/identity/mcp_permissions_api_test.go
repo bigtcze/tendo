@@ -192,6 +192,13 @@ func TestMCPAdminHouseholdRefusesNonAdminAndUnknown(t *testing.T) {
 	if _, err := service.UpdateAdminHouseholdPermissions(ctx, policyAdminID, permHouseholdB, change, 1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown household write: got %v, want ErrNotFound", err)
 	}
+	malformed := "not-a-uuid"
+	if _, err := service.AdminHouseholdPermissions(ctx, policyAdminID, malformed); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("malformed household read: got %v, want ErrNotFound", err)
+	}
+	if _, err := service.UpdateAdminHouseholdPermissions(ctx, policyAdminID, malformed, change, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("malformed household write: got %v, want ErrNotFound", err)
+	}
 	if len(repo.events) != 0 || len(repo.households) != 0 {
 		t.Fatal("a refused admin household write must change nothing")
 	}
@@ -215,6 +222,28 @@ func TestMCPHouseholdMemberIsRefusedAndNonMemberNotFound(t *testing.T) {
 	}
 	if len(repo.events) != 0 || len(repo.households) != 0 {
 		t.Fatal("a refused household write must change nothing")
+	}
+}
+
+// TestMCPInstanceAdminNonMemberHouseholdRouteIsNotFound checks #943: an
+// instance administrator who is not a member gets 404 on the household route,
+// whatever the grant, and the admin route is the only way in. The household
+// route's membership gate is unchanged.
+func TestMCPInstanceAdminNonMemberHouseholdRouteIsNotFound(t *testing.T) {
+	repo := newPolicyRepo()
+	repo.memberships[membershipKey(policyTargetID, permHouseholdA)] = "admin"
+	service := newPolicyService(t, repo, true)
+	ctx := context.Background()
+	change := MCPPermissionChange{Read: MCPPermissionDeny, Write: MCPPermissionInherit}
+
+	if _, err := service.UpdateHouseholdPermissions(ctx, policyAdminID, permHouseholdA, change, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("instance admin on the household route without membership: got %v, want ErrNotFound", err)
+	}
+	if _, err := service.HouseholdPermissions(ctx, policyAdminID, permHouseholdA); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("instance admin household read without membership: got %v, want ErrNotFound", err)
+	}
+	if len(repo.events) != 0 {
+		t.Fatal("a refused household write must append nothing")
 	}
 }
 
