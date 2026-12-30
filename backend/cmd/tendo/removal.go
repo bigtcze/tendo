@@ -26,8 +26,14 @@ const (
 // the two per-actor budgets. Registration state is passed in, so the refusal
 // is decided by the same configuration as the registration route.
 func newDirectAssignmentPolicy(pool *pgxpool.Pool, registrationEnabled bool) household.DirectAssignmentPolicy {
-	burst := identityhttp.NewAdmitFunc(directAddBurstLimit, time.Minute)
-	hourly := identityhttp.NewAdmitFunc(directAddHourlyLimit, time.Hour)
+	return newDirectAssignmentPolicyAt(pool, registrationEnabled, time.Now)
+}
+
+// newDirectAssignmentPolicyAt is newDirectAssignmentPolicy with an explicit
+// clock for the two budgets. Only tests pass a different clock.
+func newDirectAssignmentPolicyAt(pool *pgxpool.Pool, registrationEnabled bool, now func() time.Time) household.DirectAssignmentPolicy {
+	burst := identityhttp.NewAdmitFuncAt(directAddBurstLimit, time.Minute, now)
+	hourly := identityhttp.NewAdmitFuncAt(directAddHourlyLimit, time.Hour, now)
 	return household.DirectAssignmentPolicy{
 		Repository: householdpostgres.NewDirectAssignmentRepository(pool,
 			func(tx householddb.DBTX) household.DirectAccountLocker {

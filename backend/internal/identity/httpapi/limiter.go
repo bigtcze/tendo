@@ -31,7 +31,15 @@ func newWindowLimiter(maxAttempts int, window time.Duration) *limiter {
 // module can inject it without seeing the limiter type. It is the same limiter
 // as the HTTP throttles, not a second implementation (ADR 0029).
 func NewAdmitFunc(maxAttempts int, window time.Duration) func(string) bool {
-	return newWindowLimiter(maxAttempts, window).admitAttempt
+	return NewAdmitFuncAt(maxAttempts, window, time.Now)
+}
+
+// NewAdmitFuncAt is NewAdmitFunc with an explicit clock, so a module can test
+// its budget wiring without sleeping. Production code uses NewAdmitFunc.
+func NewAdmitFuncAt(maxAttempts int, window time.Duration, now func() time.Time) func(string) bool {
+	l := newWindowLimiter(maxAttempts, window)
+	l.now = now
+	return l.admitAttempt
 }
 
 // retryAfter returns how long until the key is admitted again, as the oldest
