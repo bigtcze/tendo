@@ -781,12 +781,15 @@ test('Home populated and dark', async ({ browser }) => {
   test.setTimeout(60_000);
   const { context, page } = await authenticated(browser);
   for (const width of [320, 390, 768, 1440]) {
+    const height = width === 320 ? 640 : 900;
     await page.goto('/');
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('main li[data-item-id]')).toHaveCount(ownerHomeItemCount());
     // The long Czech title wraps to several lines at phone widths, so the centring check sees a block taller than the pill.
+    // The viewport is set first: capture() only resizes after this point, so the check must measure this width itself.
+    await page.setViewportSize({ width, height });
     await assertDoneCentredOnRow(page, width);
-    await capture(page, `home-populated-${width}`, width, width === 320 ? 640 : 900, false);
+    await capture(page, `home-populated-${width}`, width, height, false);
   }
   // The long title wraps at 1024 in both locales; a wrapped block is taller than the pill, so centring is really tested.
   await page.setViewportSize({ width: 1024, height: 900 });
