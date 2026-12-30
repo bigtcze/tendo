@@ -28,7 +28,7 @@ WHERE (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid)
 ORDER BY id LIMIT sqlc.arg(row_limit);
 
 -- name: InsertAssignedMembership :one
-INSERT INTO household_memberships(user_id, household_id, role) VALUES($1, $2, $3)
+INSERT INTO household_memberships(user_id, household_id, role, added_directly) VALUES($1, $2, $3, $4)
 RETURNING version;
 
 -- name: InsertHouseholdMemberAssignment :exec

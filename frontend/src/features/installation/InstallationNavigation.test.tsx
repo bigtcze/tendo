@@ -86,7 +86,7 @@ describe('Admin center entry', () => {
       [listPath]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'instance_admin_required' }),
     }));
     app('/admin/households');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });

@@ -8,6 +8,7 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/household"
 	"github.com/bigtcze/tendo/backend/internal/household/postgres/dbgen"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -42,6 +43,48 @@ func (r *AccountRepository) WithAccountTransaction(ctx context.Context, work fun
 	}
 	return tx.Commit(ctx)
 }
+
+// DirectAssignmentRepository runs the household-admin direct add (ADR 0029).
+// Identity and subject effects are built on the same transaction, so the
+// membership, default, person and audit row commit or roll back together.
+type DirectAssignmentRepository struct {
+	pool       accountPool
+	login      func(dbgen.DBTX) household.DirectAccountLocker
+	assignment AssignmentEffectFactories
+}
+
+func NewDirectAssignmentRepository(pool accountPool, login func(dbgen.DBTX) household.DirectAccountLocker, assignment AssignmentEffectFactories) *DirectAssignmentRepository {
+	return &DirectAssignmentRepository{pool: pool, login: login, assignment: assignment}
+}
+
+func (r *DirectAssignmentRepository) WithDirectAssignmentTransaction(ctx context.Context, work func(household.DirectAssignmentTransaction, household.DirectAssignmentEffects) error) error {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		rollbackCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = tx.Rollback(rollbackCtx)
+	}()
+	effects := household.DirectAssignmentEffects{
+		Login: r.login(tx),
+		Assignment: household.AssignmentEffects{
+			Accounts: r.assignment.Accounts(tx),
+			Defaults: r.assignment.Defaults(tx),
+			Persons:  r.assignment.Persons(tx),
+		},
+	}
+	if err = work(&directAssignmentTx{accountTx: accountTx{q: dbgen.New(tx)}}, effects); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// directAssignmentTx is the household transaction of a direct add. It adds no
+// behaviour of its own; the admin gate and the shared assignment core are the
+// accountTx methods.
+type directAssignmentTx struct{ accountTx }
 
 type accountTx struct{ q *dbgen.Queries }
 
@@ -114,6 +157,43 @@ func (t *accountTx) ListAccounts(ctx context.Context, householdID, cursor string
 		out = append(out, household.AccountRecord{UserID: row.UserID, Role: row.Role, Version: row.Version})
 	}
 	return out, next, nil
+}
+
+// InsertMembership inserts an assigned membership and returns its version. The
+// added_directly mark is always written, so no insert path depends on the
+// column default (ADR 0029).
+func (t *accountTx) InsertMembership(ctx context.Context, householdID, userID, role string, addedDirectly bool) (int64, error) {
+	var user, house pgtype.UUID
+	if user.Scan(userID) != nil || house.Scan(householdID) != nil {
+		return 0, household.ErrNotFound
+	}
+	version, err := t.q.InsertAssignedMembership(ctx, dbgen.InsertAssignedMembershipParams{UserID: user, HouseholdID: house, Role: role, AddedDirectly: addedDirectly})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return 0, household.ErrAlreadyMember
+	}
+	return version, err
+}
+
+// RecordMemberAssignment writes the append-only assignment audit row.
+func (t *accountTx) RecordMemberAssignment(ctx context.Context, assignment household.MemberAssignment) error {
+	house, err := scanUUID(assignment.HouseholdID)
+	if err != nil {
+		return household.ErrNotFound
+	}
+	target, err := scanUUID(assignment.TargetUserID)
+	if err != nil {
+		return household.ErrNotFound
+	}
+	actor, err := scanUUID(assignment.ActorUserID)
+	if err != nil {
+		return household.ErrNotFound
+	}
+	return t.q.InsertHouseholdMemberAssignment(ctx, dbgen.InsertHouseholdMemberAssignmentParams{
+		HouseholdID: house, TargetUserID: target, ActorUserID: actor,
+		Role: assignment.Role, ActorAuthority: assignment.ActorAuthority,
+		AssignedAt: pgtype.Timestamptz{Time: assignment.AssignedAt, Valid: true},
+	})
 }
 
 func (t *accountTx) UpdateAccountRole(ctx context.Context, householdID, userID, role string) (int64, error) {

@@ -38,8 +38,9 @@ function announceIssueFailure(kind: IssueFailure, login: string, out: Announceme
   else out.onNotice({ key: 'admin.error.resetUnavailable', tone: 'neutral' });
 }
 
-function announceCancelFailure(kind: CancelFailure, out: Announcements) {
+function announceCancelFailure(kind: CancelFailure, login: string, out: Announcements) {
   if (kind === 'self') out.onNotice({ key: 'admin.error.resetSelf', tone: 'neutral' });
+  else if (kind === 'notPermitted') out.onNotice({ key: 'admin.error.resetCancelNotPermitted', params: { login }, tone: 'neutral' });
   else if (kind === 'notFound') {
     out.onNotice({ key: 'admin.error.noLongerMember', tone: 'neutral' });
     out.onReload();
@@ -114,7 +115,7 @@ export function usePasswordReset(outcomes: Outcomes) {
       outcomesRef.current.onNotice({ key: 'admin.notice.resetCancelled', params: { login: account.login }, tone: 'success' });
       return;
     }
-    announceCancelFailure(result.kind, outcomesRef.current);
+    announceCancelFailure(result.kind, account.login, outcomesRef.current);
   }
 
   return { pending, issued, busy, triggerRef, request, cancelRequest, closeLink, confirm, cancelLink };

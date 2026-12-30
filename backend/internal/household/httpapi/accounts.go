@@ -22,6 +22,12 @@ type accountService interface {
 	GetAccount(context.Context, string, string, string) (household.Account, error)
 	ChangeRole(context.Context, string, string, string, string, int64) (household.Account, error)
 	RemoveMember(context.Context, string, string, string, int64) error
+	AddDirectly(context.Context, string, string, string) (household.Account, bool, error)
+}
+
+// directAddFields is the whole body of the direct add: exactly one login.
+var directAddFields = map[string]httpx.Field{
+	"login": {Kind: httpx.KindString, Required: true},
 }
 
 // AccountsHandler serves admin-only household member account resources.
@@ -37,6 +43,7 @@ func NewAccounts(s accountService, auth func(http.Handler) http.Handler, userID 
 
 func (h *AccountsHandler) Register(r chi.Router) {
 	r.With(h.auth).Get("/api/v1/households/{householdId}/accounts", h.list)
+	r.With(h.auth).Post("/api/v1/households/{householdId}/accounts", h.addDirectly)
 	r.With(h.auth).Get("/api/v1/households/{householdId}/accounts/{userId}", h.get)
 	r.With(h.auth).Patch("/api/v1/households/{householdId}/accounts/{userId}", h.update)
 	r.With(h.auth).Delete("/api/v1/households/{householdId}/accounts/{userId}", h.remove)
@@ -109,6 +116,29 @@ func (h *AccountsHandler) update(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, accountDTO(account))
 }
 
+func (h *AccountsHandler) addDirectly(w http.ResponseWriter, r *http.Request) {
+	actor, ok := h.userID(r.Context())
+	if !ok {
+		httpx.ProblemResponse(w, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
+	values, ok := httpx.ReadObject(w, r, directAddFields, accountBodyLimit)
+	if !ok {
+		return
+	}
+	account, created, err := h.service.AddDirectly(r.Context(), actor, chi.URLParam(r, "householdId"), values["login"].(string))
+	if err != nil {
+		writeAccountError(w, err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	w.Header().Set("ETag", httpx.ETag(account.Version))
+	httpx.WriteJSON(w, status, accountDTO(account))
+}
+
 func accountDTO(account household.Account) apimodel.Account {
 	dto := apimodel.Account{
 		UserId: account.UserID, Login: account.Login, Role: apimodel.AccountRole(account.Role),
@@ -134,6 +164,14 @@ func writeAccountError(w http.ResponseWriter, err error) {
 		httpx.ProblemResponse(w, http.StatusPreconditionFailed, "precondition_failed")
 	case errors.Is(err, household.ErrLastAdmin):
 		httpx.ProblemResponse(w, http.StatusConflict, "last_admin")
+	case errors.Is(err, household.ErrAlreadyMember):
+		httpx.ProblemResponse(w, http.StatusConflict, "already_member")
+	case errors.Is(err, household.ErrDirectAssignmentUnavailable):
+		httpx.ProblemResponse(w, http.StatusConflict, "direct_assignment_unavailable")
+	case errors.Is(err, household.ErrAccountNotFound):
+		httpx.ProblemResponse(w, http.StatusNotFound, "account_not_found")
+	case errors.Is(err, household.ErrRateLimited):
+		httpx.ProblemResponse(w, http.StatusTooManyRequests, "rate_limited")
 	case errors.As(err, &validation):
 		if validation.Field == "cursor" {
 			httpx.QueryProblemResponse(w, "cursor")

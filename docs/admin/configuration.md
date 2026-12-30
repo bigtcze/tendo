@@ -61,7 +61,7 @@ PostgreSQL stores both passwords when the database is created. Changing them onl
 | `TENDO_OIDC_CLIENT_SECRET` | Required with OIDC, unless the file is used | Client secret from the provider. |
 | `TENDO_OIDC_CLIENT_SECRET_FILE` | Empty | Path inside the app container of a file with the client secret. Set only one of the two. See [client secret in a file](oidc.md#keep-the-client-secret-in-a-file). |
 | `TENDO_OIDC_DISPLAY_NAME` | Required with OIDC | Name on the sign-in button, for example `Pocket ID`; at most 80 bytes. |
-| `TENDO_REGISTRATION_ENABLED` | `false` | `true` opens public sign-up to anyone who can reach the URL. Each new account must create its first household before it can do anything else. An instance administrator can delete an account that never finishes this step: find it by its login under **Accounts** in the Admin center, which does not show whether an account has finished. Leave it `false` unless you want open sign-up. Only exact `true` or `false` is accepted. |
+| `TENDO_REGISTRATION_ENABLED` | `false` | `true` opens public sign-up to anyone who can reach the URL. Each new account must create its first household before it can do anything else. An instance administrator can delete an account that never finishes this step: find it by its login under **Accounts** in the Admin center, which does not show whether an account has finished. Leave it `false` unless you want open sign-up. While it is `true`, household administrators cannot add existing accounts directly; they must use an invitation link (ADR 0029). Only exact `true` or `false` is accepted. |
 | `TENDO_MCP_ENABLED` | `false` | `true` lets people [connect AI apps](#ai-apps-mcp). Needs an `https://` `TENDO_PUBLIC_URL`, or a loopback address such as `http://localhost:8080`. |
 | `TENDO_TOKEN_DIGEST` | `sha256` | `sha256` or `sha3-256`. Changing it signs everyone out; see [the procedure](#switch-the-token-digest-algorithm). |
 
@@ -302,7 +302,7 @@ What an app may do depends on the access the person approves:
 
 An app sees only households the person belongs to at that moment. No tool manages members, invitations, roles, accounts or settings.
 
-A connection ends after 30 days without use, 90 days after it was approved, or when the account's password changes. People disconnect apps under **Connected apps** in **Account settings**. Installation administrators set limits under **AI apps** in the [Admin center](../user/household-members.md#ai-apps-installation-administrators).
+A connection ends after 30 days without use, 90 days after it was approved, or when the account's password changes. People disconnect apps under **Connected apps** in **Account settings**. Instance administrators set limits under **AI apps** in the [Admin center](../user/household-members.md#ai-apps-instance-administrators).
 
 `TENDO_MCP_ENABLED=false` stops all access at once but deletes no connections: unexpired ones work again when you turn it back on.
 

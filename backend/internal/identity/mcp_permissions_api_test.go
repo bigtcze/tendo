@@ -143,6 +143,67 @@ func TestMCPHouseholdAdminWriteAndNoOp(t *testing.T) {
 	}
 }
 
+// TestMCPAdminHouseholdWithoutMembership checks #943: an instance administrator
+// with no membership of the household reads and writes its values, and the
+// change is audited with that administrator as the actor.
+func TestMCPAdminHouseholdWithoutMembership(t *testing.T) {
+	repo := newPolicyRepo()
+	repo.households[permHouseholdB] = MCPHouseholdRow{Read: MCPPermissionInherit, Write: MCPPermissionInherit, Version: 1}
+	service := newPolicyService(t, repo, true)
+	ctx := context.Background()
+	change := MCPPermissionChange{Read: MCPPermissionDeny, Write: MCPPermissionAllow}
+
+	view, err := service.AdminHouseholdPermissions(ctx, policyAdminID, permHouseholdB)
+	if err != nil || view.Version != 1 {
+		t.Fatalf("admin read without membership: view=%+v err=%v, want version 1", view, err)
+	}
+	out, err := service.UpdateAdminHouseholdPermissions(ctx, policyAdminID, permHouseholdB, change, 1)
+	if err != nil {
+		t.Fatalf("admin write without membership: %v", err)
+	}
+	if out.Version != 2 || out.Read.Value != MCPPermissionDeny {
+		t.Fatalf("admin write view = version %d read %q, want 2 deny", out.Version, out.Read.Value)
+	}
+	if len(repo.events) != 1 || repo.events[0].ActorUserID != policyAdminID || repo.events[0].HouseholdID != permHouseholdB {
+		t.Fatalf("want one household event by the administrator, got %+v", repo.events)
+	}
+}
+
+// TestMCPAdminHouseholdRefusesNonAdminAndUnknown checks the admin route's gate:
+// a caller without the grant is refused before any household lookup, even a
+// household admin of that household, and an unknown household is not found
+// for both verbs. No write happens in any refused case.
+func TestMCPAdminHouseholdRefusesNonAdminAndUnknown(t *testing.T) {
+	repo := newPolicyRepo()
+	repo.memberships[membershipKey(policyTargetID, permHouseholdA)] = "admin"
+	service := newPolicyService(t, repo, true)
+	ctx := context.Background()
+	change := MCPPermissionChange{Read: MCPPermissionDeny, Write: MCPPermissionInherit}
+
+	if _, err := service.UpdateAdminHouseholdPermissions(ctx, policyTargetID, permHouseholdA, change, 1); !errors.Is(err, ErrInstanceAdminRequired) {
+		t.Fatalf("household admin on the admin route: got %v, want ErrInstanceAdminRequired", err)
+	}
+	if _, err := service.AdminHouseholdPermissions(ctx, policyTargetID, permHouseholdA); !errors.Is(err, ErrInstanceAdminRequired) {
+		t.Fatalf("household admin read on the admin route: got %v, want ErrInstanceAdminRequired", err)
+	}
+	if _, err := service.AdminHouseholdPermissions(ctx, policyAdminID, permHouseholdB); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown household read: got %v, want ErrNotFound", err)
+	}
+	if _, err := service.UpdateAdminHouseholdPermissions(ctx, policyAdminID, permHouseholdB, change, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown household write: got %v, want ErrNotFound", err)
+	}
+	malformed := "not-a-uuid"
+	if _, err := service.AdminHouseholdPermissions(ctx, policyAdminID, malformed); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("malformed household read: got %v, want ErrNotFound", err)
+	}
+	if _, err := service.UpdateAdminHouseholdPermissions(ctx, policyAdminID, malformed, change, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("malformed household write: got %v, want ErrNotFound", err)
+	}
+	if len(repo.events) != 0 || len(repo.households) != 0 {
+		t.Fatal("a refused admin household write must change nothing")
+	}
+}
+
 // TestMCPHouseholdMemberIsRefusedAndNonMemberNotFound checks the admin gate: a
 // member gets the admin error, a non-member the same not-found as an unknown
 // household, and neither writes.
@@ -161,6 +222,28 @@ func TestMCPHouseholdMemberIsRefusedAndNonMemberNotFound(t *testing.T) {
 	}
 	if len(repo.events) != 0 || len(repo.households) != 0 {
 		t.Fatal("a refused household write must change nothing")
+	}
+}
+
+// TestMCPInstanceAdminNonMemberHouseholdRouteIsNotFound checks #943: an
+// instance administrator who is not a member gets 404 on the household route,
+// whatever the grant, and the admin route is the only way in. The household
+// route's membership gate is unchanged.
+func TestMCPInstanceAdminNonMemberHouseholdRouteIsNotFound(t *testing.T) {
+	repo := newPolicyRepo()
+	repo.memberships[membershipKey(policyTargetID, permHouseholdA)] = "admin"
+	service := newPolicyService(t, repo, true)
+	ctx := context.Background()
+	change := MCPPermissionChange{Read: MCPPermissionDeny, Write: MCPPermissionInherit}
+
+	if _, err := service.UpdateHouseholdPermissions(ctx, policyAdminID, permHouseholdA, change, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("instance admin on the household route without membership: got %v, want ErrNotFound", err)
+	}
+	if _, err := service.HouseholdPermissions(ctx, policyAdminID, permHouseholdA); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("instance admin household read without membership: got %v, want ErrNotFound", err)
+	}
+	if len(repo.events) != 0 {
+		t.Fatal("a refused household write must append nothing")
 	}
 }
 

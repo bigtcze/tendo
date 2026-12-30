@@ -70,7 +70,7 @@ The app cannot invite or remove people, change roles, or change your account.
 
 If the app asks for more than your account allows, the page lists the extra permissions separately under **Your account does not allow these additional permissions:**. **Allow** does not grant them. If your account allows none of what the app asked for, the page says **… can’t be connected** and offers only **Back to the app**. To fix this:
 
-1. Ask an installation administrator to set the default permissions for your account.
+1. Ask an instance administrator to set the default permissions for your account.
 2. Check your own AI apps in **Account settings** (see below).
 3. Start again in the app.
 
@@ -95,7 +95,7 @@ Select **Save**. Nothing changes before that. If your choices changed elsewhere,
 - To use Tendo again, the app must connect again.
 - A request already in progress may still finish.
 - If AI apps are switched off for the installation, your connected apps stop working but stay listed. You can still disconnect them.
-- To stop new connections for your account, an installation administrator can set AI apps for this account to **Not allowed by default**. A household or your own choice can still allow them. Until then, connected apps can be reconnected.
+- To stop new connections for your account, an instance administrator can set AI apps for this account to **Not allowed by default**. A household or your own choice can still allow them. Until then, connected apps can be reconnected.
 
 ## Email notifications
 
@@ -146,7 +146,7 @@ After this one-time confirmation, **Sign in with …** takes you straight in.
 
 ### Joining a household
 
-A new account does not belong to a household. Tendo shows **Join a household by invitation**. Ask an administrator for an invitation link and open it while signed in.
+A new account does not belong to a household. Tendo shows **Join a household by invitation**. Ask an administrator for an invitation link and open it while signed in. On an installation where public self-registration is off, a household administrator can also add your existing account directly (see [Add an existing account directly](household-members.md#add-an-existing-account-directly)); you then do not need a link.
 
 - If you open the link first, select **Continue with …**. You join once sign-in is complete.
 - If the invitation is no longer valid, Tendo says so and you stay signed in.

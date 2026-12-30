@@ -3,8 +3,8 @@ import { LoadingLine } from '../../components/ui/loading-line';
 import { Notice } from '../../components/ui/notice';
 import { useTranslation } from 'react-i18next';
 import {
-  readHouseholdPermissions,
-  saveHouseholdPermissions,
+  type readHouseholdPermissions,
+  type saveHouseholdPermissions,
   type HouseholdPermissions,
   type PermissionsUpdate,
 } from '../installation/aiAppsApi';
@@ -15,8 +15,9 @@ import type { NoticeSpec } from './useRoleChange';
 const HEADING_ID = 'admin-household-ai-apps-heading';
 
 /**
- * What members' AI apps may do in this household, on the administrator's view of Members. It mounts only after the
- * account list has confirmed administrator access, so a member never reaches its controls. A person's own value
+ * What members' AI apps may do in this household, for its administrator on Members and for the instance administrator
+ * on the household's installation page; the caller passes the routes that match its authority. It mounts only after an
+ * account list has confirmed that authority, so a member never reaches its controls. A person's own value
  * still takes priority. Inherit follows each member's own default, which the installation default sets unless an
  * administrator overrides it for that account; the Inherit line states the installation default only, never a
  * particular member's value.
@@ -24,22 +25,29 @@ const HEADING_ID = 'admin-household-ai-apps-heading';
 export function HouseholdAiApps({
   viewerId,
   household,
+  read: readPermissions,
+  save: savePermissions,
   onSignedOut,
   onNotice,
   onForbidden,
 }: {
   viewerId: string;
   household: { id: string; name: string };
+  read: typeof readHouseholdPermissions;
+  save: typeof saveHouseholdPermissions;
   onSignedOut: () => void;
-  /** The page's one notice host, which speaks what a save changed. */
-  onNotice: (notice: NoticeSpec | null) => void;
+  /**
+   * The page's one notice host, which speaks what a save changed. Without it the form says so itself, beside its
+   * button: a page whose host is far above this section would answer out of sight.
+   */
+  onNotice?: (notice: NoticeSpec | null) => void;
   onForbidden: () => void;
 }) {
   const { t } = useTranslation();
   const form = useVersionedForm<HouseholdPermissions, PermissionsUpdate>({
     scope: ['account', viewerId, 'household', household.id, 'aiApps'],
-    read: (signal) => readHouseholdPermissions(household.id, signal),
-    write: (draft, version) => saveHouseholdPermissions(household.id, draft, version),
+    read: (signal) => readPermissions(household.id, signal),
+    write: (draft, version) => savePermissions(household.id, draft, version),
     draftOf: ({ read, write }) => ({ read: read.value, write: write.value }),
     refusedLocally: () => false,
     messages: {
@@ -84,7 +92,7 @@ export function HouseholdAiApps({
             source: permissions[permission].value === 'inherit' ? 'instance' : 'household',
           })}
           choiceHint={hint}
-          errorsOnly
+          errorsOnly={onNotice !== undefined}
           t={t}
         />
       ) : null}

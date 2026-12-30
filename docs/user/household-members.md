@@ -1,12 +1,20 @@
 # Household members
 
-**Members** lists the people in your household. Tendo does not send invitations by email. An administrator creates a private link and shares it.
+**Members** lists the people in your household. Tendo does not send invitations by email. A household administrator creates a private link and shares it.
+
+Tendo has three roles:
+
+- A **Household administrator** manages one household: its members, invitations and settings.
+- A **Member** uses the household.
+- An **Instance administrator** manages the whole Tendo installation. This is a separate grant, not a household role, and it does not make anyone a member of a household (see [Instance administrators](#instance-administrators)).
+
+In this guide, "administrator" without another word means the household administrator.
 
 ## Everyone
 
 ### See who is in the household
 
-Select **Members** in the household navigation. On phones and tablets, select **More** first. Each row shows the person's username and whether they are an **Administrator** or a **Member**. Everyone can see the list. Only administrators can change it.
+Select **Members** in the household navigation. On phones and tablets, select **More** first. Each row shows the person's username and whether they are a **Household administrator** or a **Member**. Everyone can see the list. Only household administrators can change it.
 
 ### Accept an invitation
 
@@ -48,7 +56,7 @@ An administrator opens the person's **Actions for** menu and selects **Remove fr
 
 Tendo asks you to confirm.
 
-If you are the last administrator, **Leave household** is unavailable and Tendo says **A household needs at least one administrator. Make someone else an administrator first.** The last administrator cannot be removed either.
+If you are the last administrator, **Leave household** is unavailable and Tendo says **A household needs at least one household administrator. Make someone else a household administrator first.** The last household administrator cannot be removed either.
 
 ### What happens when someone is removed or leaves
 
@@ -60,7 +68,7 @@ If you are the last administrator, **Leave household** is unavailable and Tendo 
 - Password reset links for this household that involve them stop working.
 - They keep their other households, and their account keeps working.
 
-Removal affects only this household. To delete an account, see [Delete an account](#delete-an-account-installation-administrators), which is for installation administrators.
+Removal affects only this household. To delete an account, see [Delete an account](#delete-an-account-instance-administrators), which is for instance administrators.
 
 ### After you leave
 
@@ -86,11 +94,28 @@ If the link cannot be shown, for example because the connection dropped:
 1. Select **Check again**.
 2. If the invitation was created, Tendo cannot show its link again. Select **Revoke that invitation**, then create a new link.
 
+### Add an existing account directly
+
+A household administrator can add a person who already has a Tendo account, without an invitation link.
+
+1. Select **Members**.
+2. Select **Add existing account**.
+3. Type the person's username exactly as they use it to sign in. There is no search and no list of accounts.
+4. Select **Add to household**.
+
+The person is added as a **Member**, never as a household administrator, and sees the household straight away. If they already belong to the household, Tendo says so and changes nothing.
+
+- The button is shown only while public self-registration is off (`TENDO_REGISTRATION_ENABLED=false`). While it is on, use an invitation link instead.
+- Only the household's own administrators can add people to it. An administrator of another household cannot.
+- The person did not accept the membership. It is marked as added directly, and it cannot be used to reset their password. Their password can still be reset through a membership that an administrator did not add directly. They can leave the household like any member.
+- An unknown, deleted or not-yet-set-up username gets the same answer: **No account with this username can be added.** Tendo does still tell a household administrator whether a live account has that username, so do not treat usernames as private from household administrators.
+- You can try 5 times a minute and 20 times an hour. Failed attempts count.
+
 ### Manage members
 
 Each person's row has an **Actions for** menu.
 
-- **Make administrator** gives the person the same abilities you have: inviting and removing people, changing roles, resetting passwords, and renaming or deleting the household.
+- **Make household administrator** gives the person the same abilities you have: inviting and removing people, changing roles, resetting passwords, and renaming or deleting the household.
 - **Make member** removes those abilities. The person keeps using the household and its items.
 
 Tendo asks you to confirm and names the person. A household always needs at least one administrator, so the last administrator cannot be made a member. Make someone else an administrator first. If you make yourself a member while another administrator exists, you lose the ability to manage members straight away.
@@ -124,26 +149,29 @@ Creating a new link replaces the old one. Only one link can be active for a pers
 - You cannot reset your own password here. Use **Change password** in your account, or ask another administrator.
 - Only accounts with a local password can be reset. A person who signs in only through an identity provider (**Sign in with …**) has no password to reset.
 - A password belongs to the person, not to one household. Only an administrator of every household they belong to can reset it.
-- Only an installation administrator can reset the password of another installation administrator.
-- A link stops working if, before it is used, the person joins a household you do not administer, or becomes an installation administrator while you are not one, or you stop administering this household.
+- Only an instance administrator can reset the password of another instance administrator.
+- A link stops working if, before it is used, the person joins a household you do not administer, or becomes an instance administrator while you are not one, or you stop administering this household.
+- A person whose every membership was added directly by an administrator (see [Add an existing account directly](#add-an-existing-account-directly)) cannot be reset.
+- If someone was added directly to your household, you can cancel their reset link only if you could also reset their password. Otherwise Tendo says so and the link stays.
 
 If the only administrator forgets their password, whoever runs the installation can set a new one from the host (see [Restore a forgotten password from the host](../admin/troubleshooting.md#restore-a-forgotten-password-from-the-host)).
 
-## Installation administrators
+## Instance administrators
 
-The account that completed first-time setup administers the whole installation. Other accounts can be granted this from the host. An installation administrator sees **Admin center** in the navigation, with **Households**, **Accounts** and **AI apps**. Without it, an administrator manages their household on **Members** and sees no installation-wide list (see [No instance administrator](../admin/troubleshooting.md#no-instance-administrator)).
+The account that completed first-time setup administers the whole installation. Other accounts can be granted this from the host. An instance administrator sees **Admin center** in the navigation, with **Households**, **Accounts** and **AI apps**, and **Instance administrator** under their username in **Account settings**. Without it, a household administrator manages their household on **Members** and sees no installation-wide list (see [No instance administrator](../admin/troubleshooting.md#no-instance-administrator)).
 
-### Households (installation administrators)
+### Households (instance administrators)
 
 **Households** lists every household with its time zone and creation date. It does not show what a household contains.
 
 - Select a household's name to see its accounts, their roles and how they sign in. Opening a household does not make you a member.
-- On that page you can use **Make administrator**, **Make member** and **Remove from household** for any account.
+- On that page you can use **Make household administrator**, **Make member** and **Remove from household** for any account.
 - You can also rename or delete the household from its page, with the same rules as for a household administrator (see [Rename or delete the household](#rename-or-delete-the-household)).
+- **AI apps** sets what members' AI apps may do in that household, the same section a household administrator has on **Members** (see [AI apps](#ai-apps-instance-administrators)).
 - **Add an account** adds an existing account to the household. Search by username, choose **Role**, and select **Add to household**. No new account or invitation is created. A household without an administrator must receive an administrator first.
-- **Create household** needs a **Household name** of 1 to 100 characters, a **Time zone** and a **First administrator**. The first administrator must be an existing account. Tendo never creates a household without an administrator.
+- **Create household** needs a **Household name** of 1 to 100 characters, a **Time zone** and a **First household administrator**, who must be an existing account. Tendo never creates a household without a household administrator.
 
-### AI apps (installation administrators)
+### AI apps (instance administrators)
 
 **AI apps** sets whether people can connect AI apps (see [Connect an AI app](account.md#connect-an-ai-app)) and what they may do by default. These are defaults: households and people can override them. Nothing changes until you select **Save**.
 
@@ -163,7 +191,7 @@ To set one account differently, open **Accounts** and choose **AI apps** on its 
 - **Not allowed** sets this account's default to off. Apps that depend on the default stop, but a household or the person can still allow them. Nothing is disconnected.
 - Under **Default permissions** for the account, choose **Use account defaults**, **Read**, **Change** or **Read and change**.
 
-On **Members**, the **AI apps** section is for household administrators. For each of **Read** and **Change**, choose **Inherit**, **Allow** or **Deny** for every member of that household. The line above the choices says what applies now and whether the household or the Tendo default decides it. Under **Inherit**, the line says that each member follows their own default: the Tendo default allows or doesn't allow the permission, and an administrator can set individual accounts differently. A member's own choice in **Account settings** still takes priority over the household's. These settings apply while AI apps are available in Tendo.
+The **AI apps** section of one household is on **Members** for its household administrators, and on the household's page under **Households** in the Admin center for instance administrators, who need not be members. For each of **Read** and **Change**, choose **Inherit**, **Allow** or **Deny** for every member of that household. The line above the choices says what applies now and whether the household or the Tendo default decides it. Under **Inherit**, the line says that each member follows their own default: the Tendo default allows or doesn't allow the permission, and an instance administrator can set individual accounts differently. A member's own choice in **Account settings** still takes priority over the household's. These settings apply while AI apps are available in Tendo.
 
 Tendo uses the most specific choice that is set, for each permission on its own: the person's own choice first, then the household's, then the installation's default.
 
@@ -175,15 +203,15 @@ On the same page, **Connected apps** lists the apps the person has connected. **
 
 If someone else changed these settings while you were editing, Tendo shows the current settings and keeps nothing of yours. Make your change again.
 
-### Change a username (installation administrators)
+### Change a username (instance administrators)
 
 Use this when a person signs in only through an identity provider and their generated username is unclear. Select **Change username** on the person's row, type the new username and confirm. Only the username changes: the account, its sign-in through the provider, its household memberships and its data stay the same. The person keeps signing in with single sign-on as before. Their name in **People and things** does not change; a household administrator can rename it there.
 
 The action is offered only for accounts that have no Tendo password. An account with a password keeps its username. If the username is taken by another account, or the list is out of date, Tendo says so and changes nothing. See [ADR 0028](../adr/0028-installation-login-rename.md).
 
-### Delete an account (installation administrators)
+### Delete an account (instance administrators)
 
-**Accounts** lists every account, including people in no household. Search by username.
+**Accounts** lists every account, including people in no household, and marks each **Instance administrator**. Search by username.
 
 Select **Delete account** on the person's row. Tendo asks you to type their username to confirm. Nothing is deleted before that.
 
@@ -199,4 +227,4 @@ Deleting an account:
 
 This cannot be undone.
 
-You cannot delete your own account here. Another installation administrator must do it. If the person is the only administrator of a household, Tendo refuses and changes nothing. Make someone else an administrator there first. The last installation administrator cannot be deleted.
+You cannot delete your own account here. Another instance administrator must do it. If the person is the only household administrator of a household, Tendo refuses and changes nothing. Make someone else a household administrator there first. The last instance administrator cannot be deleted.

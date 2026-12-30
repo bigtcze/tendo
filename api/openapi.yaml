@@ -1135,6 +1135,110 @@ paths:
         '422': { description: 'The target subject is not eligible: subjectId is archived, not a person, already linked, or the same as currentSubjectId.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/MemberPersonTransferValidationProblem' }, example: { type: 'about:blank', title: Validation Failed, status: 422, code: not_eligible, field: subjectId } } } }
         '503': { description: 'Persistence unavailable.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable } } } }
   /api/v1/households/{householdId}/accounts:
+    post:
+      operationId: addHouseholdAccountDirectly
+      summary: Add an existing account to the household directly
+      description: 'Household admin only (ADR 0029). Puts the account with the given login into this household as a plain member, without its consent. The role is always member; promote it with the role change. Only the household admin gains authority here; an instance administrator without membership gets no extra authority. A non-member gets 404 not_found and a plain member gets 403 admin_required before the registration check and the account lookup. For a household admin, the add is refused with 409 direct_assignment_unavailable while TENDO_REGISTRATION_ENABLED is true. Unknown, deleted and onboarding-pending logins all return the same 404 account_not_found. Every account lookup spends the actor''s budget, including one that finds nothing; an exhausted budget returns 429 rate_limited. Requires the canonical Origin header.'
+      tags: [Members]
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: '#/components/parameters/HouseholdId' }
+        - name: Origin
+          in: header
+          required: true
+          description: Must match the configured canonical public origin.
+          schema: { type: string, format: uri }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectAddAccountRequest' }
+            example: { login: anna }
+      responses:
+        '200':
+          description: The account is already a member of this household with the role member. Nothing changed; no version bump or audit row.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '201':
+          description: The account was added as a member.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, ETag: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400':
+          description: Malformed body.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: No valid session cookie.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403':
+          description: The caller is a household member but not an admin, or Origin is missing or foreign.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                adminRequired: { value: { type: 'about:blank', title: Forbidden, status: 403, code: admin_required } }
+                originRejected: { value: { type: 'about:blank', title: Forbidden, status: 403 } }
+        '404':
+          description: Household is unknown or inaccessible, or no assignable account has this login (account_not_found).
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                accountNotFound: { value: { type: 'about:blank', title: Not Found, status: 404, code: account_not_found } }
+                notFound: { value: { type: 'about:blank', title: Not Found, status: 404, code: not_found } }
+        '409':
+          description: The account already holds the admin role here (already_member), or direct add is refused while open registration is enabled (direct_assignment_unavailable).
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                alreadyMember: { value: { type: 'about:blank', title: Conflict, status: 409, code: already_member } }
+                directUnavailable: { value: { type: 'about:blank', title: Conflict, status: 409, code: direct_assignment_unavailable } }
+        '413':
+          description: Request body exceeds 4 KiB.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '415':
+          description: Unsupported request media type.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '421':
+          description: Request authority does not match the configured public origin.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429':
+          description: The actor's direct-add attempt budget is exhausted (rate_limited).
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { type: 'about:blank', title: Too Many Requests, status: 429, code: rate_limited }
+        '503':
+          description: Persistence or identity lookup unavailable.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable }
     get:
       operationId: listHouseholdAccounts
       summary: List household member accounts
@@ -1478,7 +1582,7 @@ paths:
     post:
       operationId: issueHouseholdAccountPasswordReset
       summary: Issue a local-password reset link for a household member
-      description: 'Household admin only. The body is an empty object. The token is returned once and only its SHA-256 digest is stored. Issuing again revokes the previous outstanding link. The link shape is /reset-password#<token>: the fragment never reaches the server, a proxy, or the Referer. A reset replaces the account-wide credential, so the caller must administer every household the target belongs to, and only an instance administrator may reset another instance administrator; otherwise 409 password_reset_not_permitted (ADR 0017). OIDC-only accounts return 409 no_local_password; an admin cannot reset their own password.'
+      description: 'Household admin only. The body is an empty object. The token is returned once and only its SHA-256 digest is stored. Issuing again revokes the previous outstanding link. The link shape is /reset-password#<token>: the fragment never reaches the server, a proxy, or the Referer. A reset replaces the account-wide credential, so the caller must administer every household the target belongs to, and only an instance administrator may reset another instance administrator. At least one of the target''s memberships must also not have been added directly by a household admin (ADR 0029). Otherwise 409 password_reset_not_permitted (ADR 0017). OIDC-only accounts return 409 no_local_password; an admin cannot reset their own password.'
       tags: [Members]
       security: [{ SessionCookie: [] }]
       parameters:
@@ -1530,7 +1634,7 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
               example: { type: 'about:blank', title: Not Found, status: 404, code: not_found }
         '409':
-          description: The caller targeted themselves, the caller lacks reset authority over the whole account (the target also belongs to a household the caller does not administer, or is an instance administrator while the caller is not), or the target has no local password.
+          description: The caller targeted themselves, the caller lacks reset authority over the whole account (the target also belongs to a household the caller does not administer, is an instance administrator while the caller is not, or has only memberships added directly by a household admin), or the target has no local password.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
           content:
             application/problem+json:
@@ -1577,7 +1681,7 @@ paths:
     delete:
       operationId: revokeHouseholdAccountPasswordReset
       summary: Cancel an outstanding password reset link
-      description: 'Household admin only and idempotent: 204 also when there is nothing to cancel. Cancels the account''s outstanding link whichever household or co-admin issued it, because the link replaces the account-wide password and cancelling never grants access (ADR 0017). A cancel that overlaps a concurrent issue for the same account also revokes the link that issue creates. Self-targeting returns 409 cannot_reset_self. OIDC-only targets are accepted because there is no link to cancel.'
+      description: 'Household admin only and idempotent: 204 also when there is nothing to cancel. Cancels the account''s outstanding link whichever household or co-admin issued it, because the link replaces the account-wide password and cancelling never grants access (ADR 0017). The exception is a target whose membership in this household was added directly by a household admin (ADR 0029): cancelling then needs authority over every household of the target, and for an instance administrator the caller must be one too, otherwise 409 password_reset_not_permitted. A cancel that overlaps a concurrent issue for the same account also revokes the link that issue creates. Self-targeting returns 409 cannot_reset_self. OIDC-only targets are accepted because there is no link to cancel.'
       tags: [Members]
       security: [{ SessionCookie: [] }]
       parameters:
@@ -1619,12 +1723,14 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
               example: { type: 'about:blank', title: Not Found, status: 404, code: not_found }
         '409':
-          description: The caller targeted themselves.
+          description: The caller targeted themselves, or the membership in this household was added directly by a household admin and the caller lacks reset authority over the whole account.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
-              example: { type: 'about:blank', title: Conflict, status: 409, code: cannot_reset_self }
+              examples:
+                self: { value: { type: 'about:blank', title: Conflict, status: 409, code: cannot_reset_self } }
+                notPermitted: { value: { type: 'about:blank', title: Conflict, status: 409, code: password_reset_not_permitted } }
         '421':
           description: Request authority does not match the configured public origin.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
@@ -1750,7 +1856,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DirectoryAccountList' }
-              example: { items: [{ userId: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62, login: bob, loginRenameable: true }], nextCursor: null }
+              example: { items: [{ userId: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62, login: bob, loginRenameable: true, instanceAdmin: false }], nextCursor: null }
         '400': { description: 'Invalid query (invalid_query naming limit, cursor or q), or malformed trusted forwarded metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/QueryProblem' }, example: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_query, parameter: cursor } } } }
         '401': { description: 'No valid session cookie; a stale single cookie is cleared. An MCP token is never accepted on administrative resources.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
         '403':
@@ -2761,6 +2867,86 @@ paths:
         '413': { description: 'Request body exceeds 4 KiB.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Content Too Large, status: 413, code: content_too_large } } } }
         '415': { description: 'Unsupported request media type.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unsupported Media Type, status: 415, code: unsupported_media_type } } } }
         '421': { description: 'Request authority does not match the configured public origin.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Misdirected Request, status: 421 } } } }
+        '428': { description: 'If-Match is required.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Precondition Required, status: 428, code: precondition_required } } } }
+        '429':
+          description: The per-account limit (30 per minute) is reached.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            Retry-After: { description: Seconds to wait before retrying., schema: { type: string, const: '60' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { type: 'about:blank', title: Too Many Requests, status: 429, code: rate_limited }
+        '503': { description: 'Persistence is unavailable; the permissions may not have changed.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable } } } }
+  /api/v1/admin/households/{householdId}/mcp-permissions:
+    get:
+      operationId: getAdminHouseholdMcpPermissions
+      summary: Read any household's AI app permissions
+      description: 'Instance administrator only (ADR 0020, ADR 0023); membership of the household is not required. Returns the same values as the household route: each permission with its household value, the installation default it inherits and the effective value for the household, never a personal choice. The instance-administrator grant is checked before any household lookup. An unknown or malformed household is 404 not_found. Session cookie only; an MCP bearer token is never accepted. The ETag is the strong household version.'
+      tags: [Admin]
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: '#/components/parameters/AdminHouseholdId' }
+      responses:
+        '200':
+          description: The household's AI app permissions.
+          headers:
+            ETag: { description: Strong household version entity tag., schema: { type: string, pattern: '^"[1-9][0-9]*"$' }, example: '"1"' }
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseholdMcpPermissions' }
+              example: { read: { value: inherit, instance: allow, effective: allow }, write: { value: deny, instance: allow, effective: deny } }
+        '400': { description: 'Malformed trusted forwarded request metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Bad Request, status: 400 } } } }
+        '401': { description: 'No valid session cookie. A stale single cookie is cleared.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
+        '403': { description: 'The caller does not currently hold the instance-administrator grant (checked before any household lookup), or Origin is malformed, duplicated, or foreign.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Forbidden, status: 403, code: instance_admin_required } } } }
+        '404': { description: 'The household is unknown or the identifier is malformed.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Not Found, status: 404, code: not_found } } } }
+        '421': { description: 'Request authority does not match the configured public origin.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Misdirected Request, status: 421 } } } }
+        '503': { description: 'Persistence unavailable.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable } } } }
+    put:
+      operationId: updateAdminHouseholdMcpPermissions
+      summary: Change any household's AI app permissions
+      description: 'Instance administrator only (ADR 0020, ADR 0023); membership is not required. The instance-administrator grant is checked before If-Match, the body or any household lookup. Full replacement of the read and change values, each inherit, allow or deny. Requires the canonical Origin header and a strong If-Match quoting the household version from the GET. A change appends one audit row with the household as the target and the administrator as the actor; the row does not record that the instance-administrator grant authorized it. A PUT that changes nothing writes no audit row and keeps the version. An unknown or malformed household is 404 not_found. Session cookie only; an MCP bearer token is never accepted.'
+      tags: [Admin]
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: '#/components/parameters/AdminHouseholdId' }
+        - name: Origin
+          in: header
+          required: true
+          description: Must match the configured canonical public origin.
+          schema: { type: string, format: uri }
+          example: https://tendo.example
+        - { $ref: '#/components/parameters/HouseholdIfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HouseholdMcpPermissionsUpdate' }
+            example: { read: allow, write: inherit }
+      responses:
+        '200':
+          description: Updated household permissions, or the current ones for a PUT that changes nothing.
+          headers:
+            ETag: { description: Strong household version entity tag., schema: { type: string, pattern: '^"[1-9][0-9]*"$' }, example: '"2"' }
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HouseholdMcpPermissions' }
+        '400': { description: 'Malformed JSON, unknown or duplicate keys, null values, wrong value types, or malformed trusted forwarded request metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_request } } } }
+        '401': { description: 'No valid session cookie.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
+        '403': { description: 'The caller does not currently hold the instance-administrator grant, or Origin is missing, malformed, duplicated, or foreign.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, examples: { instanceAdminRequired: { value: { type: 'about:blank', title: Forbidden, status: 403, code: instance_admin_required } }, originRejected: { value: { type: 'about:blank', title: Forbidden, status: 403 } } } } } }
+        '404': { description: 'The household is unknown or the identifier is malformed.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Not Found, status: 404, code: not_found } } } }
+        '412': { description: 'If-Match is malformed, weak, listed, or stale.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Precondition Failed, status: 412, code: precondition_failed } } } }
+        '413': { description: 'Request body exceeds 4 KiB.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Content Too Large, status: 413, code: content_too_large } } } }
+        '415': { description: 'Unsupported request media type.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unsupported Media Type, status: 415, code: unsupported_media_type } } } }
+        '421': { description: 'Request authority does not match the configured public origin.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Misdirected Request, status: 421 } } } }
+        '422': { description: 'read or write is missing or not inherit, allow or deny.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Validation Failed, status: 422, code: invalid_value, field: read } } } }
         '428': { description: 'If-Match is required.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Precondition Required, status: 428, code: precondition_required } } } }
         '429':
           description: The per-account limit (30 per minute) is reached.
@@ -5194,6 +5380,12 @@ components:
     AccountRole:
       type: string
       enum: [admin, member]
+    DirectAddAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [login]
+      properties:
+        login: { type: string }
     AccountSignInMethods:
       type: object
       additionalProperties: false
@@ -5256,11 +5448,12 @@ components:
     DirectoryAccount:
       type: object
       additionalProperties: false
-      required: [userId, login, loginRenameable]
+      required: [userId, login, loginRenameable, instanceAdmin]
       properties:
         userId: { type: string, format: uuid, x-go-type: string }
         login: { type: string }
         loginRenameable: { type: boolean, description: 'Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock.' }
+        instanceAdmin: { type: boolean, description: 'True when the account holds the instance-administrator grant (ADR 0020). Shown in the instance-administrator directory only.' }
     AdminAccountRenameRequest:
       type: object
       additionalProperties: false

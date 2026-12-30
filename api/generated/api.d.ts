@@ -448,7 +448,11 @@ export interface paths {
          */
         get: operations["listHouseholdAccounts"];
         put?: never;
-        post?: never;
+        /**
+         * Add an existing account to the household directly
+         * @description Household admin only (ADR 0029). Puts the account with the given login into this household as a plain member, without its consent. The role is always member; promote it with the role change. Only the household admin gains authority here; an instance administrator without membership gets no extra authority. A non-member gets 404 not_found and a plain member gets 403 admin_required before the registration check and the account lookup. For a household admin, the add is refused with 409 direct_assignment_unavailable while TENDO_REGISTRATION_ENABLED is true. Unknown, deleted and onboarding-pending logins all return the same 404 account_not_found. Every account lookup spends the actor's budget, including one that finds nothing; an exhausted budget returns 429 rate_limited. Requires the canonical Origin header.
+         */
+        post: operations["addHouseholdAccountDirectly"];
         delete?: never;
         options?: never;
         head?: never;
@@ -494,12 +498,12 @@ export interface paths {
         put?: never;
         /**
          * Issue a local-password reset link for a household member
-         * @description Household admin only. The body is an empty object. The token is returned once and only its SHA-256 digest is stored. Issuing again revokes the previous outstanding link. The link shape is /reset-password#<token>: the fragment never reaches the server, a proxy, or the Referer. A reset replaces the account-wide credential, so the caller must administer every household the target belongs to, and only an instance administrator may reset another instance administrator; otherwise 409 password_reset_not_permitted (ADR 0017). OIDC-only accounts return 409 no_local_password; an admin cannot reset their own password.
+         * @description Household admin only. The body is an empty object. The token is returned once and only its SHA-256 digest is stored. Issuing again revokes the previous outstanding link. The link shape is /reset-password#<token>: the fragment never reaches the server, a proxy, or the Referer. A reset replaces the account-wide credential, so the caller must administer every household the target belongs to, and only an instance administrator may reset another instance administrator. At least one of the target's memberships must also not have been added directly by a household admin (ADR 0029). Otherwise 409 password_reset_not_permitted (ADR 0017). OIDC-only accounts return 409 no_local_password; an admin cannot reset their own password.
          */
         post: operations["issueHouseholdAccountPasswordReset"];
         /**
          * Cancel an outstanding password reset link
-         * @description Household admin only and idempotent: 204 also when there is nothing to cancel. Cancels the account's outstanding link whichever household or co-admin issued it, because the link replaces the account-wide password and cancelling never grants access (ADR 0017). A cancel that overlaps a concurrent issue for the same account also revokes the link that issue creates. Self-targeting returns 409 cannot_reset_self. OIDC-only targets are accepted because there is no link to cancel.
+         * @description Household admin only and idempotent: 204 also when there is nothing to cancel. Cancels the account's outstanding link whichever household or co-admin issued it, because the link replaces the account-wide password and cancelling never grants access (ADR 0017). The exception is a target whose membership in this household was added directly by a household admin (ADR 0029): cancelling then needs authority over every household of the target, and for an instance administrator the caller must be one too, otherwise 409 password_reset_not_permitted. A cancel that overlaps a concurrent issue for the same account also revokes the link that issue creates. Self-targeting returns 409 cannot_reset_self. OIDC-only targets are accepted because there is no link to cancel.
          */
         delete: operations["revokeHouseholdAccountPasswordReset"];
         options?: never;
@@ -853,6 +857,30 @@ export interface paths {
          * @description Household administrator only. Full replacement of the read and change values, each inherit, allow or deny. A member receives 403 admin_required; a non-member or unknown household receives 404 not_found. Requires the canonical Origin header and a strong If-Match quoting the household version from the GET. A change to a permission applies to every member of the household on their next request and is audited with the household as the target. A PUT that changes nothing writes no audit row and keeps the version. Session cookie only; an MCP bearer token is never accepted.
          */
         put: operations["updateHouseholdMcpPermissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/households/{householdId}/mcp-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read any household's AI app permissions
+         * @description Instance administrator only (ADR 0020, ADR 0023); membership of the household is not required. Returns the same values as the household route: each permission with its household value, the installation default it inherits and the effective value for the household, never a personal choice. The instance-administrator grant is checked before any household lookup. An unknown or malformed household is 404 not_found. Session cookie only; an MCP bearer token is never accepted. The ETag is the strong household version.
+         */
+        get: operations["getAdminHouseholdMcpPermissions"];
+        /**
+         * Change any household's AI app permissions
+         * @description Instance administrator only (ADR 0020, ADR 0023); membership is not required. The instance-administrator grant is checked before If-Match, the body or any household lookup. Full replacement of the read and change values, each inherit, allow or deny. Requires the canonical Origin header and a strong If-Match quoting the household version from the GET. A change appends one audit row with the household as the target and the administrator as the actor; the row does not record that the instance-administrator grant authorized it. A PUT that changes nothing writes no audit row and keeps the version. An unknown or malformed household is 404 not_found. Session cookie only; an MCP bearer token is never accepted.
+         */
+        put: operations["updateAdminHouseholdMcpPermissions"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2026,6 +2054,9 @@ export interface components {
         };
         /** @enum {string} */
         AccountRole: "admin" | "member";
+        DirectAddAccountRequest: {
+            login: string;
+        };
         AccountSignInMethods: {
             password: boolean;
             oidc: boolean;
@@ -2085,6 +2116,8 @@ export interface components {
             login: string;
             /** @description Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock. */
             loginRenameable: boolean;
+            /** @description True when the account holds the instance-administrator grant (ADR 0020). Shown in the instance-administrator directory only. */
+            instanceAdmin: boolean;
         };
         AdminAccountRenameRequest: {
             /** @description The new login. It must match the login pattern (^[a-z0-9][a-z0-9._-]{2,63}$); any other value is 422 invalid_format with field login. */
@@ -7628,6 +7661,191 @@ export interface operations {
             };
         };
     };
+    addHouseholdAccountDirectly: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+                /** @description Must match the configured canonical public origin. */
+                Origin: string;
+            };
+            path: {
+                /**
+                 * @description Household identifier. Authorization context; access is checked against membership.
+                 * @example 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61
+                 */
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "login": "anna"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DirectAddAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description The account is already a member of this household with the role member. Nothing changed; no version bump or audit row. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description The account was added as a member. */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Malformed body. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller is a household member but not an admin, or Origin is missing or foreign. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Household is unknown or inaccessible, or no assignable account has this login (account_not_found). */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account already holds the admin role here (already_member), or direct add is refused while open registration is enabled (direct_assignment_unavailable). */
+            409: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB. */
+            413: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported request media type. */
+            415: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The actor's direct-add attempt budget is exhausted (rate_limited). */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "rate_limited"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence or identity lookup unavailable. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHouseholdAccount: {
         parameters: {
             query?: never;
@@ -8396,7 +8614,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The caller targeted themselves, the caller lacks reset authority over the whole account (the target also belongs to a household the caller does not administer, or is an instance administrator while the caller is not), or the target has no local password. */
+            /** @description The caller targeted themselves, the caller lacks reset authority over the whole account (the target also belongs to a household the caller does not administer, is an instance administrator while the caller is not, or has only memberships added directly by a household admin), or the target has no local password. */
             409: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -8607,7 +8825,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The caller targeted themselves. */
+            /** @description The caller targeted themselves, or the membership in this household was added directly by a household admin and the caller lacks reset authority over the whole account. */
             409: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -8615,14 +8833,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Conflict",
-                     *       "status": 409,
-                     *       "code": "cannot_reset_self"
-                     *     }
-                     */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -9045,7 +9255,8 @@ export interface operations {
                      *         {
                      *           "userId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62",
                      *           "login": "bob",
-                     *           "loginRenameable": true
+                     *           "loginRenameable": true,
+                     *           "instanceAdmin": false
                      *         }
                      *       ],
                      *       "nextCursor": null
@@ -13735,6 +13946,454 @@ export interface operations {
                 };
             };
             /** @description The identifier is malformed, the household does not exist, or the caller is not a member. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match is malformed, weak, listed, or stale. */
+            412: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Precondition Failed",
+                     *       "status": 412,
+                     *       "code": "precondition_failed"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB. */
+            413: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Content Too Large",
+                     *       "status": 413,
+                     *       "code": "content_too_large"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported request media type. */
+            415: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unsupported Media Type",
+                     *       "status": 415,
+                     *       "code": "unsupported_media_type"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Misdirected Request",
+                     *       "status": 421
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description read or write is missing or not inherit, allow or deny. */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Validation Failed",
+                     *       "status": 422,
+                     *       "code": "invalid_value",
+                     *       "field": "read"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description If-Match is required. */
+            428: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Precondition Required",
+                     *       "status": 428,
+                     *       "code": "precondition_required"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The per-account limit (30 per minute) is reached. */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: "60";
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "rate_limited"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence is unavailable; the permissions may not have changed. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAdminHouseholdMcpPermissions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /**
+                 * @description Household identifier. The instance-administrator grant authorizes access; membership is not required.
+                 * @example 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61
+                 */
+                householdId: components["parameters"]["AdminHouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The household's AI app permissions. */
+            200: {
+                headers: {
+                    /**
+                     * @description Strong household version entity tag.
+                     * @example "1"
+                     */
+                    ETag?: string;
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "read": {
+                     *         "value": "inherit",
+                     *         "instance": "allow",
+                     *         "effective": "allow"
+                     *       },
+                     *       "write": {
+                     *         "value": "deny",
+                     *         "instance": "allow",
+                     *         "effective": "deny"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HouseholdMcpPermissions"];
+                };
+            };
+            /** @description Malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie. A stale single cookie is cleared. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller does not currently hold the instance-administrator grant (checked before any household lookup), or Origin is malformed, duplicated, or foreign. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403,
+                     *       "code": "instance_admin_required"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The household is unknown or the identifier is malformed. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Misdirected Request",
+                     *       "status": 421
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Persistence unavailable. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateAdminHouseholdMcpPermissions: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+                /**
+                 * @description Must match the configured canonical public origin.
+                 * @example https://tendo.example
+                 */
+                Origin: string;
+                /**
+                 * @description Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+                 * @example "1"
+                 */
+                "If-Match": components["parameters"]["HouseholdIfMatch"];
+            };
+            path: {
+                /**
+                 * @description Household identifier. The instance-administrator grant authorizes access; membership is not required.
+                 * @example 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b61
+                 */
+                householdId: components["parameters"]["AdminHouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "read": "allow",
+                 *       "write": "inherit"
+                 *     }
+                 */
+                "application/json": components["schemas"]["HouseholdMcpPermissionsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated household permissions, or the current ones for a PUT that changes nothing. */
+            200: {
+                headers: {
+                    /**
+                     * @description Strong household version entity tag.
+                     * @example "2"
+                     */
+                    ETag?: string;
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdMcpPermissions"];
+                };
+            };
+            /** @description Malformed JSON, unknown or duplicate keys, null values, wrong value types, or malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "code": "invalid_request"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller does not currently hold the instance-administrator grant, or Origin is missing, malformed, duplicated, or foreign. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The household is unknown or the identifier is malformed. */
             404: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];

@@ -71,12 +71,12 @@ describe('Members admin view calm surfaces', () => {
     app([owner, petr, jana], [owner, petr, jana]);
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     const role = rowOf('anna').querySelector('[data-account-role]') as HTMLElement;
-    expect(role).toHaveTextContent('Administrator');
+    expect(role).toHaveTextContent('Household administrator');
     expect(role.className).not.toMatch(/rounded-full|bg-/);
     const meta = role.closest('[data-account-meta]') as HTMLElement;
     expect(meta).not.toBeNull();
     expect(meta).toHaveClass('text-meta', 'text-muted');
-    expect(meta).toHaveTextContent(/^Administrator\s*·\s*Password$/);
+    expect(meta).toHaveTextContent(/^Household administrator\s*·\s*Password$/);
     expect(rowOf('petr').querySelector('[data-account-meta]')).toHaveTextContent(/^Member\s*·\s*Single sign-on$/);
     expect(rowOf('jana').querySelector('[data-account-meta]')).toHaveTextContent(/^Member\s*·\s*Password and single sign-on$/);
     // The separator is decoration only: assistive technology hears the role and the method, not a dot.

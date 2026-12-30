@@ -481,7 +481,7 @@ test('n25. existing accounts accept invitations, join a second household, and in
 
     // The persisted outcome: the same account carries the new login, and the old login resolves to nobody.
     expect((await directory(renamedLogin)).filter((item) => item.login === renamedLogin), 'the directory lists the new login on the same account')
-      .toEqual([{ userId: renamed.userId, login: renamedLogin, loginRenameable: true }]);
+      .toEqual([{ userId: renamed.userId, login: renamedLogin, loginRenameable: true, instanceAdmin: false }]);
     expect((await directory(renamed.login)).filter((item) => item.login === renamed.login), 'the old login no longer resolves').toEqual([]);
 
     // The administrator's own password account: no rename action on its row, the advisory flag is false, and the server refuses.

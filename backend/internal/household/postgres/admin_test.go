@@ -435,24 +435,33 @@ func TestInstanceAdminCenterAgainstPostgres(t *testing.T) {
 		// with exactly the contract's ORDER BY.
 		// login_renameable is the advisory flag of ADR 0028: true exactly for an
 		// account with no local password. The expectation reads it directly.
+		// instance_admin is the instance-administrator grant (#943), read
+		// directly from instance_admins, so the flag is checked both true and false.
 		expectedRows, err := admin.Query(ctx, `SELECT id::text, login,
-			NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS renameable
+			NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS renameable,
+			EXISTS(SELECT 1 FROM instance_admins g WHERE g.user_id = user_accounts.id) AS instance_admin
 			FROM user_accounts ORDER BY lower(login), id`)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var want []household.DirectoryAccount
+		var adminSeen, plainSeen bool
 		for expectedRows.Next() {
 			var account household.DirectoryAccount
-			if err := expectedRows.Scan(&account.UserID, &account.Login, &account.LoginRenameable); err != nil {
+			if err := expectedRows.Scan(&account.UserID, &account.Login, &account.LoginRenameable, &account.InstanceAdmin); err != nil {
 				expectedRows.Close()
 				t.Fatal(err)
 			}
 			want = append(want, account)
+			adminSeen = adminSeen || account.InstanceAdmin
+			plainSeen = plainSeen || !account.InstanceAdmin
 		}
 		expectedRows.Close()
 		if err := expectedRows.Err(); err != nil {
 			t.Fatal(err)
+		}
+		if !adminSeen || !plainSeen {
+			t.Fatalf("the directory must hold both an instance administrator (%t) and a plain account (%t)", adminSeen, plainSeen)
 		}
 		for i := range want {
 			if seen[i] != want[i] {

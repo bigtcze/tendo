@@ -43,6 +43,8 @@ type mcpPolicyService interface {
 	// #942 slice 2: household and personal AI app permissions.
 	HouseholdPermissions(ctx context.Context, userID, householdID string) (identity.MCPHouseholdPermissions, error)
 	UpdateHouseholdPermissions(ctx context.Context, actorID, householdID string, change identity.MCPPermissionChange, expected int64) (identity.MCPHouseholdPermissions, error)
+	AdminHouseholdPermissions(ctx context.Context, actorID, householdID string) (identity.MCPHouseholdPermissions, error)
+	UpdateAdminHouseholdPermissions(ctx context.Context, actorID, householdID string, change identity.MCPPermissionChange, expected int64) (identity.MCPHouseholdPermissions, error)
 	PersonalPermissions(ctx context.Context, userID string, householdID *string) (identity.MCPPersonalPermissions, error)
 	UpdatePersonalPermissions(ctx context.Context, userID string, householdID *string, change identity.MCPPermissionChange, expected int64) (identity.MCPPersonalPermissions, error)
 }
@@ -81,7 +83,7 @@ func (h *MCPPolicyHandler) Register(r chi.Router) {
 	h.registerAdminGrants(r, admin)
 	r.Get(mcpSettingsPath, h.sessions.RequireSession(http.HandlerFunc(h.getSettings)).ServeHTTP)
 	r.Put(mcpSettingsPath, h.sessions.RequireSession(http.HandlerFunc(h.updateSettings)).ServeHTTP)
-	h.registerPermissions(r)
+	h.registerPermissions(r, admin)
 }
 
 // requireInstanceAdmin orders the 403 before If-Match, body validation and any

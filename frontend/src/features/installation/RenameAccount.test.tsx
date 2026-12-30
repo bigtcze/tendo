@@ -15,9 +15,19 @@ const renamePath = 'PATCH /api/v1/admin/accounts/0198a2f0-0000-7000-8000-0000000
 const problem = (status: number, code?: string, field?: string) =>
   json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}), ...(field ? { field } : {}) });
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: true };
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: true };
-const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false };
+const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: true, instanceAdmin: false };
+const petr: DirectoryAccount = {
+  userId: '0198a2f0-0000-7000-8000-000000000002',
+  login: 'petr',
+  loginRenameable: true,
+  instanceAdmin: false,
+};
+const jana: DirectoryAccount = {
+  userId: '0198a2f0-0000-7000-8000-000000000003',
+  login: 'jana',
+  loginRenameable: false,
+  instanceAdmin: false,
+};
 
 function renderAt(routes: Parameters<typeof installFakeServer>[0], viewer = instanceAdminSession()) {
   const fake = installFakeServer({

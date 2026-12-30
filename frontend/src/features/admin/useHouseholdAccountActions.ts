@@ -3,6 +3,7 @@ import { changeAccountRole, readAccount, readViewerMembership, removeAccount } f
 import { readyHouseholdRecord } from './AdminStates';
 import { useAccountList } from './useAccountList';
 import { useAccountRemoval } from './useAccountRemoval';
+import { useDirectAdd } from './useDirectAdd';
 import { usePasswordReset } from './usePasswordReset';
 import { useRoleChange, type NoticeSpec } from './useRoleChange';
 
@@ -52,6 +53,11 @@ export function useHouseholdAccountActions({ householdId, viewerId, household, o
     read: (target, self) => (self ? readViewerMembership(householdId) : readAccount(householdId, target.userId)),
     remove: (userId, etag) => removeAccount(householdId, userId, etag),
   });
+  const add = useDirectAdd(householdId, {
+    onSignedOut, onNotice: setNotice, onForbidden: refused,
+    // The server decides who belongs here now: the rows and the household's advisory counts are both read again.
+    onChanged: () => { list.reload(); household?.refresh(); },
+  });
   const busy = list.busy || change.busy || reset.busy || removal.busy;
-  return { householdName, list, change, reset, removal, busy, refused };
+  return { householdName, list, change, reset, removal, add, busy, refused };
 }

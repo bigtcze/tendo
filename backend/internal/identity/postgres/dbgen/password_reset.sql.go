@@ -155,6 +155,19 @@ func (q *Queries) FindUserLogin(ctx context.Context, id pgtype.UUID) (string, er
 	return login, err
 }
 
+const hasConsentedMembership = `-- name: HasConsentedMembership :one
+SELECT EXISTS(SELECT 1 FROM household_memberships WHERE user_id=$1 AND NOT added_directly)
+`
+
+// At least one membership not added directly by a household admin (ADR 0029).
+// A target whose memberships were all added directly cannot be the subject of a new reset.
+func (q *Queries) HasConsentedMembership(ctx context.Context, userID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasConsentedMembership, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasLocalCredential = `-- name: HasLocalCredential :one
 SELECT EXISTS(SELECT 1 FROM local_credentials WHERE user_id=$1)
 `
@@ -201,6 +214,23 @@ func (q *Queries) LockPasswordResetTarget(ctx context.Context, id pgtype.UUID) (
 	var i LockPasswordResetTargetRow
 	err := row.Scan(&i.ID, &i.Login)
 	return i, err
+}
+
+const membershipAddedDirectly = `-- name: MembershipAddedDirectly :one
+SELECT added_directly FROM household_memberships WHERE user_id=$1 AND household_id=$2
+`
+
+type MembershipAddedDirectlyParams struct {
+	UserID      pgtype.UUID
+	HouseholdID pgtype.UUID
+}
+
+// The membership's consent mark (ADR 0029). Callers check membership first.
+func (q *Queries) MembershipAddedDirectly(ctx context.Context, arg MembershipAddedDirectlyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, membershipAddedDirectly, arg.UserID, arg.HouseholdID)
+	var added_directly bool
+	err := row.Scan(&added_directly)
+	return added_directly, err
 }
 
 const outstandingPasswordResetsByUserIDs = `-- name: OutstandingPasswordResetsByUserIDs :many

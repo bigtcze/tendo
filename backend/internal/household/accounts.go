@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/ids"
@@ -16,6 +17,11 @@ var (
 	ErrPreconditionFailed = errors.New("precondition failed")
 	// ErrLastAdmin means the change would leave the household without an admin.
 	ErrLastAdmin = errors.New("last admin")
+	// ErrDirectAssignmentUnavailable refuses a direct add while open
+	// self-registration is enabled (ADR 0029).
+	ErrDirectAssignmentUnavailable = errors.New("direct assignment unavailable")
+	// ErrRateLimited means the actor spent the direct-add attempt budget.
+	ErrRateLimited = errors.New("rate limited")
 )
 
 // SignInMethods describes how an account can sign in. It never contains
@@ -99,6 +105,43 @@ type AccountRepository interface {
 	WithAccountTransaction(context.Context, func(AccountTransaction) error) error
 }
 
+// DirectAccountLocker resolves a login exactly as sign-in matches it and locks
+// the account row in the same statement. Unknown, deleted and
+// onboarding-pending accounts are ErrNotFound. Identity-owned.
+type DirectAccountLocker interface {
+	LockAssignableAccountByLogin(ctx context.Context, login string) (string, error)
+}
+
+// DirectAssignmentEffects carries the identity and subject effects of a direct
+// add. They run on the same transaction as the membership insert.
+type DirectAssignmentEffects struct {
+	Login      DirectAccountLocker
+	Assignment AssignmentEffects
+}
+
+// DirectAssignmentTransaction is the household-admin direct add's transaction
+// surface: the admin gate, account reads and the shared assignment core.
+type DirectAssignmentTransaction interface {
+	AccountTransaction
+	AssignmentTransaction
+}
+
+type DirectAssignmentRepository interface {
+	WithDirectAssignmentTransaction(context.Context, func(DirectAssignmentTransaction, DirectAssignmentEffects) error) error
+}
+
+// DirectAssignmentPolicy configures the household-admin direct add (ADR 0029).
+type DirectAssignmentPolicy struct {
+	Repository DirectAssignmentRepository
+	// Admit spends one attempt of the actor's budget and reports whether it may
+	// proceed. Every attempt counts, including one that finds no account.
+	Admit func(actorID string) bool
+	// RegistrationEnabled refuses every direct add while open self-registration
+	// is on, because a direct add then targets accounts that registered without
+	// any expectation of an administrator (ADR 0029).
+	RegistrationEnabled bool
+}
+
 // AccountService is the admin-facing application service for household member
 // accounts. Sign-in facts stay identity-owned and are injected as lookups.
 type AccountService struct {
@@ -107,6 +150,14 @@ type AccountService struct {
 	signIn     SignInMethodsLookup
 	resets     PasswordResetLookup
 	clock      func() time.Time
+	direct     *DirectAssignmentPolicy
+}
+
+// WithDirectAssignment enables the household-admin direct add. Without it the
+// add fails closed.
+func (s *AccountService) WithDirectAssignment(policy DirectAssignmentPolicy) *AccountService {
+	s.direct = &policy
+	return s
 }
 
 func NewAccountService(repository AccountRepository, logins LoginLookup, signIn SignInMethodsLookup, resets PasswordResetLookup, clock func() time.Time) *AccountService {
@@ -222,6 +273,69 @@ func (s *AccountService) ChangeRole(ctx context.Context, actorID, householdID, t
 		return Account{}, err
 	}
 	return accounts[0], nil
+}
+
+// AddDirectly puts an existing account into the admin's household as a plain
+// member, without the account's consent (ADR 0029). Only the current household
+// admin may do it; an instance administrator gets no extra authority here.
+// created is false when the account is already a member with that role, which
+// is an idempotent replay. An existing admin membership is ErrAlreadyMember.
+// The role is always member: promotion uses ChangeRole.
+func (s *AccountService) AddDirectly(ctx context.Context, actorID, householdID, login string) (Account, bool, error) {
+	bounded, cancel := context.WithTimeout(ctx, accountRepositoryBudget)
+	defer cancel()
+	if s.direct == nil {
+		return Account{}, false, ErrDirectAssignmentUnavailable
+	}
+	var record AccountRecord
+	created := false
+	err := s.direct.Repository.WithDirectAssignmentTransaction(bounded, func(tx DirectAssignmentTransaction, effects DirectAssignmentEffects) error {
+		if e := RequireAdmin(bounded, tx, actorID, householdID); e != nil {
+			return e
+		}
+		if s.direct.RegistrationEnabled {
+			return ErrDirectAssignmentUnavailable
+		}
+		if !ids.IsCanonicalUUID(householdID) {
+			return ErrNotFound
+		}
+		// A login with a NUL byte cannot exist and PostgreSQL rejects it as a
+		// parameter (SQLSTATE 22021), so it is an unknown login, not a 503.
+		var userID string
+		var e error
+		if strings.ContainsRune(login, 0) {
+			e = ErrNotFound
+		} else {
+			userID, e = effects.Login.LockAssignableAccountByLogin(bounded, login)
+		}
+		if errors.Is(e, ErrNotFound) {
+			// The attempt is spent before the miss is reported, so probing
+			// logins costs budget whether or not the login exists.
+			if !s.direct.Admit(actorID) {
+				return ErrRateLimited
+			}
+			return ErrAccountNotFound
+		}
+		if e != nil {
+			return e
+		}
+		if !s.direct.Admit(actorID) {
+			return ErrRateLimited
+		}
+		record, created, e = assignLocked(bounded, tx, effects.Assignment, assignRequest{
+			HouseholdID: householdID, TargetUserID: userID, ActorUserID: actorID,
+			Role: RoleMember, Authority: AuthorityHouseholdAdmin, AddedDirectly: true,
+		}, s.clock().UTC())
+		return e
+	})
+	if err != nil {
+		return Account{}, false, err
+	}
+	accounts, err := s.decorate(bounded, householdID, []AccountRecord{record})
+	if err != nil {
+		return Account{}, false, err
+	}
+	return accounts[0], created, nil
 }
 
 // changeRoleLocked performs one role change after the caller locked the

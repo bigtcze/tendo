@@ -118,7 +118,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(accountRows()).toHaveLength(2));
     const [first, second] = accountRows();
     expect(first).toHaveTextContent('anna (you)');
-    expect(first).toHaveTextContent('Administrator');
+    expect(first).toHaveTextContent('Household administrator');
     expect(first).toHaveTextContent('Password');
     expect(second).toHaveTextContent('petr');
     expect(second).toHaveTextContent('Member');
@@ -131,7 +131,7 @@ describe('installation household detail', () => {
     expect(within(first!).getByRole('button', { name: 'Make member: anna' })).toBeVisible();
     expect(within(first!).getByRole('button', { name: 'Leave household: anna' })).toBeVisible();
     expect(within(first!).queryByRole('button', { name: 'Remove from household: anna' })).not.toBeInTheDocument();
-    expect(within(second!).getByRole('button', { name: 'Make administrator: petr' })).toBeVisible();
+    expect(within(second!).getByRole('button', { name: 'Make household administrator: petr' })).toBeVisible();
     expect(within(second!).getByRole('button', { name: 'Remove from household: petr' })).toBeVisible();
     // The screen's one primary action, then the two row actions per account: no password help, no row links.
     expect(within(main).getByRole('button', { name: 'Add an account' })).toBeVisible();
@@ -182,7 +182,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(accountRows()).toHaveLength(1));
     const paths = fake.requests.map((request) => request.path);
     expect(paths.filter((path) => path === '/api/v1/admin/households')).toHaveLength(0);
-    expect(paths.filter((path) => path.startsWith('/api/v1/admin/'))).toEqual([accountsLink, householdLink]);
+    expect(paths.filter((path) => path.startsWith('/api/v1/admin/'))).toEqual([accountsLink, householdLink, `${householdLink}/mcp-permissions`]);
   });
 
   it('shows the generic heading on a direct load while the record read is refused', async () => {
@@ -247,13 +247,13 @@ describe('installation household detail', () => {
     });
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: petr' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Make household administrator: petr' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Make petr an administrator?');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Make administrator' }));
+    expect(dialog).toHaveTextContent('Make petr a household administrator?');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make household administrator' }));
 
-    expect(await screen.findByText('petr is now an administrator.')).toBeVisible();
-    expect(within(rowOf('petr')).getByText('Administrator')).toBeVisible();
+    expect(await screen.findByText('petr is now a household administrator.')).toBeVisible();
+    expect(within(rowOf('petr')).getByText('Household administrator')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Make member: petr' })).toBeEnabled();
 
     const read = fake.requests.find((request) => request.method === 'GET' && request.path === accountLink(petr.userId));
@@ -393,9 +393,9 @@ describe('installation household detail', () => {
     await waitFor(() => expect(adminEntry()).toHaveAttribute('href', '/admin/households'));
     const readsBefore = householdReads;
 
-    await confirm('Make administrator: anna', 'Make administrator');
+    await confirm('Make household administrator: anna', 'Make household administrator');
 
-    expect(await screen.findByText('You’re now an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re now a household administrator here.')).toBeVisible();
     // The shell still reads the session, because a self change can move the default household…
     await waitFor(() => expect(sessionReads(fake)).toBe(2));
     // …but a role in someone else's household says nothing about the rail, so nothing is read for it.
@@ -414,14 +414,14 @@ describe('installation household detail', () => {
     });
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make administrator: anna' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Make household administrator: anna' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Make anna an administrator?');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Make administrator' }));
+    expect(dialog).toHaveTextContent('Make anna a household administrator?');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make household administrator' }));
 
-    expect(await screen.findByText('You’re now an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re now a household administrator here.')).toBeVisible();
     expect(screen.queryByText('You’re now a member of this household.')).not.toBeInTheDocument();
-    await waitFor(() => expect(within(rowOf('anna')).getByText('Administrator')).toBeVisible());
+    await waitFor(() => expect(within(rowOf('anna')).getByText('Household administrator')).toBeVisible());
     expect(window.location.pathname).toBe(detailPath);
     await waitFor(() => expect(reads).toBe(2));
     expectNoHouseholdReads(fake);
@@ -663,7 +663,7 @@ describe('installation household detail', () => {
 
     await confirm('Make member: anna', 'Make member');
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(accountRows()).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
   });
@@ -680,12 +680,12 @@ describe('installation household detail', () => {
     const demote = within(rowOf('anna')).getByRole('button', { name: 'Make member: anna' });
     const leave = within(rowOf('anna')).getByRole('button', { name: 'Leave household: anna' });
     expect(leave).toBeDisabled();
-    const reason = within(rowOf('anna')).getByText('A household needs at least one administrator. Make someone else an administrator first.');
+    const reason = within(rowOf('anna')).getByText('A household needs at least one household administrator. Make someone else a household administrator first.');
     expect(reason).toBeVisible();
     expect(demote).toHaveAttribute('aria-describedby', reason.id);
     expect(leave).toHaveAttribute('aria-describedby', reason.id);
     // Promoting or removing someone else is not blocked by the viewer's sole administratorship.
-    expect(within(rowOf('petr')).getByRole('button', { name: 'Make administrator: petr' })).toBeEnabled();
+    expect(within(rowOf('petr')).getByRole('button', { name: 'Make household administrator: petr' })).toBeEnabled();
     expect(fake.requests.some((request) => request.method === 'DELETE' || request.method === 'PATCH')).toBe(false);
   });
 
@@ -701,7 +701,7 @@ describe('installation household detail', () => {
     expect(within(rowOf('petr')).getByRole('button', { name: 'Remove from household: petr' })).toBeEnabled();
 
     await confirm('Remove from household: petr', 'Remove from household');
-    expect(await screen.findByText('A household needs at least one administrator. Make someone else an administrator first.', { selector: '[role="status"] *' })).toBeVisible();
+    expect(await screen.findByText('A household needs at least one household administrator. Make someone else a household administrator first.', { selector: '[role="status"] *' })).toBeVisible();
     await waitFor(() => expect(fake.requests.filter((request) => request.method === 'GET' && request.path === householdLink)).toHaveLength(2));
   });
 
@@ -714,7 +714,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
     await confirm('Remove from household: petr', 'Remove from household');
-    expect(await screen.findByText('A household needs at least one administrator. Make someone else an administrator first.')).toBeVisible();
+    expect(await screen.findByText('A household needs at least one household administrator. Make someone else a household administrator first.')).toBeVisible();
     expect(rowOf('petr')).toBeVisible();
   });
 
@@ -727,7 +727,7 @@ describe('installation household detail', () => {
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
     await confirm('Leave household: anna', 'Leave household');
-    expect(await screen.findByText('A household always needs at least one administrator. Make someone else an administrator before you leave.')).toBeVisible();
+    expect(await screen.findByText('A household always needs at least one household administrator. Make someone else a household administrator before you leave.')).toBeVisible();
     expect(rowOf('anna')).toBeVisible();
     expect(window.location.pathname).toBe(detailPath);
   });
@@ -741,9 +741,9 @@ describe('installation household detail', () => {
     });
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
-    await confirm('Make administrator: petr', 'Make administrator');
+    await confirm('Make household administrator: petr', 'Make household administrator');
     expect(await screen.findByText('This account was changed elsewhere. The list has been refreshed. Check the current role and try again.')).toBeVisible();
-    await waitFor(() => expect(within(rowOf('petr')).getByText('Administrator')).toBeVisible());
+    await waitFor(() => expect(within(rowOf('petr')).getByText('Household administrator')).toBeVisible());
     expect(listCalls).toBe(2);
     expectNoHouseholdReads(fake);
   });
@@ -762,8 +762,8 @@ describe('installation household detail', () => {
     });
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
-    await confirm('Make administrator: petr', 'Make administrator');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    await confirm('Make household administrator: petr', 'Make household administrator');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(accountRows()).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
   });
@@ -778,7 +778,7 @@ describe('installation household detail', () => {
     });
     await waitFor(() => expect(accountRows()).toHaveLength(2));
 
-    await confirm('Make administrator: petr', 'Make administrator');
+    await confirm('Make household administrator: petr', 'Make household administrator');
     expect(await screen.findByLabelText('Password')).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('You were signed out. Sign in again to continue. Saved changes are kept.');
   });
@@ -802,11 +802,34 @@ describe('installation household detail', () => {
       [`GET ${base}`]: json(200, memberHousehold),
       [accountsPath]: problem(403, 'instance_admin_required'),
     });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(accountRows()).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
     await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Household navigation' }))
       .queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument());
+  });
+
+  it('changes this household’s AI apps permissions on the installation route, without membership', async () => {
+    const permissionsPath = `${householdLink}/mcp-permissions`;
+    const inherit = { value: 'inherit', instance: 'allow', effective: 'allow' };
+    const fake = renderAt({
+      [accountsPath]: json(200, { items: [petrAsAdmin], nextCursor: null }),
+      [`GET ${householdLink}`]: json(200, { ...veseli, deletable: true }, { ETag: '"4"' }),
+      [`GET ${permissionsPath}`]: json(200, { read: inherit, write: inherit }, { ETag: '"2"' }),
+      [`PUT ${permissionsPath}`]: json(200, { read: { value: 'deny', instance: 'allow', effective: 'deny' }, write: inherit }, { ETag: '"3"' }),
+    });
+    const region = await screen.findByRole('region', { name: 'AI apps' });
+    const read = await within(region).findByRole('group', { name: 'Read' });
+    await userEvent.click(within(read).getByRole('radio', { name: 'Deny' }));
+    await userEvent.click(within(region).getByRole('button', { name: 'Save' }));
+
+    // The answer is said inside the section: this page's notice host is far above it.
+    expect(await within(region).findByText('AI app settings saved for this household.')).toBeVisible();
+    const save = fake.requests.find((request) => request.method === 'PUT');
+    expect(save?.path).toBe(permissionsPath);
+    expect(save?.headers.get('If-Match')).toBe('"2"');
+    expect(JSON.parse(save!.body)).toEqual({ read: 'deny', write: 'inherit' });
+    expectNoHouseholdReads(fake);
   });
 
   it('keeps a failed read recoverable', async () => {

@@ -15,6 +15,7 @@ const installationPath = '/api/v1/admin/mcp-policy';
 const accountPath = '/api/v1/admin/accounts/{userId}/mcp-policy';
 const personalPath = '/api/v1/mcp/permissions';
 const householdPath = '/api/v1/households/{householdId}/mcp-permissions';
+const adminHouseholdPath = '/api/v1/admin/households/{householdId}/mcp-permissions';
 
 /**
  * Refusals every AI apps read and write can answer; only a missing administrator role makes a 403 the calm refusal.
@@ -149,6 +150,17 @@ export function readHouseholdPermissions(householdId: string, signal?: AbortSign
 /** Replaces the household's values; only its administrators may. */
 export function saveHouseholdPermissions(householdId: string, update: PermissionsUpdate, version: string): Promise<VersionedSave<HouseholdPermissions>> {
   return answered(async () => savePermissionsAnswer(await api.PUT(householdPath, {
+    params: { path: { householdId }, header: writeHeaders(version) }, body: update,
+  })));
+}
+
+/** The same household values for an instance administrator, who needs no membership in that household. */
+export function readAdminHouseholdPermissions(householdId: string, signal?: AbortSignal): Promise<VersionedRead<HouseholdPermissions>> {
+  return answered(async () => readAnswer(await api.GET(adminHouseholdPath, { params: { path: { householdId } }, signal }), false));
+}
+
+export function saveAdminHouseholdPermissions(householdId: string, update: PermissionsUpdate, version: string): Promise<VersionedSave<HouseholdPermissions>> {
+  return answered(async () => savePermissionsAnswer(await api.PUT(adminHouseholdPath, {
     params: { path: { householdId }, header: writeHeaders(version) }, body: update,
   })));
 }

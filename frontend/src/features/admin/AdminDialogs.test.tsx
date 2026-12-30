@@ -93,7 +93,7 @@ describe('RoleChangeDialog self-demotion warning', () => {
   it('warns that demoting yourself ends managing this household by default', async () => {
     renderDialog(roleDialog(selfDemote, 'anna'));
     const dialog = await screen.findByRole('dialog', { name: 'Make anna a member?' });
-    expect(dialog).toHaveTextContent('You’ll lose access to managing this household. A household always needs at least one administrator.');
+    expect(dialog).toHaveTextContent('You’ll lose access to managing this household. A household always needs at least one household administrator.');
   });
 
   it('lets a screen replace what demoting yourself costs', async () => {

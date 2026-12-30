@@ -2,6 +2,11 @@
 
 Status: accepted
 
+> **Amendment (ADR 0029).** The household-admin direct add shares the instance-admin
+> assignment core (`assignLocked`), with its own authority and an "added directly"
+> marker. The instance-admin route is unchanged. Instance-admin authority is still
+> not added to household membership by the direct add.
+
 Builds on [ADR 0011](0011-household-admin-role.md),
 [ADR 0015](0015-multi-household-membership.md),
 [ADR 0016](0016-instance-administrator.md) and
@@ -41,6 +46,10 @@ the actor used.
   - `PATCH .../accounts/{userId}` (`updateAdminHouseholdAccountRole`) and
     `DELETE .../accounts/{userId}` (`removeAdminHouseholdAccount`), both with
     the required `If-Match` membership version.
+   - `GET` and `PUT /api/v1/admin/households/{householdId}/mcp-permissions`
+     (`getAdminHouseholdMcpPermissions`, `updateAdminHouseholdMcpPermissions`): the
+     household's AI app values for an administrator who is not a member (#943).
+     The `PUT` needs the `If-Match` household version.
 
   No response carries items, subjects, completions, `viewerRole`, password-reset
   facts or any secret. Every response, including errors, is

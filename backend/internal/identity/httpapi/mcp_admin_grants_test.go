@@ -45,6 +45,16 @@ func (f *fakeMCPPolicyService) UpdateHouseholdPermissions(_ context.Context, _, 
 	return identity.MCPHouseholdPermissions{}, f.permissionErr
 }
 
+func (f *fakeMCPPolicyService) AdminHouseholdPermissions(_ context.Context, _, _ string) (identity.MCPHouseholdPermissions, error) {
+	f.adminHouseholdCalls++
+	return identity.MCPHouseholdPermissions{}, f.permissionErr
+}
+
+func (f *fakeMCPPolicyService) UpdateAdminHouseholdPermissions(_ context.Context, _, _ string, _ identity.MCPPermissionChange, _ int64) (identity.MCPHouseholdPermissions, error) {
+	f.adminHouseholdCalls++
+	return identity.MCPHouseholdPermissions{}, f.permissionErr
+}
+
 func (f *fakeMCPPolicyService) PersonalPermissions(_ context.Context, _ string, _ *string) (identity.MCPPersonalPermissions, error) {
 	return identity.MCPPersonalPermissions{}, f.permissionErr
 }
@@ -64,7 +74,8 @@ func adminGrantCalls() []policyCall {
 func TestMCPAdminGrantRoutesRequireSessionCookie(t *testing.T) {
 	svc := &fakeMCPPolicyService{}
 	h := policyRouter(svc, signedIn())
-	for _, c := range adminGrantCalls() {
+	calls := append(adminGrantCalls(), adminHouseholdPermissionCalls()...)
+	for _, c := range calls {
 		c.authorization = "Bearer " + strings.Repeat("A", 43)
 		if w := policyServe(h, c); w.Code != http.StatusUnauthorized || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s %s bearer-only: status=%d cache=%q", c.method, c.target, w.Code, w.Header().Get("Cache-Control"))

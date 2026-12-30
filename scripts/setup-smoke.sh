@@ -706,6 +706,19 @@ assert st==201,('free account login',st)
 free_cookie={'Cookie':free_headers['Set-Cookie'].split(';',1)[0]}
 st,_,free_accept,_=xreq('POST',ACCEPT_EXISTING,ACCEPT_EXISTING,{'token':free_invite['token']},{**free_cookie,'Origin':origin})
 assert st==201 and free_accept['role']=='member',('free existing-account acceptance',st,free_accept)
+# Household-admin direct add (ADR 0029) runs while registration is off. A
+# second membership-less account is added as a member and marked as added directly.
+direct_user=psql("INSERT INTO user_accounts(login) VALUES ('direct_smoke') RETURNING id").splitlines()[0]
+psql(f"INSERT INTO local_credentials(user_id,password_hash) VALUES ('{direct_user}','{owner_hash}')")
+DIRECT_ACC='/api/v1/households/{householdId}/accounts'
+st,dh,direct_added,_=xreq('POST',accounts_base,DIRECT_ACC,{'login':'direct_smoke'},owner_mut)
+assert st==201 and direct_added['login']=='direct_smoke' and direct_added['role']=='member' and direct_added['userId']==direct_user,('direct add',st,direct_added)
+assert psql(f"SELECT count(*) FROM household_memberships WHERE household_id='{household}' AND user_id='{direct_user}' AND role='member' AND added_directly")=='1','direct add membership marked and member'
+assert psql(f"SELECT count(*) FROM household_member_assignments WHERE household_id='{household}' AND target_user_id='{direct_user}' AND actor_authority='household_admin'")=='1','direct add audit row'
+st,_,direct_again,_=xreq('POST',accounts_base,DIRECT_ACC,{'login':'direct_smoke'},owner_mut)
+assert st==200 and direct_again['userId']==direct_user,('direct add replay',st,direct_again)
+st,_,direct_unknown,_=xreq('POST',accounts_base,DIRECT_ACC,{'login':'nobody_here'},owner_mut)
+assert st==404 and direct_unknown['code']=='account_not_found',('direct add unknown login',st,direct_unknown)
 # Administrator MCP policy of one account (ADR 0023, slice B1b1). The owner is the
 # instance administrator; the member account owns its own switch and scopes, which
 # stay untouched here. Each administrator change appends one account audit row.
@@ -804,6 +817,24 @@ st,_,hperm_stale=hperm_req('PUT',{**owner_mut,'If-Match':'"1"'},{'read':'inherit
 assert st==412 and hperm_stale['code']=='precondition_failed',('household mcp permissions stale If-Match',st,hperm_stale)
 st,h,hperm_restored=hperm_req('PUT',{**owner_mut,'If-Match':'"2"'},{'read':'inherit','write':'inherit'})
 assert st==200 and hperm_restored['read']['value']=='inherit' and h['ETag']=='"3"',('restore household mcp permissions',st,hperm_restored,dict(h))
+# Instance-administrator household permissions (#943). The owner is the instance
+# administrator; the member is refused on the admin route, and an unknown
+# household is not found. The owner's PUT changes nothing, so the version stays 3.
+ADM_HOUSEHOLD_PERMS='/api/v1/admin/households/{householdId}/mcp-permissions'
+def adm_hperm_req(household_id,method,headers=None,body=None):
+  return call(method,f'/api/v1/admin/households/{household_id}/mcp-permissions',template=ADM_HOUSEHOLD_PERMS,body=body,headers=headers,sink=fixtures)[:3]
+st,h,adm_hperm=adm_hperm_req(household,'GET',cookie_header)
+assert st==200 and h['ETag']=='"3"' and h['Cache-Control']=='no-store' and adm_hperm['read']['value']=='inherit',('read admin household mcp permissions',st,adm_hperm,dict(h))
+st,_,adm_hperm_member=adm_hperm_req(household,'GET',member_cookie)
+assert st==403 and adm_hperm_member['code']=='instance_admin_required',('member reads admin household mcp permissions',st,adm_hperm_member)
+st,_,adm_hperm_unknown=adm_hperm_req(random_id,'GET',cookie_header)
+assert st==404 and adm_hperm_unknown['code']=='not_found',('unknown household admin mcp permissions',st,adm_hperm_unknown)
+st,h,adm_hperm_put=adm_hperm_req(household,'PUT',{**owner_mut,'If-Match':'"3"'},{'read':'inherit','write':'inherit'})
+assert st==200 and adm_hperm_put['read']['value']=='inherit' and h['ETag']=='"3"',('no-op admin household mcp permissions write',st,adm_hperm_put,dict(h))
+st,_,adm_hperm_member_put=adm_hperm_req(household,'PUT',{**member_cookie,'Origin':origin,'If-Match':'"3"'},{'read':'inherit','write':'inherit'})
+assert st==403 and adm_hperm_member_put['code']=='instance_admin_required',('member writes admin household mcp permissions',st,adm_hperm_member_put)
+st,_,adm_hperm_unknown_put=adm_hperm_req(random_id,'PUT',{**owner_mut,'If-Match':'"3"'},{'read':'inherit','write':'inherit'})
+assert st==404 and adm_hperm_unknown_put['code']=='not_found',('unknown household admin mcp permissions write',st,adm_hperm_unknown_put)
 st,h,pperm=pperm_req('GET',f'?householdId={household}',cookie_header)
 assert st==200 and pperm['read']['effective'] in ('allow','deny') and pperm['available'] in (True,False) and h['ETag']=='"2"' and h['Cache-Control']=='no-store',('read personal mcp permissions',st,pperm,dict(h))
 st,_,pperm_anon=pperm_req('GET',f'?householdId={household}')
@@ -903,9 +934,9 @@ assert st==200 and admin_households['nextCursor'] is None and {h['id'] for h in 
 assert all({'id','name','timezone','createdAt'}<=set(h) and 'viewerRole' not in h and 'items' not in h for h in admin_households['items']),('admin household items carry no household content',admin_households)
 assert any(h['id']==other_id and h['name']=='Other' and h['timezone']=='UTC' for h in admin_households['items']),('admin household list content',admin_households)
 st,_,admin_directory=aareq('GET',ADM_DIRECTORY+'?q=free',ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and admin_directory['items']==[{'userId':free_user,'login':'free_smoke','loginRenameable':False}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
+assert st==200 and admin_directory['items']==[{'userId':free_user,'login':'free_smoke','loginRenameable':False,'instanceAdmin':False}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
 st,_,all_directory=aareq('GET',ADM_DIRECTORY,ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login','loginRenameable'} and isinstance(a['loginRenameable'],bool) for a in all_directory['items']),('admin account directory',st,all_directory)
+assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login','loginRenameable','instanceAdmin'} and isinstance(a['loginRenameable'],bool) and a['instanceAdmin'] is (a['login']=='owner_smoke') for a in all_directory['items']),('admin account directory',st,all_directory)
 # Login rename (ADR 0028): an SSO-only account (no local credential) is renamed through the real route. The first answer
 # is 200 and the stored row and audit row prove it; a replay of the same request is an idempotent 200 with no new audit
 # row; a stale currentLogin is 409 login_changed and changes nothing. Only the owner's grant is exercised here.

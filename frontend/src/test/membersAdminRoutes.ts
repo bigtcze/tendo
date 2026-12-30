@@ -28,6 +28,7 @@ export const inheritedAiApps = () => json(200, { read: inherited, write: inherit
 export function adminMembersRoutes(household: unknown, accounts: Account[], overrides: Record<string, unknown> = {}) {
   return {
     'GET /api/v1/session': json(200, session()),
+    'GET /api/v1/auth/registration': json(200, { enabled: false }),
     [`GET ${base}`]: json(200, household),
     ...emptyHome,
     [`GET ${base}/members`]: memberPage(membersOf(accounts)),

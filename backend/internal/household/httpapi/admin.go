@@ -232,7 +232,7 @@ func (h *AdminHandler) listDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 	out := apimodel.DirectoryAccountList{Items: make([]apimodel.DirectoryAccount, 0, len(accounts))}
 	for _, account := range accounts {
-		out.Items = append(out.Items, apimodel.DirectoryAccount{UserId: account.UserID, Login: account.Login, LoginRenameable: account.LoginRenameable})
+		out.Items = append(out.Items, apimodel.DirectoryAccount{UserId: account.UserID, Login: account.Login, LoginRenameable: account.LoginRenameable, InstanceAdmin: account.InstanceAdmin})
 	}
 	if next != "" {
 		out.NextCursor = &next

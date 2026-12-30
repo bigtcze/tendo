@@ -7,7 +7,7 @@ WHERE h.id=$1 AND EXISTS (SELECT 1 FROM household_memberships m WHERE m.househol
 FOR NO KEY UPDATE OF h;
 
 -- name: AddInvitedMember :exec
-INSERT INTO household_memberships(user_id, household_id, role) VALUES($1, $2, 'member');
+INSERT INTO household_memberships(user_id, household_id, role, added_directly) VALUES($1, $2, 'member', false);
 
 -- name: GetMembershipForInvitation :one
 SELECT role FROM household_memberships WHERE user_id=$1 AND household_id=$2;

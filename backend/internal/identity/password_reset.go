@@ -25,8 +25,9 @@ var (
 	// credential.
 	ErrCannotResetSelf = errors.New("cannot reset self")
 	// ErrPasswordResetNotPermitted refuses a reset whose target belongs to a
-	// household the actor does not administer, or is an instance administrator
-	// while the actor is not. A reset replaces the global credential, so one
+	// household the actor does not administer, is an instance administrator
+	// while the actor is not, or has only memberships added directly by a
+	// household admin (ADR 0029). A reset replaces the global credential, so one
 	// household's admin role must not reach another household's member.
 	ErrPasswordResetNotPermitted = errors.New("password reset not permitted")
 	// ErrNoLocalPassword means the target signs in only through OIDC.
@@ -81,6 +82,13 @@ type PasswordResetTransaction interface {
 	// every household the target belongs to, and an instance administrator when
 	// the target is one.
 	PasswordResetPermitted(context.Context, string, string) (bool, error)
+	// HasConsentedMembership reports whether the target holds at least one
+	// membership not added directly by a household administrator (ADR 0029).
+	// A target whose memberships were all added directly cannot be reset by anyone.
+	HasConsentedMembership(context.Context, string) (bool, error)
+	// MembershipAddedDirectly reports the consent mark of one membership. Callers
+	// check membership first; a missing membership is an error.
+	MembershipAddedDirectly(context.Context, string, string) (bool, error)
 	HasLocalCredential(context.Context, string) (bool, error)
 	CreatePasswordReset(context.Context, CreatePasswordResetInput) (PasswordResetRecord, error)
 	FindPasswordReset(context.Context, []byte, bool) (PasswordResetRecord, error)
@@ -211,6 +219,13 @@ func authorizePasswordResetIssue(ctx context.Context, tx PasswordResetTransactio
 	if !permitted {
 		return "", ErrPasswordResetNotPermitted
 	}
+	consented, e := tx.HasConsentedMembership(ctx, canonicalTarget)
+	if e != nil {
+		return "", e
+	}
+	if !consented {
+		return "", ErrPasswordResetNotPermitted
+	}
 	local, e := tx.HasLocalCredential(ctx, targetUserID)
 	if e != nil {
 		return "", e
@@ -262,8 +277,25 @@ func (s *PasswordResetService) RevokePasswordReset(ctx context.Context, actorID,
 		return household.ErrNotFound
 	}
 	return s.repository.WithPasswordResetTransaction(ctx, func(tx PasswordResetTransaction) error {
-		if _, e := lockPasswordResetMember(ctx, tx, actorID, householdID, targetUserID); e != nil {
+		canonicalTarget, e := lockPasswordResetMember(ctx, tx, actorID, householdID, targetUserID)
+		if e != nil {
 			return e
+		}
+		// ADR 0029: a membership the target did not ask for can be cancelled
+		// only by someone with full reset authority over the account. Unmarked
+		// memberships keep the household-admin cancel behaviour.
+		added, e := tx.MembershipAddedDirectly(ctx, targetUserID, householdID)
+		if e != nil {
+			return e
+		}
+		if added {
+			permitted, e := tx.PasswordResetPermitted(ctx, actorID, canonicalTarget)
+			if e != nil {
+				return e
+			}
+			if !permitted {
+				return ErrPasswordResetNotPermitted
+			}
 		}
 		return tx.RevokeOutstandingPasswordResets(ctx, targetUserID, passwordResetNow(s.clock))
 	})
@@ -410,6 +442,16 @@ func passwordResetAuthorization(ctx context.Context, tx PasswordResetTransaction
 		return err
 	}
 	if !permitted {
+		return ErrInvalidPasswordReset
+	}
+	// ADR 0029: a link cannot be redeemed for a target whose every membership
+	// was added directly. A target who left the household that consented to the
+	// link later would otherwise become reachable through the direct add.
+	consented, err := tx.HasConsentedMembership(ctx, record.TargetUserID)
+	if err != nil {
+		return err
+	}
+	if !consented {
 		return ErrInvalidPasswordReset
 	}
 	return nil

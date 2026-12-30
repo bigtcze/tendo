@@ -5,8 +5,16 @@
 -- deleted account is not found, so it is never assignable.
 SELECT login FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
+-- name: LockAssignableAccountByLogin :one
+-- Direct household-admin add (ADR 0029): resolves the login exactly as sign-in
+-- matches it and locks the row in the same statement. Deleted and
+-- onboarding-pending accounts are not found, like unknown logins.
+SELECT id::text AS id FROM user_accounts
+WHERE login = sqlc.arg(login)::text AND deleted_at IS NULL AND NOT registration_onboarding_pending
+FOR NO KEY UPDATE;
+
 -- name: SetDefaultHouseholdIfUnset :exec
--- An instance-admin assignment never moves an existing navigation hint.
+-- An assignment never moves an existing navigation hint.
 UPDATE user_accounts SET default_household_id = sqlc.arg(household_id)::uuid
 WHERE id = sqlc.arg(user_id)::uuid AND default_household_id IS NULL;
 
@@ -36,8 +44,10 @@ VALUES(sqlc.arg(user_id)::uuid, sqlc.arg(actor_user_id)::uuid, sqlc.arg(changed_
 -- The search pattern arrives already escaped for LIKE with backslash.
 -- Deleted accounts are excluded: the tombstone login is not a directory entry.
 -- login_renameable is true for an account without a local password (ADR 0028).
+-- instance_admin is true for a live account that holds the instance-administrator grant (ADR 0020).
 SELECT id::text AS id, login,
-  NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS login_renameable
+  NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS login_renameable,
+  EXISTS(SELECT 1 FROM instance_admins g WHERE g.user_id = user_accounts.id) AS instance_admin
 FROM user_accounts
 WHERE deleted_at IS NULL
   AND (sqlc.arg(pattern)::text = '' OR lower(login) LIKE '%' || lower(sqlc.arg(pattern)::text) || '%' ESCAPE '\')

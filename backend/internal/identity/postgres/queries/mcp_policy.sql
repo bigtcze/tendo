@@ -68,6 +68,16 @@ WHERE h.id = sqlc.arg(household_id)::uuid
   AND EXISTS (SELECT 1 FROM household_memberships m WHERE m.household_id = h.id AND m.user_id = sqlc.arg(user_id)::uuid)
 FOR NO KEY UPDATE OF h;
 
+-- name: LockHouseholdByID :one
+-- The household row FOR NO KEY UPDATE by ID alone, for an instance
+-- administrator's write (#943). The instance-administrator grant, not
+-- membership, authorizes it. A missing household gets no row.
+SELECT h.id FROM households h WHERE h.id = sqlc.arg(household_id)::uuid FOR NO KEY UPDATE;
+
+-- name: HouseholdExists :one
+-- Unlocked. An instance administrator's read of an unknown household is not found.
+SELECT EXISTS (SELECT 1 FROM households h WHERE h.id = sqlc.arg(household_id)::uuid) AS found;
+
 -- name: GetHouseholdMembershipRole :one
 SELECT role FROM household_memberships
 WHERE user_id = sqlc.arg(user_id)::uuid AND household_id = sqlc.arg(household_id)::uuid;

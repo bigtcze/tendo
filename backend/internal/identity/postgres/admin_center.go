@@ -38,6 +38,17 @@ func (e *AssignmentEffects) LockAssignableAccount(ctx context.Context, userID st
 	return login, err
 }
 
+// LockAssignableAccountByLogin resolves a login exactly as sign-in matches it
+// and locks the account row in the same statement (ADR 0029). Unknown, deleted
+// and onboarding-pending accounts are household.ErrNotFound.
+func (e *AssignmentEffects) LockAssignableAccountByLogin(ctx context.Context, login string) (string, error) {
+	id, err := e.q.LockAssignableAccountByLogin(ctx, login)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", household.ErrNotFound
+	}
+	return id, err
+}
+
 // SetDefaultHouseholdIfUnset points an account without a default at the
 // household it was just assigned to.
 func (e *AssignmentEffects) SetDefaultHouseholdIfUnset(ctx context.Context, userID, householdID string) error {
@@ -136,7 +147,7 @@ func (d *AccountDirectory) ListDirectoryAccounts(ctx context.Context, page house
 	}
 	out := make([]household.DirectoryAccount, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, household.DirectoryAccount{UserID: row.ID, Login: row.Login, LoginRenameable: row.LoginRenameable})
+		out = append(out, household.DirectoryAccount{UserID: row.ID, Login: row.Login, LoginRenameable: row.LoginRenameable, InstanceAdmin: row.InstanceAdmin})
 	}
 	return out, nil
 }

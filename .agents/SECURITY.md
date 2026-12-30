@@ -38,6 +38,8 @@
   - resets and revokes sessions and tokens.
 - Admin-initiated password reset for local-password accounts:
   - only instance/household admins acting within the same household; only accounts with a local password;
+  - the target must hold at least one membership not added directly by a household administrator (ADR 0029; instance-administrator assignments are not marked); issue and redeem refuse a target whose every membership was added directly;
+  - a membership added directly by a household admin may be cancelled from that household only by an actor with full reset authority over the target (ADR 0029);
   - single-use, time-limited reset token stored hashed, shown ONCE; no email service;
   - throttled; audited; CSRF/authorization checked;
   - never reveals a password or lets the admin discover another user's password;
@@ -47,7 +49,7 @@
 ## OIDC
 - Optional. Works with PocketID and generic standards-compliant providers. Tested against a deterministic local test provider at the protocol boundary.
 - Identity binding: after first login, identify by immutable (issuer, subject). Existing linked identities are authoritative by issuer+subject even if email changes.
-- OIDC login alone never grants household membership. Membership requires an explicit invitation.
+- OIDC login alone never grants household membership. Membership requires an explicit invitation, or a direct add by the current household admin of that household (ADR 0029). A direct add is refused while `TENDO_REGISTRATION_ENABLED=true`, and the added membership is marked so that it cannot be used to reset the account's password.
 - OIDC never grants instance-admin or household-admin rights by default or from claims.
 - Just-in-time (JIT) account creation: a first successful OIDC login creates an account idempotently, bound to (issuer, subject). The user then sees a working signed-in state and, if not yet a member, a "join household by invitation" screen.
 - Email matching and provenance:
@@ -126,7 +128,7 @@
   - Mail to an unverified address carries only the verification message: no login, household content or user-supplied text.
   - Verification and test sends are rate limited; responses never reveal whether another account uses an address. Account deletion erases the settings, the address and any pending code.
 - Household digest emails:
-  - Routing: an item goes to its explicit responsible member alone, if that member has reminders on; an unassigned item goes to every member with reminders on. Routing never uses a subject, linked identity, creator, instance-admin status or default household. A member is re-checked fresh before each send; a removed member, deleted account, turned-off preference or missing destination receives nothing.
+  - Routing: an item goes to its explicit responsible member alone, if that member has reminders on; an unassigned item goes to every member with reminders on. Routing never uses a subject, linked identity, creator, instance-admin status or default household. A member is re-checked fresh before each send; a removed member, deleted account, turned-off preference or missing destination receives nothing. A member added directly by a household admin (ADR 0029) is a member for routing like any other, so receives that household's digests and reminders without having asked to join.
   - Destination: the same verified destination rule as above (own verified address, else the verified sign-in address of a still-linked identity). No address is stored with the job.
   - Content: a digest is sent only when it has at least one item, lists at most 50 items, and contains only fixed localized template text, the household name, item titles, subject names, attention dates (or a "no date" text), a count of items not listed, and links to each listed item, to Home and to notification settings. It carries no session, token, login or server reply text. Item and Home links carry `?household=<id>` for the household the email is about; the settings link is the account page and carries no household. The recipient is a member of that household.
   - Bookkeeping: the job stores household, user, day, status, attempt count and lease times, plus sent records of item, kind and cycle. It stores no address, title or body. Sent records are deleted 30 days after their last send. Logs carry counts and fixed fault classes only.

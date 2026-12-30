@@ -31,7 +31,8 @@ func (q *Queries) InsertLoginRename(ctx context.Context, arg InsertLoginRenamePa
 
 const listDirectoryAccounts = `-- name: ListDirectoryAccounts :many
 SELECT id::text AS id, login,
-  NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS login_renameable
+  NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS login_renameable,
+  EXISTS(SELECT 1 FROM instance_admins g WHERE g.user_id = user_accounts.id) AS instance_admin
 FROM user_accounts
 WHERE deleted_at IS NULL
   AND ($1::text = '' OR lower(login) LIKE '%' || lower($1::text) || '%' ESCAPE '\')
@@ -51,12 +52,14 @@ type ListDirectoryAccountsRow struct {
 	ID              string
 	Login           string
 	LoginRenameable bool
+	InstanceAdmin   bool
 }
 
 // Keyset on (lower(login), id), served by user_accounts_lower_login_id_idx.
 // The search pattern arrives already escaped for LIKE with backslash.
 // Deleted accounts are excluded: the tombstone login is not a directory entry.
 // login_renameable is true for an account without a local password (ADR 0028).
+// instance_admin is true for a live account that holds the instance-administrator grant (ADR 0020).
 func (q *Queries) ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAccountsParams) ([]ListDirectoryAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listDirectoryAccounts,
 		arg.Pattern,
@@ -71,7 +74,12 @@ func (q *Queries) ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAc
 	items := []ListDirectoryAccountsRow{}
 	for rows.Next() {
 		var i ListDirectoryAccountsRow
-		if err := rows.Scan(&i.ID, &i.Login, &i.LoginRenameable); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.LoginRenameable,
+			&i.InstanceAdmin,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -95,6 +103,22 @@ func (q *Queries) LockAssignableAccount(ctx context.Context, id pgtype.UUID) (st
 	var login string
 	err := row.Scan(&login)
 	return login, err
+}
+
+const lockAssignableAccountByLogin = `-- name: LockAssignableAccountByLogin :one
+SELECT id::text AS id FROM user_accounts
+WHERE login = $1::text AND deleted_at IS NULL AND NOT registration_onboarding_pending
+FOR NO KEY UPDATE
+`
+
+// Direct household-admin add (ADR 0029): resolves the login exactly as sign-in
+// matches it and locks the row in the same statement. Deleted and
+// onboarding-pending accounts are not found, like unknown logins.
+func (q *Queries) LockAssignableAccountByLogin(ctx context.Context, login string) (string, error) {
+	row := q.db.QueryRow(ctx, lockAssignableAccountByLogin, login)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockRenameableAccount = `-- name: LockRenameableAccount :one
@@ -149,7 +173,7 @@ type SetDefaultHouseholdIfUnsetParams struct {
 	UserID      pgtype.UUID
 }
 
-// An instance-admin assignment never moves an existing navigation hint.
+// An assignment never moves an existing navigation hint.
 func (q *Queries) SetDefaultHouseholdIfUnset(ctx context.Context, arg SetDefaultHouseholdIfUnsetParams) error {
 	_, err := q.db.Exec(ctx, setDefaultHouseholdIfUnset, arg.HouseholdID, arg.UserID)
 	return err

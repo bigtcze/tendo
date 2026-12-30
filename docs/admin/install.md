@@ -102,7 +102,7 @@ The command returns when the app is healthy again. Your household and your sign-
 - Set up regular [backups](backup-restore.md).
 - Read how to [update Tendo](update.md) before you pull a newer image. A plain `docker compose pull` can install an app that does not match your `compose.yaml`.
 - Invite the rest of your household from **Members**; see [household members and invitations](../user/household-members.md).
-- Start another household from **Households** in the Admin center; see [Households (installation administrators)](../user/household-members.md#households-installation-administrators).
+- Start another household from **Households** in the Admin center; see [Households (instance administrators)](../user/household-members.md#households-instance-administrators).
 - Optional: let people sign in through an identity provider such as Pocket ID; see [OIDC](oidc.md).
 
 ## Remove Tendo

@@ -2166,9 +2166,16 @@ type CreateSubjectRequest struct {
 	Type SubjectType `json:"type"`
 }
 
+// DirectAddAccountRequest defines model for DirectAddAccountRequest.
+type DirectAddAccountRequest struct {
+	Login string `json:"login"`
+}
+
 // DirectoryAccount defines model for DirectoryAccount.
 type DirectoryAccount struct {
-	Login string `json:"login"`
+	// InstanceAdmin True when the account holds the instance-administrator grant (ADR 0020). Shown in the instance-administrator directory only.
+	InstanceAdmin bool   `json:"instanceAdmin"`
+	Login         string `json:"login"`
 
 	// LoginRenameable Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock.
 	LoginRenameable bool   `json:"loginRenameable"`
@@ -3632,6 +3639,24 @@ type AssignAdminHouseholdAccountParams struct {
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 }
 
+// GetAdminHouseholdMcpPermissionsParams defines parameters for GetAdminHouseholdMcpPermissions.
+type GetAdminHouseholdMcpPermissionsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// UpdateAdminHouseholdMcpPermissionsParams defines parameters for UpdateAdminHouseholdMcpPermissions.
+type UpdateAdminHouseholdMcpPermissionsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+
+	// IfMatch Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+	IfMatch HouseholdIfMatch `json:"If-Match"`
+}
+
 // GetMcpInstallationPolicyParams defines parameters for GetMcpInstallationPolicy.
 type GetMcpInstallationPolicyParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
@@ -3836,6 +3861,15 @@ type ListHouseholdAccountsParams struct {
 
 	// XRequestID Optional caller-supplied correlation ID.
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// AddHouseholdAccountDirectlyParams defines parameters for AddHouseholdAccountDirectly.
+type AddHouseholdAccountDirectlyParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
 }
 
 // RemoveHouseholdAccountParams defines parameters for RemoveHouseholdAccount.
@@ -4382,6 +4416,9 @@ type UpdateAdminHouseholdAccountRoleJSONRequestBody = UpdateAccountRoleRequest
 // AssignAdminHouseholdAccountJSONRequestBody defines body for AssignAdminHouseholdAccount for application/json ContentType.
 type AssignAdminHouseholdAccountJSONRequestBody = UpdateAccountRoleRequest
 
+// UpdateAdminHouseholdMcpPermissionsJSONRequestBody defines body for UpdateAdminHouseholdMcpPermissions for application/json ContentType.
+type UpdateAdminHouseholdMcpPermissionsJSONRequestBody = HouseholdMcpPermissionsUpdate
+
 // UpdateMcpInstallationPolicyJSONRequestBody defines body for UpdateMcpInstallationPolicy for application/json ContentType.
 type UpdateMcpInstallationPolicyJSONRequestBody = McpInstallationPolicyUpdate
 
@@ -4411,6 +4448,9 @@ type CreateInitialOwnerJSONRequestBody = SetupRequest
 
 // RenameHouseholdJSONRequestBody defines body for RenameHousehold for application/json ContentType.
 type RenameHouseholdJSONRequestBody = RenameHouseholdRequest
+
+// AddHouseholdAccountDirectlyJSONRequestBody defines body for AddHouseholdAccountDirectly for application/json ContentType.
+type AddHouseholdAccountDirectlyJSONRequestBody = DirectAddAccountRequest
 
 // UpdateHouseholdAccountRoleJSONRequestBody defines body for UpdateHouseholdAccountRole for application/json ContentType.
 type UpdateHouseholdAccountRoleJSONRequestBody = UpdateAccountRoleRequest

@@ -88,18 +88,24 @@ func (q *Queries) HouseholdExists(ctx context.Context, id pgtype.UUID) (bool, er
 }
 
 const insertAssignedMembership = `-- name: InsertAssignedMembership :one
-INSERT INTO household_memberships(user_id, household_id, role) VALUES($1, $2, $3)
+INSERT INTO household_memberships(user_id, household_id, role, added_directly) VALUES($1, $2, $3, $4)
 RETURNING version
 `
 
 type InsertAssignedMembershipParams struct {
-	UserID      pgtype.UUID
-	HouseholdID pgtype.UUID
-	Role        string
+	UserID        pgtype.UUID
+	HouseholdID   pgtype.UUID
+	Role          string
+	AddedDirectly bool
 }
 
 func (q *Queries) InsertAssignedMembership(ctx context.Context, arg InsertAssignedMembershipParams) (int64, error) {
-	row := q.db.QueryRow(ctx, insertAssignedMembership, arg.UserID, arg.HouseholdID, arg.Role)
+	row := q.db.QueryRow(ctx, insertAssignedMembership,
+		arg.UserID,
+		arg.HouseholdID,
+		arg.Role,
+		arg.AddedDirectly,
+	)
 	var version int64
 	err := row.Scan(&version)
 	return version, err

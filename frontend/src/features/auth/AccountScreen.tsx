@@ -44,6 +44,7 @@ export function AccountScreen({ session, onSessionChanged, onSignedOut }: {
             <MemberInitial login={session.login} />
             <div className="min-w-0">
               <p className="break-words font-semibold text-ink">{session.login}</p>
+              {session.instanceAdmin ? <p className="text-small text-muted">{t('instanceAdmin.label')}</p> : null}
               {signIn ? <p className="text-small text-muted">{t(signIn)}</p> : null}
             </div>
           </div>

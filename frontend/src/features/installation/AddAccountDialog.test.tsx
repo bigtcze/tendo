@@ -20,9 +20,9 @@ const assignmentPath = (userId: string) => `PUT ${accountsLink}/${userId}`;
 const detailPath = `/admin/households/${target}`;
 const problem = (status: number, code?: string) => json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}) });
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false };
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false };
-const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false };
+const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false, instanceAdmin: false };
+const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false, instanceAdmin: false };
+const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false, instanceAdmin: false };
 const annaAsAdmin: AdminAccount = { ...anna, role: 'admin', signInMethods: { password: true, oidc: false } };
 const annaAsMember: AdminAccount = { ...anna, role: 'member', signInMethods: { password: true, oidc: false } };
 const petrAsMember: AdminAccount = { ...petr, role: 'member', signInMethods: { password: false, oidc: true } };
@@ -203,14 +203,14 @@ describe('installation household adding an account', () => {
     const dialog = await openDialog();
 
     await choose(dialog, 'petr');
-    await userEvent.click(within(dialog).getByRole('radio', { name: 'Administrator' }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Household administrator' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add to household' }));
 
     expect(await screen.findByText('petr was added to this household.')).toBeVisible();
     expect(JSON.parse(fake.requests.find((request) => request.method === 'PUT')!.body)).toEqual({ role: 'admin' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Make member: anna' })).toBeEnabled());
-    expect(screen.queryByText('A household needs at least one administrator. Make someone else an administrator first.')).not.toBeInTheDocument();
+    expect(screen.queryByText('A household needs at least one household administrator. Make someone else a household administrator first.')).not.toBeInTheDocument();
   });
 
   it('pages the directory without leaving the dialog', async () => {
@@ -529,11 +529,11 @@ describe('installation household adding an account', () => {
     await waitFor(() => expect(role).toHaveAttribute('aria-invalid', 'true'));
     const describedBy = role.getAttribute('aria-describedby');
     expect(document.getElementById(describedBy!)).toHaveTextContent(
-      'This household has no administrator yet, so the first account added must be an administrator.',
+      'This household has no household administrator yet, so the first account added must be one.',
     );
     expect(screen.getByRole('dialog')).toBeVisible();
     // Changing the role answers the refusal, so the field stops saying it.
-    await userEvent.click(within(dialog).getByRole('radio', { name: 'Administrator' }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Household administrator' }));
     expect(within(dialog).getByRole('radiogroup', { name: 'Role' })).toHaveAttribute('aria-invalid', 'false');
   });
 
@@ -565,7 +565,7 @@ describe('installation household adding an account', () => {
     await waitFor(() => expect(addButton()).toBeEnabled());
     await userEvent.click(addButton());
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('main').querySelectorAll('li[data-install-account-id]')).toHaveLength(0);
     await waitFor(() => expect(reads).toBe(2));
@@ -587,7 +587,7 @@ describe('installation household adding an account', () => {
     await choose(dialog, 'petr');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add to household' }));
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(2));
   });

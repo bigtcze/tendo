@@ -77,7 +77,7 @@ A restore returns everything to the moment of the backup, including security cha
 - Accounts and households that were deleted later exist again, with their personal details.
 - Passwords and AI app settings are back at their earlier values.
 
-After a restore, repeat every one of these changes that you still want. Cancel invitation and reset links that should not survive. Ask everyone to check **Connected apps** in **Account settings**; an installation administrator can also disconnect an account's apps in the Admin center under **Accounts**, **AI apps**.
+After a restore, repeat every one of these changes that you still want. Cancel invitation and reset links that should not survive. Ask everyone to check **Connected apps** in **Account settings**; an instance administrator can also disconnect an account's apps in the Admin center under **Accounts**, **AI apps**.
 
 Deleting an account or a household does not remove it from older backups. Delete those backups when the data must be gone for good.
 

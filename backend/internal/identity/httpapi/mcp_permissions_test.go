@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/bigtcze/tendo/backend/internal/identity"
@@ -47,6 +48,72 @@ func TestHouseholdPermissionErrorsMatchTheContract(t *testing.T) {
 			c := householdPermissionsCall(http.MethodPut, `{"read":"allow","write":"inherit"}`, `"1"`)
 			assertProblem(t, policyServe(policyRouter(svc, signedIn()), c), tc.status, tc.code)
 		})
+	}
+}
+
+// adminHouseholdPermissionCalls are the two #943 admin household routes, with a
+// valid session-cookie shape so each test can change one property at a time.
+func adminHouseholdPermissionCalls() []policyCall {
+	const target = "/api/v1/admin/households/" + permHouseholdHTTP + "/mcp-permissions"
+	return []policyCall{
+		{method: http.MethodGet, target: target},
+		{method: http.MethodPut, target: target, body: `{"read":"allow","write":"inherit"}`, ifMatch: `"1"`, contentType: policyJSON},
+	}
+}
+
+// TestAdminHouseholdPermissionMalformedIDIsNotFound: a malformed household ID
+// behind the grant reaches the service unchanged, and the service's not-found
+// answer is 404 not_found on both verbs, no-store. The service's own malformed-ID
+// refusal is asserted in the service unit test (TestMCPAdminHouseholdRefusesNonAdminAndUnknown).
+func TestAdminHouseholdPermissionMalformedIDIsNotFound(t *testing.T) {
+	const malformed = "not-a-uuid"
+	svc := &fakeMCPPolicyService{permissionErr: identity.ErrNotFound}
+	h := policyRouter(svc, signedIn())
+	for _, c := range adminHouseholdPermissionCalls() {
+		c.cookie = sessionCookieHeader
+		c.target = strings.Replace(c.target, permHouseholdHTTP, malformed, 1)
+		w := policyServe(h, c)
+		assertProblem(t, w, http.StatusNotFound, "not_found")
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s malformed id: Cache-Control = %q, want no-store", c.method, w.Header().Get("Cache-Control"))
+		}
+	}
+	if svc.adminHouseholdCalls != 2 {
+		t.Fatalf("admin household calls = %d, want 2: the malformed id must reach the service", svc.adminHouseholdCalls)
+	}
+}
+
+// TestAdminHouseholdPermissionRoutesGateAndAnswer checks #943 on the HTTP layer:
+// a caller without the instance-administrator grant is 403 instance_admin_required
+// and the service's household write does not run; a grant holder sees an unknown
+// household as 404 not_found; both answers are no-store.
+func TestAdminHouseholdPermissionRoutesGateAndAnswer(t *testing.T) {
+	const target = "/api/v1/admin/households/" + permHouseholdHTTP + "/mcp-permissions"
+	get := policyCall{method: http.MethodGet, target: target, cookie: sessionCookieHeader}
+	put := policyCall{
+		method: http.MethodPut, target: target, body: `{"read":"allow","write":"inherit"}`,
+		ifMatch: `"1"`, contentType: policyJSON, cookie: sessionCookieHeader,
+	}
+
+	denied := &fakeMCPPolicyService{adminErr: identity.ErrInstanceAdminRequired}
+	for _, c := range []policyCall{get, put} {
+		rec := policyServe(policyRouter(denied, signedIn()), c)
+		assertProblem(t, rec, http.StatusForbidden, "instance_admin_required")
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s denied: Cache-Control = %q, want no-store", c.method, rec.Header().Get("Cache-Control"))
+		}
+	}
+	if denied.adminHouseholdCalls != 0 {
+		t.Fatalf("a refused admin request reached the household service: %d calls", denied.adminHouseholdCalls)
+	}
+
+	unknown := &fakeMCPPolicyService{permissionErr: identity.ErrNotFound}
+	for _, c := range []policyCall{get, put} {
+		rec := policyServe(policyRouter(unknown, signedIn()), c)
+		assertProblem(t, rec, http.StatusNotFound, "not_found")
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s unknown: Cache-Control = %q, want no-store", c.method, rec.Header().Get("Cache-Control"))
+		}
 	}
 }
 

@@ -159,7 +159,7 @@ describe('Members admin view: membership removal', () => {
   it.each([
     [404, 'not_found', 'That person is no longer a member of this household. The list has been refreshed.', true],
     [412, 'precondition_failed', 'This account was changed elsewhere. The list has been refreshed. Check the current role and try again.', true],
-    [409, 'last_admin', 'A household needs at least one administrator. Make someone else an administrator first.', false],
+    [409, 'last_admin', 'A household needs at least one household administrator. Make someone else a household administrator first.', false],
     [503, 'unavailable', 'Couldn’t update the account. Try again.', false],
   ])('speaks the calm outcome for a %i removal refusal', async (status, code, message, reloads) => {
     let listCalls = 0;
@@ -192,10 +192,10 @@ describe('Members admin view: membership removal', () => {
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
     await chooseRowAction('anna', 'Leave household');
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('A household always needs an administrator, so the last one can’t be removed.');
+    expect(dialog).toHaveTextContent('A household always needs a household administrator, so the last one can’t be removed.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave household' }));
 
-    expect(await screen.findByText('A household always needs at least one administrator. Make someone else an administrator before you leave.')).toBeVisible();
+    expect(await screen.findByText('A household always needs at least one household administrator. Make someone else a household administrator before you leave.')).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(window.location.pathname).toBe('/members');
     expect(rowOf('anna')).toBeVisible();
@@ -208,7 +208,7 @@ describe('Members admin view: membership removal', () => {
 
     const leave = await rowAction('anna', 'Leave household');
     expect(leave).toHaveAttribute('aria-disabled', 'true');
-    const reason = within(rowOf('anna')).getByText('A household needs at least one administrator. Make someone else an administrator first.');
+    const reason = within(rowOf('anna')).getByText('A household needs at least one household administrator. Make someone else a household administrator first.');
     expect(reason).toBeVisible();
     expect(leave).toHaveAttribute('aria-describedby', reason.id);
     // Removing a plain member is still allowed: the sole administrator is only the one who cannot go.
@@ -251,7 +251,7 @@ describe('Members admin view: membership removal', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     // The refusal drops the admin view: the member list takes its place, with no account rows left on screen.
-    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re no longer a household administrator here.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(rowsOnScreen()).toBe(0);
     await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Household members' })).toBeInTheDocument());

@@ -129,6 +129,11 @@ type passwordResetTxStub struct {
 	sessionsDeleted bool
 	notPermitted    bool
 	completed       bool
+	// allAddedDirectly makes every membership of the target a direct add, so
+	// issue and redeem refuse it (ADR 0029). addedDirectly marks the one
+	// membership in the URL household for the cancel rule.
+	allAddedDirectly bool
+	addedDirectly    bool
 }
 
 func (s *passwordResetTxStub) RequireAdmin(context.Context, string, string) error { return nil }
@@ -149,6 +154,12 @@ func (s *passwordResetTxStub) PasswordResetPermitted(context.Context, string, st
 }
 func (s *passwordResetTxStub) HasLocalCredential(context.Context, string) (bool, error) {
 	return true, nil
+}
+func (s *passwordResetTxStub) HasConsentedMembership(context.Context, string) (bool, error) {
+	return !s.allAddedDirectly, nil
+}
+func (s *passwordResetTxStub) MembershipAddedDirectly(context.Context, string, string) (bool, error) {
+	return s.addedDirectly, nil
 }
 func (s *passwordResetTxStub) RevokeOutstandingPasswordResets(context.Context, string, time.Time) error {
 	return nil

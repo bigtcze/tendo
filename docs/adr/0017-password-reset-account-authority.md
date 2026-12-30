@@ -2,6 +2,15 @@
 
 Status: accepted
 
+> **Amendment (ADR 0029).** Issue and redeem also require at least one of the
+> target's memberships to be unmarked (`added_directly` false), that is, not
+> added directly by a household administrator. Memberships created by an
+> instance administrator are unmarked too. A target whose every membership was
+> added directly by a household admin cannot be reset by anyone. Cancel from a household where the
+> target's membership is marked needs full reset authority, otherwise it returns
+> `409 password_reset_not_permitted`. Unmarked memberships keep the cancel
+> behaviour below.
+
 Amends [ADR 0014](0014-admin-password-reset.md). Builds on
 [ADR 0015](0015-multi-household-membership.md) and
 [ADR 0016](0016-instance-administrator.md).

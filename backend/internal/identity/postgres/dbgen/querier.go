@@ -153,7 +153,12 @@ type Querier interface {
 	FindUserLogin(ctx context.Context, id pgtype.UUID) (string, error)
 	GetHouseholdMembershipRole(ctx context.Context, arg GetHouseholdMembershipRoleParams) (string, error)
 	GrantInstanceAdmin(ctx context.Context, userID pgtype.UUID) error
+	// At least one membership not added directly by a household admin (ADR 0029).
+	// A target whose memberships were all added directly cannot be the subject of a new reset.
+	HasConsentedMembership(ctx context.Context, userID pgtype.UUID) (bool, error)
 	HasLocalCredential(ctx context.Context, userID pgtype.UUID) (bool, error)
+	// Unlocked. An instance administrator's read of an unknown household is not found.
+	HouseholdExists(ctx context.Context, householdID pgtype.UUID) (bool, error)
 	IncrementNotificationVerificationAttempts(ctx context.Context, userID pgtype.UUID) error
 	// Append-only audit of one actual rename (migration 038): who renamed which
 	// account and when. No login or email is copied.
@@ -171,6 +176,7 @@ type Querier interface {
 	// The search pattern arrives already escaped for LIKE with backslash.
 	// Deleted accounts are excluded: the tombstone login is not a directory entry.
 	// login_renameable is true for an account without a local password (ADR 0028).
+	// instance_admin is true for a live account that holds the instance-administrator grant (ADR 0020).
 	ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAccountsParams) ([]ListDirectoryAccountsRow, error)
 	ListInvitations(ctx context.Context, arg ListInvitationsParams) ([]ListInvitationsRow, error)
 	// A plain read for the connected-apps list: live means not revoked and not
@@ -187,10 +193,18 @@ type Querier interface {
 	// account row without conflicting with session foreign-key key shares. A
 	// deleted account is not found, so it is never assignable.
 	LockAssignableAccount(ctx context.Context, id pgtype.UUID) (string, error)
+	// Direct household-admin add (ADR 0029): resolves the login exactly as sign-in
+	// matches it and locks the row in the same statement. Deleted and
+	// onboarding-pending accounts are not found, like unknown logins.
+	LockAssignableAccountByLogin(ctx context.Context, login string) (string, error)
 	LockCredentialForLogin(ctx context.Context, userID pgtype.UUID) (LockCredentialForLoginRow, error)
 	// FOR NO KEY UPDATE, never FOR UPDATE: a session insert takes KEY SHARE here
 	// and must not be blocked into a deadlock (ADR 0018, ADR 0019 step 4).
 	LockDeletableAccount(ctx context.Context, id pgtype.UUID) (string, error)
+	// The household row FOR NO KEY UPDATE by ID alone, for an instance
+	// administrator's write (#943). The instance-administrator grant, not
+	// membership, authorizes it. A missing household gets no row.
+	LockHouseholdByID(ctx context.Context, householdID pgtype.UUID) (pgtype.UUID, error)
 	// The household row FOR NO KEY UPDATE, through the caller's membership: the
 	// shared admin protocol of household.RequireAdmin (ADR 0019, ADR 0023 "Lock
 	// order"). A non-member gets no row.
@@ -245,6 +259,8 @@ type Querier interface {
 	// Clamped to created_at against clock skew between instances.
 	MarkMCPAuthorizationCodeUsed(ctx context.Context, arg MarkMCPAuthorizationCodeUsedParams) (int64, error)
 	MemberLogins(ctx context.Context, dollar_1 []pgtype.UUID) ([]MemberLoginsRow, error)
+	// The membership's consent mark (ADR 0029). Callers check membership first.
+	MembershipAddedDirectly(ctx context.Context, arg MembershipAddedDirectlyParams) (bool, error)
 	// A link replaces the account-wide password, so it is reported whichever
 	// household it was issued through, but only when its issuer currently
 	// administers the household asking: any other link is void at redemption and
@@ -324,7 +340,7 @@ type Querier interface {
 	RevokePendingInvitationsCreatedBy(ctx context.Context, arg RevokePendingInvitationsCreatedByParams) error
 	SetAccountDefaultHousehold(ctx context.Context, arg SetAccountDefaultHouseholdParams) (int64, error)
 	SetDefaultHousehold(ctx context.Context, arg SetDefaultHouseholdParams) error
-	// An instance-admin assignment never moves an existing navigation hint.
+	// An assignment never moves an existing navigation hint.
 	SetDefaultHouseholdIfUnset(ctx context.Context, arg SetDefaultHouseholdIfUnsetParams) error
 	// FOR SHARE, the first lock of every instance-administrator policy command
 	// (ADR 0020, ADR 0023 "Slice B1b1"): a future instance-admin grant revoke takes

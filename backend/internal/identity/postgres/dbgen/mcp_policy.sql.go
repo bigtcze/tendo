@@ -83,6 +83,18 @@ func (q *Queries) GetHouseholdMembershipRole(ctx context.Context, arg GetHouseho
 	return role, err
 }
 
+const householdExists = `-- name: HouseholdExists :one
+SELECT EXISTS (SELECT 1 FROM households h WHERE h.id = $1::uuid) AS found
+`
+
+// Unlocked. An instance administrator's read of an unknown household is not found.
+func (q *Queries) HouseholdExists(ctx context.Context, householdID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, householdExists, householdID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const isMCPPolicyInstanceAdmin = `-- name: IsMCPPolicyInstanceAdmin :one
 SELECT EXISTS (
   SELECT 1 FROM instance_admins g JOIN user_accounts u ON u.id = g.user_id
@@ -170,6 +182,20 @@ func (q *Queries) ListMCPPolicyEvents(ctx context.Context, arg ListMCPPolicyEven
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockHouseholdByID = `-- name: LockHouseholdByID :one
+SELECT h.id FROM households h WHERE h.id = $1::uuid FOR NO KEY UPDATE
+`
+
+// The household row FOR NO KEY UPDATE by ID alone, for an instance
+// administrator's write (#943). The instance-administrator grant, not
+// membership, authorizes it. A missing household gets no row.
+func (q *Queries) LockHouseholdByID(ctx context.Context, householdID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockHouseholdByID, householdID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockHouseholdForMCPMembership = `-- name: LockHouseholdForMCPMembership :one
