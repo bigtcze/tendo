@@ -45,8 +45,8 @@ function settleDirectAdd(result: DirectAdd, login: string, out: Outcomes): Direc
 
 /**
  * The household administrator's direct add of an existing account (ADR 0029): one exact username, always the member
- * role, no search. The server refuses it while anyone can create an account, so it is not offered then; an unread
- * setting still offers it, and the server's answer decides.
+ * role, no search. The server refuses it while anyone can create an account, so it is not offered then, and
+ * `registrationOpen` lets the list say why. An unread setting still offers it, and the server's answer decides.
  */
 export function useDirectAdd(householdId: string, outcomes: Outcomes) {
   const availability = useRegistrationAvailability();
@@ -95,7 +95,18 @@ export function useDirectAdd(householdId: string, outcomes: Outcomes) {
   }
 
   const offered = !refusedByServer && (availability === 'disabled' || availability === 'unknown');
-  return { offered, open, busy, failure, triggerRef, start, cancel, submit, editLogin: () => setFailure(null) };
+  return {
+    offered,
+    registrationOpen: availability === 'enabled',
+    open,
+    busy,
+    failure,
+    triggerRef,
+    start,
+    cancel,
+    submit,
+    editLogin: () => setFailure(null),
+  };
 }
 
 export type DirectAddState = ReturnType<typeof useDirectAdd>;

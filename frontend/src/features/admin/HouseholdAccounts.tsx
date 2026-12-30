@@ -41,12 +41,14 @@ export type HouseholdAccountsProps = {
 };
 
 /**
- * The list's one action of its own. It waits for the row actions, never for the list's own reload: the add dialog
+ * The list's one action of its own, or why there is none while anyone can create an account. It waits for the row actions, never for the list's own reload: the add dialog
  * hands the focus back to this button on success, and a control disabled at that instant drops it on the document.
  */
 function AddAccountAction({ actions }: { actions: Actions }) {
   const { t } = useTranslation();
   const { add, change, reset, removal } = actions;
+  // A sentence takes its own line under the heading; beside it, it would read as a label for the title.
+  if (add.registrationOpen) return <div className="basis-full"><p className="max-w-prose text-small text-muted">{t('members.add.unavailable')}</p></div>;
   if (!add.offered) return null;
   return <Button variant="secondary" size="small" disabled={change.busy || reset.busy || removal.busy}
     onClick={(event) => add.start(event.currentTarget)}>{t('members.add.action')}</Button>;

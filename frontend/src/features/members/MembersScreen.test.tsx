@@ -469,7 +469,7 @@ describe('members and invitations', () => {
     installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: problem(403) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
-    const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your instance administrator to check its address settings.');
+    const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask whoever runs this Tendo server to check its address settings.');
     expect(notice).toBeVisible();
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeVisible();
@@ -654,7 +654,7 @@ describe('members and invitations', () => {
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Tendo rejected this request. If the problem persists, ask your instance administrator to check its address settings.');
+    expect(alert).toHaveTextContent('Tendo rejected this request. If the problem persists, ask whoever runs this Tendo server to check its address settings.');
     expect(alert).toBeVisible();
     failing = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -984,7 +984,7 @@ describe('members and invitations', () => {
     if (outcome === 'signed-out') expect(await screen.findByLabelText('Password')).toBeVisible();
     if (outcome === 'admin') expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible();
     if (outcome === 'refused') {
-      const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your instance administrator to check its address settings.');
+      const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask whoever runs this Tendo server to check its address settings.');
       expect(notice).toBeVisible();
       expect(notice.closest('[role="status"]')).not.toBeNull();
     }

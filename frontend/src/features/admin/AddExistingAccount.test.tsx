@@ -105,11 +105,13 @@ describe('adding an existing account on Members', () => {
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('is not offered while anyone can create an account', async () => {
+  it('is not offered while anyone can create an account, and says why', async () => {
     const fake = renderMembers({ 'GET /api/v1/auth/registration': json(200, { enabled: true }) });
     await waitFor(() => expect(rowOf('anna')).toBeVisible());
     await waitFor(() => expect(count(fake.requests, 'GET', '/api/v1/auth/registration')).toBe(1));
+    expect(await screen.findByText(/while anyone can create an account.*Use an invitation link instead\./)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Add existing account' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeEnabled();
   });
 
   it('withdraws the action when the server says registration is open', async () => {
@@ -134,7 +136,7 @@ describe('adding an existing account on Members', () => {
       },
     });
     await submit('petr');
-    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re no longer a household administrator here.')).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add existing account' })).not.toBeInTheDocument();
   });

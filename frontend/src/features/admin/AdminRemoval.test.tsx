@@ -251,7 +251,7 @@ describe('Members admin view: membership removal', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from household' }));
 
     // The refusal drops the admin view: the member list takes its place, with no account rows left on screen.
-    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re no longer a household administrator here.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(rowsOnScreen()).toBe(0);
     await waitFor(() => expect(within(nav()).getByRole('link', { name: 'Household members' })).toBeInTheDocument());

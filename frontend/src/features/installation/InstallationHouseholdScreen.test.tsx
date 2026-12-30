@@ -395,7 +395,7 @@ describe('installation household detail', () => {
 
     await confirm('Make household administrator: anna', 'Make household administrator');
 
-    expect(await screen.findByText('You’re now an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re now a household administrator here.')).toBeVisible();
     // The shell still reads the session, because a self change can move the default household…
     await waitFor(() => expect(sessionReads(fake)).toBe(2));
     // …but a role in someone else's household says nothing about the rail, so nothing is read for it.
@@ -419,7 +419,7 @@ describe('installation household detail', () => {
     expect(dialog).toHaveTextContent('Make anna a household administrator?');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make household administrator' }));
 
-    expect(await screen.findByText('You’re now an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re now a household administrator here.')).toBeVisible();
     expect(screen.queryByText('You’re now a member of this household.')).not.toBeInTheDocument();
     await waitFor(() => expect(within(rowOf('anna')).getByText('Household administrator')).toBeVisible());
     expect(window.location.pathname).toBe(detailPath);

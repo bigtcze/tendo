@@ -132,7 +132,7 @@ describe('installation household list', () => {
       [listPath]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'instance_admin_required' }),
     });
     expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
-    expect(screen.getByRole('main')).toHaveTextContent('Ask your instance administrator if you need access.');
+    expect(screen.getByRole('main')).toHaveTextContent('Ask whoever runs this Tendo server if you need access.');
     expect(rows()).toHaveLength(0);
     // The stale grant is re-read once, and the Admin center entry follows the session the server just confirmed.
     await waitFor(() => expect(sessionReads).toBe(2));

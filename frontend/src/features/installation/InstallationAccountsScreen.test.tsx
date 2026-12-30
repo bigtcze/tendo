@@ -253,7 +253,7 @@ describe('installation account directory', () => {
       [directoryPath]: problem(403, 'instance_admin_required'),
     });
     expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
-    expect(screen.getByRole('main')).toHaveTextContent('Ask your instance administrator if you need access.');
+    expect(screen.getByRole('main')).toHaveTextContent('Ask whoever runs this Tendo server if you need access.');
     expect(rows()).toHaveLength(0);
 
     // The stale grant is re-read once, and both the section switcher and the Admin center entry follow it.

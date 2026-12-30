@@ -351,7 +351,7 @@ describe('Members admin view', () => {
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(fake.requests.filter((request) => request.method === 'GET' && request.path === base)).toHaveLength(2);
     // The lost administration is announced, and the announcement holds focus: it is not dropped to the page body.
-    const lost = await screen.findByText('You’re no longer an administrator of this household.');
+    const lost = await screen.findByText('You’re no longer a household administrator here.');
     await waitFor(() => expect(lost.closest('[role="status"]')).toHaveFocus());
   });
 
@@ -385,7 +385,7 @@ describe('Members admin view', () => {
     await chooseRowAction('petr', 'Make household administrator');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make household administrator' }));
 
-    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re no longer a household administrator here.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });
@@ -676,7 +676,7 @@ describe('Members admin view', () => {
     await waitFor(() => expect(rowOf('jana')).toBeVisible());
     await chooseRowAction('jana', 'Cancel reset link');
 
-    expect(await screen.findByText('You’re no longer an administrator of this household.')).toBeVisible();
+    expect(await screen.findByText('You’re no longer a household administrator here.')).toBeVisible();
     expect(await screen.findByRole('list', { name: 'Members' })).toBeVisible();
     expect(screen.getByRole('main').querySelectorAll('li[data-account-id]')).toHaveLength(0);
   });
