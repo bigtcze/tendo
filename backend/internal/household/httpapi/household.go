@@ -17,7 +17,7 @@ type service interface {
 	ListForMember(ctx context.Context, userID, cursor string, limit int) ([]household.ListedHousehold, string, error)
 }
 
-// lifecycleService is the rename and deletion core shared with the
+// lifecycleService is the update and deletion core shared with the
 // instance-administrator routes (ADR 0025). authority selects who may act.
 type lifecycleService interface {
 	Update(ctx context.Context, actorID, householdID, authority string, change household.HouseholdChange, expectedVersion int64) (household.Household, error)

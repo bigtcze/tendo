@@ -20,7 +20,7 @@ func nameChange(name string) household.HouseholdChange {
 	return household.HouseholdChange{Name: &name}
 }
 
-// lifecycleFixture runs the household rename and permanent deletion through the
+// lifecycleFixture runs the household update and permanent deletion through the
 // real PostgreSQL adapter on the runtime role's pool.
 type lifecycleFixture struct {
 	*adminCenterFixture
@@ -132,7 +132,7 @@ func (f *lifecycleFixture) seedHistory(target, other string) (admin, dual, singl
 	return admin, dual, single
 }
 
-// TestHouseholdRenameAgainstPostgres covers the rename authorization matrix and
+// TestHouseholdRenameAgainstPostgres covers the update authorization matrix and
 // the version bump. Membership rows and other households are untouched.
 func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 	ctx, f := newLifecycleFixture(t)

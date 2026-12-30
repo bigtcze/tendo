@@ -209,7 +209,7 @@ export type HouseholdEtagRead =
   | { kind: 'ok'; household: components['schemas']['Household']; etag: string }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
-/** Reads the household for its strong resource version; a rename or delete quotes exactly that tag in If-Match. */
+/** Reads the household for its strong resource version; an update or delete quotes exactly that tag in If-Match. */
 export async function readHouseholdEtag(householdId: string): Promise<HouseholdEtagRead> {
   try {
     const { data, error, response } = await api.GET(householdPath, { params: { path: { householdId } } });

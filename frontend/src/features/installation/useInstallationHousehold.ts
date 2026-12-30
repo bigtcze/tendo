@@ -60,8 +60,8 @@ export function useLiveNotice(handoffNotice: NoticeSpec | null, headingRef: RefO
 }
 
 /**
- * Rename and permanent deletion for the household this screen shows, through the installation's routes. A rename of
- * the viewer's current household also refreshes the shell, so the rail, switcher and Home heading follow the name.
+ * Name and time zone changes and permanent deletion for the household this screen shows, through the installation's
+ * routes. A change to the viewer's current household also refreshes the shell, so the rail, switcher and Home follow it.
  */
 export function useInstallationHouseholdLifecycle({ householdId, defaultHouseholdId, list, record, announce, onSignedOut, onForbidden, onDeleted }: {
   householdId: string;

@@ -61,7 +61,7 @@ func deletableCapability(w http.ResponseWriter, r *http.Request, svc lifecycleSe
 	return &value, true
 }
 
-// writeLifecycleError maps the rename and deletion refusals. Anything the
+// writeLifecycleError maps the update and deletion refusals. Anything the
 // service does not name is opaque unavailability.
 func writeLifecycleError(w http.ResponseWriter, err error) {
 	var validation *household.ValidationError

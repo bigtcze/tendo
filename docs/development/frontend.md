@@ -91,7 +91,7 @@ Move a flow to `useQuery` when its reads become "the data for this screen". Do n
 ### Writes and login
 
 - A save is a write. It is never retried automatically, is never given a read's signal, and keeps the version it was read at (`If-Match`).
-- An administrator's pre-write read feeds the following `If-Match`. Examples: the membership read before a role change or removal, and the household read before a rename or deletion. That read stays uncancelled and passes no signal, so the write it precedes always has its version.
+- An administrator's pre-write read feeds the following `If-Match`. Examples: the membership read before a role change or removal, and the household read before an update or deletion. That read stays uncancelled and passes no signal, so the write it precedes always has its version.
 - Login, OIDC, onboarding, password reset, invite accept, connect consent and session fetch stay outside the query layer. Their state is one-time or pre-session, so a cache would only replay it.
 
 ## Localization

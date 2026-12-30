@@ -174,7 +174,7 @@ func (h *AdminHandler) getHousehold(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, adminHouseholdWithDeletable(house, deletable))
 }
 
-// renameHousehold is the instance-administrator rename (ADR 0025). The
+// renameHousehold is the instance-administrator household update (ADR 0025). The
 // instance-admin pre-check has already run; the core re-checks the grant
 // under the lock.
 func (h *AdminHandler) renameHousehold(w http.ResponseWriter, r *http.Request) {

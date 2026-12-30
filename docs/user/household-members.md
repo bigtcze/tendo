@@ -115,7 +115,7 @@ The person is added as a **Member**, never as a household administrator, and see
 
 Each person's row has an **Actions for** menu.
 
-- **Make household administrator** gives the person the same abilities you have: inviting and removing people, changing roles, resetting passwords, and renaming or deleting the household.
+- **Make household administrator** gives the person the same abilities you have: inviting and removing people, changing roles, resetting passwords, renaming or deleting the household, and changing its time zone.
 - **Make member** removes those abilities. The person keeps using the household and its items.
 
 Tendo asks you to confirm and names the person. A household always needs at least one administrator, so the last administrator cannot be made a member. Make someone else an administrator first. If you make yourself a member while another administrator exists, you lose the ability to manage members straight away.

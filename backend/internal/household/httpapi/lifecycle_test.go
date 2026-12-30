@@ -315,7 +315,7 @@ func bytesContains(data []byte, s string) bool {
 	return strings.Contains(string(data), s)
 }
 
-// The admin routes share the rename and delete core. Each route runs the
+// The admin routes share the update and delete core. Each route runs the
 // instance-admin pre-check first, so a non-admin never reaches the lifecycle.
 func TestAdminRenameAndDeleteHTTPContract(t *testing.T) {
 	lifecycle := &lifecycleFake{deletable: true, renamed: household.Household{ID: adminHouseholdID, Name: "Home", Timezone: "UTC", Version: 4, AdminCount: 1}}

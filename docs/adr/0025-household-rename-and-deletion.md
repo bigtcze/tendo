@@ -147,12 +147,12 @@ this order, and every check that depends on a lock runs under that lock:
    cycle. The acceptance cycle is covered by a PostgreSQL test; the item and
    subject case is argued from the lock modes and is not separately tested.
 
-Rename runs in `household_lifecycle.go`. It checks authority through the shared
+An update (name, time zone or both) runs in `household_lifecycle.go`. It checks authority through the shared
 `RequireAdmin` protocol, which takes the household row `FOR NO KEY UPDATE`
 through the caller's membership, then locks the household with
 `LockHouseholdForUpdate`, also `FOR NO KEY UPDATE`. An update changes no
 column that a foreign key references, so this is the mode ADR 0019 step 2 calls
-for. Rename stops after step 2 and does not touch invitations, accounts or the
+for. An update stops after step 2 and does not touch invitations, accounts or the
 cascade.
 
 Both paths read every invariant under these locks and never at
