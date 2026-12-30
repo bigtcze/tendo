@@ -137,10 +137,10 @@ to take over that person's account.
   that link when an admin of A directly adds the person to A. This blocks
   recovery through that link. It never enables a takeover, because the redeem
   check fails closed and the direct add cannot widen what the B admin may do.
-  Cancelling from B is also refused while the B membership is marked, unless the
-  canceller has full reset authority. Exits: an instance administrator removes
-  the marked membership, the person removes it, or the CLI reset
-  (`tendo users set-password`) is used.
+  The B admin can still cancel that link from B, because the B membership is
+  unmarked and the cancel rule is unchanged there. Exits: an instance
+  administrator removes the marked A membership, the person leaves A, or the CLI
+  reset (`tendo users set-password`) is used.
 - A promoted direct member becoming the sole admin: the household may then be
   unable to remove them or to delete the account while the last-admin rule
   holds. The existing last-admin safeguards stay in force; no new exit is
