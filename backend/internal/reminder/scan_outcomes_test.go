@@ -18,6 +18,7 @@ type scriptedStore struct {
 	exhaustedErr error
 	runClaimed   bool
 	runErr       error
+	runDays      []schedule.Date
 	runUserIDs   []string
 	claimOK      bool
 	claimAttempt int32
@@ -45,7 +46,8 @@ func newScriptedStore(digests ...Digest) *scriptedStore {
 	return &scriptedStore{digests: digests, runClaimed: true, claimOK: true, claimAttempt: 1, recordOK: true}
 }
 
-func (s *scriptedStore) ClaimRunAndInsert(_ context.Context, _ string, _ schedule.Date, _ time.Time, userIDs []string) (bool, error) {
+func (s *scriptedStore) ClaimRunAndInsert(_ context.Context, _ string, runOn schedule.Date, _ time.Time, userIDs []string) (bool, error) {
+	s.runDays = append(s.runDays, runOn)
 	s.runUserIDs = userIDs
 	return s.runClaimed, s.runErr
 }

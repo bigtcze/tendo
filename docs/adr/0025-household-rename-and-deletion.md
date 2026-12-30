@@ -80,8 +80,17 @@ as a rename. The change touches only the `timezone` column of that household.
   only when that day is strictly later than the last claimed day
   (`reminder_household_runs`), so a change within one local day sends nothing
   again, and a move back to an earlier day claims nothing. A digest row is
-  replaced only by a later day. The claim rule is tested against PostgreSQL in
-  `TestClaimRunAcrossZoneChangeSendsEachLocalDayOnce`.
+  replaced only by a later day. Before each digest is sent, the scan compares
+  the digest's day with the household's local day under the current zone; a
+  digest that no longer matches is closed without a send and marked `failed`,
+  so a late scan never mails a stale day. The service claims the new zone's day
+  in `TestScanZoneChangeMovesTheClaimedLocalDay`, and the once-per-day claim rule
+  is tested against PostgreSQL in `TestClaimRunAndInsertIsOncePerDay`.
+- If the zone moves back to an earlier day before a later day's digest is sent,
+  that digest no longer matches the local day, so it is closed as `failed`
+  without a send, and no sent record is written for it. The later day's run stays
+  claimed, so it is not claimed again. Nothing is mailed twice; the trade-off is
+  that the later day's digest is not mailed.
 - The admin screens do not read item lists, so they need no item refresh. Item
   queries are dropped when unmounted (`gcTime: 0`), so Home and All items read
   the new zone on their next mount.

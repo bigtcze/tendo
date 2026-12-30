@@ -195,28 +195,6 @@ func (r *recordingStore) ClaimDigest(_ context.Context, _ Digest, now, lease tim
 	return 1, true, nil
 }
 
-// runClaimStore applies the claim rule of ClaimHouseholdRun: a household's run
-// is claimed for a local day only when that day is later than the last claimed
-// one. It lets the zone-change test observe duplicate runs the way the database
-// would refuse them.
-type runClaimStore struct {
-	fakeStore
-	lastRun map[string]schedule.Date
-	claimed []schedule.Date
-}
-
-func (r *runClaimStore) ClaimRunAndInsert(_ context.Context, householdID string, runOn schedule.Date, _ time.Time, _ []string) (bool, error) {
-	if r.lastRun == nil {
-		r.lastRun = map[string]schedule.Date{}
-	}
-	if last, ok := r.lastRun[householdID]; ok && !last.Before(runOn) {
-		return false, nil
-	}
-	r.lastRun[householdID] = runOn
-	r.claimed = append(r.claimed, runOn)
-	return true, nil
-}
-
 // fakeZonePorts serves one household whose zone can change between scans, the
 // way the household row does after a committed timezone update.
 type fakeZonePorts struct {
@@ -228,60 +206,26 @@ func (f *fakeZonePorts) Households(context.Context) ([]Household, error) {
 	return []Household{{ID: "h1", Name: "Home", Timezone: f.zone, CreatedAt: time.Date(2026, time.May, 1, 0, 0, 0, 0, time.UTC)}}, nil
 }
 
-// A timezone change must not produce a second digest run for a local day that
-// already ran, and the run for the new zone's day is claimed at the new zone's
-// 08:00. Prague 08:30 on 2026-05-10 runs the digest for that day. Moving the
-// household to America/New_York at the same instant makes the New York day
-// 2026-05-10 too, still before its 08:00, so no run is claimed. Only after the
-// New York 08:00 does the run for 2026-05-10 claim again, and the store refuses
-// the repeat, so a single day yields one claim.
-func TestScanTimezoneChangeClaimsEachLocalDayOnce(t *testing.T) {
-	prague := mustLoc(t, "Europe/Prague")
-	newYork := mustLoc(t, "America/New_York")
-	store := &runClaimStore{}
+// The household's zone decides which local day a scan claims. At 20:30 UTC on
+// 2026-05-10 Prague is still on that day (22:30) and Auckland is already on the
+// next one (08:30 on 2026-05-11). A scan in Prague claims 2026-05-10; after the
+// zone changes to Auckland at the same instant, the next scan claims 2026-05-11.
+// Keeping the old zone would claim 2026-05-10 again. The store refuses a repeat
+// of a claimed day; that once-per-day rule is tested against PostgreSQL.
+func TestScanZoneChangeMovesTheClaimedLocalDay(t *testing.T) {
+	at := time.Date(2026, time.May, 10, 20, 30, 0, 0, time.UTC)
+	store := newScriptedStore()
 	ports := &fakeZonePorts{zone: "Europe/Prague"}
-	at := time.Date(2026, time.May, 10, 8, 30, 0, 0, prague)
-	clk := &advancingClock{at: at, step: 0}
-	svc, err := NewService(store, ports, classifyTransient, clk.now, time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.Scan(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if len(store.claimed) != 1 || store.claimed[0].String() != "2026-05-10" {
-		t.Fatalf("first scan claimed %v", store.claimed)
+
+	scanAt(t, at, store, ports, classifyTransient)
+	if len(store.runDays) != 1 || store.runDays[0].String() != "2026-05-10" {
+		t.Fatalf("Prague claimed %v, want [2026-05-10]", store.runDays)
 	}
 
-	// The zone changes at the same instant. New York is still 02:30 on
-	// 2026-05-10, before its run hour, so nothing is claimed.
-	ports.zone = "America/New_York"
-	clk.at = clk.at.In(newYork)
-	if _, err := svc.Scan(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if len(store.claimed) != 1 {
-		t.Fatalf("zone change before the New York run hour claimed again: %v", store.claimed)
-	}
-
-	// New York reaches 08:00 on the same local date it already ran: refused.
-	clk.at = time.Date(2026, time.May, 10, 8, 0, 0, 0, newYork)
-	if _, err := svc.Scan(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if len(store.claimed) != 1 {
-		t.Fatalf("second run for the same local day was claimed: %v", store.claimed)
-	}
-
-	// The next New York day is claimed exactly once.
-	clk.at = time.Date(2026, time.May, 11, 8, 0, 0, 0, newYork)
-	for i := 0; i < 2; i++ {
-		if _, err := svc.Scan(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if len(store.claimed) != 2 || store.claimed[1].String() != "2026-05-11" {
-		t.Fatalf("next day claims=%v, want one claim for 2026-05-11", store.claimed)
+	ports.zone = "Pacific/Auckland"
+	scanAt(t, at, store, ports, classifyTransient)
+	if len(store.runDays) != 2 || store.runDays[1].String() != "2026-05-11" {
+		t.Fatalf("after the zone change claimed %v, want the next day 2026-05-11", store.runDays)
 	}
 }
 

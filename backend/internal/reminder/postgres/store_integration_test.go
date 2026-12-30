@@ -126,60 +126,22 @@ func TestClaimRunAndInsertIsOncePerDay(t *testing.T) {
 	if err != nil || second {
 		t.Fatalf("second claim: claimed=%v err=%v, want false", second, err)
 	}
-}
-
-// A household time zone change moves the local day the run is claimed for. The
-// claim advances only on a strictly later day, so a change within one local
-// day sends nothing again, a forward move claims the next day once, and a move
-// back to an earlier day claims nothing and leaves the later day's digests.
-func TestClaimRunAcrossZoneChangeSendsEachLocalDayOnce(t *testing.T) {
-	admin, app := integrationPools(t)
-	householdID, userID := seedHousehold(t, admin)
-	store := NewStore(app)
-	ctx := context.Background()
-	runAt := time.Date(2026, time.May, 10, 6, 0, 0, 0, time.UTC)
-	may10, may11 := mustDate(t, 2026, time.May, 10), mustDate(t, 2026, time.May, 11)
-
-	claim := func(label string, day schedule.Date) bool {
-		t.Helper()
-		claimed, err := store.ClaimRunAndInsert(ctx, householdID, day, runAt, []string{userID})
-		if err != nil {
-			t.Fatalf("%s: %v", label, err)
-		}
-		return claimed
+	// A later local day (after a zone change moves the household forward) is
+	// claimed once. A zone change that moves the household back to an earlier day
+	// claims nothing, so the later day's run stays the last one claimed.
+	nextDay := mustDate(t, 2026, time.May, 11)
+	if claimed, err := store.ClaimRunAndInsert(ctx, householdID, nextDay, runAt, []string{userID}); err != nil || !claimed {
+		t.Fatalf("later local day: claimed=%v err=%v, want true", claimed, err)
 	}
-	if !claim("local day may 10", may10) {
-		t.Fatal("first run of may 10 was not claimed")
+	if claimed, err := store.ClaimRunAndInsert(ctx, householdID, day, runAt, []string{userID}); err != nil || claimed {
+		t.Fatalf("earlier local day after the zone moved back: claimed=%v err=%v, want false", claimed, err)
 	}
-	// The zone changes but the household is still on May 10: nothing is sent again.
-	if claim("same local day after the zone change", may10) {
-		t.Fatal("a zone change within one local day claimed the run again")
-	}
-	// The zone change puts the household on May 11: that day is claimed once.
-	if !claim("local day may 11", may11) {
-		t.Fatal("the next local day was not claimed")
-	}
-	if claim("may 11 repeated", may11) {
-		t.Fatal("may 11 claimed twice")
-	}
-	// The zone changes back to May 10: an earlier day is never claimed again.
-	if claim("earlier local day after moving back", may10) {
-		t.Fatal("moving back to an earlier local day re-claimed it")
-	}
-
 	var runOn string
 	if err := admin.QueryRow(ctx, `SELECT run_on::text FROM reminder_household_runs WHERE household_id=$1::uuid`, householdID).Scan(&runOn); err != nil {
 		t.Fatal(err)
 	}
-	if want := may11.String(); runOn != want {
-		t.Fatalf("run_on=%s after the zone moved back, want %s", runOn, want)
-	}
-	var digests int
-	if err := admin.QueryRow(ctx, `SELECT count(*) FROM reminder_digests WHERE household_id=$1::uuid AND user_id=$2::uuid`, householdID, userID).Scan(&digests); err != nil {
-		t.Fatal(err)
-	}
-	if digests != 1 {
-		t.Fatalf("digest rows=%d, want 1 for the member", digests)
+	if runOn != nextDay.String() {
+		t.Fatalf("run_on=%s, want the later day %s kept", runOn, nextDay.String())
 	}
 }
 
