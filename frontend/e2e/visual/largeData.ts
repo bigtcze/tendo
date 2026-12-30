@@ -54,10 +54,14 @@ export async function captureLargeDataset(page: Page, fixture: Fixture) {
   const counts = await summary.json() as { needsAttention: number; inProgress: number; waiting: number; upcoming: number; paused: number };
   const activeTotal = counts.needsAttention + counts.inProgress + counts.waiting + counts.upcoming + counts.paused;
   expect(activeTotal - initialTotal).toBe(ACTIVE_ITEMS);
+  // Home is the owner's Overview (own and unassigned items), so its counts come from the same filtered summary.
+  const overview = await api(page, 'get', `${fixture.apiRoot}/items/summary?mineOrUnassigned=true`);
+  expect(overview.status()).toBe(200);
+  const overviewCounts = await overview.json() as { needsAttention: number };
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await observeScreen(page, '/', 'main li[data-item-id]', width);
-    await expect(page.getByRole('heading', { level: 2, name: /Needs attention/ })).toContainText(String(counts.needsAttention));
+    await expect(page.getByRole('heading', { level: 2, name: /Needs attention/ })).toContainText(String(overviewCounts.needsAttention));
     await capture(page, `large-home-${width}`, width, 900, false);
     await observeScreen(page, '/items', 'main li[data-item-id]', width);
     await expect(page.locator('main li[data-item-id]')).toHaveCount(25);

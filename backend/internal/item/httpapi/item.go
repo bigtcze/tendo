@@ -109,6 +109,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		Cursor:            params.Cursor,
 		SubjectID:         filters.subjectID,
 		ResponsibleUserID: filters.responsibleUserID,
+		MineOrUnassigned:  filters.mineOrUnassigned,
 		WorkflowState:     filters.workflowState,
 		Attention:         filters.attention,
 		Recurring:         filters.recurring,

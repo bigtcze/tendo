@@ -28,9 +28,11 @@ Home lists your active items in these groups, in this order:
 - **Coming up**
 - **Paused**
 
+Home shows only the items assigned to you and the items nobody is assigned to. Items assigned to other members are left out of every group, of the counts in the headings, and of the empty state, so Home can be empty even when the household has items. **All items** still shows every item in the household.
+
 Each heading shows how many items the group holds.
 
-Each group shows its first items. Select **Show more** to load more. Once a group has loaded 100 items and more exist, **View all … items** replaces it and opens the full list in **All items**.
+Each group shows its first items. Select **Show more** to load more. Once a group has loaded 100 items and more exist, **View all items** replaces it and opens the full list in **All items**.
 
 ## Mark an item done
 

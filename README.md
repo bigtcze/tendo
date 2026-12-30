@@ -29,7 +29,7 @@ Tendo is a self-hosted shared list for the things a household needs to remember,
 
 ## What Tendo does
 
-- Shows what needs attention first on Home, then what is in progress or waiting, then what is coming up. Each group shows how many items it holds.
+- Shows what needs attention first on Home, then what is in progress or waiting, then what is coming up. Each group shows how many items it holds. Home shows your own items and unassigned items; **All items** shows everything in the household.
 - Keeps one-off tasks on the list until someone marks them done. Repeating tasks come back on a fixed schedule, or are counted from the day they were last done.
 - Finds items in **All items** by words in the title or notes, by status, by the person or thing they are for, by who they are assigned to, and by whether they repeat.
 - Connects each item to the person or thing it is for, such as a family member, your home, a vehicle or a pet, and to the household member it is assigned to.

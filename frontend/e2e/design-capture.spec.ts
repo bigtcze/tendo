@@ -8,8 +8,8 @@ import { chooseDetailAction, chooseRowAction, openRowMenu } from './appPage';
 import {
   REFERENCE_MEMBER_LOGIN,
   REFERENCE_MEMBER_PASSWORD_SUFFIX,
+  REFERENCE_OWNER_HOME_TITLES,
   REFERENCE_OWNER_LOGIN,
-  REFERENCE_TITLES,
   seedReferenceFixture,
 } from './referenceFixture';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
@@ -270,7 +270,7 @@ test('capture every route and state across widths, languages and themes', async 
   await shots.state(page, 'home-populated', async (target) => {
     await open(target, '/');
     await expect(target.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(target.locator('main li[data-item-id]')).toHaveCount(REFERENCE_TITLES.length);
+    await expect(target.locator('main li[data-item-id]')).toHaveCount(REFERENCE_OWNER_HOME_TITLES.length);
   }, { fullPageAt: [390, 1440] });
 
   await shots.state(page, 'all-items', async (target, catalog) => {

@@ -1305,6 +1305,7 @@ const (
 	QueryProblemParameterId                QueryProblemParameter = "id"
 	QueryProblemParameterIncludeExpired    QueryProblemParameter = "includeExpired"
 	QueryProblemParameterLimit             QueryProblemParameter = "limit"
+	QueryProblemParameterMineOrUnassigned  QueryProblemParameter = "mineOrUnassigned"
 	QueryProblemParameterOrder             QueryProblemParameter = "order"
 	QueryProblemParameterQ                 QueryProblemParameter = "q"
 	QueryProblemParameterRecurring         QueryProblemParameter = "recurring"
@@ -1332,6 +1333,8 @@ func (e QueryProblemParameter) Valid() bool {
 	case QueryProblemParameterIncludeExpired:
 		return true
 	case QueryProblemParameterLimit:
+		return true
+	case QueryProblemParameterMineOrUnassigned:
 		return true
 	case QueryProblemParameterOrder:
 		return true
@@ -1706,6 +1709,24 @@ func (e ListItemsParamsSort) Valid() bool {
 	}
 }
 
+// Defines values for ListItemsParamsMineOrUnassigned.
+const (
+	ListItemsParamsMineOrUnassignedFalse ListItemsParamsMineOrUnassigned = "false"
+	ListItemsParamsMineOrUnassignedTrue  ListItemsParamsMineOrUnassigned = "true"
+)
+
+// Valid indicates whether the value is a known member of the ListItemsParamsMineOrUnassigned enum.
+func (e ListItemsParamsMineOrUnassigned) Valid() bool {
+	switch e {
+	case ListItemsParamsMineOrUnassignedFalse:
+		return true
+	case ListItemsParamsMineOrUnassignedTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListItemsParamsRecurring.
 const (
 	ListItemsParamsRecurringFalse ListItemsParamsRecurring = "false"
@@ -1718,6 +1739,24 @@ func (e ListItemsParamsRecurring) Valid() bool {
 	case ListItemsParamsRecurringFalse:
 		return true
 	case ListItemsParamsRecurringTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetItemsSummaryParamsMineOrUnassigned.
+const (
+	GetItemsSummaryParamsMineOrUnassignedFalse GetItemsSummaryParamsMineOrUnassigned = "false"
+	GetItemsSummaryParamsMineOrUnassignedTrue  GetItemsSummaryParamsMineOrUnassigned = "true"
+)
+
+// Valid indicates whether the value is a known member of the GetItemsSummaryParamsMineOrUnassigned enum.
+func (e GetItemsSummaryParamsMineOrUnassigned) Valid() bool {
+	switch e {
+	case GetItemsSummaryParamsMineOrUnassignedFalse:
+		return true
+	case GetItemsSummaryParamsMineOrUnassignedTrue:
 		return true
 	default:
 		return false
@@ -3753,6 +3792,9 @@ type ListItemsParams struct {
 	// ResponsibleUserId Single UUID or exact lowercase unassigned; ANDed with other filters. Unknown or foreign IDs produce an empty result. Bound into filtered cursors.
 	ResponsibleUserId *string `form:"responsibleUserId,omitempty" json:"responsibleUserId,omitempty"`
 
+	// MineOrUnassigned Single exact lowercase true or false. true keeps only items assigned to the signed-in member or to nobody, decided from the session, never from a client-supplied user; false or absent applies no such filter. ANDed with every other filter, including responsibleUserId (so a responsibleUserId naming another member yields an empty result), and bound into filtered cursors.
+	MineOrUnassigned *ListItemsParamsMineOrUnassigned `form:"mineOrUnassigned,omitempty" json:"mineOrUnassigned,omitempty"`
+
 	// WorkflowState Single value open, in_progress, waiting, or paused; ANDed with other filters and bound into filtered cursors.
 	WorkflowState *WorkflowState `form:"workflowState,omitempty" json:"workflowState,omitempty"`
 
@@ -3768,6 +3810,9 @@ type ListItemsParams struct {
 
 // ListItemsParamsSort defines parameters for ListItems.
 type ListItemsParamsSort string
+
+// ListItemsParamsMineOrUnassigned defines parameters for ListItems.
+type ListItemsParamsMineOrUnassigned string
 
 // ListItemsParamsRecurring defines parameters for ListItems.
 type ListItemsParamsRecurring string
@@ -3792,6 +3837,9 @@ type GetItemsSummaryParams struct {
 	// ResponsibleUserId Only items assigned to this member userId, or exactly `unassigned` for items without a responsible member.
 	ResponsibleUserId *string `form:"responsibleUserId,omitempty" json:"responsibleUserId,omitempty"`
 
+	// MineOrUnassigned Exact lowercase true or false. true counts only items assigned to the signed-in member or to nobody, decided from the session; false or absent applies no such filter. ANDed with every other filter, including responsibleUserId (so a responsibleUserId naming another member yields zero counts).
+	MineOrUnassigned *GetItemsSummaryParamsMineOrUnassigned `form:"mineOrUnassigned,omitempty" json:"mineOrUnassigned,omitempty"`
+
 	// WorkflowState Only items in this workflow state (also applies to done and archived rows).
 	WorkflowState *WorkflowState `form:"workflowState,omitempty" json:"workflowState,omitempty"`
 
@@ -3807,6 +3855,9 @@ type GetItemsSummaryParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 }
+
+// GetItemsSummaryParamsMineOrUnassigned defines parameters for GetItemsSummary.
+type GetItemsSummaryParamsMineOrUnassigned string
 
 // GetItemsSummaryParamsRecurring defines parameters for GetItemsSummary.
 type GetItemsSummaryParamsRecurring string

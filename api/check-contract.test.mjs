@@ -463,7 +463,7 @@ test('item summary operation contract and captured responses are strict', async 
   assert.ok(operation, 'getItemsSummary operation exists')
   assert.equal(operation.operationId, 'getItemsSummary')
   assert.ok(operation.security.some(requirement => requirement.SessionCookie))
-  assert.deepEqual(operation.parameters.map(parameter => parameter.$ref?.split('/').at(-1) ?? parameter.name), ['RequestId', 'HouseholdId', 'ItemSearchQ', 'subjectId', 'responsibleUserId', 'workflowState', 'attention', 'recurring', 'attentionDate'])
+  assert.deepEqual(operation.parameters.map(parameter => parameter.$ref?.split('/').at(-1) ?? parameter.name), ['RequestId', 'HouseholdId', 'ItemSearchQ', 'subjectId', 'responsibleUserId', 'mineOrUnassigned', 'workflowState', 'attention', 'recurring', 'attentionDate'])
   for (const code of ['200', '400', '401', '403', '404', '421', '503']) assert.ok(operation.responses[code], `missing ${code} response`)
   const schema = contract.components.schemas.ItemSummary
   assert.equal(schema.additionalProperties, false)

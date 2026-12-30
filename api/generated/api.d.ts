@@ -2128,7 +2128,7 @@ export interface components {
         };
         QueryProblem: components["schemas"]["Problem"] & {
             /** @enum {string} */
-            parameter?: "limit" | "cursor" | "archived" | "done" | "id" | "subjectId" | "responsibleUserId" | "workflowState" | "attention" | "recurring" | "sort" | "attentionDate" | "q" | "order" | "includeExpired";
+            parameter?: "limit" | "cursor" | "archived" | "done" | "id" | "subjectId" | "responsibleUserId" | "mineOrUnassigned" | "workflowState" | "attention" | "recurring" | "sort" | "attentionDate" | "q" | "order" | "includeExpired";
         };
         TransferMemberPersonRequest: {
             /**
@@ -14255,6 +14255,8 @@ export interface operations {
                 subjectId?: string;
                 /** @description Single UUID or exact lowercase unassigned; ANDed with other filters. Unknown or foreign IDs produce an empty result. Bound into filtered cursors. */
                 responsibleUserId?: string;
+                /** @description Single exact lowercase true or false. true keeps only items assigned to the signed-in member or to nobody, decided from the session, never from a client-supplied user; false or absent applies no such filter. ANDed with every other filter, including responsibleUserId (so a responsibleUserId naming another member yields an empty result), and bound into filtered cursors. */
+                mineOrUnassigned?: "true" | "false";
                 /** @description Single value open, in_progress, waiting, or paused; ANDed with other filters and bound into filtered cursors. */
                 workflowState?: components["schemas"]["WorkflowState"];
                 /** @description Single needs_attention or upcoming value; ANDed with other filters. Filtered cursor is bound to household-local business date and rejected after midnight. */
@@ -15445,6 +15447,8 @@ export interface operations {
                 subjectId?: string;
                 /** @description Only items assigned to this member userId, or exactly `unassigned` for items without a responsible member. */
                 responsibleUserId?: string;
+                /** @description Exact lowercase true or false. true counts only items assigned to the signed-in member or to nobody, decided from the session; false or absent applies no such filter. ANDed with every other filter, including responsibleUserId (so a responsibleUserId naming another member yields zero counts). */
+                mineOrUnassigned?: "true" | "false";
                 /** @description Only items in this workflow state (also applies to done and archived rows). */
                 workflowState?: components["schemas"]["WorkflowState"];
                 /** @description Date-based filter evaluated with household-local today for every row, including paused, done and archived rows: needs_attention = no attentionOn or on/before today; upcoming = after today. */

@@ -730,9 +730,9 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         await capture(csPage, join(dir, `audit-add-empty-cs-${width}.png`), false);
         if (width === 320 || width === 390) await capture(csPage, join(dir, `audit-add-empty-placeholder-cs-${width}.png`), false);
         await csAddForm.getByRole('switch', { name: cs['items.repeat'], exact: true }).check();
-        await expect(csAddForm.getByRole('switch', { name: /Další/ })).toBeVisible();
+        await expect(csAddForm.getByRole('switch', { name: cs['items.repeat.afterCompletion'], exact: true })).toBeVisible();
         await capture(csPage, join(dir, `audit-add-fixed-cs-${width}.png`), false);
-        await csAddForm.getByRole('switch', { name: /Další/ }).check();
+        await csAddForm.getByRole('switch', { name: cs['items.repeat.afterCompletion'], exact: true }).check();
         await capture(csPage, join(dir, `audit-add-after-completion-cs-${width}.png`), false);
         if (width === 390) {
           const darkCsContext = await browser.newContext({ locale: 'cs-CZ', reducedMotion: 'reduce', viewport: { width, height: 900 } });
@@ -745,12 +745,13 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
           await darkCsPage.getByRole('button', { name: cs['items.add'] }).click();
           const darkCsForm = darkCsPage.getByRole('form', { name: cs['items.add.formLabel'] });
           await darkCsForm.getByRole('switch', { name: cs['items.repeat'], exact: true }).check();
-          await darkCsForm.getByRole('switch', { name: /Další/ }).check();
-          await expect(darkCsForm.getByText(/Počítá se od dokončení/)).toBeVisible();
+          await darkCsForm.getByRole('switch', { name: cs['items.repeat.afterCompletion'], exact: true }).check();
+          // The after-completion example in the Czech catalogue ends with this phrase whatever the interval is.
+          await expect(darkCsForm.getByText(/od dokončení té předchozí/)).toBeVisible();
           await capture(darkCsPage, join(dir, 'audit-add-after-completion-dark-cs-390.png'), false);
           await darkCsContext.close();
         }
-        await csAddForm.getByRole('switch', { name: /Další/ }).uncheck();
+        await csAddForm.getByRole('switch', { name: cs['items.repeat.afterCompletion'], exact: true }).uncheck();
         await csAddForm.getByRole('button', { name: cs['items.add.submit'], exact: true }).click();
         await expect(csAddForm.getByRole('alert')).toBeVisible();
         await capture(csPage, join(dir, `audit-add-validation-cs-${width}.png`), false);
@@ -1038,7 +1039,8 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
     if (stage === '1200') {
       const actualActiveItems = await verifyList(false, false);
       const actualActiveTotal = actualActiveItems.length;
-      const homeSummaryResponse = await page.request.get(`/api/v1/households/${householdId}/items/summary`);
+      // Home is the owner's Overview (own and unassigned items), so its expected rows come from the same filtered summary.
+      const homeSummaryResponse = await page.request.get(`/api/v1/households/${householdId}/items/summary?mineOrUnassigned=true`);
       expect(homeSummaryResponse.status()).toBe(200);
       const homeSummary = await homeSummaryResponse.json() as { needsAttention: number; inProgress: number; waiting: number; upcoming: number; paused: number };
       const groupCounts = [homeSummary.needsAttention, homeSummary.inProgress, homeSummary.waiting, homeSummary.upcoming, homeSummary.paused];

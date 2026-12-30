@@ -54,6 +54,7 @@ func (s *Service) Summary(ctx context.Context, userID, householdID string, q Sum
 	if err != nil {
 		return Summary{}, err
 	}
+	filters.MineOrUnassignedUserID = mineOrUnassignedUserID(q.MineOrUnassigned, userID)
 	if q.Q != "" {
 		filters.Q, err = ValidateSearch(q.Q)
 		if err != nil {

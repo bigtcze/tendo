@@ -207,6 +207,7 @@ func TestSummaryHTTPResponseAndStructuralValidation(t *testing.T) {
 	for _, tc := range []struct{ query, param string }{
 		{"?limit=", "limit"}, {"?cursor=x", "cursor"}, {"?archived=false", "archived"}, {"?done=true", "done"}, {"?sort=created", "sort"},
 		{"?sort=created&limit=5", "limit"}, {"?subjectId=", "subjectId"}, {"?subjectId=" + sid + "&subjectId=" + sid, "subjectId"}, {"?responsibleUserId=", "responsibleUserId"}, {"?workflowState=", "workflowState"}, {"?attention=", "attention"}, {"?recurring=", "recurring"}, {"?recurring=true&recurring=true", "recurring"}, {"?attentionDate=", "attentionDate"}, {"?q", "q"}, {"?q=", "q"}, {"?q=one&q=two", "q"}, {"?q=%20%20", "q"}, {"?recurring=True", "recurring"}, {"?workflowState=OPEN", "workflowState"},
+		{"?mineOrUnassigned=", "mineOrUnassigned"}, {"?mineOrUnassigned=true&mineOrUnassigned=true", "mineOrUnassigned"}, {"?mineOrUnassigned=1", "mineOrUnassigned"}, {"?mineOrUnassigned=False", "mineOrUnassigned"},
 		{"?subjectId=bad", "subjectId"}, {"?responsibleUserId=bad", "responsibleUserId"}, {"?attentionDate=2026-02-30", "attentionDate"}, {"?attentionDate=2026-03-02&attentionDate=2026-03-02", "attentionDate"}, {"?workflowState=open,paused", "workflowState"}, {"?workflowState=%20open", "workflowState"},
 	} {
 		w = f.do(http.MethodGet, base+"/summary"+tc.query, "", nil)
@@ -348,6 +349,7 @@ func TestListStructuredQueryValidationAndFilteredSuccess(t *testing.T) {
 		{"workflowState=", "workflowState"}, {"workflowState=open&workflowState=open", "workflowState"}, {"workflowState=open,paused", "workflowState"}, {"workflowState=OPEN", "workflowState"},
 		{"attention=", "attention"}, {"attention=upcoming&attention=upcoming", "attention"}, {"attention=upcoming,needs_attention", "attention"}, {"attention=UPCOMING", "attention"},
 		{"recurring=", "recurring"}, {"recurring=true&recurring=true", "recurring"}, {"recurring=true,false", "recurring"}, {"recurring=1", "recurring"}, {"q", "q"}, {"q=", "q"}, {"q=x&q=y", "q"}, {"q=%20%20", "q"},
+		{"mineOrUnassigned=", "mineOrUnassigned"}, {"mineOrUnassigned=true&mineOrUnassigned=true", "mineOrUnassigned"}, {"mineOrUnassigned=1", "mineOrUnassigned"}, {"mineOrUnassigned=True", "mineOrUnassigned"},
 	} {
 		t.Run(tc.parameter+"/"+tc.query, func(t *testing.T) {
 			f := newFixture(true)

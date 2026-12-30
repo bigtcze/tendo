@@ -42,6 +42,14 @@ func listParams(householdID string, opts item.ListOptions) (dbgen.ListItemsParam
 			return dbgen.ListItemsParams{}, item.ErrNotFound
 		}
 	}
+	var mine pgtype.UUID
+	if f.MineOrUnassignedUserID != "" {
+		var ok bool
+		mine, ok = parseUUID(f.MineOrUnassignedUserID)
+		if !ok {
+			return dbgen.ListItemsParams{}, item.ErrNotFound
+		}
+	}
 	workflow, attention := pgtype.Text{}, pgtype.Text{}
 	if f.WorkflowState != "" {
 		workflow = pgtype.Text{String: string(f.WorkflowState), Valid: true}
@@ -59,7 +67,7 @@ func listParams(householdID string, opts item.ListOptions) (dbgen.ListItemsParam
 	}
 	return dbgen.ListItemsParams{HouseholdID: hid, Archived: f.Archived, Done: f.Done, AfterID: after,
 		SubjectID: subjectID, FilterResponsible: f.ResponsibleUserID.Set, ResponsibleUserID: responsible,
-		WorkflowState: workflow, Attention: attention, Today: date(&opts.Today), Recurring: recurring,
+		MineUserID: mine, WorkflowState: workflow, Attention: attention, Today: date(&opts.Today), Recurring: recurring,
 		Q: search, RowLimit: int32(opts.Limit)}, nil
 }
 
@@ -80,7 +88,7 @@ func (r *Repository) executeList(ctx context.Context, params dbgen.ListItemsPara
 			HouseholdID: params.HouseholdID, Archived: params.Archived, Done: params.Done, AfterID: params.AfterID,
 			AfterAttentionOn: date(opts.AfterAttentionOn), SubjectID: params.SubjectID,
 			FilterResponsible: params.FilterResponsible, ResponsibleUserID: params.ResponsibleUserID,
-			WorkflowState: params.WorkflowState, Attention: params.Attention, Today: params.Today,
+			MineUserID: params.MineUserID, WorkflowState: params.WorkflowState, Attention: params.Attention, Today: params.Today,
 			Recurring: params.Recurring, Q: params.Q, RowLimit: params.RowLimit,
 		})
 		if err != nil {

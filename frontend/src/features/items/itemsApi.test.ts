@@ -35,7 +35,25 @@ describe('item query characterization', () => {
   ] as const)('lists %s using its exact group query', async (group, expected) => {
     const fake = installFakeServer({ [`GET ${base}/items`]: json(200, { items: [], nextCursor: null }) });
     await listItemGroup(HOUSEHOLD_ID, group, '2026-01-15');
-    expect(fake.requests[0]!.query.toString()).toBe(`limit=25&sort=attention_on&attentionDate=2026-01-15&${expected}`);
+    expect(fake.requests[0]!.query.toString()).toBe(`limit=25&sort=attention_on&attentionDate=2026-01-15&${expected}&mineOrUnassigned=true`);
+  });
+
+  it('sends the Overview filter on Home reads only, never on All items reads', async () => {
+    const groups = installFakeServer({
+      [`GET ${base}/items`]: json(200, { items: [], nextCursor: null }),
+      [`GET ${base}/items/summary`]: json(200, summary),
+    });
+    await listItemGroup(HOUSEHOLD_ID, 'needs', '2026-01-15', 'c');
+    await getItemsSummary(HOUSEHOLD_ID);
+    expect(groups.requests.map((request) => request.query.get('mineOrUnassigned'))).toEqual(['true', 'true']);
+
+    const all = installFakeServer({
+      [`GET ${base}/items`]: json(200, { items: [], nextCursor: null }),
+      [`GET ${base}/items/summary`]: json(200, summary),
+    });
+    await listAllItems(HOUSEHOLD_ID, 'active', {}, '2026-01-15');
+    await getFilteredItemsSummary(HOUSEHOLD_ID, {});
+    expect(all.requests.map((request) => request.query.has('mineOrUnassigned'))).toEqual([false, false]);
   });
 
   it('preserves group stale and invalid-query behavior', async () => {

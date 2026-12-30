@@ -120,9 +120,11 @@ type NewItem struct {
 }
 type SummaryQuery struct {
 	SubjectID, ResponsibleUserID, WorkflowState, Attention string
-	Recurring                                              *bool
-	AttentionDate                                          string
-	Q                                                      string
+	// MineOrUnassigned keeps only items assigned to the signed-in member or to nobody.
+	MineOrUnassigned bool
+	Recurring        *bool
+	AttentionDate    string
+	Q                string
 }
 type SummaryOptions struct {
 	Filters CollectionFilters

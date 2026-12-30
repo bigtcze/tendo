@@ -492,7 +492,7 @@ describe('signed in', () => {
     const main = screen.getByRole('main');
     const group = within(main).getByRole('heading', { level: 2, name: 'Needs attention 101 items' }).closest('section')!;
     for (const remaining of [76, 51, 26]) await userEvent.click(within(group).getByRole('button', { name: `Show more (${remaining} remaining)` }));
-    await userEvent.click(within(group).getByRole('link', { name: 'View all 101 items' }));
+    await userEvent.click(within(group).getByRole('link', { name: 'View all items' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'All items' })).toHaveFocus();
     expect(window.location.pathname + window.location.search).toBe('/items?status=needs');
     const allMain = screen.getByRole('main');
@@ -503,6 +503,32 @@ describe('signed in', () => {
     const latestListRequest = fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/items`).at(-1)!;
     expect(latestListRequest.query.get('attention')).toBe('needs_attention');
     expect(latestListRequest.query.get('workflowState')).toBe('open');
+  });
+
+  it('Home to All items shows another member\'s item and sends no Overview filter', async () => {
+    const base = `/api/v1/households/${HOUSEHOLD_ID}`;
+    const signedIn = session().userId;
+    const mine = { id: 'mine-1', subjectId: 's-1', responsibleUserId: signedIn, title: 'Mine', notes: null, attentionOn: null, recurrence: null, workflowState: 'open' as const, attention: 'needs_attention' as const, archived: false, done: false, lastCompletedOn: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };
+    const others = { ...mine, id: 'other-1', responsibleUserId: '0198a2f0-0000-7000-8000-000000000002', title: 'Belongs to another member' };
+    const fake = installFakeServer({ 'GET /api/v1/session': json(200, session()), [householdPath]: json(200, household), ...itemRoutes(base, [mine, others]), [`GET ${base}/members`]: json(200, { items: [], nextCursor: null }) });
+    renderApp();
+    await screen.findByText('Mine');
+    // Home reads carry the Overview filter. Whether the server hides another member's row is covered against PostgreSQL.
+    const itemReads = () => fake.requests.filter((request) => request.method === 'GET' && request.path === `${base}/items`);
+    const homeReads = itemReads();
+    expect(homeReads.length).toBeGreaterThan(0);
+    expect(homeReads.every((request) => request.query.get('mineOrUnassigned') === 'true')).toBe(true);
+
+    // Nav "All items" is the path a member takes to see the whole household: no Overview filter, no assignee filter.
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: 'All items' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'All items' })).toBeVisible();
+    expect(await screen.findByText('Belongs to another member')).toBeInTheDocument();
+    const allReads = itemReads().slice(homeReads.length);
+    expect(allReads.length).toBeGreaterThan(0);
+    for (const request of allReads) {
+      expect(request.query.has('responsibleUserId')).toBe(false);
+      expect(request.query.has('mineOrUnassigned')).toBe(false);
+    }
   });
 
   it('an existing session goes straight to home', async () => {

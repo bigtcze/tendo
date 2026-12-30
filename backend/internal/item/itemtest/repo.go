@@ -275,8 +275,12 @@ func (r *Repo) Get(_ context.Context, householdID, itemID string) (item.Item, er
 }
 
 func matchesCollection(i item.Item, f item.CollectionFilters, today schedule.Date) bool {
-	return matchesSubject(i, f) && matchesResponsibleUser(i, f) && matchesWorkflowState(i, f) &&
-		matchesAttention(i, f, today) && matchesRecurring(i, f) && matchesQuery(i, f)
+	return matchesSubject(i, f) && matchesResponsibleUser(i, f) && matchesMineOrUnassigned(i, f) &&
+		matchesWorkflowState(i, f) && matchesAttention(i, f, today) && matchesRecurring(i, f) && matchesQuery(i, f)
+}
+
+func matchesMineOrUnassigned(i item.Item, f item.CollectionFilters) bool {
+	return f.MineOrUnassignedUserID == "" || i.ResponsibleUserID == nil || *i.ResponsibleUserID == f.MineOrUnassignedUserID
 }
 
 func matchesSubject(i item.Item, f item.CollectionFilters) bool {
@@ -409,7 +413,7 @@ func (r *Repo) List(_ context.Context, householdID string, opts item.ListOptions
 		if i.HouseholdID != householdID || i.Archived != f.Archived || i.Done != f.Done || !afterListCursor(i, opts) {
 			continue
 		}
-		if !matchesCollection(i, item.CollectionFilters{SubjectID: f.SubjectID, ResponsibleUserID: f.ResponsibleUserID, WorkflowState: f.WorkflowState, Attention: f.Attention, Recurring: f.Recurring, Q: f.Q}, opts.Today) {
+		if !matchesCollection(i, item.CollectionFilters{SubjectID: f.SubjectID, ResponsibleUserID: f.ResponsibleUserID, MineOrUnassignedUserID: f.MineOrUnassignedUserID, WorkflowState: f.WorkflowState, Attention: f.Attention, Recurring: f.Recurring, Q: f.Q}, opts.Today) {
 			continue
 		}
 		all = append(all, i)

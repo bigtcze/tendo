@@ -29,6 +29,7 @@ WHERE items.household_id = sqlc.arg('household_id')
   AND items.id > sqlc.arg('after_id')
   AND (sqlc.narg('subject_id')::uuid IS NULL OR items.subject_id = sqlc.narg('subject_id')::uuid)
   AND (NOT sqlc.arg('filter_responsible')::boolean OR items.responsible_user_id IS NOT DISTINCT FROM sqlc.narg('responsible_user_id')::uuid)
+  AND (sqlc.narg('mine_user_id')::uuid IS NULL OR items.responsible_user_id IS NULL OR items.responsible_user_id = sqlc.narg('mine_user_id')::uuid)
   AND (sqlc.narg('workflow_state')::text IS NULL OR items.workflow_state = sqlc.narg('workflow_state')::text)
   AND (sqlc.narg('attention')::text IS NULL
        OR (sqlc.narg('attention')::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= sqlc.arg('today')::date))
@@ -54,6 +55,7 @@ WITH classified AS (
   WHERE items.household_id = sqlc.arg('household_id')
     AND (sqlc.narg('subject_id')::uuid IS NULL OR items.subject_id = sqlc.narg('subject_id')::uuid)
     AND (NOT sqlc.arg('filter_responsible')::boolean OR items.responsible_user_id IS NOT DISTINCT FROM sqlc.narg('responsible_user_id')::uuid)
+    AND (sqlc.narg('mine_user_id')::uuid IS NULL OR items.responsible_user_id IS NULL OR items.responsible_user_id = sqlc.narg('mine_user_id')::uuid)
     AND (sqlc.narg('workflow_state')::text IS NULL OR items.workflow_state = sqlc.narg('workflow_state')::text)
     AND (sqlc.narg('attention')::text IS NULL
          OR (sqlc.narg('attention')::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= sqlc.arg('today')::date))
@@ -85,6 +87,7 @@ WHERE items.household_id = sqlc.arg('household_id')
   )
   AND (sqlc.narg('subject_id')::uuid IS NULL OR items.subject_id = sqlc.narg('subject_id')::uuid)
   AND (NOT sqlc.arg('filter_responsible')::boolean OR items.responsible_user_id IS NOT DISTINCT FROM sqlc.narg('responsible_user_id')::uuid)
+  AND (sqlc.narg('mine_user_id')::uuid IS NULL OR items.responsible_user_id IS NULL OR items.responsible_user_id = sqlc.narg('mine_user_id')::uuid)
   AND (sqlc.narg('workflow_state')::text IS NULL OR items.workflow_state = sqlc.narg('workflow_state')::text)
   AND (sqlc.narg('attention')::text IS NULL
        OR (sqlc.narg('attention')::text = 'needs_attention' AND (items.attention_on IS NULL OR items.attention_on <= sqlc.arg('today')::date))

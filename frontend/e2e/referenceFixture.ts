@@ -18,6 +18,22 @@ export const REFERENCE_TITLES = [
   'Plan a family weekend away',
 ] as const;
 export const REFERENCE_COUNTS = { needsAttention: 4, inProgress: 2, waiting: 1, upcoming: 3, paused: 0 } as const;
+/** The owner's Home (Overview: own and unassigned items only). Anna's four tasks are not on it. */
+export const REFERENCE_OWNER_HOME_TITLES = [
+  'Replace the smoke alarm battery',
+  'Give Rex his flea treatment',
+  'Prepare the balcony planters',
+  'Change the water filter',
+  'Sort the hallway cupboard',
+  'Plan a family weekend away',
+] as const;
+export const REFERENCE_MEMBER_ONLY_TITLES = [
+  "Book Anna's dental check-up",
+  "Renew Tom's passport",
+  'Schedule the car inspection',
+  'Review home insurance',
+] as const;
+export const REFERENCE_OWNER_HOME_COUNTS = { needsAttention: 2, inProgress: 2, waiting: 1, upcoming: 1, paused: 0 } as const;
 
 export type ReferenceSeed = {
   householdId: string;

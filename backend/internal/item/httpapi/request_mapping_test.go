@@ -93,6 +93,9 @@ func TestListQueryMapsEveryParameterToService(t *testing.T) {
 		{"limit=7&cursor=abc&archived=true&done=true", item.ListQuery{Limit: 7, Cursor: "abc", Archived: true, Done: true}},
 		{"archived=false&done=false", item.ListQuery{}},
 		{"subjectId=S&responsibleUserId=unassigned&workflowState=W&attention=A", item.ListQuery{SubjectID: "S", ResponsibleUserID: "unassigned", WorkflowState: "W", Attention: "A"}},
+		{"mineOrUnassigned=true", item.ListQuery{MineOrUnassigned: true}},
+		{"mineOrUnassigned=false", item.ListQuery{}},
+		{"mineOrUnassigned=true&responsibleUserId=R&recurring=false", item.ListQuery{MineOrUnassigned: true, ResponsibleUserID: "R", Recurring: &no}},
 		{"recurring=true", item.ListQuery{Recurring: &yes}},
 		{"recurring=false", item.ListQuery{Recurring: &no}},
 		{"sort=anything&attentionDate=D&q=%20term%20", item.ListQuery{Sort: "anything", AttentionDate: "D", Q: " term "}},
@@ -113,7 +116,7 @@ func TestListQueryMapsEveryParameterToService(t *testing.T) {
 // Each case puts two invalid parameters in reverse of their evaluation order;
 // the problem must name the parameter that is checked first.
 func TestListQueryFirstOffenderOrder(t *testing.T) {
-	order := []string{"limit=0", "cursor=", "archived=x", "done=x", "subjectId=", "responsibleUserId=", "workflowState=", "attention=", "recurring=1", "sort=", "attentionDate=", "q="}
+	order := []string{"limit=0", "cursor=", "archived=x", "done=x", "subjectId=", "responsibleUserId=", "mineOrUnassigned=", "workflowState=", "attention=", "recurring=1", "sort=", "attentionDate=", "q="}
 	for i := 0; i < len(order)-1; i++ {
 		for _, later := range order[i+1:] {
 			query := later + "&" + order[i]
@@ -131,13 +134,13 @@ func TestListQueryFirstOffenderOrder(t *testing.T) {
 func TestSummaryQueryMapsParametersAndFirstOffenderOrder(t *testing.T) {
 	yes := true
 	s := &recordingService{}
-	w := serveRecorded(s, http.MethodGet, base+"/summary?subjectId=S&responsibleUserId=R&workflowState=W&attention=A&recurring=true&attentionDate=D&q=Q&futureFlag=x", "", nil)
-	want := item.SummaryQuery{SubjectID: "S", ResponsibleUserID: "R", WorkflowState: "W", Attention: "A", Recurring: &yes, AttentionDate: "D", Q: "Q"}
+	w := serveRecorded(s, http.MethodGet, base+"/summary?subjectId=S&responsibleUserId=R&mineOrUnassigned=true&workflowState=W&attention=A&recurring=true&attentionDate=D&q=Q&futureFlag=x", "", nil)
+	want := item.SummaryQuery{SubjectID: "S", ResponsibleUserID: "R", MineOrUnassigned: true, WorkflowState: "W", Attention: "A", Recurring: &yes, AttentionDate: "D", Q: "Q"}
 	if w.Code != http.StatusOK || !reflect.DeepEqual(s.summary, want) {
 		t.Fatalf("status=%d got %+v want %+v body=%s", w.Code, s.summary, want, w.Body)
 	}
 	bodyEqual(t, w.Body.String(), `{"evaluatedOn":"","total":0,"needsAttention":0,"inProgress":0,"waiting":0,"upcoming":0,"paused":0,"done":0,"archived":0}`)
-	order := []string{"limit=5", "cursor=c", "archived=false", "done=false", "sort=created", "subjectId=", "responsibleUserId=", "workflowState=", "attention=", "recurring=1", "attentionDate=", "q="}
+	order := []string{"limit=5", "cursor=c", "archived=false", "done=false", "sort=created", "subjectId=", "responsibleUserId=", "mineOrUnassigned=", "workflowState=", "attention=", "recurring=1", "attentionDate=", "q="}
 	for i := 0; i < len(order)-1; i++ {
 		for _, later := range order[i+1:] {
 			query := later + "&" + order[i]

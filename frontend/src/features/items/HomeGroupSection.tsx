@@ -36,7 +36,7 @@ export function HomeGroupSection({ group, summary, state, countLabel, children, 
             onNavigate={onOpenAll}
             className="inline-flex min-h-11 shrink-0 items-center text-meta font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink hover:decoration-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            {summary > state.items.length ? t('items.group.seeAll', { total: String(summary) }) : t('items.group.seeAllNoCount')}
+            {t('items.group.seeAllNoCount')}
           </NavLink>
         ) : null}
       </div>
