@@ -54,7 +54,7 @@ test('n17. network failure and server errors show recoverable states', async ({ 
     const membersPath = `/api/v1/households/${householdId}/members`;
     await page.goto('/');
     await waitForSettledHome(page, householdName);
-    // Exact browser errors for the Home summary, paginated subjects (including selected IDs), and members reads only.
+    // Exact browser errors for the All items summary (unfiltered, reached by the offline click), paginated subjects (including selected IDs), and members reads only.
     const offlineHouseholdResource = new URL(`/api/v1/households/${householdId}/`, baseURL).href;
     const offlinePatterns = [
       new RegExp(`^${escapeRegExp(offlineHouseholdResource)}items/summary$`),

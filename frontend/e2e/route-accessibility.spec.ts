@@ -540,7 +540,7 @@ routeTest('n21. exploratory accessibility evidence: route semantics, target sizi
     const emptyTargets = await targetSizeShortfalls(auditPage);
     await test.info().attach('targets-all-items-empty-dark.json', { body: JSON.stringify(emptyTargets, null, 2), contentType: 'application/json' });
     expect(emptyTargets, 'dark empty state targets >=24').toEqual([]);
-    const failureUrl = `**/api/v1/households/${householdId}/items/summary`;
+    const failureUrl = `**/api/v1/households/${householdId}/items/summary*`;
     const failure = (route: import('@playwright/test').Route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', title: 'Unavailable', status: 500, code: 'unavailable' }) });
     const allowSummary500 = auditLedger.allow(`/api/v1/households/${householdId}/items/summary`, 500);
     await auditPage.route(failureUrl, failure);
