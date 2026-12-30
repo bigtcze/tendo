@@ -2128,7 +2128,7 @@ export interface components {
         };
         QueryProblem: components["schemas"]["Problem"] & {
             /** @enum {string} */
-            parameter?: "limit" | "cursor" | "archived" | "done" | "id" | "subjectId" | "responsibleUserId" | "workflowState" | "attention" | "recurring" | "sort" | "attentionDate" | "q" | "order" | "includeExpired";
+            parameter?: "limit" | "cursor" | "archived" | "done" | "id" | "subjectId" | "responsibleUserId" | "mineOrUnassigned" | "workflowState" | "attention" | "recurring" | "sort" | "attentionDate" | "q" | "order" | "includeExpired";
         };
         TransferMemberPersonRequest: {
             /**

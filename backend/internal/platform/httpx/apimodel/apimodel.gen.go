@@ -1305,6 +1305,7 @@ const (
 	QueryProblemParameterId                QueryProblemParameter = "id"
 	QueryProblemParameterIncludeExpired    QueryProblemParameter = "includeExpired"
 	QueryProblemParameterLimit             QueryProblemParameter = "limit"
+	QueryProblemParameterMineOrUnassigned  QueryProblemParameter = "mineOrUnassigned"
 	QueryProblemParameterOrder             QueryProblemParameter = "order"
 	QueryProblemParameterQ                 QueryProblemParameter = "q"
 	QueryProblemParameterRecurring         QueryProblemParameter = "recurring"
@@ -1332,6 +1333,8 @@ func (e QueryProblemParameter) Valid() bool {
 	case QueryProblemParameterIncludeExpired:
 		return true
 	case QueryProblemParameterLimit:
+		return true
+	case QueryProblemParameterMineOrUnassigned:
 		return true
 	case QueryProblemParameterOrder:
 		return true
