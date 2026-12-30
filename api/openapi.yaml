@@ -1138,7 +1138,7 @@ paths:
     post:
       operationId: addHouseholdAccountDirectly
       summary: Add an existing account to the household directly
-      description: 'Household admin only (ADR 0029). Puts the account with the given login into this household as a plain member, without its consent. The role is always member; promote it with the role change. Only the household admin gains authority here; an instance administrator without membership gets no extra authority. A non-member gets 404 not_found and a plain member gets 403 admin_required before anything else. For a household admin, the add is refused with 409 direct_assignment_unavailable while TENDO_REGISTRATION_ENABLED is true. Unknown, deleted and onboarding-pending logins all return the same 404 account_not_found. Every attempt spends the actor''s budget, including a failed one; an exhausted budget returns 429 rate_limited. Requires the canonical Origin header.'
+      description: 'Household admin only (ADR 0029). Puts the account with the given login into this household as a plain member, without its consent. The role is always member; promote it with the role change. Only the household admin gains authority here; an instance administrator without membership gets no extra authority. A non-member gets 404 not_found and a plain member gets 403 admin_required before the registration check and the account lookup. For a household admin, the add is refused with 409 direct_assignment_unavailable while TENDO_REGISTRATION_ENABLED is true. Unknown, deleted and onboarding-pending logins all return the same 404 account_not_found. Every account lookup spends the actor''s budget, including one that finds nothing; an exhausted budget returns 429 rate_limited. Requires the canonical Origin header.'
       tags: [Members]
       security: [{ SessionCookie: [] }]
       parameters:
@@ -1582,7 +1582,7 @@ paths:
     post:
       operationId: issueHouseholdAccountPasswordReset
       summary: Issue a local-password reset link for a household member
-      description: 'Household admin only. The body is an empty object. The token is returned once and only its SHA-256 digest is stored. Issuing again revokes the previous outstanding link. The link shape is /reset-password#<token>: the fragment never reaches the server, a proxy, or the Referer. A reset replaces the account-wide credential, so the caller must administer every household the target belongs to, and only an instance administrator may reset another instance administrator; otherwise 409 password_reset_not_permitted (ADR 0017). OIDC-only accounts return 409 no_local_password; an admin cannot reset their own password.'
+      description: 'Household admin only. The body is an empty object. The token is returned once and only its SHA-256 digest is stored. Issuing again revokes the previous outstanding link. The link shape is /reset-password#<token>: the fragment never reaches the server, a proxy, or the Referer. A reset replaces the account-wide credential, so the caller must administer every household the target belongs to, and only an instance administrator may reset another instance administrator. At least one of the target''s memberships must also not have been added directly by a household admin (ADR 0029). Otherwise 409 password_reset_not_permitted (ADR 0017). OIDC-only accounts return 409 no_local_password; an admin cannot reset their own password.'
       tags: [Members]
       security: [{ SessionCookie: [] }]
       parameters:
@@ -1634,7 +1634,7 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
               example: { type: 'about:blank', title: Not Found, status: 404, code: not_found }
         '409':
-          description: The caller targeted themselves, the caller lacks reset authority over the whole account (the target also belongs to a household the caller does not administer, or is an instance administrator while the caller is not), or the target has no local password.
+          description: The caller targeted themselves, the caller lacks reset authority over the whole account (the target also belongs to a household the caller does not administer, is an instance administrator while the caller is not, or has only memberships added directly by a household admin), or the target has no local password.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
           content:
             application/problem+json:
@@ -1681,7 +1681,7 @@ paths:
     delete:
       operationId: revokeHouseholdAccountPasswordReset
       summary: Cancel an outstanding password reset link
-      description: 'Household admin only and idempotent: 204 also when there is nothing to cancel. Cancels the account''s outstanding link whichever household or co-admin issued it, because the link replaces the account-wide password and cancelling never grants access (ADR 0017). A cancel that overlaps a concurrent issue for the same account also revokes the link that issue creates. Self-targeting returns 409 cannot_reset_self. OIDC-only targets are accepted because there is no link to cancel.'
+      description: 'Household admin only and idempotent: 204 also when there is nothing to cancel. Cancels the account''s outstanding link whichever household or co-admin issued it, because the link replaces the account-wide password and cancelling never grants access (ADR 0017). The exception is a target whose membership in this household was added directly by a household admin (ADR 0029): cancelling then needs authority over every household of the target, and for an instance administrator the caller must be one too, otherwise 409 password_reset_not_permitted. A cancel that overlaps a concurrent issue for the same account also revokes the link that issue creates. Self-targeting returns 409 cannot_reset_self. OIDC-only targets are accepted because there is no link to cancel.'
       tags: [Members]
       security: [{ SessionCookie: [] }]
       parameters:
@@ -1723,12 +1723,14 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
               example: { type: 'about:blank', title: Not Found, status: 404, code: not_found }
         '409':
-          description: The caller targeted themselves.
+          description: The caller targeted themselves, or the membership in this household was added directly by a household admin and the caller lacks reset authority over the whole account.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
-              example: { type: 'about:blank', title: Conflict, status: 409, code: cannot_reset_self }
+              examples:
+                self: { value: { type: 'about:blank', title: Conflict, status: 409, code: cannot_reset_self } }
+                notPermitted: { value: { type: 'about:blank', title: Conflict, status: 409, code: password_reset_not_permitted } }
         '421':
           description: Request authority does not match the configured public origin.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }

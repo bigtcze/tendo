@@ -16,8 +16,7 @@ invitation, which the person accepts (an instance administrator's assignment
 is a separate route, ADR 0020). A
 household admin who wanted to add a relative who already had an account had
 to send an invitation and wait. Issue #943 asks that a household admin can
-add an existing account directly, and that the instance administrator's
-household routes keep their current meaning.
+add an existing account directly.
 
 A direct add has a cost that an invitation does not. The added person did not
 ask to join, so the membership gives an admin a power over an account whose
@@ -51,7 +50,7 @@ stop.
   same `404 account_not_found`.
 - Registration: while `TENDO_REGISTRATION_ENABLED=true`, every household admin
   gets `409 direct_assignment_unavailable`, after the admin check and before
-  any account lookup. This is deliberately narrower than the issue text (see
+  any account lookup. This is a restriction the issue does not ask for (see
   below). Invitations and the instance-admin route are not affected.
 - The assignment core is shared with the instance-admin route. The shared
   function takes the authority and an "added directly" marker as parameters.
@@ -74,15 +73,14 @@ stop.
   assignment row exists. The earlier schema cannot represent either fact, and a
   silent rollback would drop the consent record. Restore a backup instead.
 
-### Why the registration refusal is narrower than the issue
+### Why registration refusal goes beyond the issue
 
 Issue #943 does not ask for a registration refusal. It asks that a household
 admin can directly assign existing accounts, and it does not mention the
 registration flag. The refusal below is a deliberate deviation this change
-introduces, for the maintainer to accept or reject. It is narrower than any
-reading that would refuse the instance administrator as well: this ADR
-refuses only the household-admin route while registration is open, and only
-while the flag is `true`.
+introduces, so it delivers less than the issue asks while the flag is `true`.
+The maintainer can accept or reject it. It covers only the household-admin
+route.
 
 The security reason: with open registration, an account can exist without
 anyone's expectation. Any such account could be added by an admin who has no
@@ -137,8 +135,8 @@ to take over that person's account.
   that link when an admin of A directly adds the person to A. This blocks
   recovery through that link. It never enables a takeover, because the redeem
   check fails closed and the direct add cannot widen what the B admin may do.
-  The B admin can still cancel that link from B, because the B membership is
-  unmarked and the cancel rule is unchanged there. Exits: an instance
+  When the B membership is unmarked, the B admin can still cancel that link
+  from B. Exits: an instance
   administrator removes the marked A membership, the person leaves A, or the CLI
   reset (`tendo users set-password`) is used.
 - A promoted direct member becoming the sole admin: the household may then be

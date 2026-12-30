@@ -173,7 +173,7 @@ type SetDefaultHouseholdIfUnsetParams struct {
 	UserID      pgtype.UUID
 }
 
-// An instance-admin assignment never moves an existing navigation hint.
+// An assignment never moves an existing navigation hint.
 func (q *Queries) SetDefaultHouseholdIfUnset(ctx context.Context, arg SetDefaultHouseholdIfUnsetParams) error {
 	_, err := q.db.Exec(ctx, setDefaultHouseholdIfUnset, arg.HouseholdID, arg.UserID)
 	return err

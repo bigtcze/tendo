@@ -25,8 +25,9 @@ var (
 	// credential.
 	ErrCannotResetSelf = errors.New("cannot reset self")
 	// ErrPasswordResetNotPermitted refuses a reset whose target belongs to a
-	// household the actor does not administer, or is an instance administrator
-	// while the actor is not. A reset replaces the global credential, so one
+	// household the actor does not administer, is an instance administrator
+	// while the actor is not, or has only memberships added directly by a
+	// household admin (ADR 0029). A reset replaces the global credential, so one
 	// household's admin role must not reach another household's member.
 	ErrPasswordResetNotPermitted = errors.New("password reset not permitted")
 	// ErrNoLocalPassword means the target signs in only through OIDC.

@@ -340,7 +340,7 @@ type Querier interface {
 	RevokePendingInvitationsCreatedBy(ctx context.Context, arg RevokePendingInvitationsCreatedByParams) error
 	SetAccountDefaultHousehold(ctx context.Context, arg SetAccountDefaultHouseholdParams) (int64, error)
 	SetDefaultHousehold(ctx context.Context, arg SetDefaultHouseholdParams) error
-	// An instance-admin assignment never moves an existing navigation hint.
+	// An assignment never moves an existing navigation hint.
 	SetDefaultHouseholdIfUnset(ctx context.Context, arg SetDefaultHouseholdIfUnsetParams) error
 	// FOR SHARE, the first lock of every instance-administrator policy command
 	// (ADR 0020, ADR 0023 "Slice B1b1"): a future instance-admin grant revoke takes

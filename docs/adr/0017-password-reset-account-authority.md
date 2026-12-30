@@ -9,7 +9,7 @@ Status: accepted
 > added directly by a household admin cannot be reset by anyone. Cancel from a household where the
 > target's membership is marked needs full reset authority, otherwise it returns
 > `409 password_reset_not_permitted`. Unmarked memberships keep the cancel
-> behaviour above.
+> behaviour below.
 
 Amends [ADR 0014](0014-admin-password-reset.md). Builds on
 [ADR 0015](0015-multi-household-membership.md) and

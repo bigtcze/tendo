@@ -57,6 +57,8 @@ These codes are shared across routes. The contract documents the responses of ea
 | 403 | `admin_required`, `owner_required`, `local_session_required`, `instance_admin_required` | The caller is authenticated but lacks the required authority. `owner_required` is a legacy code on invitation routes. |
 | 404 | `not_found` | A malformed ID, an unknown resource, a resource of another household, or a caller who is not a member. The responses are identical on purpose. |
 | 404 | `invalid_invitation`, `invalid_password_reset` | A malformed, unknown, expired, revoked or used token. These are deliberately indistinguishable. |
+| 404 | `account_not_found` | A direct add names a login that is unknown, deleted or still in onboarding. |
+| 409 | `direct_assignment_unavailable` | A direct add while anyone can create an account. |
 | 409 | `last_admin`, `last_household`, `last_instance_admin`, `already_member` | A change would leave no admin, delete the last household, remove the last instance administrator, or duplicate a membership. |
 | 409 | `member_person_locked`, `member_person_exists`, `member_person_changed` | Conflicts with a member's canonical person. See [Subjects](#subjects-items-and-completions). |
 | 409 | `cannot_reset_self`, `password_reset_not_permitted`, `no_local_password` | A password-reset target is not allowed. |
@@ -71,7 +73,7 @@ These codes are shared across routes. The contract documents the responses of ea
 | 422 | `invalid_interval`, `date_overflow` | A recurrence interval is out of range, or date arithmetic overflows. `field` is `recurrence`. |
 | 422 | `idempotency_key_reused` | The same key was used with a different intent. The response has no `field`. |
 | 422 | `incorrect` | The current password does not match. `field` is `currentPassword`. The caller stays signed in. |
-| 429 | `rate_limited` | A limiter applies. The response has `Retry-After`. |
+| 429 | `rate_limited` | A limiter applies. The response has `Retry-After`, except for a household admin's direct add of an account. |
 | 503 | `unavailable` | A persistence or lookup failure. No internals are exposed. |
 
 The legacy codes `household_conflict` and `identity_not_linked` are never emitted.
@@ -124,10 +126,11 @@ Collections return `{"items": [...], "nextCursor": string | null}`. `nextCursor`
 
 ## Rate limits
 
-Limits answer `429 rate_limited` with `Retry-After`. The per-client and per-account buckets are separate, and a forbidden or unauthenticated request does not use the account bucket.
+Limits answer `429 rate_limited` with `Retry-After`; the direct add is the exception and sends none. The per-client and per-account buckets are separate, and a forbidden or unauthenticated request does not use the account bucket.
 
 - Password-reset issuance and cancellation share a limit of 10 requests per client address per minute. Separately, at most 5 links can be issued per target account per hour. That per-account limit does not apply to cancellation.
 - Password-reset redemption: 5 attempts per client address per minute.
+- Direct add of an existing account: 5 account lookups per household admin per minute and 20 per hour.
 - Self-service password change: 10 attempts per client address per minute, spent before authentication. Then 5 per account per minute and 20 per account per hour.
 
 ## Tokens and secrets

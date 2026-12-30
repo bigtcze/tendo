@@ -14,7 +14,7 @@ WHERE login = sqlc.arg(login)::text AND deleted_at IS NULL AND NOT registration_
 FOR NO KEY UPDATE;
 
 -- name: SetDefaultHouseholdIfUnset :exec
--- An instance-admin assignment never moves an existing navigation hint.
+-- An assignment never moves an existing navigation hint.
 UPDATE user_accounts SET default_household_id = sqlc.arg(household_id)::uuid
 WHERE id = sqlc.arg(user_id)::uuid AND default_household_id IS NULL;
 
