@@ -381,7 +381,7 @@ func (t *mcpPolicyTx) UpdateInstallationPolicy(ctx context.Context, row identity
 }
 
 // ListPolicyEvents returns one page of the audit list, newest first, across all
-// three levels. afterID is empty for the first page.
+// four kinds. afterID is empty for the first page.
 func (t *mcpPolicyTx) ListPolicyEvents(ctx context.Context, afterID string, limit int) ([]identity.MCPPolicyEvent, error) {
 	return listPolicyEvents(ctx, t.q, afterID, limit)
 }

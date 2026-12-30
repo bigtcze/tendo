@@ -169,8 +169,9 @@ type MCPAccountPolicy struct {
 }
 
 // MCPSettings is the account owner's view of their own settings. Maximum is what
-// the operator, the installation and the administrator allow; Effective is the
-// maximum narrowed by the owner's settings.
+// the instance and the households allow, ignoring the owner's own terms. Effective
+// is the owner's allowed set: a personal Deny is final, and a personal Allow can
+// exceed a household's value.
 type MCPSettings struct {
 	Enabled   bool
 	Scopes    []string

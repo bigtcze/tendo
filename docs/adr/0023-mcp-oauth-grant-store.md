@@ -1529,9 +1529,8 @@ close that follows is bounded by the same deadline.
   refresh. The override cleared lets the same access token work and the same refresh
   token rotate, because the refusal did not consume it. A read-only account override
   (`tendo:read` only) turns `complete_item` into the scope tool error while a read tool
-  still works. The
-  administrator's revocation ends the grant, and its one `revoked` event has reason
-  `admin`. Each override is cleared after its check, whether the check passes or
+  still works. The administrator's revocation ends the grant, and its one `revoked` event
+  has reason `admin`. Each override is cleared after its check, whether the check passes or
   fails. A clear that also fails is reported with the check's own failure.
 - **Cross-household isolation.** Grant M's check covers the write tools too:
   `complete_item`, `update_item`, `create_item` and `create_subject` against another
