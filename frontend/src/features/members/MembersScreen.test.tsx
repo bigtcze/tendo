@@ -954,8 +954,11 @@ describe('members and invitations', () => {
   it('an invitation-list 404 identifies the unavailable household', async () => {
     installFakeServer({ ...defaults(), [`GET ${base}/invitations`]: problem(404) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    expect(await screen.findByText('This household isn’t available to your account.')).toBeVisible();
-    // The AI apps section keeps an empty alert host mounted for its own errors; only a said error counts here.
+    const notice = await screen.findByText('This household isn’t available to your account.');
+    expect(notice).toBeVisible();
+    // This notice is the page's status line, not an alert. The AI apps section keeps an empty alert host mounted for
+    // its own errors, so no alert may say anything here.
+    expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(screen.queryAllByRole('alert').filter((alert) => alert.textContent !== '')).toEqual([]);
   });
 

@@ -138,7 +138,7 @@ describe('own AI apps on Account', () => {
   it('says AI apps are unavailable while still letting the person change their own values', async () => {
     renders({ [READ]: answer(permissions({ available: false, read: permission({ personal: 'deny' }) }), 1) });
     await heading();
-    expect(screen.getByText(/AI apps are currently unavailable in Tendo/)).toBeVisible();
+    expect(screen.getByText(/No app can use these permissions right now/)).toBeVisible();
     expect(choice('Read', 'Deny')).toBeChecked();
     expect(saveButton()).toBeEnabled();
   });

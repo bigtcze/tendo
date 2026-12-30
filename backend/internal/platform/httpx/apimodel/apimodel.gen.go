@@ -2298,7 +2298,7 @@ type HouseholdList struct {
 	NextCursor *string `json:"nextCursor"`
 }
 
-// HouseholdMcpPermission One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. The personal choice is not included.
+// HouseholdMcpPermission One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. Neither the person's own choice nor a per-account administrator override is included: each account may be set differently, so effective is the household's level, not a member's value.
 type HouseholdMcpPermission struct {
 	Effective McpEffectiveValue  `json:"effective"`
 	Instance  McpEffectiveValue  `json:"instance"`
@@ -2307,10 +2307,10 @@ type HouseholdMcpPermission struct {
 
 // HouseholdMcpPermissions The household's read and change permissions.
 type HouseholdMcpPermissions struct {
-	// Read One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. The personal choice is not included.
+	// Read One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. Neither the person's own choice nor a per-account administrator override is included: each account may be set differently, so effective is the household's level, not a member's value.
 	Read HouseholdMcpPermission `json:"read"`
 
-	// Write One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. The personal choice is not included.
+	// Write One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. Neither the person's own choice nor a per-account administrator override is included: each account may be set differently, so effective is the household's level, not a member's value.
 	Write HouseholdMcpPermission `json:"write"`
 }
 
@@ -2742,7 +2742,7 @@ type McpPermissionSource string
 // McpPermissionValue defines model for McpPermissionValue.
 type McpPermissionValue string
 
-// McpPersonalPermission One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value an app may use now in that household. source names the level that decides it.
+// McpPersonalPermission One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value the permission chain gives in that household, ignoring availability; availability is reported separately by available on the response. source names the level that decides it.
 type McpPersonalPermission struct {
 	Effective McpEffectiveValue   `json:"effective"`
 	Household McpPermissionValue  `json:"household"`
@@ -2759,10 +2759,10 @@ type McpPersonalPermissions struct {
 	// HouseholdId The household the effective values are for, or null when none was selected.
 	HouseholdId *string `json:"householdId"`
 
-	// Read One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value an app may use now in that household. source names the level that decides it.
+	// Read One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value the permission chain gives in that household, ignoring availability; availability is reported separately by available on the response. source names the level that decides it.
 	Read McpPersonalPermission `json:"read"`
 
-	// Write One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value an app may use now in that household. source names the level that decides it.
+	// Write One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value the permission chain gives in that household, ignoring availability; availability is reported separately by available on the response. source names the level that decides it.
 	Write McpPersonalPermission `json:"write"`
 }
 

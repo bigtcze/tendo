@@ -1661,7 +1661,7 @@ export interface components {
         McpEffectiveValue: "allow" | "deny";
         /** @enum {string} */
         McpPermissionSource: "instance" | "household" | "personal";
-        /** @description One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. The personal choice is not included. */
+        /** @description One AI app permission of a household. value is the household's own value. instance is the installation default the permission inherits when the household is inherit. effective is value when it is explicit, else instance. Neither the person's own choice nor a per-account administrator override is included: each account may be set differently, so effective is the household's level, not a member's value. */
         HouseholdMcpPermission: {
             value: components["schemas"]["McpPermissionValue"];
             instance: components["schemas"]["McpEffectiveValue"];
@@ -1677,7 +1677,7 @@ export interface components {
             read: components["schemas"]["McpPermissionValue"];
             write: components["schemas"]["McpPermissionValue"];
         };
-        /** @description One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value an app may use now in that household. source names the level that decides it. */
+        /** @description One AI app permission of the signed-in person for the selected household. personal is the person's value across all households. household is the selected household's value, inherit when no household is selected. instance is this account's instance default. effective is the value the permission chain gives in that household, ignoring availability; availability is reported separately by available on the response. source names the level that decides it. */
         McpPersonalPermission: {
             personal: components["schemas"]["McpPermissionValue"];
             household: components["schemas"]["McpPermissionValue"];

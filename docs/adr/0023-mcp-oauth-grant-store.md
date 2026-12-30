@@ -1205,8 +1205,11 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   administrator access, so a member gets no controls and makes no request for it.
 - Per **Read** and **Change**: **Inherit**, **Allow** or **Deny**. Above the choices
   stands what applies now and which level decides it (household or Tendo default),
-  both as the server last answered. The line under **Inherit** names what it gives
-  (the Tendo default's value).
+  both as the server last answered. The line under **Inherit** says that each member
+  follows their own default: the Tendo default allows or doesn't allow the permission,
+  and an administrator can set individual accounts differently. It names no value for
+  a particular member, and it claims no "yours". The section also says the settings
+  apply while AI apps are available in Tendo.
 - Saved whole with the household's version as `If-Match`. A 412 reads again and says
   the settings changed; a refused or failed save keeps the edit. Only a household
   administrator can save; a member sees the section gone, not a refusal.
@@ -1318,9 +1321,11 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - It holds two read and change choices, each **Inherit**, **Allow** or **Deny**, saved
   whole with the version read. Above each choice stands what applies now and which
   level decides it (instance, household or personal), as the server last answered. The
-  line under **Inherit** names what it gives in the selected household. A notice says
-  when AI apps are unavailable (the operator or installation switch is off), and the
-  person can still save their own values for later.
+  line under **Inherit** names what it gives in the selected household. When AI apps
+  are unavailable (the operator or installation switch is off), a notice says no app
+  can use these permissions now, and that the values shown apply once they are
+  available again; `available` is reported apart from `effective`, which is unchanged,
+  and the person can still save their own values.
 - The personal values apply in every household. Only the selected household changes
   what the screen reads.
 - An explicit personal **Allow** applies even where a household denies, and a personal

@@ -17,8 +17,9 @@ const HEADING_ID = 'admin-household-ai-apps-heading';
 /**
  * What members' AI apps may do in this household, on the administrator's view of Members. It mounts only after the
  * account list has confirmed administrator access, so a member never reaches its controls. A person's own value
- * still takes priority, and Inherit follows each member's installation default, so what is shown for it is the
- * viewer's.
+ * still takes priority. Inherit follows each member's own default, which the installation default sets unless an
+ * administrator overrides it for that account; the Inherit line states the installation default only, never a
+ * particular member's value.
  */
 export function HouseholdAiApps({
   viewerId,

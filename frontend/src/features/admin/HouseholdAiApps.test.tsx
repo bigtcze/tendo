@@ -69,8 +69,12 @@ describe('household AI apps on the Members admin view', () => {
     expect(now('Change')).toHaveTextContent('Not allowed. From the Tendo default.');
     expect(choice('Read', 'Deny')).toBeChecked();
     expect(choice('Change', 'Inherit')).toBeChecked();
-    expect(choice('Read', 'Inherit')).toHaveAccessibleDescription('Follows each member’s Tendo default. Yours allows this.');
-    expect(choice('Change', 'Inherit')).toHaveAccessibleDescription('Follows each member’s Tendo default. Yours doesn’t allow this.');
+    expect(choice('Read', 'Inherit')).toHaveAccessibleDescription(
+      'Follows each member’s own default. The Tendo default allows this; individual accounts can be set differently.',
+    );
+    expect(choice('Change', 'Inherit')).toHaveAccessibleDescription(
+      'Follows each member’s own default. The Tendo default doesn’t allow this; individual accounts can be set differently.',
+    );
     expect(region).not.toHaveTextContent(/tendo:|scope|polic|MCP|maximum|ETag/i);
   });
 

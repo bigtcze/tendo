@@ -123,10 +123,6 @@ describe('account page is an identity summary and two groups', () => {
 
   it('mounts AI apps and then connected apps after the household stack, as the last sections of the page', async () => {
     installFakeServer(signedInRoutes({
-      'GET /api/v1/mcp/settings': json(200, {
-        enabled: true, scopes: ['tendo:read', 'tendo:write'], maximumScopes: ['tendo:read', 'tendo:write'],
-        effectiveScopes: ['tendo:read', 'tendo:write'],
-      }, { ETag: '"1"' }),
       'GET /api/v1/mcp/grants': json(200, {
         items: [{
           id: '0198a2f0-0000-7000-8000-00000000000a',
