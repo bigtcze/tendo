@@ -830,6 +830,7 @@ assert st==200 and member_grants_after=={'items':[],'nextCursor':None},('admin g
 ADM_HOUSEHOLDS='/api/v1/admin/households'
 ADM_HOUSEHOLD='/api/v1/admin/households/{householdId}'
 ADM_DIRECTORY='/api/v1/admin/accounts'
+ADM_RENAME='/api/v1/admin/accounts/{userId}'
 ADM_ACCOUNTS='/api/v1/admin/households/{householdId}/accounts'
 ADM_ACCOUNT='/api/v1/admin/households/{householdId}/accounts/{userId}'
 admin_accounts_other=f'/api/v1/admin/households/{other_id}/accounts'
@@ -858,9 +859,23 @@ assert st==200 and admin_households['nextCursor'] is None and {h['id'] for h in 
 assert all({'id','name','timezone','createdAt'}<=set(h) and 'viewerRole' not in h and 'items' not in h for h in admin_households['items']),('admin household items carry no household content',admin_households)
 assert any(h['id']==other_id and h['name']=='Other' and h['timezone']=='UTC' for h in admin_households['items']),('admin household list content',admin_households)
 st,_,admin_directory=aareq('GET',ADM_DIRECTORY+'?q=free',ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and admin_directory['items']==[{'userId':free_user,'login':'free_smoke'}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
+assert st==200 and admin_directory['items']==[{'userId':free_user,'login':'free_smoke','loginRenameable':False}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
 st,_,all_directory=aareq('GET',ADM_DIRECTORY,ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login'} for a in all_directory['items']),('admin account directory',st,all_directory)
+assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login','loginRenameable'} and isinstance(a['loginRenameable'],bool) for a in all_directory['items']),('admin account directory',st,all_directory)
+# Login rename (ADR 0028): an SSO-only account (no local credential) is renamed through the real route. The first answer
+# is 200 and the stored row and audit row prove it; a replay of the same request is an idempotent 200 with no new audit
+# row; a stale currentLogin is 409 login_changed and changes nothing. Only the owner's grant is exercised here.
+sso_user=psql("INSERT INTO user_accounts(login) VALUES ('sso_smoke') RETURNING id").splitlines()[0]
+st,rh,renamed=aareq('PATCH',f'/api/v1/admin/accounts/{sso_user}',ADM_RENAME,{'login':'sso_renamed','currentLogin':'sso_smoke'},owner_mut)
+assert st==200 and renamed=={'userId':sso_user,'login':'sso_renamed'} and rh['Cache-Control']=='no-store',('rename SSO-only account',st,renamed,dict(rh))
+assert psql(f"SELECT login FROM user_accounts WHERE id='{sso_user}'")=='sso_renamed','rename did not persist the login'
+assert psql(f"SELECT count(*) FROM login_renames WHERE user_id='{sso_user}'")=='1','rename did not write exactly one audit row'
+st,_,replayed=aareq('PATCH',f'/api/v1/admin/accounts/{sso_user}',ADM_RENAME,{'login':'sso_renamed','currentLogin':'sso_renamed'},owner_mut)
+assert st==200 and replayed=={'userId':sso_user,'login':'sso_renamed'},('rename replay is idempotent',st,replayed)
+assert psql(f"SELECT count(*) FROM login_renames WHERE user_id='{sso_user}'")=='1','an idempotent replay wrote an audit row'
+st,_,stale=aareq('PATCH',f'/api/v1/admin/accounts/{sso_user}',ADM_RENAME,{'login':'sso_other','currentLogin':'sso_smoke'},owner_mut)
+assert st==409 and stale['code']=='login_changed',('stale rename precondition',st,stale)
+assert psql(f"SELECT login FROM user_accounts WHERE id='{sso_user}'")=='sso_renamed','a stale rename changed the login'
 st,_,other_accounts=aareq('GET',admin_accounts_other,ADM_ACCOUNTS,headers=cookie_header)
 assert st==200 and other_accounts['nextCursor'] is None and {(a['login'],a['role']) for a in other_accounts['items']}=={('other_household_only','member'),('free_smoke','admin')},('admin household accounts',st,other_accounts)
 assert all({'userId','login','role','signInMethods'}<=set(a) for a in other_accounts['items']),('admin account items omit reset facts',other_accounts)
