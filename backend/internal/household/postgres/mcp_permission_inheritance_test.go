@@ -8,10 +8,12 @@ package postgres
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
 	identityapp "github.com/bigtcze/tendo/backend/internal/identity"
+	identityhttp "github.com/bigtcze/tendo/backend/internal/identity/httpapi"
 )
 
 // mcpInheritanceCase is one row of the acceptance table. instance is whether
@@ -235,5 +237,47 @@ func TestMCPInheritanceNeverExpandsConsentAgainstPostgres(t *testing.T) {
 	}
 	if v := f.scalar(t, `SELECT version::text FROM items WHERE id=$1::uuid`, w.itemA); v != "1" {
 		t.Fatalf("item version %s after the refused write; the write happened", v)
+	}
+}
+
+// TestMCPInheritanceUppercaseHouseholdIDCannotSkipTheDenyAgainstPostgres is the
+// #942 bypass regression. The household denies tendo:read and tendo:write while
+// the instance allows both, so an uppercase id must not fall through to the
+// instance value. A second household keeps the token union allowing both
+// scopes, so a refusal can only come from the household gate or from step-up.
+func TestMCPInheritanceUppercaseHouseholdIDCannotSkipTheDenyAgainstPostgres(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	w := newMCPToolsWorld(t, f)
+	f.setInstanceRead(t, true)
+	f.join(w.userA, f.newHousehold("other"), household.RoleMember)
+	if _, err := f.admin.Exec(f.ctx, `INSERT INTO mcp_household_policies(household_id, read_allowed, write_allowed)
+		VALUES ($1::uuid, false, false)`, w.houseA); err != nil {
+		t.Fatal(err)
+	}
+	readWrite := f.mint(t, w.userA, identityapp.MCPScopeRead, identityapp.MCPScopeWrite).AccessToken
+	readOnly := f.mint(t, w.userA, identityapp.MCPScopeRead).AccessToken
+	notFound := `{"content":[{"text":"` + identityhttp.ErrMCPToolNotFound.Error() + `","type":"text"}],"isError":true}`
+	itemBefore := f.scalar(t, `SELECT version::text FROM items WHERE id=$1::uuid`, w.itemA)
+
+	for name, house := range map[string]string{"canonical": w.houseA, "uppercase": strings.ToUpper(w.houseA)} {
+		t.Run(name, func(t *testing.T) {
+			if got := f.callTool(readWrite, "list_items", map[string]any{"householdId": house}); got.error != notFound {
+				t.Fatalf("read tool through a household deny: %q; want the household not-found", got.error)
+			}
+			args := map[string]any{"householdId": house, "itemId": w.itemA, "version": 1, "idempotencyKey": "deny-" + name}
+			if got := f.callTool(readWrite, "complete_item", args); got.error != notFound {
+				t.Fatalf("write tool through a household deny: %q; want the household not-found", got.error)
+			}
+			// A read-only grant calls the write tool. The household denies
+			// tendo:write, so step-up must not challenge the client.
+			body := `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"complete_item","arguments":{"householdId":"` +
+				house + `","itemId":"` + w.itemA + `","version":1,"idempotencyKey":"stepup-` + name + `"}}}`
+			if reply := f.post(readOnly, body); reply.code == http.StatusForbidden {
+				t.Fatalf("step-up challenged a write the household denies: %s", reply.header.Get("WWW-Authenticate"))
+			}
+		})
+	}
+	if after := f.scalar(t, `SELECT version::text FROM items WHERE id=$1::uuid`, w.itemA); after != itemBefore {
+		t.Fatalf("item version %s after refused writes; want %s", after, itemBefore)
 	}
 }

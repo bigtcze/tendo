@@ -3,6 +3,7 @@ package mcptool
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
@@ -157,4 +158,59 @@ func (allowAllHouseholdPolicy) HouseholdPolicy(context.Context, string) (identit
 		AccountFound:     true, UserEnabled: true,
 		UserScopes: []string{identity.MCPScopeRead, identity.MCPScopeWrite},
 	}, nil
+}
+
+// fixedHouseholdPolicy returns the same policy record for every caller.
+type fixedHouseholdPolicy struct{ record identity.MCPPolicyRecord }
+
+func (p fixedHouseholdPolicy) HouseholdPolicy(context.Context, string) (identity.MCPPolicyRecord, error) {
+	return p.record, nil
+}
+
+// TestListHouseholdsOmitsReadDeniedHouseholds: a household whose tendo:read
+// resolves to deny is left out. An inherit household follows the instance
+// default, and the page cursor still comes from the service.
+func TestListHouseholdsOmitsReadDeniedHouseholds(t *testing.T) {
+	const (
+		inherit = "0198a2f0-7c1e-7a53-9b0e-000000000001"
+		denied  = "0198a2f0-7c1e-7a53-9b0e-000000000002"
+		allowed = "0198a2f0-7c1e-7a53-9b0e-000000000003"
+	)
+	cases := []struct {
+		name string
+		max  []string
+		want []string
+	}{
+		{"instance allows read", []string{identity.MCPScopeRead, identity.MCPScopeWrite}, []string{inherit, allowed}},
+		{"instance denies read", []string{identity.MCPScopeWrite}, []string{allowed}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			record := identity.MCPPolicyRecord{
+				InstallationFound: true, InstallationEnabled: true, DefaultAccountEnabled: true,
+				DefaultMaxScopes: tc.max, AccountFound: true, UserEnabled: true,
+				UserScopes: []string{identity.MCPScopeRead, identity.MCPScopeWrite},
+				Households: []identity.MCPHouseholdLevel{
+					{HouseholdID: denied, Explicit: map[string]bool{identity.MCPScopeRead: false}},
+					{HouseholdID: allowed, Explicit: map[string]bool{identity.MCPScopeRead: true}},
+				},
+			}
+			fake := &fakeLister{next: "cursor-next", rows: []household.ListedHousehold{
+				{ID: inherit, Name: "Inherit", ViewerRole: household.RoleMember},
+				{ID: denied, Name: "Denied", ViewerRole: household.RoleMember},
+				{ID: allowed, Name: "Allowed", ViewerRole: household.RoleMember},
+			}}
+			_, out, err := listHandler(fake, fixedHouseholdPolicy{record})(context.Background(), principalRequest(t, testUser, "g1"), ListHouseholdsInput{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, h := range out.Households {
+				got = append(got, h.ID)
+			}
+			if !slices.Equal(got, tc.want) || out.NextCursor != "cursor-next" {
+				t.Fatalf("households=%v cursor=%q; want %v cursor-next", got, out.NextCursor, tc.want)
+			}
+		})
+	}
 }

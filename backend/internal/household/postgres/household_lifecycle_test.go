@@ -120,6 +120,10 @@ func (f *lifecycleFixture) seedHistory(target, other string) (admin, dual, singl
 		VALUES ($1::uuid,$2::uuid,'create-key',decode(repeat('ab',32),'hex'),now())`, target, admin); err != nil {
 		f.t.Fatal(err)
 	}
+	// A household MCP value (#942): the cascade removes it with the household.
+	if _, err := f.admin.Exec(f.ctx, `INSERT INTO mcp_household_policies(household_id,read_allowed,write_allowed) VALUES ($1::uuid,false,true)`, target); err != nil {
+		f.t.Fatal(err)
+	}
 	return admin, dual, single
 }
 

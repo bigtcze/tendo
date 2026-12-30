@@ -367,3 +367,53 @@ func TestMigrationThirtyNineKeepsExistingOptOutsAsDenies(t *testing.T) {
 		t.Fatalf("narrowed user scopes=%v err=%v; the opt-out was rewritten", narrowScopes, err)
 	}
 }
+
+// TestMigrationThirtyNineDownRefusesOnceHouseholdOrPersonalValueExists proves
+// 039 Down refuses while a household value, a personal allow or a new-shape
+// audit row exists, and succeeds once each is cleared.
+func TestMigrationThirtyNineDownRefusesOnceHouseholdOrPersonalValueExists(t *testing.T) {
+	admin := migrationFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatal(err)
+	}
+	user := insertMigrationAccount(t, ctx, admin, "mcp_039_down_user")
+	house := insertMigrationHousehold(t, ctx, admin, "mcp_039_down_house")
+
+	for _, tc := range []struct {
+		name, set, reset string
+		args             []any
+	}{
+		{"household value", `INSERT INTO mcp_household_policies(household_id, read_allowed) VALUES ($1::uuid, true)`,
+			`DELETE FROM mcp_household_policies WHERE household_id=$1::uuid`, []any{house}},
+		{"personal allow", `UPDATE mcp_account_policies SET user_allowed_scopes=ARRAY['tendo:read']::text[] WHERE user_id=$1::uuid`,
+			`UPDATE mcp_account_policies SET user_allowed_scopes=ARRAY[]::text[] WHERE user_id=$1::uuid`, []any{user}},
+		{"household audit row", `INSERT INTO mcp_policy_events(actor_user_id,target_user_id,policy,household_id,allowed_scopes,denied_scopes,occurred_at)
+			SELECT $1::uuid,NULL,'household',$2::uuid,ARRAY[]::text[],ARRAY['tendo:read']::text[],now()`,
+			`DELETE FROM mcp_policy_events WHERE policy='household'`, []any{user, house}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := execWithArgs(ctx, admin, tc.set, tc.args...); err != nil {
+				t.Fatalf("set: %v", err)
+			}
+			_, err := admin.Exec(ctx, testpostgres.RevertVersion39SQL)
+			if err == nil || !strings.Contains(err.Error(), "migration 039 cannot be reversed") {
+				t.Fatalf("Down err=%v want refusal", err)
+			}
+			requireSchemaVersion(t, ctx, admin, 39)
+			if err := execWithArgs(ctx, admin, tc.reset, tc.args...); err != nil {
+				t.Fatalf("reset: %v", err)
+			}
+		})
+	}
+
+	if _, err := admin.Exec(ctx, testpostgres.RevertVersion39SQL); err != nil {
+		t.Fatalf("Down on an unused 039: %v", err)
+	}
+	requireSchemaVersion(t, ctx, admin, 38)
+	if err := database.Migrate(ctx, admin); err != nil {
+		t.Fatalf("re-apply 039: %v", err)
+	}
+	requireSchemaVersion(t, ctx, admin, 39)
+}

@@ -3,6 +3,7 @@ package identity
 import (
 	"errors"
 	"slices"
+	"strings"
 )
 
 // MCP permission inheritance (#942, ADR 0023). Each permission (tendo:read,
@@ -97,24 +98,19 @@ func (p MCPPolicyRecord) Effective(grantScopes []string) []string {
 // household the account is not in gets no household level, so the instance and
 // personal levels decide; the household service then answers not-found, which
 // keeps non-members indistinguishable from today.
+//
+// householdID is the caller's spelling. Canonical UUIDs may be uppercase, and
+// the services lowercase them, so the match is on the lowercase form. Every
+// household lookup (the tool gate, step-up and the list filter) goes through
+// here, so a case difference can never skip an explicit household value.
 func (p MCPPolicyRecord) HouseholdAllows(householdID, scope string) bool {
+	id := strings.ToLower(householdID)
 	for _, level := range p.Households {
-		if level.HouseholdID == householdID {
+		if level.HouseholdID == id {
 			return p.resolve(scope, level.Explicit, true)
 		}
 	}
 	return p.resolve(scope, nil, true)
-}
-
-// HouseholdMember reports whether the account belongs to householdID now. A
-// household the account is not in is not listed in Households.
-func (p MCPPolicyRecord) HouseholdMember(householdID string) bool {
-	for _, level := range p.Households {
-		if level.HouseholdID == householdID {
-			return true
-		}
-	}
-	return false
 }
 
 // unionScopes is the known scopes some level allows, sorted. withPersonal

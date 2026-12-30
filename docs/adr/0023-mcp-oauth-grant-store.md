@@ -368,7 +368,8 @@ the one the code was issued for.
   flow times out, as for any abandoned consent.
 - **Decision `scopes`.** `GET /api/v1/mcp/authorization-requests/{handle}` returns
   `allowedScopes`: the requested scopes that the stored policy allows the signed-in
-  account now (installation, administrator and own settings). It is never wider than
+  account now (installation, administrator, household and own settings, resolved per
+  scope as in "Effective rights"). It is never wider than
   the request, and it is empty when nothing is allowed. It is display only. The
   decision reads the policy again under the account lock, so a narrower policy at the
   decision wins over the screen. The screen trusts `allowedScopes` only for requested

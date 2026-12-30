@@ -616,3 +616,42 @@ func TestMCPPolicySettingsUpdateRepositoryErrorAppendsNoEvent(t *testing.T) {
 		t.Fatal("event appended after a failed update")
 	}
 }
+
+// TestMCPPolicySettingsPutNeverCreatesAllowAndOnlyNarrows: the legacy PUT
+// stores the owner's scopes and switch, but a personal allow it did not set
+// is never created, and an existing allow survives only while the owner still
+// keeps the scope and the user is on.
+func TestMCPPolicySettingsPutNeverCreatesAllowAndOnlyNarrows(t *testing.T) {
+	cases := []struct {
+		name    string
+		allowed []string // stored user_allowed_scopes before the PUT
+		change  MCPSettingsChange
+		want    []string // stored user_allowed_scopes after the PUT
+	}{
+		{"no allow stored, PUT widens scopes", nil,
+			MCPSettingsChange{Enabled: true, Scopes: mcpBoth}, nil},
+		{"no allow stored, PUT switches on", nil,
+			MCPSettingsChange{Enabled: true, Scopes: mcpReadOnly}, nil},
+		{"allow kept while scope and user stay on", []string{MCPScopeRead},
+			MCPSettingsChange{Enabled: true, Scopes: mcpBoth}, []string{MCPScopeRead}},
+		{"allow dropped when the PUT removes its scope", []string{MCPScopeRead},
+			MCPSettingsChange{Enabled: true, Scopes: mcpWriteOne}, nil},
+		{"allow dropped when the PUT switches off", []string{MCPScopeRead},
+			MCPSettingsChange{Enabled: false, Scopes: mcpBoth}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newPolicyRepo()
+			row := policyRow(1, nil, nil, true, mcpBoth)
+			row.UserAllowedScopes = slices.Clone(tc.allowed)
+			repo.rows[policyTargetID] = row
+			if _, err := newPolicyService(t, repo, true).UpdateSettings(context.Background(), policyTargetID, tc.change, 1); err != nil {
+				t.Fatal(err)
+			}
+			got := repo.rows[policyTargetID].UserAllowedScopes
+			if !slices.Equal(sortedMCPScopes(got), sortedMCPScopes(tc.want)) {
+				t.Fatalf("user_allowed_scopes=%v want %v", got, tc.want)
+			}
+		})
+	}
+}
