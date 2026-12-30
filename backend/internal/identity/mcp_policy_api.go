@@ -382,7 +382,7 @@ func (s *MCPPolicyService) allowed(record MCPPolicyRecord) []string {
 	if !s.mcpEnabled {
 		return []string{}
 	}
-	return nonNil(record.Allowed())
+	return NonNilScopes(record.Allowed())
 }
 
 // maximum is the legacy maximumScopes: what the instance and household levels
@@ -391,7 +391,7 @@ func (s *MCPPolicyService) maximum(record MCPPolicyRecord) []string {
 	if !s.mcpEnabled {
 		return []string{}
 	}
-	return nonNil(record.Maximum())
+	return NonNilScopes(record.Maximum())
 }
 
 // accountView reports a missing account row with the values its repair would
@@ -454,7 +454,7 @@ func canonicalMCPScopes(scopes []string, field string) ([]string, error) {
 
 // sortedMCPScopes returns the known scopes in scopes, in canonical order.
 func sortedMCPScopes(scopes []string) []string {
-	return nonNil(intersectMCPScopes(scopes, allMCPScopes()))
+	return NonNilScopes(intersectMCPScopes(scopes, allMCPScopes()))
 }
 
 func allMCPScopes() []string { return []string{MCPScopeRead, MCPScopeWrite} }
@@ -462,10 +462,6 @@ func allMCPScopes() []string { return []string{MCPScopeRead, MCPScopeWrite} }
 // NonNilScopes keeps an empty scope list an empty array, never null. It is the
 // one definition the HTTP layer uses for scope arrays.
 func NonNilScopes(scopes []string) []string {
-	return nonNil(scopes)
-}
-
-func nonNil(scopes []string) []string {
 	if scopes == nil {
 		return []string{}
 	}

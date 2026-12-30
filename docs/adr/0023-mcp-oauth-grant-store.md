@@ -1198,6 +1198,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   `tendo:write` does not imply `tendo:read`. The defaults are what accounts use where
   they have no own choice; households and people can override them, so the form
   describes no ceiling. An empty set is refused as above.
+- When `operatorEnabled` is false, one neutral sentence says that the server
+  configuration keeps apps off. The form stays editable, because the routes work
+  regardless and an administrator may prepare the settings first.
 - Recent changes (below) sit on this screen, after the form.
 
 ### Household AI apps (`Members`, household administrators)
@@ -1215,9 +1218,7 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 - Saved whole with the household's version as `If-Match`. A 412 reads again and says
   the settings changed; a refused or failed save keeps the edit. Only a household
   administrator can save; a member sees the section gone, not a refusal.
-- When `operatorEnabled` is false, one neutral sentence says that the server
-  configuration keeps apps off. The form stays editable, because the routes work
-  regardless and an administrator may prepare the settings first.
+
 ### Account screen (`/admin/accounts/{userId}/ai-apps`)
 
 - Reached from an **AI apps** link on every row of the account directory, the

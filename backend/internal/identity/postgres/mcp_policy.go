@@ -198,7 +198,7 @@ func (t *mcpPolicyTx) UpdateAccountPolicy(ctx context.Context, userID string, ro
 	}
 	rows, err := t.q.UpdateMCPAccountPolicy(ctx, identitydb.UpdateMCPAccountPolicyParams{
 		AdminEnabled: optionalBool(row.AdminEnabled), AdminMaxScopes: row.AdminMaxScopes,
-		UserEnabled: row.UserEnabled, UserScopes: row.UserScopes, UserAllowedScopes: nonNilStrings(row.UserAllowedScopes),
+		UserEnabled: row.UserEnabled, UserScopes: row.UserScopes, UserAllowedScopes: identity.NonNilScopes(row.UserAllowedScopes),
 		Version: row.Version, UpdatedAt: ts(now), UserID: user,
 	})
 	if err == nil && rows != 1 {
@@ -329,14 +329,14 @@ func (t *mcpPolicyTx) AppendPolicyEvent(ctx context.Context, event identity.MCPP
 // event always stores both lists, empty rather than NULL.
 func scopeListFor(event identity.MCPPolicyEvent) []string {
 	if event.Kind == identity.MCPPolicyEventHousehold {
-		return nonNilStrings(event.AllowedScopes)
+		return identity.NonNilScopes(event.AllowedScopes)
 	}
 	return nilIfEmpty(event.AllowedScopes)
 }
 
 func deniedScopeListFor(event identity.MCPPolicyEvent) []string {
 	if event.Kind == identity.MCPPolicyEventHousehold {
-		return nonNilStrings(event.DeniedScopes)
+		return identity.NonNilScopes(event.DeniedScopes)
 	}
 	return nilIfEmpty(event.DeniedScopes)
 }
@@ -457,15 +457,6 @@ func installationMissing(err error) error {
 func nilIfEmpty(v []string) []string {
 	if len(v) == 0 {
 		return nil
-	}
-	return v
-}
-
-// nonNilStrings turns a nil slice into an empty one. The personal allow column
-// is NOT NULL, so nil would be refused by the database.
-func nonNilStrings(v []string) []string {
-	if v == nil {
-		return []string{}
 	}
 	return v
 }
