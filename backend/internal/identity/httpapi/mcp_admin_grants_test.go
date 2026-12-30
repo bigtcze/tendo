@@ -45,6 +45,16 @@ func (f *fakeMCPPolicyService) UpdateHouseholdPermissions(_ context.Context, _, 
 	return identity.MCPHouseholdPermissions{}, f.permissionErr
 }
 
+func (f *fakeMCPPolicyService) AdminHouseholdPermissions(_ context.Context, _, _ string) (identity.MCPHouseholdPermissions, error) {
+	f.adminHouseholdCalls++
+	return identity.MCPHouseholdPermissions{}, f.permissionErr
+}
+
+func (f *fakeMCPPolicyService) UpdateAdminHouseholdPermissions(_ context.Context, _, _ string, _ identity.MCPPermissionChange, _ int64) (identity.MCPHouseholdPermissions, error) {
+	f.adminHouseholdCalls++
+	return identity.MCPHouseholdPermissions{}, f.permissionErr
+}
+
 func (f *fakeMCPPolicyService) PersonalPermissions(_ context.Context, _ string, _ *string) (identity.MCPPersonalPermissions, error) {
 	return identity.MCPPersonalPermissions{}, f.permissionErr
 }

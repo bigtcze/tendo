@@ -2168,7 +2168,9 @@ type CreateSubjectRequest struct {
 
 // DirectoryAccount defines model for DirectoryAccount.
 type DirectoryAccount struct {
-	Login string `json:"login"`
+	// InstanceAdmin True when the account holds the instance-administrator grant (ADR 0020). Shown in the instance-administrator directory only.
+	InstanceAdmin bool   `json:"instanceAdmin"`
+	Login         string `json:"login"`
 
 	// LoginRenameable Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock.
 	LoginRenameable bool   `json:"loginRenameable"`
@@ -3632,6 +3634,24 @@ type AssignAdminHouseholdAccountParams struct {
 	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 }
 
+// GetAdminHouseholdMcpPermissionsParams defines parameters for GetAdminHouseholdMcpPermissions.
+type GetAdminHouseholdMcpPermissionsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+}
+
+// UpdateAdminHouseholdMcpPermissionsParams defines parameters for UpdateAdminHouseholdMcpPermissions.
+type UpdateAdminHouseholdMcpPermissionsParams struct {
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
+
+	// Origin Must match the configured canonical public origin.
+	Origin string `json:"Origin"`
+
+	// IfMatch Strong household version from the household ETag. Missing is 428; malformed, weak, listed, or stale is 412.
+	IfMatch HouseholdIfMatch `json:"If-Match"`
+}
+
 // GetMcpInstallationPolicyParams defines parameters for GetMcpInstallationPolicy.
 type GetMcpInstallationPolicyParams struct {
 	// XRequestID Optional caller-supplied correlation ID.
@@ -4381,6 +4401,9 @@ type UpdateAdminHouseholdAccountRoleJSONRequestBody = UpdateAccountRoleRequest
 
 // AssignAdminHouseholdAccountJSONRequestBody defines body for AssignAdminHouseholdAccount for application/json ContentType.
 type AssignAdminHouseholdAccountJSONRequestBody = UpdateAccountRoleRequest
+
+// UpdateAdminHouseholdMcpPermissionsJSONRequestBody defines body for UpdateAdminHouseholdMcpPermissions for application/json ContentType.
+type UpdateAdminHouseholdMcpPermissionsJSONRequestBody = HouseholdMcpPermissionsUpdate
 
 // UpdateMcpInstallationPolicyJSONRequestBody defines body for UpdateMcpInstallationPolicy for application/json ContentType.
 type UpdateMcpInstallationPolicyJSONRequestBody = McpInstallationPolicyUpdate

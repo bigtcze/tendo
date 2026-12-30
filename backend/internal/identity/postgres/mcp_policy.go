@@ -225,6 +225,30 @@ func (t *mcpPolicyTx) LockHouseholdForMembership(ctx context.Context, userID, ho
 	return err
 }
 
+// LockHouseholdByID takes the household row FOR NO KEY UPDATE by ID alone. An
+// instance administrator's write uses it; membership does not gate it. A missing
+// household is ErrNotFound.
+func (t *mcpPolicyTx) LockHouseholdByID(ctx context.Context, householdID string) error {
+	house, err := scanUUID(householdID)
+	if err != nil {
+		return identity.ErrNotFound
+	}
+	_, err = t.q.LockHouseholdByID(ctx, house)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return identity.ErrNotFound
+	}
+	return err
+}
+
+// HouseholdExists reports whether the household row exists, without a lock.
+func (t *mcpPolicyTx) HouseholdExists(ctx context.Context, householdID string) (bool, error) {
+	house, err := scanUUID(householdID)
+	if err != nil {
+		return false, identity.ErrNotFound
+	}
+	return t.q.HouseholdExists(ctx, house)
+}
+
 // GetMembership returns the caller's role in the household, or ErrNotFound.
 func (t *mcpPolicyTx) GetMembership(ctx context.Context, userID, householdID string) (string, error) {
 	user, err := scanUUID(userID)

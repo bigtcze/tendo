@@ -154,6 +154,8 @@ type Querier interface {
 	GetHouseholdMembershipRole(ctx context.Context, arg GetHouseholdMembershipRoleParams) (string, error)
 	GrantInstanceAdmin(ctx context.Context, userID pgtype.UUID) error
 	HasLocalCredential(ctx context.Context, userID pgtype.UUID) (bool, error)
+	// Unlocked. An instance administrator's read of an unknown household is not found.
+	HouseholdExists(ctx context.Context, householdID pgtype.UUID) (bool, error)
 	IncrementNotificationVerificationAttempts(ctx context.Context, userID pgtype.UUID) error
 	// Append-only audit of one actual rename (migration 038): who renamed which
 	// account and when. No login or email is copied.
@@ -171,6 +173,7 @@ type Querier interface {
 	// The search pattern arrives already escaped for LIKE with backslash.
 	// Deleted accounts are excluded: the tombstone login is not a directory entry.
 	// login_renameable is true for an account without a local password (ADR 0028).
+	// instance_admin is true for a live account that holds the instance-administrator grant (ADR 0020).
 	ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAccountsParams) ([]ListDirectoryAccountsRow, error)
 	ListInvitations(ctx context.Context, arg ListInvitationsParams) ([]ListInvitationsRow, error)
 	// A plain read for the connected-apps list: live means not revoked and not
@@ -191,6 +194,10 @@ type Querier interface {
 	// FOR NO KEY UPDATE, never FOR UPDATE: a session insert takes KEY SHARE here
 	// and must not be blocked into a deadlock (ADR 0018, ADR 0019 step 4).
 	LockDeletableAccount(ctx context.Context, id pgtype.UUID) (string, error)
+	// The household row FOR NO KEY UPDATE by ID alone, for an instance
+	// administrator's write (#943). The instance-administrator grant, not
+	// membership, authorizes it. A missing household gets no row.
+	LockHouseholdByID(ctx context.Context, householdID pgtype.UUID) (pgtype.UUID, error)
 	// The household row FOR NO KEY UPDATE, through the caller's membership: the
 	// shared admin protocol of household.RequireAdmin (ADR 0019, ADR 0023 "Lock
 	// order"). A non-member gets no row.

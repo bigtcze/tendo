@@ -41,6 +41,10 @@ the actor used.
   - `PATCH .../accounts/{userId}` (`updateAdminHouseholdAccountRole`) and
     `DELETE .../accounts/{userId}` (`removeAdminHouseholdAccount`), both with
     the required `If-Match` membership version.
+   - `GET` and `PUT /api/v1/admin/households/{householdId}/mcp-permissions`
+     (`getAdminHouseholdMcpPermissions`, `updateAdminHouseholdMcpPermissions`): the
+     household's AI app values for an administrator who is not a member (#943).
+     The `PUT` needs the `If-Match` household version.
 
   No response carries items, subjects, completions, `viewerRole`, password-reset
   facts or any secret. Every response, including errors, is

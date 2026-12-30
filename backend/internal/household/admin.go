@@ -56,6 +56,9 @@ type DirectoryAccount struct {
 	UserID          string
 	Login           string
 	LoginRenameable bool
+	// InstanceAdmin is true for a live account that holds the instance-administrator
+	// grant. It is shown on the admin directory only, never on household views.
+	InstanceAdmin bool
 }
 
 // DirectoryPage asks the identity-owned directory for accounts ordered by

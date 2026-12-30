@@ -186,6 +186,16 @@ who is not an administrator is `403 admin_required`, and both are decided under 
 lock. An issuance, verification or owner path never takes this lock, so the
 household write cannot deadlock with them.
 
+**Instance-administrator household writes (#943).** `GET` and `PUT
+/api/v1/admin/households/{householdId}/mcp-permissions` take the same household
+values without membership. They take `installation_state FOR SHARE`, then
+`households FOR NO KEY UPDATE` by ID alone (`LockHouseholdByID`), then the
+`mcp_household_policies` row. The instance-administrator grant is re-checked
+inside the transaction. An unknown household is `404`. A change appends one
+`mcp_policy_events` row, with the administrator as actor. The event records the
+actor only: it does not record that the instance-administrator grant, rather than
+household membership, authorized the write.
+
 **Policy reads.** Issuance, exchange, refresh and the consent decision read
 `mcp_installation_policy` and `mcp_account_policies` without a lock, after the
 account lock and before any MCP row is written. Verification reads them in its

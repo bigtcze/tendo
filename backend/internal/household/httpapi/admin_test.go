@@ -559,11 +559,11 @@ func TestAdminListDirectorySearchAndPaging(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	want := apimodel.DirectoryAccountList{Items: []apimodel.DirectoryAccount{{UserId: "u1", Login: "alice", LoginRenameable: false}}}
+	want := apimodel.DirectoryAccountList{Items: []apimodel.DirectoryAccount{{UserId: "u1", Login: "alice", LoginRenameable: false, InstanceAdmin: false}}}
 	if !equalJSON(body, want) {
 		t.Fatalf("body=%s", w.Body)
 	}
-	if keys := listItemKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"login", "loginRenameable", "userId"}) {
+	if keys := listItemKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"instanceAdmin", "login", "loginRenameable", "userId"}) {
 		t.Fatalf("item keys=%v body=%s", keys, w.Body)
 	}
 	requireNullNextCursor(t, w)

@@ -16,6 +16,9 @@ import (
 const (
 	householdMcpPermissionsPath = "/api/v1/households/{householdId}/mcp-permissions"
 	mcpPermissionsPath          = "/api/v1/mcp/permissions"
+	// #943: the instance administrator's route to the same household values,
+	// for a household they are not a member of (ADR 0020, ADR 0023).
+	adminHouseholdMcpPermissionsPath = "/api/v1/admin/households/{householdId}/mcp-permissions"
 )
 
 var mcpPermissionFields = map[string]httpx.Field{
@@ -23,12 +26,51 @@ var mcpPermissionFields = map[string]httpx.Field{
 	"write": {Kind: httpx.KindString, Required: true},
 }
 
-// registerPermissions mounts the household and personal permission routes.
-func (h *MCPPolicyHandler) registerPermissions(r chi.Router) {
+// registerPermissions mounts the household, admin household and personal
+// permission routes. admin is the instance-administrator wrapper of Register.
+func (h *MCPPolicyHandler) registerPermissions(r chi.Router, admin func(http.HandlerFunc) http.HandlerFunc) {
 	r.Get(householdMcpPermissionsPath, h.sessions.RequireSession(http.HandlerFunc(h.getHouseholdPermissions)).ServeHTTP)
 	r.Put(householdMcpPermissionsPath, h.sessions.RequireSession(http.HandlerFunc(h.updateHouseholdPermissions)).ServeHTTP)
+	r.Get(adminHouseholdMcpPermissionsPath, admin(h.getAdminHouseholdPermissions))
+	r.Put(adminHouseholdMcpPermissionsPath, admin(h.updateAdminHouseholdPermissions))
 	r.Get(mcpPermissionsPath, h.sessions.RequireSession(http.HandlerFunc(h.getPersonalPermissions)).ServeHTTP)
 	r.Put(mcpPermissionsPath, h.sessions.RequireSession(http.HandlerFunc(h.updatePersonalPermissions)).ServeHTTP)
+}
+
+// getAdminHouseholdPermissions and updateAdminHouseholdPermissions run behind the
+// instance-administrator gate, so the 403 comes before any household lookup.
+// They take the same household values and version as the household routes.
+func (h *MCPPolicyHandler) getAdminHouseholdPermissions(w http.ResponseWriter, r *http.Request) {
+	principal, _ := PrincipalFromContext(r.Context())
+	permissions, err := h.service.AdminHouseholdPermissions(r.Context(), principal.UserID, chi.URLParam(r, "householdId"))
+	if err != nil {
+		h.writeError(w, r, err, "mcp_admin_household_permissions_read")
+		return
+	}
+	writeHouseholdPermissions(w, permissions)
+}
+
+func (h *MCPPolicyHandler) updateAdminHouseholdPermissions(w http.ResponseWriter, r *http.Request) {
+	principal, _ := PrincipalFromContext(r.Context())
+	if !h.settingsPerUser.admitAttempt(principal.UserID) {
+		w.Header().Set("Retry-After", "60")
+		problem(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
+	expected, ok := httpx.ParseIfMatch(w, r)
+	if !ok {
+		return
+	}
+	change, ok := readPermissionChange(w, r)
+	if !ok {
+		return
+	}
+	permissions, err := h.service.UpdateAdminHouseholdPermissions(r.Context(), principal.UserID, chi.URLParam(r, "householdId"), change, expected)
+	if err != nil {
+		h.writeError(w, r, err, "mcp_admin_household_permissions_update")
+		return
+	}
+	writeHouseholdPermissions(w, permissions)
 }
 
 func (h *MCPPolicyHandler) getHouseholdPermissions(w http.ResponseWriter, r *http.Request) {

@@ -72,6 +72,39 @@ func (r *policyRepo) GetMembership(_ context.Context, userID, householdID string
 	return role, nil
 }
 
+// LockHouseholdByID is the fake of the instance-administrator lock: any known
+// household is lockable whether or not the actor belongs to it (#943).
+func (r *policyRepo) LockHouseholdByID(_ context.Context, householdID string) error {
+	if err := r.step("lockHouseholdByID"); err != nil {
+		return err
+	}
+	if !r.householdKnown(householdID) {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// HouseholdExists reports whether the fake household is known: it has a
+// membership, or a stored policy row. A household with neither does not exist.
+func (r *policyRepo) HouseholdExists(_ context.Context, householdID string) (bool, error) {
+	if err := r.step("householdExists"); err != nil {
+		return false, err
+	}
+	return r.householdKnown(householdID), nil
+}
+
+func (r *policyRepo) householdKnown(householdID string) bool {
+	if _, stored := r.households[householdID]; stored {
+		return true
+	}
+	for key := range r.memberships {
+		if strings.HasSuffix(key, "/"+householdID) {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *policyRepo) ReadHouseholdPolicy(_ context.Context, householdID string) (MCPHouseholdRow, error) {
 	if err := r.step("readHousehold"); err != nil {
 		return MCPHouseholdRow{}, err

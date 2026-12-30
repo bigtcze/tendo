@@ -66,6 +66,57 @@ func TestHouseholdPermissionWriteAgainstPostgres(t *testing.T) {
 	}
 }
 
+// TestAdminHouseholdPermissionAgainstPostgres runs the instance-administrator
+// route (#943) through the real grant check and the ID-only household lock. An
+// administrator with no membership reads and writes; a member of the household
+// is refused by the grant, not by membership; an unknown household is not found.
+func TestAdminHouseholdPermissionAgainstPostgres(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	w := newMCPToolsWorld(t, f)
+	service := newPermissionService(f)
+	ctx := f.ctx
+
+	house := f.newHousehold("admin route home")
+	f.join(w.userA, house, household.RoleAdmin)
+	if _, err := f.admin.Exec(ctx, `INSERT INTO instance_admins(user_id, granted_at, grant_source) VALUES ($1::uuid, now(), 'cli')`, w.userB); err != nil {
+		t.Fatal(err)
+	}
+	change := identityapp.MCPPermissionChange{Read: identityapp.MCPPermissionAllow, Write: identityapp.MCPPermissionInherit}
+
+	view, err := service.AdminHouseholdPermissions(ctx, w.userB, house)
+	if err != nil || view.Version != 1 {
+		t.Fatalf("admin read without membership: view=%+v err=%v, want version 1", view, err)
+	}
+	out, err := service.UpdateAdminHouseholdPermissions(ctx, w.userB, house, change, 1)
+	if err != nil {
+		t.Fatalf("admin write without membership: %v", err)
+	}
+	if out.Version != 2 || out.Read.Effective != identityapp.MCPPermissionAllow {
+		t.Fatalf("admin write view = version %d effective %q, want 2 allow", out.Version, out.Read.Effective)
+	}
+	var actor string
+	if err := f.admin.QueryRow(ctx, `SELECT actor_user_id::text FROM mcp_policy_events WHERE policy='household' AND household_id=$1::uuid`, house).Scan(&actor); err != nil {
+		t.Fatal(err)
+	}
+	if actor != w.userB {
+		t.Fatalf("household event actor = %s, want the instance administrator %s", actor, w.userB)
+	}
+
+	member := f.newUser()
+	f.password(member)
+	f.join(member, house, household.RoleMember)
+	if _, err := service.UpdateAdminHouseholdPermissions(ctx, member, house, change, 2); !errors.Is(err, identityapp.ErrInstanceAdminRequired) {
+		t.Fatalf("member on the admin route: got %v, want ErrInstanceAdminRequired", err)
+	}
+	var unknown string
+	if err := f.admin.QueryRow(ctx, `SELECT uuidv7()::text`).Scan(&unknown); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AdminHouseholdPermissions(ctx, w.userB, unknown); !errors.Is(err, identityapp.ErrNotFound) {
+		t.Fatalf("unknown household read: got %v, want ErrNotFound", err)
+	}
+}
+
 // TestHouseholdPermissionMissingRowReadsAsVersionOne checks the storage default:
 // a household with no row reads as inherit at version 1 and is writable at 1.
 func TestHouseholdPermissionMissingRowReadsAsVersionOne(t *testing.T) {

@@ -15,9 +15,9 @@ const deletionPath = 'POST /api/v1/admin/account-deletions';
 const problem = (status: number, code?: string) => json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}) });
 const mismatch = () => json(422, { type: 'about:blank', title: 'x', status: 422, code: 'mismatch', field: 'confirmLogin' });
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false };
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false };
-const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false };
+const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false, instanceAdmin: false };
+const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false, instanceAdmin: false };
+const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false, instanceAdmin: false };
 
 /** The account directory with the deletion contract layered over it by each test. */
 function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admin/accounts', viewer = instanceAdminSession()) {

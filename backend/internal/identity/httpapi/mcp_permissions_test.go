@@ -50,6 +50,40 @@ func TestHouseholdPermissionErrorsMatchTheContract(t *testing.T) {
 	}
 }
 
+// TestAdminHouseholdPermissionRoutesGateAndAnswer checks #943 on the HTTP layer:
+// a caller without the instance-administrator grant is 403 instance_admin_required
+// and the service's household write does not run; a grant holder sees an unknown
+// household as 404 not_found; both answers are no-store.
+func TestAdminHouseholdPermissionRoutesGateAndAnswer(t *testing.T) {
+	const target = "/api/v1/admin/households/" + permHouseholdHTTP + "/mcp-permissions"
+	get := policyCall{method: http.MethodGet, target: target, cookie: sessionCookieHeader}
+	put := policyCall{
+		method: http.MethodPut, target: target, body: `{"read":"allow","write":"inherit"}`,
+		ifMatch: `"1"`, contentType: policyJSON, cookie: sessionCookieHeader,
+	}
+
+	denied := &fakeMCPPolicyService{adminErr: identity.ErrInstanceAdminRequired}
+	for _, c := range []policyCall{get, put} {
+		rec := policyServe(policyRouter(denied, signedIn()), c)
+		assertProblem(t, rec, http.StatusForbidden, "instance_admin_required")
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s denied: Cache-Control = %q, want no-store", c.method, rec.Header().Get("Cache-Control"))
+		}
+	}
+	if denied.adminHouseholdCalls != 0 {
+		t.Fatalf("a refused admin request reached the household service: %d calls", denied.adminHouseholdCalls)
+	}
+
+	unknown := &fakeMCPPolicyService{permissionErr: identity.ErrNotFound}
+	for _, c := range []policyCall{get, put} {
+		rec := policyServe(policyRouter(unknown, signedIn()), c)
+		assertProblem(t, rec, http.StatusNotFound, "not_found")
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s unknown: Cache-Control = %q, want no-store", c.method, rec.Header().Get("Cache-Control"))
+		}
+	}
+}
+
 // TestHouseholdPermissionPutNeedsIfMatch checks that a household write without a
 // strong If-Match is refused before the service runs.
 func TestHouseholdPermissionPutNeedsIfMatch(t *testing.T) {

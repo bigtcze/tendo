@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
 	"github.com/bigtcze/tendo/backend/internal/platform/ids"
@@ -90,8 +91,7 @@ func (s *MCPPolicyService) HouseholdPermissions(ctx context.Context, userID, hou
 
 // UpdateHouseholdPermissions replaces a household's values. Only a live household
 // admin may write: the admin check runs inside the transaction under the
-// household lock (household.RequireAdmin, ADR 0019). A change appends one
-// household event; a PUT that changes nothing appends none and keeps the version.
+// household lock (household.RequireAdmin, ADR 0019).
 func (s *MCPPolicyService) UpdateHouseholdPermissions(ctx context.Context, actorID, householdID string, change MCPPermissionChange, expected int64) (MCPHouseholdPermissions, error) {
 	if err := validPermissionChange(change); err != nil {
 		return MCPHouseholdPermissions{}, err
@@ -102,27 +102,28 @@ func (s *MCPPolicyService) UpdateHouseholdPermissions(ctx context.Context, actor
 		if err := household.RequireAdmin(ctx, tx, actorID, householdID); err != nil {
 			return householdAdminError(err)
 		}
+		var err error
+		out, err = applyHouseholdPermissions(ctx, tx, actorID, householdID, change, expected, now)
+		return err
+	})
+	return out, err
+}
+
+// AdminHouseholdPermissions reads one household's values for an instance
+// administrator, who need not be a member (#943). The instance-administrator
+// grant is checked first; an unknown or malformed household is ErrNotFound.
+func (s *MCPPolicyService) AdminHouseholdPermissions(ctx context.Context, actorID, householdID string) (MCPHouseholdPermissions, error) {
+	var out MCPHouseholdPermissions
+	err := s.repository.WithMCPPolicyTransaction(ctx, func(tx MCPPolicyTransaction) error {
+		if err := tx.RequireInstanceAdmin(ctx, actorID); err != nil {
+			return err
+		}
+		if err := requireHousehold(ctx, tx, householdID); err != nil {
+			return err
+		}
 		row, err := tx.ReadHouseholdPolicy(ctx, householdID)
 		if err != nil {
 			return err
-		}
-		if row.Version != expected {
-			return ErrMCPPolicyPreconditionFailed
-		}
-		if change.Read != row.Read || change.Write != row.Write {
-			next := MCPHouseholdRow{Read: change.Read, Write: change.Write, Version: row.Version + 1}
-			if err := tx.UpsertHouseholdPolicy(ctx, householdID, next, now); err != nil {
-				return err
-			}
-			if err := tx.AppendPolicyEvent(ctx, MCPPolicyEvent{
-				Kind: MCPPolicyEventHousehold, ActorUserID: actorID, HouseholdID: householdID,
-				AllowedScopes: scopesWithValue(MCPPermissionAllow, next.Read, next.Write),
-				DeniedScopes:  scopesWithValue(MCPPermissionDeny, next.Read, next.Write),
-				OccurredAt:    now,
-			}); err != nil {
-				return err
-			}
-			row = next
 		}
 		installation, err := tx.ReadInstallationPolicy(ctx)
 		if err != nil {
@@ -132,6 +133,66 @@ func (s *MCPPolicyService) UpdateHouseholdPermissions(ctx context.Context, actor
 		return nil
 	})
 	return out, err
+}
+
+// UpdateAdminHouseholdPermissions replaces a household's values for an instance
+// administrator who need not be a member (#943). The grant is re-checked under
+// the installation share lock, then the household row is locked by its ID alone.
+// The write itself is the household write: one event for a change, none for a no-op.
+func (s *MCPPolicyService) UpdateAdminHouseholdPermissions(ctx context.Context, actorID, householdID string, change MCPPermissionChange, expected int64) (MCPHouseholdPermissions, error) {
+	now := s.now()
+	var out MCPHouseholdPermissions
+	err := s.repository.WithMCPPolicyTransaction(ctx, func(tx MCPPolicyTransaction) error {
+		if err := tx.RequireInstanceAdmin(ctx, actorID); err != nil {
+			return err
+		}
+		if err := validPermissionChange(change); err != nil {
+			return err
+		}
+		if !ids.IsCanonicalUUID(householdID) {
+			return ErrNotFound
+		}
+		if err := tx.LockHouseholdByID(ctx, householdID); err != nil {
+			return err
+		}
+		var err error
+		out, err = applyHouseholdPermissions(ctx, tx, actorID, householdID, change, expected, now)
+		return err
+	})
+	return out, err
+}
+
+// applyHouseholdPermissions is the household write under the caller's lock: the
+// version guard, the stored change with its one household event, and the view.
+// A PUT that changes nothing appends no event and keeps the version.
+func applyHouseholdPermissions(ctx context.Context, tx MCPPolicyTransaction, actorID, householdID string, change MCPPermissionChange, expected int64, now time.Time) (MCPHouseholdPermissions, error) {
+	row, err := tx.ReadHouseholdPolicy(ctx, householdID)
+	if err != nil {
+		return MCPHouseholdPermissions{}, err
+	}
+	if row.Version != expected {
+		return MCPHouseholdPermissions{}, ErrMCPPolicyPreconditionFailed
+	}
+	if change.Read != row.Read || change.Write != row.Write {
+		next := MCPHouseholdRow{Read: change.Read, Write: change.Write, Version: row.Version + 1}
+		if err := tx.UpsertHouseholdPolicy(ctx, householdID, next, now); err != nil {
+			return MCPHouseholdPermissions{}, err
+		}
+		if err := tx.AppendPolicyEvent(ctx, MCPPolicyEvent{
+			Kind: MCPPolicyEventHousehold, ActorUserID: actorID, HouseholdID: householdID,
+			AllowedScopes: scopesWithValue(MCPPermissionAllow, next.Read, next.Write),
+			DeniedScopes:  scopesWithValue(MCPPermissionDeny, next.Read, next.Write),
+			OccurredAt:    now,
+		}); err != nil {
+			return MCPHouseholdPermissions{}, err
+		}
+		row = next
+	}
+	installation, err := tx.ReadInstallationPolicy(ctx)
+	if err != nil {
+		return MCPHouseholdPermissions{}, err
+	}
+	return householdView(row, installation), nil
 }
 
 // PersonalPermissions reads the signed-in person's values for the selected
@@ -216,6 +277,23 @@ func requireMembership(ctx context.Context, tx MCPPolicyTransaction, userID, hou
 		return ErrNotFound
 	}
 	return err
+}
+
+// requireHousehold is ErrNotFound for a malformed household id or one that does
+// not exist. Only an instance administrator's read needs it: the household
+// routes are membership-gated, and an absent household has no membership.
+func requireHousehold(ctx context.Context, tx MCPPolicyTransaction, householdID string) error {
+	if !ids.IsCanonicalUUID(householdID) {
+		return ErrNotFound
+	}
+	found, err := tx.HouseholdExists(ctx, householdID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // householdAdminError maps the shared household admin check to the policy

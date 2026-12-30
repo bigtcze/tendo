@@ -28,27 +28,30 @@ const (
 type fakeMCPPolicyService struct {
 	// permissionErr is returned by every household and personal permission call.
 	permissionErr error
-	adminErr      error
-	adminCalls    int
-	readCalls     int
-	readActor     string
-	readUser      string
-	readOut       identity.MCPAccountPolicy
-	readErr       error
-	updCalls      int
-	updUser       string
-	updIn         identity.MCPAccountPolicyChange
-	updExpected   int64
-	updOut        identity.MCPAccountPolicy
-	updErr        error
-	settingsCalls int
-	settingsOut   identity.MCPSettings
-	settingsErr   error
-	setUpdCalls   int
-	setUpdIn      identity.MCPSettingsChange
-	setUpdExpect  int64
-	setUpdOut     identity.MCPSettings
-	setUpdErr     error
+	// adminHouseholdCalls counts the #943 instance-admin household calls, so a
+	// refused request is shown not to reach the service.
+	adminHouseholdCalls int
+	adminErr            error
+	adminCalls          int
+	readCalls           int
+	readActor           string
+	readUser            string
+	readOut             identity.MCPAccountPolicy
+	readErr             error
+	updCalls            int
+	updUser             string
+	updIn               identity.MCPAccountPolicyChange
+	updExpected         int64
+	updOut              identity.MCPAccountPolicy
+	updErr              error
+	settingsCalls       int
+	settingsOut         identity.MCPSettings
+	settingsErr         error
+	setUpdCalls         int
+	setUpdIn            identity.MCPSettingsChange
+	setUpdExpect        int64
+	setUpdOut           identity.MCPSettings
+	setUpdErr           error
 	// The administrator grant routes (B1b3).
 	grantCalls  int
 	grantActor  string

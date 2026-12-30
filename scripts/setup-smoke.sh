@@ -804,6 +804,24 @@ st,_,hperm_stale=hperm_req('PUT',{**owner_mut,'If-Match':'"1"'},{'read':'inherit
 assert st==412 and hperm_stale['code']=='precondition_failed',('household mcp permissions stale If-Match',st,hperm_stale)
 st,h,hperm_restored=hperm_req('PUT',{**owner_mut,'If-Match':'"2"'},{'read':'inherit','write':'inherit'})
 assert st==200 and hperm_restored['read']['value']=='inherit' and h['ETag']=='"3"',('restore household mcp permissions',st,hperm_restored,dict(h))
+# Instance-administrator household permissions (#943). The owner is the instance
+# administrator; the member is refused on the admin route, and an unknown
+# household is not found. The owner's PUT changes nothing, so the version stays 3.
+ADM_HOUSEHOLD_PERMS='/api/v1/admin/households/{householdId}/mcp-permissions'
+def adm_hperm_req(household_id,method,headers=None,body=None):
+  return call(method,f'/api/v1/admin/households/{household_id}/mcp-permissions',template=ADM_HOUSEHOLD_PERMS,body=body,headers=headers,sink=fixtures)[:3]
+st,h,adm_hperm=adm_hperm_req(household,'GET',cookie_header)
+assert st==200 and h['ETag']=='"3"' and h['Cache-Control']=='no-store' and adm_hperm['read']['value']=='inherit',('read admin household mcp permissions',st,adm_hperm,dict(h))
+st,_,adm_hperm_member=adm_hperm_req(household,'GET',member_cookie)
+assert st==403 and adm_hperm_member['code']=='instance_admin_required',('member reads admin household mcp permissions',st,adm_hperm_member)
+st,_,adm_hperm_unknown=adm_hperm_req(random_id,'GET',cookie_header)
+assert st==404 and adm_hperm_unknown['code']=='not_found',('unknown household admin mcp permissions',st,adm_hperm_unknown)
+st,h,adm_hperm_put=adm_hperm_req(household,'PUT',{**owner_mut,'If-Match':'"3"'},{'read':'inherit','write':'inherit'})
+assert st==200 and adm_hperm_put['read']['value']=='inherit' and h['ETag']=='"3"',('no-op admin household mcp permissions write',st,adm_hperm_put,dict(h))
+st,_,adm_hperm_member_put=adm_hperm_req(household,'PUT',{**member_cookie,'Origin':origin,'If-Match':'"3"'},{'read':'inherit','write':'inherit'})
+assert st==403 and adm_hperm_member_put['code']=='instance_admin_required',('member writes admin household mcp permissions',st,adm_hperm_member_put)
+st,_,adm_hperm_unknown_put=adm_hperm_req(random_id,'PUT',{**owner_mut,'If-Match':'"3"'},{'read':'inherit','write':'inherit'})
+assert st==404 and adm_hperm_unknown_put['code']=='not_found',('unknown household admin mcp permissions write',st,adm_hperm_unknown_put)
 st,h,pperm=pperm_req('GET',f'?householdId={household}',cookie_header)
 assert st==200 and pperm['read']['effective'] in ('allow','deny') and pperm['available'] in (True,False) and h['ETag']=='"2"' and h['Cache-Control']=='no-store',('read personal mcp permissions',st,pperm,dict(h))
 st,_,pperm_anon=pperm_req('GET',f'?householdId={household}')

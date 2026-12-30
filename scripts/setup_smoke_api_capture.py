@@ -36,6 +36,7 @@ COVERAGE_SCOPE = ','.join((
     'listMcpGrants', 'revokeMcpGrant',
     'getAdminAccountMcpPolicy', 'updateAdminAccountMcpPolicy', 'getMcpSettings', 'updateMcpSettings',
     'getMcpPermissions', 'updateMcpPermissions', 'getHouseholdMcpPermissions', 'updateHouseholdMcpPermissions',
+    'getAdminHouseholdMcpPermissions', 'updateAdminHouseholdMcpPermissions',
     'getMcpInstallationPolicy', 'updateMcpInstallationPolicy', 'listMcpPolicyEvents',
     'listAdminAccountMcpGrants', 'revokeAdminAccountMcpGrant', 'revokeAdminAccountMcpGrants',
     'getEmailNotificationSettings', 'updateEmailNotificationSettings', 'startEmailNotificationVerification',

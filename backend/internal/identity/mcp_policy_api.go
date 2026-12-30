@@ -120,6 +120,11 @@ type MCPPolicyTransaction interface {
 	// are household.AdminGate, the shared admin lock protocol (household.RequireAdmin).
 	LockHouseholdForMembership(ctx context.Context, userID, householdID string) error
 	GetMembership(ctx context.Context, userID, householdID string) (string, error)
+	// LockHouseholdByID takes the household row FOR NO KEY UPDATE by ID alone, for
+	// an instance administrator's write (#943). A missing household is ErrNotFound.
+	LockHouseholdByID(ctx context.Context, householdID string) error
+	// HouseholdExists reports whether the household row exists, without a lock.
+	HouseholdExists(ctx context.Context, householdID string) (bool, error)
 	// ReadHouseholdPolicy reads one household's stored values without a lock.
 	ReadHouseholdPolicy(ctx context.Context, householdID string) (MCPHouseholdRow, error)
 	// UpsertHouseholdPolicy stores one household's values and version under the
