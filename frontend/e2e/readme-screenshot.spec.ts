@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { assertInterReady } from './visual/capture';
-import { REFERENCE_HOUSEHOLD, REFERENCE_OWNER_LOGIN, REFERENCE_TITLES, seedReferenceFixture } from './referenceFixture';
+import { REFERENCE_HOUSEHOLD, REFERENCE_MEMBER_ONLY_TITLES, REFERENCE_OWNER_HOME_COUNTS, REFERENCE_OWNER_HOME_TITLES, REFERENCE_OWNER_LOGIN, seedReferenceFixture } from './referenceFixture';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -69,22 +69,27 @@ test('capture populated README household home screen', async ({ page }) => {
   for (const heading of [en['items.group.needs'], en['items.group.inProgress'], en['items.group.waiting'], en['items.group.upcoming']]) {
     await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${escapeRegExp(heading)}(\\s|$)`) })).toBeVisible();
   }
-  for (const [index, title] of REFERENCE_TITLES.entries()) {
+  // The owner's Overview holds only own and unassigned items: Anna's four tasks are not on it (issue #940).
+  for (const title of REFERENCE_OWNER_HOME_TITLES) {
     await expect(page.getByText(title, { exact: true })).toBeVisible();
-    expect(fixture.items[index]?.title).toBe(title);
   }
+  for (const title of REFERENCE_MEMBER_ONLY_TITLES) {
+    await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+  }
+  expect(fixture.items.map((item) => item.title)).toEqual(expect.arrayContaining([...REFERENCE_OWNER_HOME_TITLES, ...REFERENCE_MEMBER_ONLY_TITLES]));
   // Each group states its status once and carries its own count on the heading line.
   const countLabel = (count: number) => (count === 1 ? en['items.group.count_one'] : en['items.group.count_other']).replace('{{count}}', String(count));
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
-    `${en['items.group.needs']} ${countLabel(4)}`,
-    `${en['items.group.inProgress']} ${countLabel(2)}`,
-    `${en['items.group.waiting']} ${countLabel(1)}`,
-    `${en['items.group.upcoming']} ${countLabel(3)}`,
+    `${en['items.group.needs']} ${countLabel(REFERENCE_OWNER_HOME_COUNTS.needsAttention)}`,
+    `${en['items.group.inProgress']} ${countLabel(REFERENCE_OWNER_HOME_COUNTS.inProgress)}`,
+    `${en['items.group.waiting']} ${countLabel(REFERENCE_OWNER_HOME_COUNTS.waiting)}`,
+    `${en['items.group.upcoming']} ${countLabel(REFERENCE_OWNER_HOME_COUNTS.upcoming)}`,
   ]);
-  // Rows keep the real subject pill, attention date and responsible member as separate readable facts.
+  // Rows keep the real subject pill, attention date and responsible member as separate readable facts. Every row on
+  // the owner's Home is the owner's own or unassigned, so the responsible lines are "Assigned to you" or absent.
   const main = page.getByRole('main');
-  await expect(main.getByText(en['items.responsible.read'].replace('{{name}}', 'anna_novak')).first()).toBeVisible();
   await expect(main.getByText(en['items.responsible.you']).first()).toBeVisible();
+  await expect(main.getByText(en['items.responsible.read'].replace('{{name}}', 'anna_novak'))).toHaveCount(0);
 
   await settle(page, 'README desktop Home');
   // Soft: a stale desktop image must not hide a stale phone image, so one run reports both.
@@ -96,7 +101,7 @@ test('capture populated README household home screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(390);
   await expect(page.getByRole('navigation', { name: en['nav.label'] })).toBeVisible();
-  await expect(page.getByText("Book Anna's dental check-up", { exact: true })).toBeVisible();
+  await expect(page.getByText('Give Rex his flea treatment', { exact: true })).toBeVisible();
   await settle(page, 'README phone Home');
   await expect.soft(page, imageMessage(PHONE_IMAGE)).toHaveScreenshot(PHONE_IMAGE, {
     animations: 'disabled', caret: 'hide', maxDiffPixels: 0,

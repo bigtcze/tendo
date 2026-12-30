@@ -12,7 +12,7 @@ import { assertArchiveSettled, assertHistoryPage, openMoreSheet, seedPagedHistor
 import { openConsent, setOwnAiApps } from './consentStates';
 import { assertDateOrderFollowsLanguage, launchCzechBrowser } from './dateOrder';
 import { captureLargeDataset } from './largeData';
-import { REFERENCE_COUNTS, REFERENCE_HOUSEHOLD, REFERENCE_MEMBER_LOGIN, REFERENCE_TITLES, seedReferenceFixture } from '../referenceFixture';
+import { REFERENCE_COUNTS, REFERENCE_HOUSEHOLD, REFERENCE_MEMBER_LOGIN, REFERENCE_MEMBER_ONLY_TITLES, REFERENCE_OWNER_HOME_COUNTS, REFERENCE_OWNER_HOME_TITLES, REFERENCE_TITLES, seedReferenceFixture } from '../referenceFixture';
 
 test.describe.configure({ mode: 'serial' });
 // Browser time zone feeds the onboarding default and date rendering; pin it so baselines match on UTC CI runners.
@@ -314,25 +314,27 @@ async function waitForAllItemsSummary(page: Page) {
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-// Every reference capture starts from the same settled UI: real heading counts, ten resolved titles and subject pills.
+// Every reference capture starts from the same settled UI: real heading counts, the owner's Overview rows (own and
+// unassigned items only) and subject pills. Anna's four tasks are assigned to her, so they are absent from this Home.
 async function assertSettledReference(page: Page, locale: 'en' | 'cs') {
   const catalog = locale === 'cs' ? cs : en;
   await expect(page.getByRole('heading', { level: 1, name: catalog['home.overview'] })).toBeVisible();
   await expect(page.getByRole('button', { name: catalog['household.menu.label'].replace('{{name}}', REFERENCE_HOUSEHOLD) })).toBeVisible();
-  await expect(page.locator('main li[data-item-id]')).toHaveCount(REFERENCE_TITLES.length);
+  await expect(page.locator('main li[data-item-id]')).toHaveCount(REFERENCE_OWNER_HOME_TITLES.length);
   const headings: Array<[string, number]> = [
-    [catalog['items.group.needs'], REFERENCE_COUNTS.needsAttention],
-    [catalog['items.group.inProgress'], REFERENCE_COUNTS.inProgress],
-    [catalog['items.group.waiting'], REFERENCE_COUNTS.waiting],
-    [catalog['items.group.upcoming'], REFERENCE_COUNTS.upcoming],
+    [catalog['items.group.needs'], REFERENCE_OWNER_HOME_COUNTS.needsAttention],
+    [catalog['items.group.inProgress'], REFERENCE_OWNER_HOME_COUNTS.inProgress],
+    [catalog['items.group.waiting'], REFERENCE_OWNER_HOME_COUNTS.waiting],
+    [catalog['items.group.upcoming'], REFERENCE_OWNER_HOME_COUNTS.upcoming],
   ];
   for (const [label, count] of headings) {
     await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${escapeRegExp(label)}\\s+${count}\\b`) })).toBeVisible();
   }
-  for (const title of REFERENCE_TITLES) await expect(page.getByText(title, { exact: true })).toBeVisible();
+  for (const title of REFERENCE_OWNER_HOME_TITLES) await expect(page.getByText(title, { exact: true })).toBeVisible();
+  for (const title of REFERENCE_MEMBER_ONLY_TITLES) await expect(page.getByText(title, { exact: true })).toHaveCount(0);
   await expect(page.getByText(catalog['items.subjectLabels.loading'], { exact: true })).toHaveCount(0);
   await expect(page.getByText(catalog['items.subject.unknown'], { exact: true })).toHaveCount(0);
-  for (const subject of ['Home', 'Rex', 'Tom', 'Anna', 'Škoda Octavia']) {
+  for (const subject of ['Home', 'Rex']) {
     await expect(page.getByRole('main').getByText(subject, { exact: true }).first()).toBeVisible();
   }
 }
@@ -344,10 +346,11 @@ function referenceDate(iso: string, locale: 'en' | 'cs') {
 // "Needs attention", so the row adds only the date the item has been waiting since. The business day is fixed at
 // 2026-05-14, so a date two days earlier reads relatively ("2 days ago"), never as "Needs attention" or "overdue".
 async function assertNeedsSinceWording(page: Page, locale: 'en' | 'cs', width: number) {
-  const row = page.locator('main li[data-item-id]').filter({ hasText: "Renew Tom's passport" });
+  // Give Rex his flea treatment is the owner's own needs-attention row, dated 2026-05-10 (four days before the business day).
+  const row = page.locator('main li[data-item-id]').filter({ hasText: 'Give Rex his flea treatment' });
   const since = row.locator('[data-item-fact="attention"]').first();
   await expect(since, `needs-attention date at ${width}`).toBeVisible();
-  await expect(since, `needs-attention relative date at ${width}`).toContainText(relativeDay(-2, locale));
+  await expect(since, `needs-attention relative date at ${width}`).toContainText(relativeDay(-4, locale));
 }
 /** The relative phrase the row shows for a day offset from the fixed business day, in the row's own locale. */
 function relativeDay(offset: number, locale: 'en' | 'cs') {
@@ -356,13 +359,14 @@ function relativeDay(offset: number, locale: 'en' | 'cs') {
 }
 async function assertReferenceFactsAt390(page: Page, locale: 'en' | 'cs') {
   const catalog = locale === 'cs' ? cs : en;
-  const tom = page.locator('main li[data-item-id]').filter({ hasText: "Renew Tom's passport" });
-  await expect(tom.locator('[data-item-fact="attention"]')).toContainText(relativeDay(-2, locale));
-  await expect(tom.getByText(catalog['items.responsible.read'].replace('{{name}}', 'anna_novak'), { exact: true }).first()).toBeVisible();
-  const car = page.locator('main li[data-item-id]').filter({ hasText: 'Schedule the car inspection' });
-  // Fourteen days ahead is beyond the six-day window, so the row shows the bare date.
-  await expect(car.locator('[data-item-fact="attention"]')).toContainText(referenceDate('2026-05-28', locale));
-  await expect(car.getByText(/anna_novak/).first()).toBeVisible();
+  // Rows on the owner's Home are owner-assigned or unassigned, so the responsible line is the owner's or absent.
+  const rex = page.locator('main li[data-item-id]').filter({ hasText: 'Give Rex his flea treatment' });
+  await expect(rex.locator('[data-item-fact="attention"]')).toContainText(relativeDay(-4, locale));
+  await expect(rex.getByText(catalog['items.responsible.you'], { exact: true }).first()).toBeVisible();
+  const water = page.locator('main li[data-item-id]').filter({ hasText: 'Change the water filter' });
+  // The water filter's next fixed quarterly date is 2026-06-14, beyond the six-day window, so the row shows the bare date.
+  await expect(water.locator('[data-item-fact="attention"]')).toContainText(referenceDate('2026-06-14', locale));
+  await expect(water.getByText(catalog['items.responsible.you'], { exact: true }).first()).toBeVisible();
 }
 // UX "Accessibility": no icon-only critical action. Every Home row's Done names itself in words at every width, inside
 // a target of at least 44 px each way, and the word is not clipped by the control.
@@ -551,12 +555,20 @@ function seededResponsible() {
   return [en['items.responsible.you'], en['items.responsible.read'].replace('{{name}}', 'visual_member')];
 }
 
-/** Home with every seeded row, its subject names and its responsible lines read. */
+/** Seeded rows on the owner's Home: all but "Výměna filtru", which is assigned to the visual member (issue #940). */
+function ownerHomeItemCount() {
+  return requiredFixture().items.length - 1;
+}
+
+/** Home for the owner: the seeded rows the Overview rule keeps (own and unassigned), their subject names and responsible lines. */
 async function homeSettled(page: Page) {
   const main = page.getByRole('main');
-  await expect(main.locator('li[data-item-id]')).toHaveCount(requiredFixture().items.length);
+  // "Výměna filtru" is assigned to the visual member, so the owner's Home omits it.
+  await expect(main.locator('li[data-item-id]')).toHaveCount(ownerHomeItemCount());
   await expect(main.getByText(en['items.subjectLabels.loading'], { exact: true })).toHaveCount(0);
-  await expect(main.locator('[data-item-responsible]')).toHaveText(seededResponsible());
+  // Of the three rows the owner keeps, only the kitchen-items row is owner-assigned; the others are unassigned and show no line.
+  await expect(main.locator('[data-item-responsible]')).toHaveText([en['items.responsible.you']]);
+  await expect(main.getByText('Výměna filtru', { exact: true })).toHaveCount(0);
 }
 
 /** All items with its rows, their subjects and responsible lines (separate facet reads) and the counted status. */
@@ -631,12 +643,18 @@ test('approved reference fixture at approved widths, locales and themes', async 
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
   await expect(page.getByRole('button', { name: en['household.menu.label'].replace('{{name}}', REFERENCE_HOUSEHOLD) })).toBeVisible();
-  await expect(page.locator('main li[data-item-id]')).toHaveCount(REFERENCE_TITLES.length);
+  await expect(page.locator('main li[data-item-id]')).toHaveCount(REFERENCE_OWNER_HOME_TITLES.length);
+  // The household totals stay unfiltered; the owner's Home summary is the Overview rule, asked for with the same flag.
   const summaryResponse = await page.request.get(`${apiRoot}/items/summary`);
   expect(summaryResponse.status()).toBe(200);
   const summary = await summaryResponse.json() as Record<string, number>;
-  for (const [key, value] of Object.entries(REFERENCE_COUNTS)) expect(summary[key], `summary ${key}`).toBe(value);
-  for (const title of REFERENCE_TITLES) await expect(page.getByText(title, { exact: true })).toBeVisible();
+  for (const [key, value] of Object.entries(REFERENCE_COUNTS)) expect(summary[key], `household summary ${key}`).toBe(value);
+  const homeSummaryResponse = await page.request.get(`${apiRoot}/items/summary?mineOrUnassigned=true`);
+  expect(homeSummaryResponse.status()).toBe(200);
+  const homeSummary = await homeSummaryResponse.json() as Record<string, number>;
+  for (const [key, value] of Object.entries(REFERENCE_OWNER_HOME_COUNTS)) expect(homeSummary[key], `owner Home summary ${key}`).toBe(value);
+  for (const title of REFERENCE_OWNER_HOME_TITLES) await expect(page.getByText(title, { exact: true })).toBeVisible();
+  for (const title of REFERENCE_MEMBER_ONLY_TITLES) await expect(page.getByText(title, { exact: true })).toHaveCount(0);
 
   await assertSettledReference(page, 'en');
   for (const [width, height] of [[1440, 1080], [390, 844], [320, 640], [360, 740], [768, 900], [1024, 900]] as const) {
@@ -750,7 +768,7 @@ test('Home populated and dark', async ({ browser }) => {
   for (const width of [320, 390, 768, 1440]) {
     await page.goto('/');
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
-    await expect(page.locator('main li[data-item-id]')).toHaveCount(requiredFixture().items.length);
+    await expect(page.locator('main li[data-item-id]')).toHaveCount(ownerHomeItemCount());
     await capture(page, `home-populated-${width}`, width, width === 320 ? 640 : 900, false);
   }
   // The long title wraps at 1024 in both locales; a wrapped block is taller than the pill, so centring is really tested.
@@ -760,7 +778,7 @@ test('Home populated and dark', async ({ browser }) => {
     await page.evaluate((value) => localStorage.setItem('tendo.locale', value), locale);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: words['home.overview'] })).toBeVisible();
-    await expect(page.locator('main li[data-item-id]')).toHaveCount(requiredFixture().items.length);
+    await expect(page.locator('main li[data-item-id]')).toHaveCount(ownerHomeItemCount());
     await expect(page.getByText(words['items.subjectLabels.loading'], { exact: true })).toHaveCount(0);
     const wrapped = (await assertDoneCentredOnRow(page, 1024)).find((row) => row.title.startsWith('Kontrola domácí'));
     expect(wrapped && wrapped.blockHeight > wrapped.doneHeight, `long title wraps at 1024 in ${locale} (block taller than Done pill)`).toBe(true);
