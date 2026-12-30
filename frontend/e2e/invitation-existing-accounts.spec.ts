@@ -1,7 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { waitForSettledAnimations } from './motion';
-import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, newAccountAcceptPath, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, newAccountAcceptPath, ownedHouseholdTest, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { expectNoAxeViolations } from './a11y';
+import { pageLedger } from './pageLedger';
 
 // n25 (G4): existing accounts accept invitations, an account joins a second household and switches between its
 // households, invite tokens are shown once, and an invitation survives an OIDC first login. The spec owns a
@@ -396,6 +398,8 @@ test('n25. existing accounts accept invitations, join a second household, and in
   });
   expect(carryInviteResponse.status(), 'create OIDC carry-over invitation').toBe(201);
   const carryInvite = await carryInviteResponse.json() as { id: string; token: string };
+  // Set once the carried sign-in is proven; the rename step at the end of this test renames exactly this account.
+  let carriedAccount: { userId: string; login: string } | undefined;
   const carryContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague', storageState: signedOut });
   const carry = await carryContext.newPage();
   const carryIssues: string[] = [];
@@ -417,10 +421,105 @@ test('n25. existing accounts accept invitations, join a second household, and in
     await expect(carry.getByText(en['home.notice.invitationAccepted'], { exact: true })).toBeVisible();
     const carriedResponse = await carry.request.get('/api/v1/session');
     expect(carriedResponse.status()).toBe(200);
-    const carried = await carriedResponse.json() as { defaultHouseholdId?: string; login: string };
+    const carried = await carriedResponse.json() as { defaultHouseholdId?: string; login: string; userId: string };
     expect(carried.defaultHouseholdId).toBe(householdId);
     expect(carried.login).toMatch(/^member-/);
     await expectInvitationStatus(carryInvite.id, 'accepted');
     expect(carryIssues).toEqual([]);
+    carriedAccount = { userId: carried.userId, login: carried.login };
   } finally { await carryContext.close(); }
+
+  // The installation administrator renames the SSO-only account that the carried sign-in just created (ADR 0028). The
+  // administrator is the bootstrap instance administrator, owner_e2e: it has a local password, so the server refuses its
+  // own rename. Every outcome is read back through the API, not taken from the toast.
+  const renamed = carriedAccount;
+  if (!renamed) throw new Error('the carried sign-in did not record its account');
+  const renamedLogin = 'member_renamed_e2e';
+  const directoryPath = '/api/v1/admin/accounts';
+  const adminContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'America/New_York', storageState: signedOut });
+  const adminPage = await adminContext.newPage();
+  const adminLedger = pageLedger(adminPage, 'n25 login rename');
+  try {
+    await signInSession(adminContext.request, baseURL, 'owner_e2e', required('E2E_OWNER_PASSWORD'));
+    const adminSession = await adminContext.request.get('/api/v1/session');
+    expect(adminSession.status()).toBe(200);
+    const adminBody = await adminSession.json() as { userId: string; instanceAdmin: boolean };
+    expect(adminBody.instanceAdmin, 'owner_e2e holds the installation capability').toBe(true);
+    /** The directory's own answer for one needle: the server-side substring search, never the rendered rows. */
+    const directory = async (needle: string) => {
+      const response = await adminContext.request.get(`${directoryPath}?limit=20&q=${encodeURIComponent(needle)}`);
+      expect(response.status()).toBe(200);
+      return (await response.json() as { items: Array<{ userId: string; login: string; loginRenameable: boolean }> }).items;
+    };
+
+    await adminPage.goto('/admin/accounts');
+    await expect(adminPage.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
+    const rows = adminPage.getByRole('main').getByRole('list', { name: en['admin.list.title'] });
+    const searchField = adminPage.getByLabel(en['install.add.query'], { exact: true });
+    const searchButton = adminPage.getByRole('button', { name: en['install.add.search'], exact: true });
+    /** The one row whose login is exactly this one: the search is a substring match. */
+    const rowFor = (login: string) => rows.getByRole('listitem')
+      .filter({ has: adminPage.locator('[data-install-login]', { hasText: new RegExp(`^${escapeRegExp(login)}$`) }) });
+
+    // The SSO-only account: rename it through the dialog, at 320 CSS px.
+    await searchField.fill(renamed.login);
+    await searchButton.click();
+    await expect(rowFor(renamed.login)).toHaveCount(1);
+    await rowFor(renamed.login).getByRole('button', { name: en['install.accounts.rename.label'].replace('{{login}}', renamed.login), exact: true }).click();
+    const dialog = adminPage.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: en['install.accounts.rename.title'].replace('{{login}}', renamed.login) })).toBeVisible();
+    const loginField = dialog.getByLabel(en['install.accounts.rename.field'], { exact: true });
+    await expect(loginField).toBeFocused();
+    await adminPage.setViewportSize({ width: 320, height: 640 });
+    expect(await adminPage.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px rename page overflow').toBeLessThanOrEqual(0);
+    expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth), '320px rename dialog overflow').toBeLessThanOrEqual(0);
+    await expectNoAxeViolations(adminPage, 'admin-installation-login-rename-dialog');
+    await loginField.fill(renamedLogin);
+    await dialog.getByRole('button', { name: en['install.accounts.rename.action'], exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(adminPage.getByText(en['install.notice.renamed'].replace('{{login}}', renamedLogin), { exact: true })).toBeVisible();
+
+    // The persisted outcome: the same account carries the new login, and the old login resolves to nobody.
+    expect((await directory(renamedLogin)).filter((item) => item.login === renamedLogin), 'the directory lists the new login on the same account')
+      .toEqual([{ userId: renamed.userId, login: renamedLogin, loginRenameable: true }]);
+    expect((await directory(renamed.login)).filter((item) => item.login === renamed.login), 'the old login no longer resolves').toEqual([]);
+
+    // The administrator's own password account: no rename action on its row, the advisory flag is false, and the server refuses.
+    await searchField.fill('owner_e2e');
+    await searchButton.click();
+    await expect(rowFor('owner_e2e')).toHaveCount(1);
+    await expect(rowFor('owner_e2e').getByRole('button', { name: en['install.accounts.rename.action'], exact: true })).toHaveCount(0);
+    const ownEntry = (await directory('owner_e2e')).find((item) => item.login === 'owner_e2e');
+    expect(ownEntry?.loginRenameable, 'a local-password account is not renameable').toBe(false);
+    const refused = await adminContext.request.patch(`${directoryPath}/${adminBody.userId}`, {
+      headers: { Origin: baseURL }, data: { login: 'owner_renamed_e2e', currentLogin: 'owner_e2e' },
+    });
+    expect(refused.status()).toBe(409);
+    expect((await refused.json() as { code: string }).code).toBe('login_not_renameable');
+    expect((await directory('owner_e2e')).find((item) => item.login === 'owner_e2e')?.userId, 'the refused rename left the password account in place').toBe(adminBody.userId);
+    adminLedger.assertClean([]);
+  } finally { await adminContext.close(); }
+
+  // The renamed person signs in again through the same provider subject: the same account, under the new login.
+  const renamedContext = await browser.newContext({ baseURL, locale: 'en-US', timezoneId: 'Europe/Prague', storageState: signedOut });
+  const renamedPage = await renamedContext.newPage();
+  const renamedIssues: string[] = [];
+  renamedPage.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const path = new URL(message.location().url || 'about:blank').pathname;
+    if (path === '/api/v1/session') return;
+    renamedIssues.push(`console: ${message.text()}`);
+  });
+  renamedPage.on('pageerror', (error) => renamedIssues.push(`pageerror: ${error.message}`));
+  try {
+    await renamedPage.goto('/');
+    await renamedPage.route(`${issuer}/authorize**`, (route) => route.continue({ url: `${route.request().url()}&sub=invited-subject` }));
+    await renamedPage.getByRole('button', { name: en['login.oidc.submit'].replace('{{provider}}', provider), exact: true }).click();
+    await expect(renamedPage.getByRole('heading', { level: 1, name: homeHeadings })).toBeVisible();
+    const again = await (await renamedPage.request.get('/api/v1/session')).json() as { userId: string; login: string; signInMethod: string };
+    expect(again.userId, 'the repeat single sign-on resolves to the same account').toBe(renamed.userId);
+    expect(again.login, 'the repeat single sign-on keeps the renamed login').toBe(renamedLogin);
+    expect(again.signInMethod).toBe('oidc');
+    expect(renamedIssues).toEqual([]);
+  } finally { await renamedContext.close(); }
 });

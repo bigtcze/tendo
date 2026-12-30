@@ -292,16 +292,23 @@ func insertPendingTx(ctx context.Context, tx pgx.Tx, req identity.OIDCLoginReque
 	if verified {
 		email = req.Verified.Email
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,invite_token_hash,created_at,expires_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+	_, err := tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,invite_token_hash,created_at,expires_at,login_candidate)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		req.PendingHandleHash, req.Verified.Issuer, req.Verified.Subject, email, verified,
-		req.ClientID, nullableBytes(req.InviteTokenHash), timestamptz(req.Now), timestamptz(req.PendingExpiresAt))
+		req.ClientID, nullableBytes(req.InviteTokenHash), timestamptz(req.Now), timestamptz(req.PendingExpiresAt), nullableString(req.LoginCandidate))
 	return err
 }
 
 func isEmailUniqueViolation(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "user_accounts_email_unique"
+}
+
+func nullableString(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
 }
 
 func nullableBytes(value []byte) any {

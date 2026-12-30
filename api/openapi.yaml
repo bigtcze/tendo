@@ -380,7 +380,7 @@ paths:
             Set-Cookie: { description: One session-cookie field plus one clearing pending-cookie field., schema: { type: array, items: { type: string } }, example: ['tendo_oidc_pending=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax', 'tendo_session=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax'] }
             X-Request-ID: { $ref: '#/components/headers/RequestId' }
             Cache-Control: { $ref: '#/components/headers/NoStore' }
-          content: { application/json: { schema: { $ref: '#/components/schemas/OIDCPendingResult' }, example: { session: { userId: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b60, login: member-4f2a9c1b, expiresAt: '2026-12-10T12:30:00Z', instanceAdmin: false, onboardingRequired: false, signInMethod: oidc }, invitation: none } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/OIDCPendingResult' }, example: { session: { userId: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b60, login: anna.novak, expiresAt: '2026-12-10T12:30:00Z', instanceAdmin: false, onboardingRequired: false, signInMethod: oidc }, invitation: none } } }
         '400': { description: Malformed trusted forwarded metadata., headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '403': { description: 'Missing, foreign, malformed, or duplicated Origin.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Forbidden, status: 403 } } } }
         '404': { description: 'No usable continuation, or OIDC disabled.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, examples: { pending: { value: { type: 'about:blank', title: Not Found, status: 404, code: pending_not_found } }, disabled: { value: { type: 'about:blank', title: Not Found, status: 404, code: oidc_disabled } } } } } }
@@ -1750,7 +1750,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DirectoryAccountList' }
-              example: { items: [{ userId: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62, login: bob }], nextCursor: null }
+              example: { items: [{ userId: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62, login: bob, loginRenameable: true }], nextCursor: null }
         '400': { description: 'Invalid query (invalid_query naming limit, cursor or q), or malformed trusted forwarded metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/QueryProblem' }, example: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_query, parameter: cursor } } } }
         '401': { description: 'No valid session cookie; a stale single cookie is cleared. An MCP token is never accepted on administrative resources.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
         '403':
@@ -1764,6 +1764,72 @@ paths:
                 originRejected: { value: { type: 'about:blank', title: Forbidden, status: 403 } }
         '421': { description: 'Request authority does not match the configured public origin.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Misdirected Request, status: 421 } } } }
         '503': { description: 'Persistence or identity lookup unavailable, including a missing sign-in-method fact.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable } } } }
+  /api/v1/admin/accounts/{userId}:
+    patch:
+      operationId: renameAdminAccount
+      summary: Rename an installation account's login
+      description: |
+        Instance administrator only (ADR 0028). Renames the login of an existing installation account that has no local password (an SSO-only account). Only the login changes: the account identifier, sign-in bindings, memberships, member person names, sessions and email are untouched, and the account is never deleted, reinvited or relinked. A rename never matches accounts by name and never derives a login from an email address.
+        The body repeats the login the caller read as currentLogin. It is the concurrency precondition: when the stored login is neither login nor currentLogin, the answer is 409 login_changed and nothing changes. When the stored login already equals login the request is an idempotent success (200, no audit row). Each actual rename appends one audit row naming the actor and the time, never a login or email.
+        Evaluation order: the instance-administrator grant (403 before the body), the body shape (400), the userId shape (422 invalid_reference), the login format (422 invalid_format on login), an unknown or deleted account (404), the stored login against currentLogin (409 login_changed), a local password on the account (409 login_not_renameable), and a login another live account holds (409 login_unavailable). A refusal changes nothing. A renamed login is available to the next sign-in at once; a sign-in in progress keeps its session.
+      tags: [Admin]
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - name: userId
+          in: path
+          required: true
+          description: The account to rename. A malformed identifier is 422 invalid_reference with field userId.
+          schema: { type: string, format: uuid, x-go-type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminAccountRenameRequest' }
+            example: { login: bob.novak, currentLogin: bob }
+      responses:
+        '200':
+          description: The account now has the requested login, or already had it (idempotent). No audit row is written for an already-current login.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RenamedAccount' }
+              example: { userId: 0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62, login: bob.novak }
+        '400': { description: 'Malformed JSON, unknown or duplicate keys, null values for required fields, wrong value types, or malformed trusted forwarded metadata.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Bad Request, status: 400, code: invalid_request } } } }
+        '401': { description: 'No valid session cookie; a stale single cookie is cleared. An MCP token is never accepted on administrative resources.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } } } }
+        '403':
+          description: 'The caller does not currently hold the instance-administrator grant (checked before the body or any lookup), or Origin is missing, malformed, duplicated, or foreign.'
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                instanceAdminRequired: { value: { type: 'about:blank', title: Forbidden, status: 403, code: instance_admin_required } }
+                originRejected: { value: { type: 'about:blank', title: Forbidden, status: 403 } }
+        '404': { description: 'The account is unknown or already deleted.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Not Found, status: 404, code: not_found } } } }
+        '409':
+          description: 'The stored login is neither login nor currentLogin (login_changed), the account has a local password (login_not_renameable), or another live account holds login (login_unavailable). Nothing is changed.'
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                loginChanged: { value: { type: 'about:blank', title: Conflict, status: 409, code: login_changed } }
+                loginNotRenameable: { value: { type: 'about:blank', title: Conflict, status: 409, code: login_not_renameable } }
+                loginUnavailable: { value: { type: 'about:blank', title: Conflict, status: 409, code: login_unavailable } }
+        '413': { description: 'Request body exceeds 4 KiB.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Content Too Large, status: 413, code: content_too_large } } } }
+        '415': { description: 'Unsupported request media type.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unsupported Media Type, status: 415, code: unsupported_media_type } } } }
+        '421': { description: 'Request authority does not match the configured public origin.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Misdirected Request, status: 421 } } } }
+        '422':
+          description: 'userId is not a canonical identifier, or login does not match the login pattern. Field validation problems carry field.'
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/AdminAccountRenameProblem' }
+              examples:
+                invalidReference: { value: { type: 'about:blank', title: Validation Failed, status: 422, code: invalid_reference, field: userId } }
+                invalidFormat: { value: { type: 'about:blank', title: Validation Failed, status: 422, code: invalid_format, field: login } }
+        '503': { description: 'Persistence or identity lookup unavailable.', headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable } } } }
   /api/v1/admin/households/{householdId}:
     get:
       operationId: getAdminHousehold
@@ -4936,10 +5002,34 @@ components:
     DirectoryAccount:
       type: object
       additionalProperties: false
+      required: [userId, login, loginRenameable]
+      properties:
+        userId: { type: string, format: uuid, x-go-type: string }
+        login: { type: string }
+        loginRenameable: { type: boolean, description: 'Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock.' }
+    AdminAccountRenameRequest:
+      type: object
+      additionalProperties: false
+      required: [login, currentLogin]
+      properties:
+        login: { type: string, minLength: 1, maxLength: 64, description: 'The new login. It must match the login pattern (^[a-z0-9][a-z0-9._-]{2,63}$); any other value is 422 invalid_format with field login.' }
+        currentLogin: { type: string, minLength: 1, maxLength: 64, description: 'The account''s login as the caller last read it, repeated exactly. It is the concurrency precondition: any other stored login is 409 login_changed and changes nothing.' }
+    RenamedAccount:
+      type: object
+      additionalProperties: false
       required: [userId, login]
       properties:
         userId: { type: string, format: uuid, x-go-type: string }
         login: { type: string }
+    AdminAccountRenameProblem:
+      description: Account rename 422. Field validation problems carry field.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [field, code]
+          properties:
+            field: { type: string, enum: [userId, login] }
+            code: { type: string, enum: [invalid_reference, invalid_format] }
     DirectoryAccountList:
       type: object
       additionalProperties: false

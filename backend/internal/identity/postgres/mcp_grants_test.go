@@ -762,6 +762,13 @@ func TestMCPRaceCredentialReplacementAndIssue(t *testing.T) {
 // the wait specific to the intended competitor, not any lock waiter.
 func waitForBlockedStatement(t *testing.T, ctx context.Context, observer *pgxpool.Pool, pattern string) {
 	t.Helper()
+	waitForBlockedStatements(t, ctx, observer, pattern, 1)
+}
+
+// waitForBlockedStatements waits until at least want backends are blocked on a
+// lock while running a statement matching pattern.
+func waitForBlockedStatements(t *testing.T, ctx context.Context, observer *pgxpool.Pool, pattern string, want int) {
+	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		var waiting int
@@ -769,12 +776,12 @@ func waitForBlockedStatement(t *testing.T, ctx context.Context, observer *pgxpoo
 			WHERE datname=current_database() AND wait_event_type='Lock' AND pid<>pg_backend_pid() AND query ILIKE $1`, pattern).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
-		if waiting > 0 {
+		if waiting >= want {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("no backend blocked on a lock running %q", pattern)
+	t.Fatalf("fewer than %d backends blocked on a lock running %q", want, pattern)
 }
 
 // sessionFor inserts a password session for an existing account.

@@ -18,6 +18,7 @@ type pendingRow struct {
 	Email                     string
 	EmailVerified             bool
 	InviteTokenHash           []byte
+	LoginCandidate            string
 	CreatedAt, ExpiresAt      time.Time
 	Attempts                  int
 }
@@ -42,12 +43,12 @@ func (r *Repository) ReadPendingLogin(ctx context.Context, handleHash []byte, no
 // transaction. A second use of the same handle finds nothing.
 func consumePendingTx(ctx context.Context, tx pgx.Tx, handleHash []byte, now time.Time, issuer, client string) (pendingRow, error) {
 	var row pendingRow
-	var email pgtype.Text
+	var email, candidate pgtype.Text
 	err := tx.QueryRow(ctx, `DELETE FROM oidc_pending_logins
 		WHERE handle_hash=$1 AND expires_at>$2 AND issuer=$3 AND client_id=$4
-		RETURNING issuer,subject,email,email_verified,client_id,invite_token_hash,created_at,expires_at,attempts`,
+		RETURNING issuer,subject,email,email_verified,client_id,invite_token_hash,login_candidate,created_at,expires_at,attempts`,
 		handleHash, timestamptz(now), issuer, client).
-		Scan(&row.Issuer, &row.Subject, &email, &row.EmailVerified, &row.ClientID, &row.InviteTokenHash, &row.CreatedAt, &row.ExpiresAt, &row.Attempts)
+		Scan(&row.Issuer, &row.Subject, &email, &row.EmailVerified, &row.ClientID, &row.InviteTokenHash, &candidate, &row.CreatedAt, &row.ExpiresAt, &row.Attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pendingRow{}, identity.ErrOIDCPendingNotFound
 	}
@@ -56,6 +57,9 @@ func consumePendingTx(ctx context.Context, tx pgx.Tx, handleHash []byte, now tim
 	}
 	if email.Valid {
 		row.Email = email.String
+	}
+	if candidate.Valid {
+		row.LoginCandidate = candidate.String
 	}
 	return row, nil
 }
@@ -117,7 +121,7 @@ func createJITAccount(ctx context.Context, tx pgx.Tx, pending pendingRow, params
 	if _, err := tx.Exec(ctx, `SAVEPOINT oidc_account_create`); err != nil {
 		return "", false, err
 	}
-	userID, err := createOIDCUser(ctx, tx, params.Login)
+	userID, err := createOIDCUser(ctx, tx, params.Login, pending.LoginCandidate)
 	if err != nil {
 		return "", false, err
 	}
@@ -143,9 +147,34 @@ func commitAccountConflict(ctx context.Context, tx pgx.Tx) error {
 	return identity.ErrOIDCConflict
 }
 
-func createOIDCUser(ctx context.Context, tx pgx.Tx, login string) (string, error) {
+// maxLoginSuffixAttempts bounds the numeric collision suffixes tried for a
+// candidate login before the generated login is used.
+const maxLoginSuffixAttempts = 20
+
+// createOIDCUser inserts the account under the first free login: the derived
+// candidate, then candidate2, candidate3, ... Each insert is ON CONFLICT DO
+// NOTHING on the live-login partial index, so a concurrent creation of the same
+// login only moves this insert to the next suffix. When there is no candidate,
+// or the bound is exhausted, the caller's generated login is used and a
+// collision there still reports ErrLoginUnavailable.
+func createOIDCUser(ctx context.Context, tx pgx.Tx, generated, candidate string) (string, error) {
+	if candidate != "" {
+		for n := 1; n <= maxLoginSuffixAttempts; n++ {
+			login := candidate
+			if n > 1 {
+				login = identity.LoginWithSuffix(candidate, n)
+			}
+			var id string
+			err := tx.QueryRow(ctx, `INSERT INTO user_accounts(login) VALUES($1)
+				ON CONFLICT (login) WHERE deleted_at IS NULL DO NOTHING RETURNING id::text`, login).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return id, err
+		}
+	}
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO user_accounts(login) VALUES($1) RETURNING id::text`, login).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO user_accounts(login) VALUES($1) RETURNING id::text`, generated).Scan(&id)
 	if isLoginUniqueViolation(err) {
 		return "", identity.ErrLoginUnavailable
 	}
@@ -346,7 +375,7 @@ func (r *Repository) DiscardOIDCAccount(ctx context.Context, params identity.OID
 	if err = acquireIdentityLock(ctx, tx, params.Issuer, subject); err != nil {
 		return identity.OIDCPendingStatus{}, err
 	}
-	email, verified, err := lockDiscardableAccount(ctx, tx, params.UserID, params.Issuer, subject)
+	email, verified, login, err := lockDiscardableAccount(ctx, tx, params.UserID, params.Issuer, subject)
 	if err != nil {
 		return identity.OIDCPendingStatus{}, err
 	}
@@ -354,10 +383,18 @@ func (r *Repository) DiscardOIDCAccount(ctx context.Context, params identity.OID
 	if verified {
 		emailValue = email
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,created_at,expires_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+	// The discarded login is the candidate, so the next account keeps the same
+	// name instead of regressing to a generated one. A legacy login that does
+	// not satisfy the login pattern is not a candidate (the CHECK would reject
+	// it), so the next account falls back to a generated login.
+	candidate := ""
+	if identity.IsLoginCandidate(login) {
+		candidate = login
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,created_at,expires_at,login_candidate)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 		params.HandleHash, params.Issuer, subject, emailValue, verified, params.ClientID,
-		timestamptz(params.Now), timestamptz(params.ExpiresAt)); err != nil {
+		timestamptz(params.Now), timestamptz(params.ExpiresAt), nullableString(candidate)); err != nil {
 		return identity.OIDCPendingStatus{}, err
 	}
 	id, err := uuidOrNull(params.UserID)
@@ -400,39 +437,40 @@ func discardableSubject(ctx context.Context, tx pgx.Tx, userValue, issuer string
 
 // lockDiscardableAccount re-validates row 8 under the account row lock: no
 // household membership, no local credential and the same single identity.
-func lockDiscardableAccount(ctx context.Context, tx pgx.Tx, userValue, issuer, wantedSubject string) (string, bool, error) {
+func lockDiscardableAccount(ctx context.Context, tx pgx.Tx, userValue, issuer, wantedSubject string) (string, bool, string, error) {
 	id, err := uuidOrNull(userValue)
 	if err != nil {
-		return "", false, identity.ErrOIDCAccountNotDiscardable
+		return "", false, "", identity.ErrOIDCAccountNotDiscardable
 	}
 	var email pgtype.Text
+	var login string
 	// Keeps the existing FOR UPDATE; a deleted account is not discardable.
-	if err = tx.QueryRow(ctx, `SELECT email FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&email); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT email, login FROM user_accounts WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&email, &login); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", false, identity.ErrOIDCAccountNotDiscardable
+			return "", false, "", identity.ErrOIDCAccountNotDiscardable
 		}
-		return "", false, err
+		return "", false, "", err
 	}
 	var hasMembership, hasCredential bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM household_memberships WHERE user_id=$1),
 		EXISTS(SELECT 1 FROM local_credentials WHERE user_id=$1)`, id).Scan(&hasMembership, &hasCredential); err != nil {
-		return "", false, err
+		return "", false, "", err
 	}
 	if hasMembership || hasCredential {
-		return "", false, identity.ErrOIDCAccountNotDiscardable
+		return "", false, "", identity.ErrOIDCAccountNotDiscardable
 	}
 	var count int
 	var subject string
 	if err = tx.QueryRow(ctx, `SELECT count(*), COALESCE(min(subject),'') FROM oidc_identities WHERE user_id=$1 AND issuer=$2`, id, issuer).Scan(&count, &subject); err != nil {
-		return "", false, err
+		return "", false, "", err
 	}
 	if count != 1 || subject != wantedSubject {
-		return "", false, identity.ErrOIDCAccountNotDiscardable
+		return "", false, "", identity.ErrOIDCAccountNotDiscardable
 	}
 	if !email.Valid {
-		return "", false, nil
+		return "", false, login, nil
 	}
-	return email.String, true, nil
+	return email.String, true, login, nil
 }
 
 // isStillReferenced covers both the deleting-side FK failure (23503) and

@@ -42,7 +42,7 @@ Create a client at the provider with these properties:
 | Client type | Confidential, with a client secret |
 | Flow | Authorization code |
 | Callback (redirect) URL | `TENDO_PUBLIC_URL` followed by `/api/v1/auth/oidc/callback`, exactly, including the port if there is one |
-| Scopes | `openid` and `email` |
+| Scopes | `openid`, `profile` and `email` |
 | ID token signature | RS, PS or ES with 256, 384 or 512, or EdDSA. RSA keys need at least 2048 bits. `HS*` and `none` are refused. |
 
 Then set the four `TENDO_OIDC_*` lines shown above. `TENDO_OIDC_ISSUER` must be identical to the `issuer` value in the provider's `/.well-known/openid-configuration`: if that value ends with `/`, yours must too, and if it does not, leave it out. Do not add the `/.well-known/…` part itself.
@@ -122,7 +122,8 @@ Tendo remembers the provider's permanent ID for each person, not the email addre
 - An address is stored only after the provider verified it. Administrators cannot enter or change it.
 - If you change to another provider, everyone confirms their account with their Tendo password once. People without a password cannot do that, so plan the change with them.
 - **Finish signing in** lasts 10 minutes, works only in the same browser, and ends after 5 wrong passwords.
-- A new account has a generated username, no password and no household. Its owner signs in only through the provider.
+- The client must allow the `profile` scope. Tendo reads the profile claims (`given_name`, `family_name`, `name`, `preferred_username`) from the verified ID token only; it makes no userinfo call. A new account's username is derived from them, in this order: `given_name` and `family_name` together, else `name`, else a non-email `preferred_username`. If a source is missing or unusable, Tendo tries the next one. When no source gives a usable name, Tendo generates one (`member-xxxxxxxx`). If the derived username is already taken, Tendo adds a number (`anna.novak2`). The username is chosen once, when the account is created, and later sign-ins never change it. An installation administrator can change a generated username that is unclear under **Accounts** in the Admin center, **Change username**, if the account has no Tendo password. The account keeps its sign-in and memberships.
+- A new account has no password and no household. Its owner signs in only through the provider.
 - Someone who created a new account by mistake can select **Connect to my existing account**, as long as the new account has no household.
 
 The steps for people are in [Your account and sign-in](../user/account.md#sign-in-with-an-identity-provider). To give someone new access, [send an invitation link](../user/household-members.md); on it they can select **Continue with Pocket ID**. For scripts, see the [API conventions](../development/api.md) and `api/openapi.yaml`.
@@ -161,4 +162,4 @@ After changing a setting, run `docker compose up -d --wait`.
 
 ### Someone joined a household with the wrong new account
 
-Tendo does not merge accounts. An installation administrator can delete the unwanted account under **Accounts** in the Admin center. That frees the provider sign-in: at the next sign-in the person selects **Use my existing account**. If their older account is not in the household, invite it. Only [removing the membership](../user/household-members.md#remove-someone-or-leave-the-household) is not enough, because the provider sign-in still opens the unwanted account.
+Tendo does not merge accounts. An installation administrator can also delete the unwanted account under **Accounts** in the Admin center. That frees the provider sign-in: at the next sign-in the person selects **Use my existing account**. If their older account is not in the household, invite it. Only [removing the membership](../user/household-members.md#remove-someone-or-leave-the-household) is not enough, because the provider sign-in still opens the unwanted account.

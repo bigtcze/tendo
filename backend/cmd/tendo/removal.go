@@ -28,6 +28,8 @@ func newInstanceAdminCenter(pool *pgxpool.Pool, logins household.LoginLookup, si
 		},
 	}, func(tx householddb.DBTX) household.AccountDirectory {
 		return identitypostgres.NewAccountDirectory(tx)
+	}, func(tx householddb.DBTX) household.AccountLoginRenamer {
+		return identitypostgres.NewAccountRenamer(tx)
 	})
 	// ADR 0022: the global account deletion shares the removal effects of ADR
 	// 0019 and the identity-owned account eraser on its own transaction.

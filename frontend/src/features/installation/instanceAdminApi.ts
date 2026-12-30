@@ -24,18 +24,18 @@ export type InstancePage<T> =
   | { kind: 'unauthenticated' | 'forbidden' | 'rejected' | 'notFound' | 'error' };
 
 /** A refusal every installation route can answer; `forbidden` is only the missing grant, never a household role. */
-type Refusal =
+export type Refusal =
   | { kind: 'unauthenticated' }
   | { kind: 'forbidden' }
   | { kind: 'notFound' }
   | { kind: 'rejected' };
 
-function problemCode(error: unknown): string | undefined {
+export function problemCode(error: unknown): string | undefined {
   return (error as { code?: string } | undefined)?.code;
 }
 
 /** The installation routes answer the same refusals; only the grant code makes one of them the calm refusal. */
-function refusal(status: number, code: string | undefined): Refusal | null {
+export function refusal(status: number, code: string | undefined): Refusal | null {
   if (status === 401) return { kind: 'unauthenticated' };
   if (status === 403) return code === 'instance_admin_required' ? { kind: 'forbidden' } : { kind: 'rejected' };
   if (status === 404) return { kind: 'notFound' };

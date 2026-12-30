@@ -135,6 +135,13 @@ type LocalCredential struct {
 	CredentialVersion int64
 }
 
+type LoginRename struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	ActorUserID pgtype.UUID
+	ChangedAt   pgtype.Timestamptz
+}
+
 type McpAccessToken struct {
 	TokenHash []byte
 	GrantID   pgtype.UUID
@@ -272,6 +279,7 @@ type OidcPendingLogin struct {
 	CreatedAt       pgtype.Timestamptz
 	ExpiresAt       pgtype.Timestamptz
 	Attempts        int32
+	LoginCandidate  pgtype.Text
 }
 
 type PasswordResetToken struct {

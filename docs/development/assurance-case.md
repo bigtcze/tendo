@@ -111,6 +111,8 @@ Enforcement: `internal/household` services check the household admin role and th
 | Concurrent demotions and self-leaves never leave a household without an admin | `internal/household/postgres/admin_test.go` `TestInstanceAdminCenterRacesAgainstPostgres` | PG |
 | Invitations and OIDC sign-in never grant instance administrator | `internal/identity/postgres/instance_admin_test.go` `TestInstanceAdminNotGrantedByInvitationOrOIDC` | PG |
 | Deleting an account ends its sessions and memberships | `internal/household/postgres/account_deletion_test.go` `TestAccountDeletionAgainstPostgres`, `TestAccountDeletionRacesAgainstPostgres` | PG |
+| A login rename is refused without the grant, for an account with a local password, and for a stale or taken login; it leaves the account and its sign-in unchanged and is audited ([ADR 0028](../adr/0028-installation-login-rename.md)) | `internal/household/postgres/login_rename_test.go` `TestLoginRenameAgainstPostgres` | PG |
+| A repeat single sign-on after a rename resolves to the same account and keeps the renamed login | `internal/identity/postgres/oidc_login_candidate_test.go` `TestLoginRenameRepeatSignInKeepsRename` | PG |
 
 ### Cross-site request forgery and origin
 

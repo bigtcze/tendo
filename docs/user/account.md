@@ -136,7 +136,7 @@ Some installations offer a shared sign-in service, such as Pocket ID. When it is
 2. If the sign-in is already connected to your account, you go straight in. Tendo also goes straight in when the provider confirms an address that Tendo already trusts for exactly one account.
 3. Otherwise Tendo shows **Finish signing in** with two choices:
    - **Use my existing account**: enter your Tendo username and password, then select **Connect and sign in**. Tendo connects the sign-in to that account, so you are recognized next time. If the account has no email address yet, Tendo also saves the one your provider verified, unless another account uses it.
-   - **Create a new Tendo account**: Tendo creates an account with a generated username and no password. You can then sign in only with **Sign in with …**.
+   - **Create a new Tendo account**: Tendo creates an account with a username taken from your provider profile (or a generated one when the profile has no usable name) and no password. You can then sign in only with **Sign in with …**.
 
 **Finish signing in** lasts 10 minutes in the browser where you started. It also ends after 5 wrong passwords. To leave without choosing, select **Cancel and sign in another way**.
 

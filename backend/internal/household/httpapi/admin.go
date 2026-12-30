@@ -26,6 +26,13 @@ var deleteAccountFields = map[string]httpx.Field{
 	"confirmLogin": {Kind: httpx.KindString, Required: true},
 }
 
+// renameAccountFields is the login rename body (ADR 0028). login is the new
+// login; currentLogin is the login the caller read, the concurrency precondition.
+var renameAccountFields = map[string]httpx.Field{
+	"login":        {Kind: httpx.KindString, Required: true},
+	"currentLogin": {Kind: httpx.KindString, Required: true},
+}
+
 type instanceAdminService interface {
 	RequireInstanceAdmin(ctx context.Context, actorID string) error
 	ListHouseholds(ctx context.Context, actorID, cursor string, limit int) ([]household.AdminHousehold, string, error)
@@ -38,6 +45,7 @@ type instanceAdminService interface {
 	ChangeRole(ctx context.Context, actorID, householdID, targetUserID, role string, expectedVersion int64) (household.AdminAccount, error)
 	RemoveAccount(ctx context.Context, actorID, householdID, targetUserID string, expectedVersion int64) error
 	DeleteAccount(ctx context.Context, actorID, targetUserID, confirmLogin string) error
+	RenameAccountLogin(ctx context.Context, actorID, targetUserID, login, currentLogin string) (household.LoginRenameResult, error)
 }
 
 // AdminHandler serves the instance-administrator household account center
@@ -65,6 +73,7 @@ func (h *AdminHandler) Register(r chi.Router) {
 		r.Patch("/api/v1/admin/households/{householdId}", h.renameHousehold)
 		r.Delete("/api/v1/admin/households/{householdId}", h.deleteHousehold)
 		r.Get("/api/v1/admin/accounts", h.listDirectory)
+		r.Patch("/api/v1/admin/accounts/{userId}", h.renameAccount)
 		r.Get("/api/v1/admin/households/{householdId}/accounts", h.listAccounts)
 		r.Get("/api/v1/admin/households/{householdId}/accounts/{userId}", h.getAccount)
 		r.Put("/api/v1/admin/households/{householdId}/accounts/{userId}", h.assignAccount)
@@ -223,7 +232,7 @@ func (h *AdminHandler) listDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 	out := apimodel.DirectoryAccountList{Items: make([]apimodel.DirectoryAccount, 0, len(accounts))}
 	for _, account := range accounts {
-		out.Items = append(out.Items, apimodel.DirectoryAccount{UserId: account.UserID, Login: account.Login})
+		out.Items = append(out.Items, apimodel.DirectoryAccount{UserId: account.UserID, Login: account.Login, LoginRenameable: account.LoginRenameable})
 	}
 	if next != "" {
 		out.NextCursor = &next
@@ -322,6 +331,23 @@ func (h *AdminHandler) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// renameAccount renames an SSO-only installation account's login (ADR 0028). The
+// body names the new login and the login the caller read; a successful rename,
+// and a same-login replay, is 200 with the account. The account is never
+// deleted, reinvited or relinked.
+func (h *AdminHandler) renameAccount(w http.ResponseWriter, r *http.Request) {
+	values, ok := httpx.ReadObject(w, r, renameAccountFields, accountBodyLimit)
+	if !ok {
+		return
+	}
+	result, err := h.service.RenameAccountLogin(r.Context(), h.actor(r), chi.URLParam(r, "userId"), values["login"].(string), values["currentLogin"].(string))
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, apimodel.RenamedAccount{UserId: result.UserID, Login: result.Login})
+}
+
 func writeAdminAccount(w http.ResponseWriter, status int, account household.AdminAccount) {
 	w.Header().Set("ETag", httpx.ETag(account.Version))
 	httpx.WriteJSON(w, status, adminAccountDTO(account))
@@ -334,8 +360,35 @@ func adminAccountDTO(account household.AdminAccount) apimodel.AdminAccount {
 	}
 }
 
+// adminConflictCode names the conflict an installation administrator can meet, with its stable code, or "" for none.
+func adminConflictCode(err error) string {
+	conflicts := []struct {
+		target error
+		code   string
+	}{
+		{household.ErrLastAdmin, "last_admin"},
+		{household.ErrCannotDeleteSelf, "cannot_delete_self"},
+		{household.ErrLastInstanceAdmin, "last_instance_admin"},
+		{household.ErrAlreadyMember, "already_member"},
+		{household.ErrHouseholdRequiresAdmin, "household_requires_admin"},
+		{household.ErrLoginUnavailable, "login_unavailable"},
+		{household.ErrLoginNotRenameable, "login_not_renameable"},
+		{household.ErrLoginChanged, "login_changed"},
+	}
+	for _, conflict := range conflicts {
+		if errors.Is(err, conflict.target) {
+			return conflict.code
+		}
+	}
+	return ""
+}
+
 func writeAdminError(w http.ResponseWriter, err error) {
 	var validation *household.ValidationError
+	if code := adminConflictCode(err); code != "" {
+		httpx.ProblemResponse(w, http.StatusConflict, code)
+		return
+	}
 	switch {
 	case errors.Is(err, household.ErrInstanceAdminRequired):
 		httpx.ProblemResponse(w, http.StatusForbidden, "instance_admin_required")
@@ -345,16 +398,6 @@ func writeAdminError(w http.ResponseWriter, err error) {
 		httpx.ProblemResponse(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, household.ErrPreconditionFailed):
 		httpx.ProblemResponse(w, http.StatusPreconditionFailed, "precondition_failed")
-	case errors.Is(err, household.ErrLastAdmin):
-		httpx.ProblemResponse(w, http.StatusConflict, "last_admin")
-	case errors.Is(err, household.ErrCannotDeleteSelf):
-		httpx.ProblemResponse(w, http.StatusConflict, "cannot_delete_self")
-	case errors.Is(err, household.ErrLastInstanceAdmin):
-		httpx.ProblemResponse(w, http.StatusConflict, "last_instance_admin")
-	case errors.Is(err, household.ErrAlreadyMember):
-		httpx.ProblemResponse(w, http.StatusConflict, "already_member")
-	case errors.Is(err, household.ErrHouseholdRequiresAdmin):
-		httpx.ProblemResponse(w, http.StatusConflict, "household_requires_admin")
 	case errors.As(err, &validation):
 		if validation.Field == "cursor" || validation.Field == "q" {
 			httpx.QueryProblemResponse(w, validation.Field)

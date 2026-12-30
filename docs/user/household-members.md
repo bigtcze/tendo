@@ -170,6 +170,12 @@ On the same page, **Connected apps** lists the apps the person has connected. **
 
 If someone else changed these settings while you were editing, Tendo shows the current settings and keeps nothing of yours. Make your change again.
 
+### Change a username (installation administrators)
+
+Use this when a person signs in only through an identity provider and their generated username is unclear. Select **Change username** on the person's row, type the new username and confirm. Only the username changes: the account, its sign-in through the provider, its household memberships and its data stay the same. The person keeps signing in with single sign-on as before. Their name in **People and things** does not change; a household administrator can rename it there.
+
+The action is offered only for accounts that have no Tendo password. An account with a password keeps its username. If the username is taken by another account, or the list is out of date, Tendo says so and changes nothing. See [ADR 0028](../adr/0028-installation-login-rename.md).
+
 ### Delete an account (installation administrators)
 
 **Accounts** lists every account, including people in no household. Search by username.

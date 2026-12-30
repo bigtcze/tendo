@@ -44,6 +44,7 @@ type fakePending struct {
 	email                     string
 	verified                  bool
 	invite                    []byte
+	candidate                 string
 	expires                   time.Time
 	attempts                  int
 }
@@ -609,7 +610,7 @@ func (r *oidcFakeRepo) ResolveLogin(_ context.Context, req OIDCLoginRequest) (OI
 	r.pending[string(req.PendingHandleHash)] = fakePending{
 		issuer: req.Verified.Issuer, subject: req.Verified.Subject, clientID: req.ClientID,
 		email: req.Verified.Email, verified: req.Verified.EmailVerified,
-		invite: req.InviteTokenHash, expires: req.PendingExpiresAt,
+		invite: req.InviteTokenHash, expires: req.PendingExpiresAt, candidate: req.LoginCandidate,
 	}
 	return OIDCLoginOutcome{Resolution: OIDCLoginNeedsPending}, nil
 }
@@ -777,4 +778,36 @@ func (r *oidcFakeRepo) FindLogin(_ context.Context, login string) (LoginRecord, 
 		}
 	}
 	return LoginRecord{}, ErrNotFound
+}
+
+// TestOIDCLoginPassesProfileCandidateToRepo checks the wiring from the verified
+// profile claims to the repository's login candidate on a first sign-in.
+func TestOIDCLoginPassesProfileCandidateToRepo(t *testing.T) {
+	cases := []struct {
+		name    string
+		profile OIDCProfile
+		want    string
+	}{
+		{"given and family name", OIDCProfile{GivenName: "Anna", FamilyName: "Novak"}, "anna.novak"},
+		{"no profile keeps the candidate empty", OIDCProfile{}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newOIDCFixture(t)
+			f.provider.identity.Profile = tc.profile
+			start := f.start(OIDCPurposeLogin, "", "", "", "")
+			res := invoke(t, f.service, start, callbackParams(startState(t, start), "code"), "")
+			if res.Destination != "/login#oidc=continue" {
+				t.Fatalf("%+v", res)
+			}
+			if len(f.repo.pending) != 1 {
+				t.Fatalf("pending rows=%d", len(f.repo.pending))
+			}
+			for _, p := range f.repo.pending {
+				if p.candidate != tc.want {
+					t.Fatalf("candidate=%q want %q", p.candidate, tc.want)
+				}
+			}
+		})
+	}
 }

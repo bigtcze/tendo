@@ -49,10 +49,13 @@ type AdminAccount struct {
 }
 
 // DirectoryAccount is one installation account in the instance-admin account
-// directory.
+// directory. LoginRenameable is advisory: true when the account has no local
+// password, so an instance administrator may rename its login (ADR 0028). The
+// server re-checks it under the rename's lock.
 type DirectoryAccount struct {
-	UserID string
-	Login  string
+	UserID          string
+	Login           string
+	LoginRenameable bool
 }
 
 // DirectoryPage asks the identity-owned directory for accounts ordered by
@@ -108,13 +111,14 @@ type AssignmentEffects struct {
 	Persons  AssignmentPersonProvisioner
 }
 
-// InstanceAdminEffects carries both effect groups an instance-admin
-// transaction may need, plus the identity-owned account directory read on the
-// same transaction, so the directory page is read under the grant check.
+// InstanceAdminEffects carries the effect groups an instance-admin transaction
+// may need, plus the identity-owned account directory read and the login renamer
+// (ADR 0028), all on the same transaction so each runs under the grant check.
 type InstanceAdminEffects struct {
 	Removal    MemberRemovalEffects
 	Assignment AssignmentEffects
 	Directory  AccountDirectory
+	Login      AccountLoginRenamer
 }
 
 // InstanceAdminTransaction is the persistence surface of the instance-admin
