@@ -9,17 +9,14 @@ import (
 	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
-	householddb "github.com/bigtcze/tendo/backend/internal/household/postgres/dbgen"
-	identitypostgres "github.com/bigtcze/tendo/backend/internal/identity/postgres"
 	"github.com/bigtcze/tendo/backend/internal/platform/database"
 )
 
-// loginRenameFixture wires household.LoginRenameService exactly as cmd/tendo does
-// (ADR 0028): the household-owned rename transaction and the identity-owned
-// renamer on the same transaction. Every effect is the real PostgreSQL adapter.
+// loginRenameFixture drives household.InstanceAdminCenter.RenameAccountLogin
+// exactly as cmd/tendo does (ADR 0028): the instance-admin transaction with the
+// identity-owned renamer on it. Every effect is the real PostgreSQL adapter.
 type loginRenameFixture struct {
 	*adminCenterFixture
-	renames *household.LoginRenameService
 }
 
 func newLoginRenameFixture(t *testing.T) (context.Context, *loginRenameFixture) {
@@ -37,11 +34,7 @@ func newLoginRenameFixture(t *testing.T) (context.Context, *loginRenameFixture) 
 	base := newAdminCenterFixture(t, ctx, admin, app)
 	base.prepare()
 	t.Cleanup(base.reset)
-	clock := func() time.Time { return time.Date(2026, 5, 4, 10, 0, 0, 0, time.UTC) }
-	renames := household.NewLoginRenameService(NewLoginRenameRepository(app, func(tx householddb.DBTX) household.AccountLoginRenamer {
-		return identitypostgres.NewAccountRenamer(tx)
-	}), clock)
-	return ctx, &loginRenameFixture{adminCenterFixture: base, renames: renames}
+	return ctx, &loginRenameFixture{adminCenterFixture: base}
 }
 
 // renameAuditRows counts the append-only rename audit rows of an account.
@@ -111,7 +104,7 @@ func TestLoginRenameSameAccountRaceAgainstPostgres(t *testing.T) {
 	done := make(chan struct{}, 2)
 	start := func(i int, login string) {
 		go func() {
-			results[i].result, results[i].err = f.renames.RenameLogin(ctx, actor, target, login, "same.original")
+			results[i].result, results[i].err = f.center.RenameAccountLogin(ctx, actor, target, login, "same.original")
 			done <- struct{}{}
 		}()
 	}
@@ -131,7 +124,9 @@ func TestLoginRenameSameAccountRaceAgainstPostgres(t *testing.T) {
 	var succeeded, refused int
 	for i, r := range results {
 		switch {
-		case r.err == nil && r.result.Changed:
+		case r.err == nil:
+			// Neither request can be a same-login replay: the stored login is
+			// the original until the winner commits, and no request asks for it.
 			succeeded++
 			winner = []string{"same.first", "same.second"}[i]
 		case errors.Is(r.err, household.ErrLoginChanged):
@@ -165,11 +160,11 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		target := f.ssoAccount("rename_gate_target")
 		before := f.snapshot(target)
 
-		_, err := f.renames.RenameLogin(ctx, actor, target, "rename.gate.new", "rename_gate_target")
+		_, err := f.center.RenameAccountLogin(ctx, actor, target, "rename.gate.new", "rename_gate_target")
 		if !errors.Is(err, household.ErrInstanceAdminRequired) {
 			t.Fatalf("err=%v want instance_admin_required", err)
 		}
-		_, err = f.renames.RenameLogin(ctx, "not-a-uuid", target, "rename.gate.new", "rename_gate_target")
+		_, err = f.center.RenameAccountLogin(ctx, "not-a-uuid", target, "rename.gate.new", "rename_gate_target")
 		if !errors.Is(err, household.ErrInstanceAdminRequired) {
 			t.Fatalf("malformed actor err=%v want instance_admin_required", err)
 		}
@@ -191,11 +186,11 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		f.setDefault(target, house)
 		before := f.snapshot(target)
 
-		result, err := f.renames.RenameLogin(ctx, actor, target, "anna.novak", "member-generated01")
+		result, err := f.center.RenameAccountLogin(ctx, actor, target, "anna.novak", "member-generated01")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !result.Changed || result.Login != "anna.novak" || result.UserID != target {
+		if result.Login != "anna.novak" || result.UserID != target {
 			t.Fatalf("result=%+v", result)
 		}
 		if got := f.loginOf(target); got != "anna.novak" {
@@ -219,14 +214,14 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		f.grantInstanceAdmin(actor)
 		target := f.ssoAccount("idem.target")
 
-		if _, err := f.renames.RenameLogin(ctx, actor, target, "idem.renamed", "idem.target"); err != nil {
+		if _, err := f.center.RenameAccountLogin(ctx, actor, target, "idem.renamed", "idem.target"); err != nil {
 			t.Fatal(err)
 		}
-		result, err := f.renames.RenameLogin(ctx, actor, target, "idem.renamed", "idem.renamed")
+		result, err := f.center.RenameAccountLogin(ctx, actor, target, "idem.renamed", "idem.renamed")
 		if err != nil {
 			t.Fatalf("replay err=%v", err)
 		}
-		if result.Changed || result.Login != "idem.renamed" {
+		if result.Login != "idem.renamed" {
 			t.Fatalf("replay result=%+v", result)
 		}
 		if n := f.renameAuditRows(target); n != 1 {
@@ -244,7 +239,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		}
 		before := f.snapshot(target)
 
-		_, err := f.renames.RenameLogin(ctx, actor, target, "stale.new", "stale.original")
+		_, err := f.center.RenameAccountLogin(ctx, actor, target, "stale.new", "stale.original")
 		if !errors.Is(err, household.ErrLoginChanged) {
 			t.Fatalf("err=%v want login_changed", err)
 		}
@@ -264,7 +259,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		f.password(target)
 		before := f.snapshot(target)
 
-		_, err := f.renames.RenameLogin(ctx, actor, target, "local.renamed", "local.password.user")
+		_, err := f.center.RenameAccountLogin(ctx, actor, target, "local.renamed", "local.password.user")
 		if !errors.Is(err, household.ErrLoginNotRenameable) {
 			t.Fatalf("err=%v want login_not_renameable", err)
 		}
@@ -284,7 +279,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		f.newUserWithLogin("taken.holder")
 		before := f.snapshot(target)
 
-		_, err := f.renames.RenameLogin(ctx, actor, target, "taken.holder", "taken.source")
+		_, err := f.center.RenameAccountLogin(ctx, actor, target, "taken.holder", "taken.source")
 		if !errors.Is(err, household.ErrLoginUnavailable) {
 			t.Fatalf("err=%v want login_unavailable", err)
 		}
@@ -306,7 +301,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, err := f.renames.RenameLogin(ctx, actor, target, "revived.name", "deleted.target")
+		_, err := f.center.RenameAccountLogin(ctx, actor, target, "revived.name", "deleted.target")
 		if !errors.Is(err, household.ErrNotFound) {
 			t.Fatalf("err=%v want not_found", err)
 		}
@@ -319,7 +314,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		f.prepare()
 		actor := f.newUserWithLogin("rename_unknown_actor")
 		f.grantInstanceAdmin(actor)
-		_, err := f.renames.RenameLogin(ctx, actor, "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62", "anyone.new", "anyone")
+		_, err := f.center.RenameAccountLogin(ctx, actor, "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62", "anyone.new", "anyone")
 		if !errors.Is(err, household.ErrNotFound) {
 			t.Fatalf("err=%v want not_found", err)
 		}
@@ -329,7 +324,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		f.prepare()
 		actor := f.newUserWithLogin("rename_bad_id_actor")
 		f.grantInstanceAdmin(actor)
-		_, err := f.renames.RenameLogin(ctx, actor, "not-a-uuid", "anyone.new", "anyone")
+		_, err := f.center.RenameAccountLogin(ctx, actor, "not-a-uuid", "anyone.new", "anyone")
 		var validation *household.ValidationError
 		if !errors.As(err, &validation) || validation.Field != "userId" || validation.Code != "invalid_reference" {
 			t.Fatalf("err=%v want invalid_reference on userId", err)
@@ -342,7 +337,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		f.grantInstanceAdmin(actor)
 		target := f.ssoAccount("format.source")
 		for _, bad := range []string{"Anna Novak", "ab", "a@example.com", "-leading", strings.Repeat("a", 65)} {
-			_, err := f.renames.RenameLogin(ctx, actor, target, bad, "format.source")
+			_, err := f.center.RenameAccountLogin(ctx, actor, target, bad, "format.source")
 			var validation *household.ValidationError
 			if !errors.As(err, &validation) || validation.Field != "login" || validation.Code != "invalid_format" {
 				t.Fatalf("login %q err=%v want invalid_format on login", bad, err)
@@ -378,7 +373,7 @@ func TestLoginRenameAgainstPostgres(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			_, result = f.renames.RenameLogin(ctx, actor, second, "race.shared", "race.second")
+			_, result = f.center.RenameAccountLogin(ctx, actor, second, "race.shared", "race.second")
 		}()
 		waitForAppLockWaiters(t, f.ctx, f.app, 1)
 		if err := holder.Commit(f.ctx); err != nil {

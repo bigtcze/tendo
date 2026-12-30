@@ -145,15 +145,6 @@ func (s *InstanceAdminCenter) WithAccountDeletion(deletions *AccountDeletionServ
 	return s
 }
 
-// RenameAccountLogin renames an SSO-only installation account (ADR 0028). The
-// rename service is attached with WithLoginRename, like the deletion service.
-func (s *InstanceAdminCenter) RenameAccountLogin(ctx context.Context, actorID, targetUserID, login, currentLogin string) (LoginRenameResult, error) {
-	if s.renames == nil {
-		return LoginRenameResult{}, errors.New("login rename unavailable")
-	}
-	return s.renames.RenameLogin(ctx, actorID, targetUserID, login, currentLogin)
-}
-
 // DeleteAccount deletes an installation account (ADR 0022).
 func (s *InstanceAdminCenter) DeleteAccount(ctx context.Context, actorID, targetUserID, confirmLogin string) error {
 	if s.deletions == nil {

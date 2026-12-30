@@ -111,13 +111,14 @@ type AssignmentEffects struct {
 	Persons  AssignmentPersonProvisioner
 }
 
-// InstanceAdminEffects carries both effect groups an instance-admin
-// transaction may need, plus the identity-owned account directory read on the
-// same transaction, so the directory page is read under the grant check.
+// InstanceAdminEffects carries the effect groups an instance-admin transaction
+// may need, plus the identity-owned account directory read and the login renamer
+// (ADR 0028), all on the same transaction so each runs under the grant check.
 type InstanceAdminEffects struct {
 	Removal    MemberRemovalEffects
 	Assignment AssignmentEffects
 	Directory  AccountDirectory
+	Login      AccountLoginRenamer
 }
 
 // InstanceAdminTransaction is the persistence surface of the instance-admin
@@ -169,7 +170,6 @@ type InstanceAdminCenter struct {
 	signIn     SignInMethodsLookup
 	clock      func() time.Time
 	deletions  *AccountDeletionService
-	renames    *LoginRenameService
 }
 
 func NewInstanceAdminCenter(repository InstanceAdminCenterRepository, logins LoginLookup, signIn SignInMethodsLookup, clock func() time.Time) *InstanceAdminCenter {

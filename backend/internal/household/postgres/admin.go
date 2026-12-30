@@ -28,10 +28,11 @@ type InstanceAdminCenterRepository struct {
 	removal    MemberRemovalEffectFactories
 	assignment AssignmentEffectFactories
 	directory  func(dbgen.DBTX) household.AccountDirectory
+	login      func(dbgen.DBTX) household.AccountLoginRenamer
 }
 
-func NewInstanceAdminCenterRepository(pool accountPool, removal MemberRemovalEffectFactories, assignment AssignmentEffectFactories, directory func(dbgen.DBTX) household.AccountDirectory) *InstanceAdminCenterRepository {
-	return &InstanceAdminCenterRepository{pool: pool, removal: removal, assignment: assignment, directory: directory}
+func NewInstanceAdminCenterRepository(pool accountPool, removal MemberRemovalEffectFactories, assignment AssignmentEffectFactories, directory func(dbgen.DBTX) household.AccountDirectory, login func(dbgen.DBTX) household.AccountLoginRenamer) *InstanceAdminCenterRepository {
+	return &InstanceAdminCenterRepository{pool: pool, removal: removal, assignment: assignment, directory: directory, login: login}
 }
 
 func (r *InstanceAdminCenterRepository) WithInstanceAdminTransaction(ctx context.Context, work func(household.InstanceAdminTransaction, household.InstanceAdminEffects) error) error {
@@ -66,6 +67,9 @@ func (r *InstanceAdminCenterRepository) effects(tx dbgen.DBTX) (household.Instan
 	if r.directory == nil {
 		return household.InstanceAdminEffects{}, errors.New("account directory unavailable")
 	}
+	if r.login == nil {
+		return household.InstanceAdminEffects{}, errors.New("login renamer unavailable")
+	}
 	return household.InstanceAdminEffects{
 		Removal: removal,
 		Assignment: household.AssignmentEffects{
@@ -74,6 +78,7 @@ func (r *InstanceAdminCenterRepository) effects(tx dbgen.DBTX) (household.Instan
 			Persons:  r.assignment.Persons(tx),
 		},
 		Directory: r.directory(tx),
+		Login:     r.login(tx),
 	}, nil
 }
 

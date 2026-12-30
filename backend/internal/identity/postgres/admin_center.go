@@ -53,12 +53,11 @@ func (e *AssignmentEffects) SetDefaultHouseholdIfUnset(ctx context.Context, user
 // so the account lock, the login update and the audit row commit or roll back
 // together.
 type AccountRenamer struct {
-	db identitydb.DBTX
-	q  *identitydb.Queries
+	q *identitydb.Queries
 }
 
 func NewAccountRenamer(db identitydb.DBTX) *AccountRenamer {
-	return &AccountRenamer{db: db, q: identitydb.New(db)}
+	return &AccountRenamer{q: identitydb.New(db)}
 }
 
 // LoginFormatValid reports whether login satisfies the login pattern every

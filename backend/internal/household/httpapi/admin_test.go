@@ -840,7 +840,7 @@ func loginRenameBody(login, currentLogin string) string {
 // ETag, no-store) and that the transport hands every value through untouched:
 // the service owns the identifier shape, the format and the comparison.
 func TestAdminRenameAccountLoginOK(t *testing.T) {
-	service := &instanceAdminFake{rename: household.LoginRenameResult{UserID: adminTargetUserID, Login: "bob.novak", Changed: true}}
+	service := &instanceAdminFake{rename: household.LoginRenameResult{UserID: adminTargetUserID, Login: "bob.novak"}}
 	r := adminRouter(service, "instance-admin", true)
 
 	w := serve(t, r, http.MethodPatch, adminRenamePath, loginRenameBody("bob.novak", "bob"), nil)

@@ -61,6 +61,8 @@ func newAdminCenterFixture(t *testing.T, ctx context.Context, admin, app *pgxpoo
 		},
 	}, func(tx householddb.DBTX) household.AccountDirectory {
 		return identitypostgres.NewAccountDirectory(tx)
+	}, func(tx householddb.DBTX) household.AccountLoginRenamer {
+		return identitypostgres.NewAccountRenamer(tx)
 	})
 	identity := identitypostgres.New(app, nil)
 	return &adminCenterFixture{

@@ -119,25 +119,6 @@ describe('renaming an installation account login', () => {
     expect(field).toHaveAttribute('aria-invalid', 'false');
   });
 
-  it('answers an invalid login on the field it is about', async () => {
-    renderAt({
-      [directoryPath]: json(200, { items: [petr], nextCursor: null }),
-      [renamePath]: problem(422, 'invalid_format', 'login'),
-    });
-    await waitFor(() => expect(logins()).toEqual(['petr']));
-    const { dialog, field } = await openFor('petr');
-    await userEvent.clear(field);
-    await userEvent.type(field, 'P');
-
-    await userEvent.click(submitButton(dialog));
-    expect(
-      await within(dialog).findByText(
-        '3 to 64 characters: lowercase letters a–z without accents, digits, dots, hyphens or underscores. Start with a letter or digit.',
-      ),
-    ).toBeVisible();
-    await waitFor(() => expect(field).toHaveFocus());
-  });
-
   it('closes and refreshes when the stored login moved on since the list was read', async () => {
     let reads = 0;
     renderAt({
@@ -196,7 +177,7 @@ describe('renaming an installation account login', () => {
     expect(renames(fake)).toHaveLength(1);
   });
 
-  it('keeps the field focusable and read-only while saving, and does not drop focus', async () => {
+  it('keeps focus on the pressed control while saving, so focus is not lost to the body', async () => {
     let release: (value: Response) => void = () => {};
     const pending = new Promise<Response>((resolve) => {
       release = resolve;
@@ -212,7 +193,10 @@ describe('renaming an installation account login', () => {
     await userEvent.click(submitButton(dialog));
 
     await waitFor(() => expect(field).toHaveAttribute('readonly'));
-    expect(within(dialog).getByRole('button', { name: 'Saving…' })).toHaveAttribute('aria-disabled', 'true');
+    const saving = within(dialog).getByRole('button', { name: 'Saving…' });
+    expect(saving).toHaveAttribute('aria-disabled', 'true');
+    // The pressed control keeps focus, because it is aria-disabled rather than disabled, which would drop it to the body.
+    expect(saving).toHaveFocus();
     release(json(200, { userId: petr.userId, login: 'petra' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

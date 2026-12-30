@@ -63,9 +63,11 @@ Migration 038 adds the append-only table `login_renames(id, user_id, actor_user_
 
 ### Module boundaries
 
-The household module owns the transaction and the service (`internal/household/login_rename.go`). The identity module
-owns account data and implements `AccountLoginRenamer`, which household uses through an interface. Household does not
-import identity.
+The household module owns the rename. `InstanceAdminCenter.RenameAccountLogin` (`internal/household/login_rename.go`) runs
+on the instance-administrator transaction, like every other instance-administrator command, so the grant check, the
+budget and the transaction options are the same as for the rest of the center. The identity module owns account data and
+implements `AccountLoginRenamer`, which household receives through `InstanceAdminEffects`. Household does not import
+identity.
 
 ### Interface
 

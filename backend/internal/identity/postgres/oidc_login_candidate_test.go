@@ -139,59 +139,12 @@ func TestOIDCJITLoginCandidateConcurrentCreation(t *testing.T) {
 	}
 }
 
-// TestOIDCJITRepeatSignInNeverOverwritesLogin checks that the login is set only
-// at creation: a repeat sign-in with a different candidate, or a login changed
-// directly in the database, leaves the stored login untouched.
-func TestOIDCJITRepeatSignInNeverOverwritesLogin(t *testing.T) {
-	ctx, admin, app, _ := invitationPools(t)
-	if _, err := admin.Exec(ctx, `TRUNCATE user_accounts, household_memberships, households CASCADE`); err != nil {
-		t.Fatal(err)
-	}
-	repo := jitRepo(app)
-	now := time.Now().UTC().Truncate(time.Second)
-	_, handleHash := jitHandle(230)
-	candidateResolve(t, repo, "subject-stable", "anna.novak", handleHash, now)
-	_, session := jitSession(231, now)
-	created, err := repo.CreatePendingAccount(ctx, identity.OIDCPendingAccountParams{
-		HandleHash: handleHash, Issuer: jitIssuer, ClientID: jitClient, Login: "member-stable01", Session: session, Now: now,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if created.Login != "anna.novak" {
-		t.Fatalf("created login=%q", created.Login)
-	}
-	if _, err := admin.Exec(ctx, `UPDATE user_accounts SET login='manual.rename' WHERE id=$1`, created.UserID); err != nil {
-		t.Fatal(err)
-	}
-
-	_, secondHandle := jitHandle(232)
-	outcome, err := repo.ResolveLogin(ctx, identity.OIDCLoginRequest{
-		Verified:          identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-stable"},
-		LoginCandidate:    "other.person",
-		Session:           identity.NewSession{Method: identity.SignInOIDC, TokenHash: make([]byte, 32), CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
-		PendingHandleHash: secondHandle,
-		ClientID:          jitClient,
-		Now:               now,
-		PendingExpiresAt:  now.Add(identity.OIDCPendingLifetime),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if outcome.Resolution != identity.OIDCLoginSignedIn {
-		t.Fatalf("repeat sign-in outcome=%+v", outcome)
-	}
-	var stored string
-	if err := admin.QueryRow(ctx, `SELECT login FROM user_accounts WHERE id=$1`, created.UserID).Scan(&stored); err != nil || stored != "manual.rename" {
-		t.Fatalf("repeat sign-in changed login to %q err=%v", stored, err)
-	}
-}
-
 // TestLoginRenameRepeatSignInKeepsRename is the #938 slice B regression: an
 // instance administrator renames an SSO-only account through the identity
 // rename adapter (ADR 0028), and the next sign-in of the same identity keeps the
-// renamed login. Unlike the manual SQL update above, the rename runs on the
-// runtime role and writes its audit row, so the test covers the real grants.
+// renamed login. The repeat sign-in carries a different profile candidate, so a
+// login written from the claims would show up as an overwrite. The rename runs on
+// the runtime role and writes its audit row, so the test covers the real grants.
 func TestLoginRenameRepeatSignInKeepsRename(t *testing.T) {
 	ctx, admin, app, _ := invitationPools(t)
 	if _, err := admin.Exec(ctx, `TRUNCATE user_accounts, household_memberships, households CASCADE`); err != nil {
@@ -236,7 +189,7 @@ func TestLoginRenameRepeatSignInKeepsRename(t *testing.T) {
 	_, secondHandle := jitHandle(252)
 	outcome, err := repo.ResolveLogin(ctx, identity.OIDCLoginRequest{
 		Verified:          identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-rename"},
-		LoginCandidate:    "anna.novak",
+		LoginCandidate:    "other.person",
 		Session:           identity.NewSession{Method: identity.SignInOIDC, TokenHash: make([]byte, 32), CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
 		PendingHandleHash: secondHandle,
 		ClientID:          jitClient,

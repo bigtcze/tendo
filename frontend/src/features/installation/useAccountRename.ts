@@ -80,14 +80,6 @@ function settle({ account, result, out, setTarget, setFailure, returnFocusRef }:
     out.onReload();
     return;
   }
-  if (result.kind === 'invalid') {
-    setFailure({ kind: 'invalid' });
-    return;
-  }
-  if (result.kind === 'unavailable') {
-    setFailure({ kind: 'unavailable' });
-    return;
-  }
   setFailure({ kind: result.kind });
 }
 

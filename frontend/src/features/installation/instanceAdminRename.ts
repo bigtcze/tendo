@@ -13,7 +13,7 @@ export type AdminAccountRename =
   /** The new login is held by another live account: the login field answers it. */
   | { kind: 'unavailable' }
   /** The new login does not match the login pattern: the login field answers it. */
-  | { kind: 'invalid'; code: 'invalid_format' }
+  | { kind: 'invalid' }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
 const renameConflicts: Readonly<Record<string, AdminAccountRename>> = {
@@ -36,7 +36,7 @@ export async function renameAdminAccount(userId: string, login: string, currentL
     if (data && response.status === 200) return { kind: 'ok', login: data.login };
     if (response.status === 422) {
       const { field, code } = (error ?? {}) as { field?: unknown; code?: unknown };
-      if (field === 'login' && code === 'invalid_format') return { kind: 'invalid', code };
+      if (field === 'login' && code === 'invalid_format') return { kind: 'invalid' };
       return { kind: 'rejected' };
     }
     if (response.status === 409) return renameConflicts[problemCode(error) ?? ''] ?? { kind: 'rejected' };
