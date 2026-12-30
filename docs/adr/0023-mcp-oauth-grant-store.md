@@ -1215,7 +1215,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
   heading instead of a second read.
 - Read only: what apps may do now (the server's effective scopes, never worked out
   on screen) and the person's own choice, with the note that only that person
-  changes it and it can allow less, never more.
+  changes it. It is not capped by the administrator's maximum: a person's own
+  denial applies in every household, and an own allow applies even where a household
+  denies (see "Household and personal permissions").
 - The form holds the administrator's choice. The account has a three-way radio:
   use account defaults (`null`), allowed, not allowed. The maximum has a four-way
   radio: use account defaults (`null`), Read, Change, Read and change.
