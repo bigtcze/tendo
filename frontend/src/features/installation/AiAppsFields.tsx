@@ -134,11 +134,13 @@ const SOURCE: Record<Source, PlainKey> = {
  * Read and change, each Inherit, Allow or Deny, saved together. Above each choice stands what applies now and which
  * level decides it, both as the server last answered, never worked out from the unsaved choice.
  */
-export function PermissionsForm({ labelledBy, form, now, choiceHint, errorsOnly = false, t }: {
+export function PermissionsForm({ labelledBy, form, now, choiceHint, instanceSource = 'aiApps.permission.source.instance', errorsOnly = false, t }: {
   labelledBy: string;
   form: Pick<VersionedForm<unknown, PermissionsUpdate>, 'draft' | 'saving' | 'outcome' | 'edit' | 'save'>;
   now: (permission: Permission) => { effective: Effective; source: Source };
   choiceHint: (permission: Permission, value: PermissionValue) => string | undefined;
+  /** The instance-level line. An account screen passes its own, since its instance level includes the account's override. */
+  instanceSource?: PlainKey;
   /** The screen's own notice host says what was saved. */
   errorsOnly?: boolean;
   t: Translate;
@@ -157,7 +159,7 @@ export function PermissionsForm({ labelledBy, form, now, choiceHint, errorsOnly 
       {PERMISSIONS.map(({ key, label, hint }) => {
         const { effective, source } = now(key);
         return <RadioChoice key={key} name={`${uid}-${key}`} legend={t(label)} hint={t(hint)}
-          status={`${t(EFFECTIVE[effective])} ${t(SOURCE[source])}`}
+          status={`${t(EFFECTIVE[effective])} ${t(source === 'instance' ? instanceSource : SOURCE[source])}`}
           options={VALUES.map((option) => ({ value: option.value, label: t(option.label), hint: choiceHint(key, option.value) }))}
           chosen={draft[key]} disabled={saving}
           onChoose={(value) => form.edit((current) => ({ ...current, [key]: value }))} />;

@@ -78,8 +78,8 @@ If the app asks for more than your account allows, the page lists the extra perm
 
 **Account settings** shows an **AI apps** section when AI apps can be used for you, or when you have chosen a permission yourself. If AI apps are not available right now, the section says that no app can use these permissions at the moment, and that what is shown applies once AI apps are available again. You can still save your choices.
 
-- **Read** and **Change** each have three choices: **Inherit**, **Allow** and **Deny**. **Inherit** follows your household's setting, and if the household has none, the Tendo default.
-- Above each choice, **Read** and **Change** say what applies now and who decides it: the Tendo default, your household's setting or your own choice. This is for the household selected at the top of the page. It changes when you switch households.
+- **Read** and **Change** each have three choices: **Inherit**, **Allow** and **Deny**. **Inherit** follows your household's setting, and if the household has none, the default for your account.
+- Above each choice, **Read** and **Change** say what applies now and who decides it: the default for your account, your household's setting or your own choice. This is for the household selected at the top of the page. It changes when you switch households.
 - Your choices apply in all your households. Choosing **Allow** or **Deny** here affects every household you belong to. Choosing **Inherit** again restores the household's or Tendo's setting for each household.
 - Choosing **Deny** for **Read** or **Change** stops apps from doing that in every household. Choose **Deny** for both to stop all your apps without disconnecting them.
 - Each app stays limited to the permissions you approved when connecting it.

@@ -64,7 +64,10 @@ function OwnForm({ own, permissions, t }: {
   permissions: PersonalPermissions;
   t: Translate;
 }) {
-  /** What Inherit gives in the selected household: its own value when it has one, else the installation default. */
+  /**
+   * What Inherit gives in the selected household: its own value when it has one, else the default for this account
+   * (the installation default, unless an administrator set this account differently).
+   */
   function hint(permission: Permission, value: PermissionValue): string {
     if (value !== 'inherit') return t(OWN_HINT[value]);
     const { household, instance } = permissions[permission];
@@ -74,5 +77,6 @@ function OwnForm({ own, permissions, t }: {
     }
     return t(inherited === 'allow' ? 'ownAiApps.hint.inherit.allow' : 'ownAiApps.hint.inherit.deny');
   }
-  return <PermissionsForm labelledBy={HEADING_ID} form={own} now={(permission) => permissions[permission]} choiceHint={hint} t={t} />;
+  return <PermissionsForm labelledBy={HEADING_ID} form={own} now={(permission) => permissions[permission]} choiceHint={hint}
+    instanceSource="ownAiApps.source.instance" t={t} />;
 }

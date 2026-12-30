@@ -12,8 +12,9 @@ const ownerPassword = required('E2E_EXISTING_PASSWORD');
 
 const test = ownedHouseholdTest(baseURL, ownerLogin, ownerPassword);
 
-const status = (effective: 'allowed' | 'denied', source: 'instance' | 'household' | 'personal') =>
-  `${en[`aiApps.permission.${effective}`]} ${en[`aiApps.permission.source.${source}`]}`;
+/** `account` is the instance level as the Account screen words it: the default for this account, which an override may set. */
+const status = (effective: 'allowed' | 'denied', source: 'instance' | 'account' | 'household' | 'personal') =>
+  `${en[`aiApps.permission.${effective}`]} ${source === 'account' ? en['ownAiApps.source.instance'] : en[`aiApps.permission.source.${source}`]}`;
 const permission = (section: Locator, key: 'read' | 'write') => {
   const group = section.getByRole('group', { name: en[`aiApps.access.${key}`], exact: true });
   return {
@@ -78,7 +79,7 @@ test('n33e. a household setting applies on Account until the person overrides it
   };
   await expect(own.getByText(en['ownAiApps.household'].replace('{{household}}', household.name), { exact: true })).toBeVisible();
   await expect(permission(own, 'read').now).toHaveText(status('denied', 'household'));
-  await expect(permission(own, 'write').now).toHaveText(status('allowed', 'instance'));
+  await expect(permission(own, 'write').now).toHaveText(status('allowed', 'account'));
   await permission(own, 'read').choice('allow').check();
   await saveOwn();
   await expect(permission(own, 'read').now).toHaveText(status('allowed', 'personal'));

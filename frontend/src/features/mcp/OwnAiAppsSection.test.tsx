@@ -129,9 +129,9 @@ describe('own AI apps on Account', () => {
     const { fake } = renders({ [READ]: answer(permissions({ householdId: null, write: permission({ instance: 'deny' }) }), 1) }, null);
     await heading();
     expect(reads(fake)[0]!.query.has('householdId')).toBe(false);
-    expect(now('Change')).toHaveTextContent('Not allowed. From the Tendo default.');
-    expect(choice('Read', 'Inherit')).toHaveAccessibleDescription('Follows the Tendo default, which allows this.');
-    expect(choice('Change', 'Inherit')).toHaveAccessibleDescription('Follows the Tendo default, which doesn’t allow this.');
+    expect(now('Change')).toHaveTextContent('Not allowed. From the default for your account.');
+    expect(choice('Read', 'Inherit')).toHaveAccessibleDescription('Follows the default for your account, which allows this.');
+    expect(choice('Change', 'Inherit')).toHaveAccessibleDescription('Follows the default for your account, which doesn’t allow this.');
     expect(screen.queryByText(/Showing what applies in/)).toBeNull();
   });
 
@@ -149,7 +149,7 @@ describe('own AI apps on Account', () => {
     await userEvent.click(choice('Change', 'Deny'));
     // Nothing is sent, and nothing claims to apply, before Save.
     expect(saves(fake)).toHaveLength(0);
-    expect(now('Change')).toHaveTextContent('Allowed. From the Tendo default.');
+    expect(now('Change')).toHaveTextContent('Allowed. From the default for your account.');
     await userEvent.click(saveButton());
     expect(await screen.findByText('Your AI app settings have been saved.')).toBeVisible();
     const [request] = saves(fake);
@@ -269,7 +269,7 @@ describe('own AI apps on Account', () => {
     window.history.replaceState(null, '', '/account');
     render(<I18nProvider><App /></I18nProvider>);
     expect(await screen.findByText(`Showing what applies in ${household.name}.`)).toBeVisible();
-    expect(now('Read')).toHaveTextContent('Allowed. From the Tendo default.');
+    expect(now('Read')).toHaveTextContent('Allowed. From the default for your account.');
 
     await userEvent.click(screen.getByRole('button', { name: `Household: ${household.name}` }));
     await userEvent.click(await screen.findByRole('button', { name: /Chalupa/ }));
@@ -289,7 +289,7 @@ describe('own AI apps on Account', () => {
     const change = section.getByRole('group', { name: cs['aiApps.access.write'] });
     expect(within(change).getByRole('radio', { name: cs['aiApps.permission.inherit'] })).toBeChecked();
     expect(change.querySelector('[data-permission-now]')).toHaveTextContent(
-      `${cs['aiApps.permission.denied']} ${cs['aiApps.permission.source.instance']}`,
+      `${cs['aiApps.permission.denied']} ${cs['ownAiApps.source.instance']}`,
     );
   });
 });

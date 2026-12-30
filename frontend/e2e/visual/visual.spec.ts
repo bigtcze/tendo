@@ -248,7 +248,7 @@ async function assertAccountSettled(page: Page, locale: 'en' | 'cs', activeLangu
   // Email is off in the visual run: the section still reads the settings and shows them as unavailable.
   await expect(main.getByRole('region', { name: catalog['email.title'], exact: true }).locator('input[type="checkbox"]')).toHaveCount(2);
   // MCP is on in the visual run, so the own AI apps section reads and shows before the page is settled.
-  const inherited = `${catalog['aiApps.permission.allowed']} ${catalog['aiApps.permission.source.instance']}`;
+  const inherited = `${catalog['aiApps.permission.allowed']} ${catalog['ownAiApps.source.instance']}`;
   await expect(main.locator('[data-permission-now]')).toHaveText([inherited, inherited]);
 }
 
