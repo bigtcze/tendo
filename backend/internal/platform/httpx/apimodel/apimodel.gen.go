@@ -1460,39 +1460,6 @@ func (e RecurrenceMode) Valid() bool {
 	}
 }
 
-// Defines values for RenameHouseholdProblemCode.
-const (
-	RenameHouseholdProblemCodeInvalidCharacters RenameHouseholdProblemCode = "invalid_characters"
-	RenameHouseholdProblemCodeInvalidLength     RenameHouseholdProblemCode = "invalid_length"
-)
-
-// Valid indicates whether the value is a known member of the RenameHouseholdProblemCode enum.
-func (e RenameHouseholdProblemCode) Valid() bool {
-	switch e {
-	case RenameHouseholdProblemCodeInvalidCharacters:
-		return true
-	case RenameHouseholdProblemCodeInvalidLength:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for RenameHouseholdProblemField.
-const (
-	RenameHouseholdProblemFieldName RenameHouseholdProblemField = "name"
-)
-
-// Valid indicates whether the value is a known member of the RenameHouseholdProblemField enum.
-func (e RenameHouseholdProblemField) Valid() bool {
-	switch e {
-	case RenameHouseholdProblemFieldName:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for SessionSignInMethod.
 const (
 	SessionSignInMethodLegacy   SessionSignInMethod = "legacy"
@@ -1700,6 +1667,45 @@ const (
 func (e UndoCompletionRequestUndone) Valid() bool {
 	switch e {
 	case UndoCompletionRequestUndoneTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateHouseholdProblemCode.
+const (
+	UpdateHouseholdProblemCodeInvalidCharacters   UpdateHouseholdProblemCode = "invalid_characters"
+	UpdateHouseholdProblemCodeInvalidIanaTimezone UpdateHouseholdProblemCode = "invalid_iana_timezone"
+	UpdateHouseholdProblemCodeInvalidLength       UpdateHouseholdProblemCode = "invalid_length"
+)
+
+// Valid indicates whether the value is a known member of the UpdateHouseholdProblemCode enum.
+func (e UpdateHouseholdProblemCode) Valid() bool {
+	switch e {
+	case UpdateHouseholdProblemCodeInvalidCharacters:
+		return true
+	case UpdateHouseholdProblemCodeInvalidIanaTimezone:
+		return true
+	case UpdateHouseholdProblemCodeInvalidLength:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateHouseholdProblemField.
+const (
+	UpdateHouseholdProblemFieldName     UpdateHouseholdProblemField = "name"
+	UpdateHouseholdProblemFieldTimezone UpdateHouseholdProblemField = "timezone"
+)
+
+// Valid indicates whether the value is a known member of the UpdateHouseholdProblemField enum.
+func (e UpdateHouseholdProblemField) Valid() bool {
+	switch e {
+	case UpdateHouseholdProblemFieldName:
+		return true
+	case UpdateHouseholdProblemFieldTimezone:
 		return true
 	default:
 		return false
@@ -3169,30 +3175,6 @@ type RegistrationStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
-// RenameHouseholdProblem Household rename 422. Only name is validated here.
-type RenameHouseholdProblem struct {
-	Code                 RenameHouseholdProblemCode  `json:"code"`
-	Detail               *string                     `json:"detail,omitempty"`
-	Field                RenameHouseholdProblemField `json:"field"`
-	Instance             *string                     `json:"instance,omitempty"`
-	Status               int                         `json:"status"`
-	Title                string                      `json:"title"`
-	Type                 string                      `json:"type"`
-	AdditionalProperties map[string]any              `json:"-"`
-}
-
-// RenameHouseholdProblemCode defines model for RenameHouseholdProblem.Code.
-type RenameHouseholdProblemCode string
-
-// RenameHouseholdProblemField defines model for RenameHouseholdProblem.Field.
-type RenameHouseholdProblemField string
-
-// RenameHouseholdRequest defines model for RenameHouseholdRequest.
-type RenameHouseholdRequest struct {
-	// Name Trimmed before validation; the same rules as household creation.
-	Name string `json:"name"`
-}
-
 // RenamedAccount defines model for RenamedAccount.
 type RenamedAccount struct {
 	Login  string `json:"login"`
@@ -3361,6 +3343,33 @@ type UndoCompletionRequestUndone bool
 // UpdateAccountRoleRequest defines model for UpdateAccountRoleRequest.
 type UpdateAccountRoleRequest struct {
 	Role AccountRole `json:"role"`
+}
+
+// UpdateHouseholdProblem Household update 422. Name and timezone are validated here.
+type UpdateHouseholdProblem struct {
+	Code                 UpdateHouseholdProblemCode  `json:"code"`
+	Detail               *string                     `json:"detail,omitempty"`
+	Field                UpdateHouseholdProblemField `json:"field"`
+	Instance             *string                     `json:"instance,omitempty"`
+	Status               int                         `json:"status"`
+	Title                string                      `json:"title"`
+	Type                 string                      `json:"type"`
+	AdditionalProperties map[string]any              `json:"-"`
+}
+
+// UpdateHouseholdProblemCode defines model for UpdateHouseholdProblem.Code.
+type UpdateHouseholdProblemCode string
+
+// UpdateHouseholdProblemField defines model for UpdateHouseholdProblem.Field.
+type UpdateHouseholdProblemField string
+
+// UpdateHouseholdRequest Household update. At least one of name and timezone is required; an omitted field is unchanged.
+type UpdateHouseholdRequest struct {
+	// Name Trimmed before validation; the same rules as household creation.
+	Name *string `json:"name,omitempty"`
+
+	// Timezone Valid named IANA timezone; UTC accepted; Local and fixed offsets are not accepted.
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // UpdateItemRequest defines model for UpdateItemRequest.
@@ -4408,7 +4417,7 @@ type UpdateAdminAccountMcpPolicyJSONRequestBody = McpAccountPolicyUpdate
 type CreateAdminHouseholdJSONRequestBody = CreateAdminHouseholdRequest
 
 // RenameAdminHouseholdJSONRequestBody defines body for RenameAdminHousehold for application/json ContentType.
-type RenameAdminHouseholdJSONRequestBody = RenameHouseholdRequest
+type RenameAdminHouseholdJSONRequestBody = UpdateHouseholdRequest
 
 // UpdateAdminHouseholdAccountRoleJSONRequestBody defines body for UpdateAdminHouseholdAccountRole for application/json ContentType.
 type UpdateAdminHouseholdAccountRoleJSONRequestBody = UpdateAccountRoleRequest
@@ -4447,7 +4456,7 @@ type CompleteRegistrationOnboardingJSONRequestBody = RegistrationHouseholdReques
 type CreateInitialOwnerJSONRequestBody = SetupRequest
 
 // RenameHouseholdJSONRequestBody defines body for RenameHousehold for application/json ContentType.
-type RenameHouseholdJSONRequestBody = RenameHouseholdRequest
+type RenameHouseholdJSONRequestBody = UpdateHouseholdRequest
 
 // AddHouseholdAccountDirectlyJSONRequestBody defines body for AddHouseholdAccountDirectly for application/json ContentType.
 type AddHouseholdAccountDirectlyJSONRequestBody = DirectAddAccountRequest
@@ -7071,154 +7080,6 @@ func (a QueryProblem) MarshalJSON() ([]byte, error) {
 	return runtime.JSONMarshal(object)
 }
 
-// Getter for additional properties for RenameHouseholdProblem. Returns the specified
-// element and whether it was found
-func (a RenameHouseholdProblem) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for RenameHouseholdProblem
-func (a *RenameHouseholdProblem) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for RenameHouseholdProblem to handle AdditionalProperties
-func (a *RenameHouseholdProblem) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["code"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Code)
-		if err != nil {
-			return fmt.Errorf("error reading 'code': %w", err)
-		}
-		delete(object, "code")
-	}
-
-	if raw, found := object["detail"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Detail)
-		if err != nil {
-			return fmt.Errorf("error reading 'detail': %w", err)
-		}
-		delete(object, "detail")
-	}
-
-	if raw, found := object["field"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Field)
-		if err != nil {
-			return fmt.Errorf("error reading 'field': %w", err)
-		}
-		delete(object, "field")
-	}
-
-	if raw, found := object["instance"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Instance)
-		if err != nil {
-			return fmt.Errorf("error reading 'instance': %w", err)
-		}
-		delete(object, "instance")
-	}
-
-	if raw, found := object["status"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Status)
-		if err != nil {
-			return fmt.Errorf("error reading 'status': %w", err)
-		}
-		delete(object, "status")
-	}
-
-	if raw, found := object["title"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Title)
-		if err != nil {
-			return fmt.Errorf("error reading 'title': %w", err)
-		}
-		delete(object, "title")
-	}
-
-	if raw, found := object["type"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Type)
-		if err != nil {
-			return fmt.Errorf("error reading 'type': %w", err)
-		}
-		delete(object, "type")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for RenameHouseholdProblem to handle AdditionalProperties
-func (a RenameHouseholdProblem) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	object["code"], err = runtime.JSONMarshal(a.Code)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'code': %w", err)
-	}
-
-	if a.Detail != nil {
-		object["detail"], err = runtime.JSONMarshal(a.Detail)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'detail': %w", err)
-		}
-	}
-
-	object["field"], err = runtime.JSONMarshal(a.Field)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'field': %w", err)
-	}
-
-	if a.Instance != nil {
-		object["instance"], err = runtime.JSONMarshal(a.Instance)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'instance': %w", err)
-		}
-	}
-
-	object["status"], err = runtime.JSONMarshal(a.Status)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'status': %w", err)
-	}
-
-	object["title"], err = runtime.JSONMarshal(a.Title)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'title': %w", err)
-	}
-
-	object["type"], err = runtime.JSONMarshal(a.Type)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'type': %w", err)
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
 // Getter for additional properties for SessionValidationProblem. Returns the specified
 // element and whether it was found
 func (a SessionValidationProblem) Get(fieldName string) (value any, found bool) {
@@ -7749,6 +7610,154 @@ func (a *SubjectValidationProblem) UnmarshalJSON(b []byte) error {
 
 // Override default JSON handling for SubjectValidationProblem to handle AdditionalProperties
 func (a SubjectValidationProblem) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["code"], err = runtime.JSONMarshal(a.Code)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'code': %w", err)
+	}
+
+	if a.Detail != nil {
+		object["detail"], err = runtime.JSONMarshal(a.Detail)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'detail': %w", err)
+		}
+	}
+
+	object["field"], err = runtime.JSONMarshal(a.Field)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'field': %w", err)
+	}
+
+	if a.Instance != nil {
+		object["instance"], err = runtime.JSONMarshal(a.Instance)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'instance': %w", err)
+		}
+	}
+
+	object["status"], err = runtime.JSONMarshal(a.Status)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'status': %w", err)
+	}
+
+	object["title"], err = runtime.JSONMarshal(a.Title)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'title': %w", err)
+	}
+
+	object["type"], err = runtime.JSONMarshal(a.Type)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'type': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for UpdateHouseholdProblem. Returns the specified
+// element and whether it was found
+func (a UpdateHouseholdProblem) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for UpdateHouseholdProblem
+func (a *UpdateHouseholdProblem) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for UpdateHouseholdProblem to handle AdditionalProperties
+func (a *UpdateHouseholdProblem) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["code"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Code)
+		if err != nil {
+			return fmt.Errorf("error reading 'code': %w", err)
+		}
+		delete(object, "code")
+	}
+
+	if raw, found := object["detail"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Detail)
+		if err != nil {
+			return fmt.Errorf("error reading 'detail': %w", err)
+		}
+		delete(object, "detail")
+	}
+
+	if raw, found := object["field"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Field)
+		if err != nil {
+			return fmt.Errorf("error reading 'field': %w", err)
+		}
+		delete(object, "field")
+	}
+
+	if raw, found := object["instance"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Instance)
+		if err != nil {
+			return fmt.Errorf("error reading 'instance': %w", err)
+		}
+		delete(object, "instance")
+	}
+
+	if raw, found := object["status"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Status)
+		if err != nil {
+			return fmt.Errorf("error reading 'status': %w", err)
+		}
+		delete(object, "status")
+	}
+
+	if raw, found := object["title"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Title)
+		if err != nil {
+			return fmt.Errorf("error reading 'title': %w", err)
+		}
+		delete(object, "title")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for UpdateHouseholdProblem to handle AdditionalProperties
+func (a UpdateHouseholdProblem) MarshalJSON() ([]byte, error) {
 	var err error
 	object := make(map[string]json.RawMessage)
 

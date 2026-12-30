@@ -52,32 +52,37 @@ func (q *Queries) DeleteHouseholdPermanently(ctx context.Context, arg DeleteHous
 	return err
 }
 
-const lockHouseholdForNameChange = `-- name: LockHouseholdForNameChange :one
+const lockHouseholdForUpdate = `-- name: LockHouseholdForUpdate :one
 SELECT version FROM households WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// FOR NO KEY UPDATE (ADR 0019 step 2): a rename changes no key a foreign key
-// references, so it does not block key-share inserts. Returns the version the
-// rename compares against.
-func (q *Queries) LockHouseholdForNameChange(ctx context.Context, id pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, lockHouseholdForNameChange, id)
+// FOR NO KEY UPDATE (ADR 0019 step 2): an update of name or timezone changes no key
+// a foreign key references, so it does not block key-share inserts. Returns the
+// version the update compares against.
+func (q *Queries) LockHouseholdForUpdate(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, lockHouseholdForUpdate, id)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
-const renameHousehold = `-- name: RenameHousehold :one
-UPDATE households SET name = $2, version = version + 1 WHERE id = $1
+const updateHousehold = `-- name: UpdateHousehold :one
+UPDATE households
+SET name = COALESCE($1::varchar(100), name),
+    timezone = COALESCE($2::varchar(128), timezone),
+    version = version + 1
+WHERE id = $3
 RETURNING id::text AS id, name, timezone, created_at, version,
   (SELECT count(*) FROM household_memberships a WHERE a.household_id = households.id AND a.role = 'admin') AS admin_count
 `
 
-type RenameHouseholdParams struct {
-	ID   pgtype.UUID
-	Name string
+type UpdateHouseholdParams struct {
+	Name     pgtype.Text
+	Timezone pgtype.Text
+	ID       pgtype.UUID
 }
 
-type RenameHouseholdRow struct {
+type UpdateHouseholdRow struct {
 	ID         string
 	Name       string
 	Timezone   string
@@ -87,12 +92,15 @@ type RenameHouseholdRow struct {
 }
 
 // Runs after the caller's authority is established and the household row is
-// locked (see household_lifecycle.go). The version bump is the only change to
-// the row besides the name; memberships are untouched. admin_count is the
-// advisory count after the rename, returned for the PATCH response.
-func (q *Queries) RenameHousehold(ctx context.Context, arg RenameHouseholdParams) (RenameHouseholdRow, error) {
-	row := q.db.QueryRow(ctx, renameHousehold, arg.ID, arg.Name)
-	var i RenameHouseholdRow
+// locked (see household_lifecycle.go). A NULL argument leaves that column as it
+// is, so a name-only, timezone-only or combined update is one committed write
+// with one version bump. Memberships and every other row are untouched. The
+// stored timezone is only the household's zone; no due date or timestamp is
+// rewritten. admin_count is the advisory count after the update, returned for
+// the PATCH response.
+func (q *Queries) UpdateHousehold(ctx context.Context, arg UpdateHouseholdParams) (UpdateHouseholdRow, error) {
+	row := q.db.QueryRow(ctx, updateHousehold, arg.Name, arg.Timezone, arg.ID)
+	var i UpdateHouseholdRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,

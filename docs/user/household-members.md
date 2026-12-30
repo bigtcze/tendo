@@ -115,16 +115,17 @@ The person is added as a **Member**, never as a household administrator, and see
 
 Each person's row has an **Actions for** menu.
 
-- **Make household administrator** gives the person the same abilities you have: inviting and removing people, changing roles, resetting passwords, and renaming or deleting the household.
+- **Make household administrator** gives the person the same abilities you have: inviting and removing people, changing roles, resetting passwords, renaming or deleting the household, and changing its time zone.
 - **Make member** removes those abilities. The person keeps using the household and its items.
 
 Tendo asks you to confirm and names the person. A household always needs at least one administrator, so the last administrator cannot be made a member. Make someone else an administrator first. If you make yourself a member while another administrator exists, you lose the ability to manage members straight away.
 
-### Rename or delete the household
+### Rename, change the time zone or delete the household
 
-Both actions are in **Household settings**, at the end of the **Members** page.
+These actions are in **Household settings**, at the end of the **Members** page. The settings also show the household's current time zone.
 
 - **Rename household** changes only the name. It must be 1 to 100 characters. Members, items and history stay as they are.
+- **Change time zone** sets the zone the household's dates and reminders use. Tendo works out "today", overdue items and the daily email from this zone. Items keep their due dates and history keeps its times; only how they are read changes. Choose the zone where the household lives.
 - **Delete household** permanently deletes the household, including:
   - its items, history, people and things;
   - its invitations and password reset links.
@@ -166,7 +167,7 @@ The account that completed first-time setup administers the whole installation. 
 
 - Select a household's name to see its accounts, their roles and how they sign in. Opening a household does not make you a member.
 - On that page you can use **Make household administrator**, **Make member** and **Remove from household** for any account.
-- You can also rename or delete the household from its page, with the same rules as for a household administrator (see [Rename or delete the household](#rename-or-delete-the-household)).
+- You can also rename the household, change its time zone or delete it from its page, with the same rules as for a household administrator (see [Rename, change the time zone or delete the household](#rename-change-the-time-zone-or-delete-the-household)).
 - **AI apps** sets what members' AI apps may do in that household, the same section a household administrator has on **Members** (see [AI apps](#ai-apps-instance-administrators)).
 - **Add an account** adds an existing account to the household. Search by username, choose **Role**, and select **Add to household**. No new account or invitation is created. A household without an administrator must receive an administrator first.
 - **Create household** needs a **Household name** of 1 to 100 characters, a **Time zone** and a **First household administrator**, who must be an existing account. Tendo never creates a household without a household administrator.

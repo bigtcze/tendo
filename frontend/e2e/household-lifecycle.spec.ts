@@ -142,6 +142,17 @@ test('the household administrator renames and deletes a household, and the API r
   await expect(settings.getByText(renamed, { exact: true })).toBeVisible();
   await expect(page.getByRole('banner').getByRole('button', { name: householdSelector(renamed) })).toBeVisible();
 
+  // 6b. The time zone changes on the same screen: the saved zone shows in the settings and the server holds it.
+  await settings.getByRole('button', { name: en['household.settings.timezoneChange'], exact: true }).click();
+  const zoneDialog = page.getByRole('dialog');
+  await expect(zoneDialog.getByRole('heading', { name: en['household.timezone.title'] })).toBeVisible();
+  await zoneDialog.getByLabel(en['household.timezone.label'], { exact: true }).selectOption('America/New_York');
+  await zoneDialog.getByRole('button', { name: en['household.timezone.submit'], exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(settings.getByText('New York', { exact: false })).toBeVisible();
+  const zoned = await page.request.get(`/api/v1/households/${doomedId}`);
+  expect(await zoned.json(), 'the saved zone is the server’s').toMatchObject({ timezone: 'America/New_York' });
+
   // 7. Delete is enabled (other households exist). At phone width the confirmation names the household, warns, and fits.
   const remove = settings.getByRole('button', { name: en['household.settings.delete'], exact: true });
   await expect(remove).toBeEnabled();

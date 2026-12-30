@@ -4,7 +4,7 @@ import { useHouseholdData } from '../../app/HouseholdData';
 import { SignedOutError, useSignedOutOnError } from '../../lib/queryClient';
 import { useHouseholdLifecycle } from '../admin/useHouseholdLifecycle';
 import type { NoticeSpec } from '../admin/useRoleChange';
-import { deleteAdminHousehold, readAdminHousehold, renameAdminHousehold, type AdminHousehold } from './instanceAdminApi';
+import { deleteAdminHousehold, readAdminHousehold, updateAdminHousehold, type AdminHousehold } from './instanceAdminApi';
 
 /** A read the installation grant refused: the owning screen re-reads the session once. */
 class RecordForbidden extends Error {}
@@ -60,8 +60,8 @@ export function useLiveNotice(handoffNotice: NoticeSpec | null, headingRef: RefO
 }
 
 /**
- * Rename and permanent deletion for the household this screen shows, through the installation's routes. A rename of
- * the viewer's current household also refreshes the shell, so the rail, switcher and Home heading follow the name.
+ * Name and time zone changes and permanent deletion for the household this screen shows, through the installation's
+ * routes. A change to the viewer's current household also refreshes the shell, so the rail, switcher and Home follow it.
  */
 export function useInstallationHouseholdLifecycle({ householdId, defaultHouseholdId, list, record, announce, onSignedOut, onForbidden, onDeleted }: {
   householdId: string;
@@ -80,13 +80,13 @@ export function useInstallationHouseholdLifecycle({ householdId, defaultHousehol
     onNotice: announce,
     onReload: () => { list.reload(); record.reload(); },
     onForbidden: () => { list.markForbidden(); onForbidden(); },
-    onRenamed: (renamed) => {
-      record.set(renamed);
+    onUpdated: (updated) => {
+      record.set(updated);
       if (defaultHouseholdId === householdId) shell?.refresh();
     },
     onDeleted,
     read: readAdminHousehold,
-    rename: renameAdminHousehold,
+    update: updateAdminHousehold,
     remove: deleteAdminHousehold,
   });
 }

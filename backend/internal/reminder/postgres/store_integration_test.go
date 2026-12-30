@@ -126,6 +126,23 @@ func TestClaimRunAndInsertIsOncePerDay(t *testing.T) {
 	if err != nil || second {
 		t.Fatalf("second claim: claimed=%v err=%v, want false", second, err)
 	}
+	// A later local day (after a zone change moves the household forward) is
+	// claimed once. A zone change that moves the household back to an earlier day
+	// claims nothing, so the later day's run stays the last one claimed.
+	nextDay := mustDate(t, 2026, time.May, 11)
+	if claimed, err := store.ClaimRunAndInsert(ctx, householdID, nextDay, runAt, []string{userID}); err != nil || !claimed {
+		t.Fatalf("later local day: claimed=%v err=%v, want true", claimed, err)
+	}
+	if claimed, err := store.ClaimRunAndInsert(ctx, householdID, day, runAt, []string{userID}); err != nil || claimed {
+		t.Fatalf("earlier local day after the zone moved back: claimed=%v err=%v, want false", claimed, err)
+	}
+	var runOn string
+	if err := admin.QueryRow(ctx, `SELECT run_on::text FROM reminder_household_runs WHERE household_id=$1::uuid`, householdID).Scan(&runOn); err != nil {
+		t.Fatal(err)
+	}
+	if runOn != nextDay.String() {
+		t.Fatalf("run_on=%s, want the later day %s kept", runOn, nextDay.String())
+	}
 }
 
 // A digest claimed and then abandoned (crash, no outcome) cannot be claimed

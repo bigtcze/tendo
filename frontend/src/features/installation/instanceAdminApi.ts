@@ -1,5 +1,6 @@
 import type { components } from '../../../../api/generated/api';
 import { api } from '../../lib/api';
+import type { HouseholdChange } from '../admin/adminApi';
 
 export type AdminHousehold = components['schemas']['AdminHousehold'];
 export type AdminHouseholdAccount = components['schemas']['AdminAccount'];
@@ -305,23 +306,25 @@ export async function readAdminHousehold(householdId: string, signal?: AbortSign
   return { kind: 'error' };
 }
 
-export type AdminHouseholdRename =
+export type AdminHouseholdUpdate =
   | { kind: 'ok'; household: AdminHousehold }
-  | { kind: 'invalid'; code: 'invalid_length' | 'invalid_characters' }
+  | { kind: 'invalid'; field: 'name'; code: 'invalid_length' | 'invalid_characters' }
+  | { kind: 'invalid'; field: 'timezone'; code: 'invalid_iana_timezone' }
   | { kind: 'stale' }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rejected' | 'error' };
 
-/** Renames a household with the required `If-Match`; the 422 is answered on the name field. */
-export async function renameAdminHousehold(householdId: string, name: string, etag: string): Promise<AdminHouseholdRename> {
+/** Changes a household's name or timezone with the required `If-Match`; a 422 is answered on the field it names. */
+export async function updateAdminHousehold(householdId: string, change: HouseholdChange, etag: string): Promise<AdminHouseholdUpdate> {
   try {
     const { data, error, response } = await api.PATCH(householdPath, {
       params: { path: { householdId }, header: { 'If-Match': etag } },
-      body: { name },
+      body: change,
     });
     if (data && response.status === 200) return { kind: 'ok', household: data };
     if (response.status === 422) {
       const { field, code } = (error ?? {}) as { field?: unknown; code?: unknown };
-      if (field === 'name' && (code === 'invalid_length' || code === 'invalid_characters')) return { kind: 'invalid', code };
+      if (field === 'name' && (code === 'invalid_length' || code === 'invalid_characters')) return { kind: 'invalid', field, code };
+      if (field === 'timezone' && code === 'invalid_iana_timezone') return { kind: 'invalid', field, code };
       return { kind: 'rejected' };
     }
     if (response.status === 412) return { kind: 'stale' };

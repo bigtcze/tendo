@@ -35,6 +35,11 @@ Migration 033 removed that privilege, and migration 034 added the only path: the
 | `PATCH /api/v1/admin/households/{householdId}` | instance administrator | `200` admin household, new `ETag` |
 | `DELETE /api/v1/admin/households/{householdId}` | instance administrator | `204` |
 
+Both `PATCH` routes take an optional `name`, an optional `timezone`, or both,
+and at least one of them. Each is applied in one transaction under the same lock
+and version check, with one version bump. An omitted field keeps its stored
+value; a body with neither field, or with `null`, is `400 invalid_request`.
+
 The two families share one core, `household.LifecycleService`. Only the
 `authority` argument differs (`household_admin` or `instance_admin`), so the
 lock order, the version check, the name rules and the last-household rule exist
@@ -54,7 +59,41 @@ Refusals follow the existing vocabulary:
 - A rename violation is `422` with `field: name` and the same codes as
   household creation (`invalid_length`, `invalid_characters`). Name validation
   is `validateHouseholdName`, the rule set creation already uses.
+- A time zone violation is `422` with `field: timezone` and
+  `code: invalid_iana_timezone`. Zone validation is `validateTimezone`, the rule
+  set household setup already uses. Validation runs before any write, so a
+  refused request changes neither field.
 - Infrastructure failure is opaque `503 unavailable`.
+
+### Time zone change
+
+A household admin, or an instance administrator, may change the household time
+zone with the same `PATCH` routes and the same authority, lock and version rules
+as a rename. The change touches only the `timezone` column of that household.
+
+- Stored values are not rewritten. Due dates, completions, history and every
+  other timestamp keep the values they were stored with.
+- Derived values follow the new zone from the next read. Attention states and
+  household-local dates are computed per request from the household's current
+  zone, so the new zone applies as soon as the change commits.
+- Reminders follow the new zone. A household's run is claimed for its local day
+  only when that day is strictly later than the last claimed day
+  (`reminder_household_runs`), so a change within one local day sends nothing
+  again, and a move back to an earlier day claims nothing. A digest row is
+  replaced only by a later day. Before each digest is sent, the scan compares
+  the digest's day with the household's local day under the current zone; a
+  digest that no longer matches is closed without a send and marked `failed`,
+  so a late scan never mails a stale day. The service claims the new zone's day
+  in `TestScanZoneChangeMovesTheClaimedLocalDay`, and the once-per-day claim rule
+  is tested against PostgreSQL in `TestClaimRunAndInsertIsOncePerDay`.
+- If the zone moves back to an earlier day before a later day's digest is sent,
+  that digest no longer matches the local day, so it is closed as `failed`
+  without a send, and no sent record is written for it. The later day's run stays
+  claimed, so it is not claimed again. Nothing is mailed twice; the trade-off is
+  that the later day's digest is not mailed.
+- The admin screens do not read item lists, so they need no item refresh. Item
+  queries are dropped when unmounted (`gcTime: 0`), so Home and All items read
+  the new zone on their next mount.
 
 ### SECURITY DEFINER deletion
 
@@ -108,12 +147,12 @@ this order, and every check that depends on a lock runs under that lock:
    cycle. The acceptance cycle is covered by a PostgreSQL test; the item and
    subject case is argued from the lock modes and is not separately tested.
 
-Rename runs in `household_lifecycle.go`. It checks authority through the shared
+An update (name, time zone or both) runs in `household_lifecycle.go`. It checks authority through the shared
 `RequireAdmin` protocol, which takes the household row `FOR NO KEY UPDATE`
 through the caller's membership, then locks the household with
-`LockHouseholdForNameChange`, also `FOR NO KEY UPDATE`. A rename changes no
+`LockHouseholdForUpdate`, also `FOR NO KEY UPDATE`. An update changes no
 column that a foreign key references, so this is the mode ADR 0019 step 2 calls
-for. Rename stops after step 2 and does not touch invitations, accounts or the
+for. An update stops after step 2 and does not touch invitations, accounts or the
 cascade.
 
 Both paths read every invariant under these locks and never at
@@ -191,15 +230,15 @@ would hide a capability the server still enforces.
   for the runtime role and that deletion happens only through the audited
   function.
 - The PATCH routes read after the commit, so a failure there is `503` even
-  though the rename happened. There are two such reads, and each one answers
+  though the update happened. There are two such reads, and each one answers
   `503 unavailable`:
   - On the household `PATCH`, the viewer row (`ViewerRole`,
     `ViewerMembershipVersion`) is read after the commit, and for an admin the
     `deletable` count is read after it too. Either failing answers `503`, even
-    though the new name is stored.
+    though the new name or time zone is stored.
   - On the admin `PATCH`, only the `deletable` count is read after the commit.
-    A failure answers `503` even though the new name is stored.
-  The client must not assume the rename failed. It re-reads the household,
-  which shows the new name and version, before deciding whether to rename
-  again. A retry with the old `If-Match` is refused with `412`, because the
-  version has moved; it is not a second rename.
+    A failure answers `503` even though the new name or time zone is stored.
+  The client must not assume the update failed. It re-reads the household,
+  which shows the stored name, zone and version, before deciding whether to
+  change it again. A retry with the old `If-Match` is refused with `412`,
+  because the version has moved; it is not a second change.

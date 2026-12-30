@@ -195,6 +195,40 @@ func (r *recordingStore) ClaimDigest(_ context.Context, _ Digest, now, lease tim
 	return 1, true, nil
 }
 
+// fakeZonePorts serves one household whose zone can change between scans, the
+// way the household row does after a committed timezone update.
+type fakeZonePorts struct {
+	fakePorts
+	zone string
+}
+
+func (f *fakeZonePorts) Households(context.Context) ([]Household, error) {
+	return []Household{{ID: "h1", Name: "Home", Timezone: f.zone, CreatedAt: time.Date(2026, time.May, 1, 0, 0, 0, 0, time.UTC)}}, nil
+}
+
+// The household's zone decides which local day a scan claims. At 20:30 UTC on
+// 2026-05-10 Prague is still on that day (22:30) and Auckland is already on the
+// next one (08:30 on 2026-05-11). A scan in Prague claims 2026-05-10; after the
+// zone changes to Auckland at the same instant, the next scan claims 2026-05-11.
+// Keeping the old zone would claim 2026-05-10 again. The store refuses a repeat
+// of a claimed day; that once-per-day rule is tested against PostgreSQL.
+func TestScanZoneChangeMovesTheClaimedLocalDay(t *testing.T) {
+	at := time.Date(2026, time.May, 10, 20, 30, 0, 0, time.UTC)
+	store := newScriptedStore()
+	ports := &fakeZonePorts{zone: "Europe/Prague"}
+
+	scanAt(t, at, store, ports, classifyTransient)
+	if len(store.runDays) != 1 || store.runDays[0].String() != "2026-05-10" {
+		t.Fatalf("Prague claimed %v, want [2026-05-10]", store.runDays)
+	}
+
+	ports.zone = "Pacific/Auckland"
+	scanAt(t, at, store, ports, classifyTransient)
+	if len(store.runDays) != 2 || store.runDays[1].String() != "2026-05-11" {
+		t.Fatalf("after the zone change claimed %v, want the next day 2026-05-11", store.runDays)
+	}
+}
+
 // A slow scan must read the clock for each digest. With the clock advancing 40
 // seconds per read, a stale start-of-scan instant would hand later claims leases
 // that are already expired.

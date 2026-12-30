@@ -140,6 +140,46 @@ describe('household settings on the Members admin view', () => {
     expect(fake.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
   });
 
+  it('changes the time zone, shows the saved zone, and says so once', async () => {
+    const changed = { ...household, timezone: 'America/New_York', deletable: true };
+    let current: unknown = { ...household, deletable: true };
+    const fake = installFakeServer(adminRoutes({
+      [householdGet]: () => withEtag(current),
+      [householdPatch]: () => { current = changed; return withEtag(changed, '"4"'); },
+    }));
+    app();
+    await waitFor(() => expect(screen.getByText(/^Prague · /, { selector: '[data-household-timezone]' })).toBeVisible());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change time zone' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Household time zone'), 'America/New_York');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save time zone' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(/^New York · /, { selector: '[data-household-timezone]' })).toBeVisible();
+    expect(await screen.findByText(/^The household time zone is now New York · /)).toBeVisible();
+    // Only the zone is sent, quoting the freshly read version; the name is not part of the request.
+    const patch = fake.requests.find((request) => request.method === 'PATCH' && request.path === base);
+    expect(JSON.parse(patch!.body)).toEqual({ timezone: 'America/New_York' });
+    expect(patch!.headers.get('if-match')).toBe('"3"');
+  });
+
+  it('keeps the zone dialog open and says the rule when the server refuses the zone', async () => {
+    installFakeServer(adminRoutes({
+      [householdPatch]: () => problem(422, { code: 'invalid_iana_timezone', field: 'timezone' }),
+    }));
+    app();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change time zone' })).toBeEnabled());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change time zone' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save time zone' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('That time zone is not available. Choose one from the list.');
+    expect(within(dialog).getByLabelText('Household time zone')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByLabelText('Household time zone')).toHaveValue('Europe/Prague');
+  });
+
   it('shows no settings to a plain member, even when the household record loads', async () => {
     installFakeServer(adminMembersRoutes(memberHousehold, [{ ...owner, role: 'member' }], {
       [householdGet]: () => withEtag({ ...memberHousehold, deletable: undefined }),

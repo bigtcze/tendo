@@ -167,7 +167,7 @@ These rules hold across the invitation, account and reset routes. The routes, th
 ## Households and sessions
 
 - Households are listed for the caller's own memberships only. There is no global listing for admins through the member route. An unknown stored role fails the whole page closed with `503 unavailable`.
-- Rename and deletion require a strong `If-Match`. Deleting the last remaining household is refused. The `deletable` and `adminCount` fields are advisory hints for the admin's UI. Role changes and removals still refuse to leave a household without an admin. Rationale is in [ADR 0025](../adr/0025-household-rename-and-deletion.md).
+- `PATCH` on a household or admin household takes `name`, `timezone`, or both; at least one is required, and each is validated before any write. An invalid value is refused with `422` and changes nothing. Rename, time zone change and deletion require a strong `If-Match`. Deleting the last remaining household is refused. The `deletable` and `adminCount` fields are advisory hints for the admin's UI. Role changes and removals still refuse to leave a household without an admin. Rationale is in [ADR 0025](../adr/0025-household-rename-and-deletion.md).
 - Selecting the default household is a navigation hint, not an authorization grant. Protected operations re-check membership. A malformed, unknown or non-member household ID returns the same `422 invalid_reference`. Selecting the current value succeeds. Concurrent selections are last-write-wins. Rationale is in [ADR 0015](../adr/0015-multi-household-membership.md).
 
 ## OIDC sign-in

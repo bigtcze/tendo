@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// HouseholdLifecycleRepository renames and permanently deletes households. The
+// HouseholdLifecycleRepository updates and permanently deletes households. The
 // runtime role cannot delete a household directly (migration 033); deletion
 // goes through public.delete_household (migration 034), which takes the same
-// locks as the rename in the order ADR 0019 requires.
+// locks as an update in the order ADR 0019 requires.
 type HouseholdLifecycleRepository struct {
 	pool accountPool
 }
@@ -25,10 +25,11 @@ func NewHouseholdLifecycleRepository(pool accountPool) *HouseholdLifecycleReposi
 	return &HouseholdLifecycleRepository{pool: pool}
 }
 
-// RenameHousehold authorizes the actor under the household row lock, compares
-// the expected version and updates the name. Name validation is the service's
-// job. The membership and every other row are left alone.
-func (r *HouseholdLifecycleRepository) RenameHousehold(ctx context.Context, actorID, householdID, authority, name string, expectedVersion int64) (household.Household, error) {
+// UpdateHousehold authorizes the actor under the household row lock, compares
+// the expected version and writes the supplied name and timezone in one update.
+// Validation is the service's job. The membership and every other row are left
+// alone.
+func (r *HouseholdLifecycleRepository) UpdateHousehold(ctx context.Context, actorID, householdID, authority string, change household.HouseholdChange, expectedVersion int64) (household.Household, error) {
 	house, err := scanUUID(householdID)
 	if err != nil {
 		return household.Household{}, household.ErrNotFound
@@ -46,7 +47,7 @@ func (r *HouseholdLifecycleRepository) RenameHousehold(ctx context.Context, acto
 		return household.Household{}, err
 	}
 	q := dbgen.New(tx)
-	currentVersion, err := q.LockHouseholdForNameChange(ctx, house)
+	currentVersion, err := q.LockHouseholdForUpdate(ctx, house)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return household.Household{}, household.ErrNotFound
 	}
@@ -56,7 +57,7 @@ func (r *HouseholdLifecycleRepository) RenameHousehold(ctx context.Context, acto
 	if currentVersion != expectedVersion {
 		return household.Household{}, household.ErrPreconditionFailed
 	}
-	row, err := q.RenameHousehold(ctx, dbgen.RenameHouseholdParams{ID: house, Name: name})
+	row, err := q.UpdateHousehold(ctx, dbgen.UpdateHouseholdParams{ID: house, Name: optionalText(change.Name), Timezone: optionalText(change.Timezone)})
 	if err != nil {
 		return household.Household{}, errors.New("household persistence failed")
 	}
@@ -64,6 +65,14 @@ func (r *HouseholdLifecycleRepository) RenameHousehold(ctx context.Context, acto
 		return household.Household{}, errors.New("household persistence failed")
 	}
 	return household.Household{ID: row.ID, Name: row.Name, Timezone: row.Timezone, CreatedAt: row.CreatedAt.Time.UTC(), Version: row.Version, AdminCount: row.AdminCount}, nil
+}
+
+// optionalText maps an omitted field to SQL NULL, which the update keeps.
+func optionalText(value *string) pgtype.Text {
+	if value == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *value, Valid: true}
 }
 
 // DeleteHousehold calls the migration 034 function. Its SQLSTATEs are the only

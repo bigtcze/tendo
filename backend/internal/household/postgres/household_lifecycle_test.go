@@ -15,7 +15,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// lifecycleFixture runs the household rename and permanent deletion through the
+// nameChange is an update that sets only the household name.
+func nameChange(name string) household.HouseholdChange {
+	return household.HouseholdChange{Name: &name}
+}
+
+// lifecycleFixture runs the household update and permanent deletion through the
 // real PostgreSQL adapter on the runtime role's pool.
 type lifecycleFixture struct {
 	*adminCenterFixture
@@ -127,7 +132,7 @@ func (f *lifecycleFixture) seedHistory(target, other string) (admin, dual, singl
 	return admin, dual, single
 }
 
-// TestHouseholdRenameAgainstPostgres covers the rename authorization matrix and
+// TestHouseholdRenameAgainstPostgres covers the update authorization matrix and
 // the version bump. Membership rows and other households are untouched.
 func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 	ctx, f := newLifecycleFixture(t)
@@ -139,7 +144,7 @@ func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 	before, _, _ := f.membership(house, admin)
 
 	t.Run("admin renames and bumps the version", func(t *testing.T) {
-		got, err := f.repository.RenameHousehold(ctx, admin, house, household.AuthorityHouseholdAdmin, "New name", 1)
+		got, err := f.repository.UpdateHousehold(ctx, admin, house, household.AuthorityHouseholdAdmin, nameChange("New name"), 1)
 		if err != nil {
 			t.Fatalf("rename: %v", err)
 		}
@@ -157,7 +162,7 @@ func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 		}
 	})
 	t.Run("stale version is a precondition failure and writes nothing", func(t *testing.T) {
-		_, err := f.repository.RenameHousehold(ctx, admin, house, household.AuthorityHouseholdAdmin, "Stale", 1)
+		_, err := f.repository.UpdateHousehold(ctx, admin, house, household.AuthorityHouseholdAdmin, nameChange("Stale"), 1)
 		if !errors.Is(err, household.ErrPreconditionFailed) {
 			t.Fatalf("err=%v want ErrPreconditionFailed", err)
 		}
@@ -166,13 +171,13 @@ func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 		}
 	})
 	t.Run("plain member is refused", func(t *testing.T) {
-		_, err := f.repository.RenameHousehold(ctx, member, house, household.AuthorityHouseholdAdmin, "Member", 2)
+		_, err := f.repository.UpdateHousehold(ctx, member, house, household.AuthorityHouseholdAdmin, nameChange("Member"), 2)
 		if !errors.Is(err, household.ErrAdminRequired) {
 			t.Fatalf("err=%v want ErrAdminRequired", err)
 		}
 	})
 	t.Run("non-member is not found", func(t *testing.T) {
-		_, err := f.repository.RenameHousehold(ctx, outsider, house, household.AuthorityHouseholdAdmin, "Outsider", 2)
+		_, err := f.repository.UpdateHousehold(ctx, outsider, house, household.AuthorityHouseholdAdmin, nameChange("Outsider"), 2)
 		if !errors.Is(err, household.ErrNotFound) {
 			t.Fatalf("err=%v want ErrNotFound", err)
 		}
@@ -180,7 +185,7 @@ func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 	t.Run("instance administrator renames a household they do not belong to", func(t *testing.T) {
 		grantee := f.newUser()
 		f.grantInstanceAdmin(grantee)
-		got, err := f.repository.RenameHousehold(ctx, grantee, house, household.AuthorityInstanceAdmin, "Instance name", 2)
+		got, err := f.repository.UpdateHousehold(ctx, grantee, house, household.AuthorityInstanceAdmin, nameChange("Instance name"), 2)
 		if err != nil {
 			t.Fatalf("instance rename: %v", err)
 		}
@@ -192,11 +197,121 @@ func TestHouseholdRenameAgainstPostgres(t *testing.T) {
 		}
 	})
 	t.Run("instance authority without a grant is refused", func(t *testing.T) {
-		_, err := f.repository.RenameHousehold(ctx, outsider, house, household.AuthorityInstanceAdmin, "Nope", 3)
+		_, err := f.repository.UpdateHousehold(ctx, outsider, house, household.AuthorityInstanceAdmin, nameChange("Nope"), 3)
 		if !errors.Is(err, household.ErrInstanceAdminRequired) {
 			t.Fatalf("err=%v want ErrInstanceAdminRequired", err)
 		}
 	})
+}
+
+// TestHouseholdTimezoneUpdateAgainstPostgres covers the timezone update through
+// the same authority matrix. A timezone-only write keeps the name, a combined
+// write commits both with one version bump, and a refused write changes nothing.
+func TestHouseholdTimezoneUpdateAgainstPostgres(t *testing.T) {
+	ctx, f := newLifecycleFixture(t)
+	house := f.newHousehold("Zone home")
+	admin, member, outsider := f.newUser(), f.newUser(), f.newUser()
+	f.join(admin, house, household.RoleAdmin)
+	f.join(member, house, household.RoleMember)
+	other := f.newHousehold("Other home")
+	otherAdmin := f.newUser()
+	f.join(otherAdmin, other, household.RoleAdmin)
+
+	zone := func(value string) household.HouseholdChange { return household.HouseholdChange{Timezone: &value} }
+	both := func(name, value string) household.HouseholdChange {
+		return household.HouseholdChange{Name: &name, Timezone: &value}
+	}
+
+	t.Run("household admin sets only the timezone and keeps the name", func(t *testing.T) {
+		got, err := f.repository.UpdateHousehold(ctx, admin, house, household.AuthorityHouseholdAdmin, zone("Europe/Prague"), 1)
+		if err != nil {
+			t.Fatalf("timezone update: %v", err)
+		}
+		if got.Timezone != "Europe/Prague" || got.Name != "Zone home" || got.Version != 2 {
+			t.Fatalf("updated household=%+v", got)
+		}
+		if name, version, ok := f.householdRow(house); !ok || name != "Zone home" || version != 2 {
+			t.Fatalf("row name=%q version=%d ok=%t", name, version, ok)
+		}
+		if tz := f.householdTimezone(house); tz != "Europe/Prague" {
+			t.Fatalf("stored timezone=%q", tz)
+		}
+	})
+	t.Run("name and timezone commit together with one version bump", func(t *testing.T) {
+		got, err := f.repository.UpdateHousehold(ctx, admin, house, household.AuthorityHouseholdAdmin, both("Prague home", "America/New_York"), 2)
+		if err != nil {
+			t.Fatalf("combined update: %v", err)
+		}
+		if got.Name != "Prague home" || got.Timezone != "America/New_York" || got.Version != 3 {
+			t.Fatalf("combined household=%+v", got)
+		}
+	})
+	t.Run("a stale timezone write changes nothing", func(t *testing.T) {
+		_, err := f.repository.UpdateHousehold(ctx, admin, house, household.AuthorityHouseholdAdmin, zone("Asia/Tokyo"), 1)
+		if !errors.Is(err, household.ErrPreconditionFailed) {
+			t.Fatalf("err=%v want ErrPreconditionFailed", err)
+		}
+		if tz := f.householdTimezone(house); tz != "America/New_York" {
+			t.Fatalf("stale write changed timezone to %q", tz)
+		}
+		if _, version, _ := f.householdRow(house); version != 3 {
+			t.Fatalf("stale write bumped version to %d", version)
+		}
+	})
+	t.Run("a plain member cannot change the timezone", func(t *testing.T) {
+		_, err := f.repository.UpdateHousehold(ctx, member, house, household.AuthorityHouseholdAdmin, zone("Asia/Tokyo"), 3)
+		if !errors.Is(err, household.ErrAdminRequired) {
+			t.Fatalf("err=%v want ErrAdminRequired", err)
+		}
+		if tz := f.householdTimezone(house); tz != "America/New_York" {
+			t.Fatalf("member changed timezone to %q", tz)
+		}
+	})
+	t.Run("a non-member cannot change the timezone", func(t *testing.T) {
+		_, err := f.repository.UpdateHousehold(ctx, outsider, house, household.AuthorityHouseholdAdmin, zone("Asia/Tokyo"), 3)
+		if !errors.Is(err, household.ErrNotFound) {
+			t.Fatalf("err=%v want ErrNotFound", err)
+		}
+	})
+	t.Run("a household admin of another household cannot change this one", func(t *testing.T) {
+		_, err := f.repository.UpdateHousehold(ctx, otherAdmin, house, household.AuthorityHouseholdAdmin, zone("Asia/Tokyo"), 3)
+		if !errors.Is(err, household.ErrNotFound) {
+			t.Fatalf("err=%v want ErrNotFound", err)
+		}
+		if tz := f.householdTimezone(house); tz != "America/New_York" {
+			t.Fatalf("foreign admin changed timezone to %q", tz)
+		}
+		if tz := f.householdTimezone(other); tz != "UTC" {
+			t.Fatalf("foreign admin write touched the other household: %q", tz)
+		}
+	})
+	t.Run("instance administrator sets the timezone of a household they do not belong to", func(t *testing.T) {
+		grantee := f.newUser()
+		f.grantInstanceAdmin(grantee)
+		got, err := f.repository.UpdateHousehold(ctx, grantee, house, household.AuthorityInstanceAdmin, zone("Europe/London"), 3)
+		if err != nil {
+			t.Fatalf("instance timezone update: %v", err)
+		}
+		if got.Timezone != "Europe/London" || got.Version != 4 {
+			t.Fatalf("updated=%+v", got)
+		}
+		if f.userMembershipCount(house, grantee) != 0 {
+			t.Fatal("instance administrator gained a membership")
+		}
+		if tz := f.householdTimezone(other); tz != "UTC" {
+			t.Fatalf("instance write touched the other household: %q", tz)
+		}
+	})
+}
+
+// householdTimezone reads the stored zone of one household.
+func (f *lifecycleFixture) householdTimezone(householdID string) string {
+	f.t.Helper()
+	var zone string
+	if err := f.admin.QueryRow(f.ctx, `SELECT timezone FROM households WHERE id=$1::uuid`, householdID).Scan(&zone); err != nil {
+		f.t.Fatal(err)
+	}
+	return zone
 }
 
 // TestHouseholdDeleteAgainstPostgres covers the happy path and every refusal.
