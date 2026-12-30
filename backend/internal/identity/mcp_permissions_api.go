@@ -261,6 +261,12 @@ func (s *MCPPolicyService) personalView(record MCPPolicyRecord, version int64, h
 	// A missing account row is inactive: its values show the defaults that its
 	// repair writes, at version 1, and its effective values are deny.
 	live := record.AccountFound
+	// A missing row has no stored version (SQL reads 0). It is version 1, the
+	// same as accountView and the repair's first write, so a PUT with If-Match
+	// "1" can repair it. Version 0 is not a valid strong entity tag.
+	if !live {
+		version = 1
+	}
 	record = record.withDefaults()
 	out := MCPPersonalPermissions{Available: s.mcpEnabled && record.InstallationActive(), Version: version}
 	var explicit map[string]bool

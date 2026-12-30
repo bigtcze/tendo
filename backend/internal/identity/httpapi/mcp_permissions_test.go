@@ -77,6 +77,24 @@ func TestPersonalPermissionMalformedHouseholdIsNotFound(t *testing.T) {
 	assertProblem(t, policyServe(policyRouter(svc, signedIn()), c), http.StatusNotFound, "not_found")
 }
 
+// TestPersonalPermissionRepeatedHouseholdIsInvalidQuery checks that a repeated
+// householdId is refused with 400 invalid_query before the service runs, on the
+// read and the write, as the other single-valued query parameters are.
+func TestPersonalPermissionRepeatedHouseholdIsInvalidQuery(t *testing.T) {
+	query := "?householdId=" + permHouseholdHTTP + "&householdId=" + permHouseholdHTTP
+	for _, c := range []policyCall{
+		personalPermissionsCall(http.MethodGet, query, "", ""),
+		personalPermissionsCall(http.MethodPut, query, `{"read":"inherit","write":"inherit"}`, `"1"`),
+	} {
+		svc := &fakeMCPPolicyService{}
+		rec := policyServe(policyRouter(svc, signedIn()), c)
+		assertProblem(t, rec, http.StatusBadRequest, "invalid_query")
+		if svc.total() != 0 {
+			t.Fatalf("%s ran the service on a repeated householdId: %d calls", c.method, svc.total())
+		}
+	}
+}
+
 // TestPersonalPermissionWriteRateLimited checks the per-user settings bucket on
 // the personal write, before any database call.
 func TestPersonalPermissionWriteRateLimited(t *testing.T) {

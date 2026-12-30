@@ -193,6 +193,28 @@ func TestMCPPersonalAllowIsAuditedAndNoOpAppendsNothing(t *testing.T) {
 	}
 }
 
+// TestMCPPersonalMissingRowReadsVersionOneAndRepairs checks finding 1: a live
+// account with no policy row reports version 1 (never 0, which no If-Match can
+// send back), and a PUT with that version repairs the row.
+func TestMCPPersonalMissingRowReadsVersionOneAndRepairs(t *testing.T) {
+	repo := newPolicyRepo()
+	delete(repo.rows, policyTargetID) // live account, no policy row
+	service := newPolicyService(t, repo, true)
+	ctx := context.Background()
+
+	view, err := service.PersonalPermissions(ctx, policyTargetID, nil)
+	if err != nil {
+		t.Fatalf("personal read: %v", err)
+	}
+	if view.Version != 1 {
+		t.Fatalf("missing row version = %d, want 1", view.Version)
+	}
+	change := MCPPermissionChange{Read: MCPPermissionInherit, Write: MCPPermissionInherit}
+	if _, err := service.UpdatePersonalPermissions(ctx, policyTargetID, nil, change, view.Version); err != nil {
+		t.Fatalf("repair with the advertised version: %v", err)
+	}
+}
+
 // TestMCPPersonalNonMemberHouseholdIsNotFound checks that a household the
 // person is not in answers not-found, not the instance value.
 func TestMCPPersonalNonMemberHouseholdIsNotFound(t *testing.T) {

@@ -96,3 +96,27 @@ func TestPersonalDenyBothRoundTripsWithLegacySettingsAgainstPostgres(t *testing.
 		t.Fatal("legacy settings must read user_enabled false after deny both")
 	}
 }
+
+// TestPersonalMissingPolicyRowReadsVersionOneAgainstPostgres checks finding 1 on
+// the real database: a live account with no mcp_account_policies row reads
+// version 1 (SQL gives NULL, never 0), and a PUT with that version repairs the
+// row, so the advertised ETag is always usable.
+func TestPersonalMissingPolicyRowReadsVersionOneAgainstPostgres(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	w := newMCPToolsWorld(t, f)
+	service := newPermissionService(f)
+	if _, err := f.admin.Exec(f.ctx, `DELETE FROM mcp_account_policies WHERE user_id=$1::uuid`, w.userA); err != nil {
+		t.Fatal(err)
+	}
+	view, err := service.PersonalPermissions(f.ctx, w.userA, nil)
+	if err != nil {
+		t.Fatalf("personal read without a row: %v", err)
+	}
+	if view.Version != 1 {
+		t.Fatalf("missing row version = %d, want 1", view.Version)
+	}
+	change := identityapp.MCPPermissionChange{Read: identityapp.MCPPermissionInherit, Write: identityapp.MCPPermissionInherit}
+	if _, err := service.UpdatePersonalPermissions(f.ctx, w.userA, nil, change, view.Version); err != nil {
+		t.Fatalf("repair with the advertised version 1: %v", err)
+	}
+}

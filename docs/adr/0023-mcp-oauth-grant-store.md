@@ -171,7 +171,9 @@ administration commands in "Administration commands" below.
 Every MCP path reaches an MCP row only after its account lock, so the account
 and credential locks serialize issuance with deletion and with password
 replacement. Locks that ADR 0019 takes earlier (`households`, advisory locks,
-invitations) are never taken by an MCP issuance, verification or owner path.
+invitations) are never taken by an MCP issuance, verification or owner path. The one
+exception is the household permission write, which takes the `households` row lock
+(step 2) as described below.
 
 **Household permission writes (#942).** `PUT /api/v1/households/{householdId}/mcp-permissions`
 is the one MCP-table write that takes a household lock. It runs in the ADR 0019
@@ -1044,7 +1046,11 @@ first and answers `403 instance_admin_required` before the query, the rate limit
   `user_allowed_scopes`; a personal `PUT` never widens the legacy settings meaning.
 - Audit: a real change appends one `mcp_policy_events` row (`household` with
   `household_id`, or `user` with the owner as actor and target). A `PUT` that changes
-  nothing appends no row and keeps the version. Household and personal rows report
+  nothing appends no row and keeps the version. The one exception is the personal repair
+  of a live account with no policy row: that `PUT` always stores and appends one audited
+  row, even when the submitted values equal the defaults (see "Version and audit"). A
+  household with no row needs no repair, since its inherited default is the stored value.
+  Household and personal rows report
   `allowedScopes` and `deniedScopes` as empty arrays when a list is empty, never
   `null`.
 

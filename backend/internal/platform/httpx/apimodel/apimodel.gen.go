@@ -4180,7 +4180,7 @@ type RevokeMcpGrantParams struct {
 
 // GetMcpPermissionsParams defines parameters for GetMcpPermissions.
 type GetMcpPermissionsParams struct {
-	// HouseholdId The household to resolve for. Omit for instance then personal only.
+	// HouseholdId The household to resolve for. Omit for instance then personal only. Given more than once, the request is 400 invalid_query.
 	HouseholdId *string `form:"householdId,omitempty" json:"householdId,omitempty"`
 
 	// XRequestID Optional caller-supplied correlation ID.

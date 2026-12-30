@@ -67,7 +67,11 @@ func (h *MCPPolicyHandler) updateHouseholdPermissions(w http.ResponseWriter, r *
 
 func (h *MCPPolicyHandler) getPersonalPermissions(w http.ResponseWriter, r *http.Request) {
 	principal, _ := PrincipalFromContext(r.Context())
-	permissions, err := h.service.PersonalPermissions(r.Context(), principal.UserID, householdQuery(r))
+	household, ok := householdQuery(w, r)
+	if !ok {
+		return
+	}
+	permissions, err := h.service.PersonalPermissions(r.Context(), principal.UserID, household)
 	if err != nil {
 		h.writeError(w, r, err, "mcp_personal_permissions_read")
 		return
@@ -82,6 +86,10 @@ func (h *MCPPolicyHandler) updatePersonalPermissions(w http.ResponseWriter, r *h
 		problem(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
+	household, ok := householdQuery(w, r)
+	if !ok {
+		return
+	}
 	expected, ok := httpx.ParseIfMatch(w, r)
 	if !ok {
 		return
@@ -90,7 +98,7 @@ func (h *MCPPolicyHandler) updatePersonalPermissions(w http.ResponseWriter, r *h
 	if !ok {
 		return
 	}
-	permissions, err := h.service.UpdatePersonalPermissions(r.Context(), principal.UserID, householdQuery(r), change, expected)
+	permissions, err := h.service.UpdatePersonalPermissions(r.Context(), principal.UserID, household, change, expected)
 	if err != nil {
 		h.writeError(w, r, err, "mcp_personal_permissions_update")
 		return
@@ -99,18 +107,20 @@ func (h *MCPPolicyHandler) updatePersonalPermissions(w http.ResponseWriter, r *h
 }
 
 // householdQuery returns the householdId query value, or nil when the parameter
-// is absent. A present but malformed value reaches the service, which answers
-// not-found.
-func householdQuery(r *http.Request) *string {
+// is absent. A repeated parameter is 400 invalid_query, as the other
+// single-valued query parameters are. A present but malformed value reaches the
+// service, which answers not-found.
+func householdQuery(w http.ResponseWriter, r *http.Request) (*string, bool) {
 	values, present := r.URL.Query()["householdId"]
 	if !present {
-		return nil
+		return nil, true
 	}
-	id := ""
-	if len(values) > 0 {
-		id = values[0]
+	if len(values) != 1 {
+		httpx.QueryProblemResponse(w, "householdId")
+		return nil, false
 	}
-	return &id
+	id := values[0]
+	return &id, true
 }
 
 // readPermissionChange reads the body. A missing or non-string value is 400;

@@ -13770,6 +13770,62 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Request body exceeds 4 KiB. */
+            413: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Content Too Large",
+                     *       "status": 413,
+                     *       "code": "content_too_large"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported request media type. */
+            415: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unsupported Media Type",
+                     *       "status": 415,
+                     *       "code": "unsupported_media_type"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Misdirected Request",
+                     *       "status": 421
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description read or write is missing or not inherit, allow or deny. */
             422: {
                 headers: {
@@ -13804,6 +13860,27 @@ export interface operations {
                      *       "title": "Precondition Required",
                      *       "status": 428,
                      *       "code": "precondition_required"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The per-account limit (30 per minute) is reached. */
+            429: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: "60";
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Too Many Requests",
+                     *       "status": 429,
+                     *       "code": "rate_limited"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
@@ -17711,7 +17788,7 @@ export interface operations {
     getMcpPermissions: {
         parameters: {
             query?: {
-                /** @description The household to resolve for. Omit for instance then personal only. */
+                /** @description The household to resolve for. Omit for instance then personal only. Given more than once, the request is 400 invalid_query. */
                 householdId?: string;
             };
             header?: {
@@ -17739,7 +17816,7 @@ export interface operations {
                     "application/json": components["schemas"]["McpPersonalPermissions"];
                 };
             };
-            /** @description Malformed trusted forwarded request metadata. */
+            /** @description Malformed trusted forwarded request metadata, or a repeated householdId (invalid_query). */
             400: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -17751,7 +17828,8 @@ export interface operations {
                      * @example {
                      *       "type": "about:blank",
                      *       "title": "Bad Request",
-                     *       "status": 400
+                     *       "status": 400,
+                     *       "code": "invalid_query"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
@@ -17886,7 +17964,7 @@ export interface operations {
                     "application/json": components["schemas"]["McpPersonalPermissions"];
                 };
             };
-            /** @description Invalid body (invalid_request): malformed JSON, unknown or duplicate keys, null values, or wrong types; or malformed trusted forwarded request metadata. */
+            /** @description Invalid body (invalid_request): malformed JSON, unknown or duplicate keys, null values, or wrong types; a repeated householdId (invalid_query); or malformed trusted forwarded request metadata. */
             400: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];

@@ -164,7 +164,11 @@ To set one account differently, open **Accounts** and choose **AI apps** on its 
 - **Not allowed** sets this account's default to off. It prevents new connections and stops apps that depend on the default. Apps in a household where that household allows the permission keep working. Nothing is disconnected.
 - Under **Maximum permissions** for the account, choose **Use account defaults**, **Read**, **Change** or **Read and change**.
 
-Only the person can change their **User preferences** in **Account settings**. Their choices cannot go beyond these limits.
+Only the person can change their **User preferences** in **Account settings**. These choices are not capped by **Maximum permissions** or by a household's choice. For each permission, Tendo uses the most specific choice that is set: the person's own choice first, then the household's choice, then the installation's **Maximum permissions**.
+
+- A person's own **Not allowed** applies in every household, even where the household allows the permission.
+- A person's own **Allowed** applies even where the household has set **Not allowed**.
+- Where nobody has set a choice, the installation's **Maximum permissions** applies.
 
 On the same page, **Connected apps** lists the apps the person has connected. **Disconnect** ends one app's access after you confirm. **Disconnect all** does the same for every app of the account.
 
