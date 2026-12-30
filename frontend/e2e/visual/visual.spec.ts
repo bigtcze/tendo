@@ -476,19 +476,24 @@ async function assertTitleTargetGeometry(page: Page, width: number) {
   expect(geometry.top, `row target starts inside the group panel at ${width}`).toBeGreaterThanOrEqual(geometry.panelTop - 0.5);
 }
 
-// From lg a Home row's title and metadata block is centred on the Done pill, whatever its height, so one-line and
-// wrapped titles both centre on it. The block is the Done button's sibling. Only called at lg: below it the phone
-// Done column is taller and the block stays at the top by design.
+// A Home row's title and metadata block is centred on the Done control at every width, whatever its height, so
+// one-line and wrapped titles and a metadata line whose assignee wraps below the date all centre on it (#941: below
+// lg the block sat at the top, so a taller block hung below the control). The block is the Done button's sibling.
+// `assigneeWrapped` is true when the assignee unit sits on a line below the row's first metadata unit, so a caller
+// can require a real wrap at a given width rather than assume one.
 async function assertDoneCentredOnRow(page: Page, width: number) {
   const rows = await page.locator('main li[data-item-id]').evaluateAll((items) => items.map((row) => {
     const done = row.querySelector('[data-action="done"]')!;
     const doneBox = done.getBoundingClientRect();
     const block = done.nextElementSibling!.getBoundingClientRect();
+    const units = row.querySelectorAll('[data-item-meta-unit]');
+    const assignee = row.querySelector('[data-item-responsible]')?.closest('[data-item-meta-unit]');
     return {
       title: row.querySelector('[data-item-title]')?.textContent ?? '',
       doneHeight: doneBox.height,
       blockHeight: block.height,
       offset: (block.top + block.bottom) / 2 - (doneBox.top + doneBox.bottom) / 2,
+      assigneeWrapped: Boolean(assignee) && units.length > 0 && assignee!.getBoundingClientRect().top > units[0].getBoundingClientRect().top + 1,
     };
   }));
   expect(rows.length, `Home rows at ${width}`).toBeGreaterThan(0);
@@ -667,8 +672,10 @@ test('approved reference fixture at approved widths, locales and themes', async 
     if (width === 390) await assertReferenceFactsAt390(page, 'en');
     await assertDoneInWords(page, 'en', width);
     if ([320, 390, 1024, 1440].includes(width)) await assertTitleTargetGeometry(page, width);
+    const centred = await assertDoneCentredOnRow(page, width);
+    // At 320 the owner's "Assigned to you" wraps below the date on a Home row: asserted here, not assumed.
+    if (width === 320) expect(centred.some((row) => row.assigneeWrapped), 'a Home row wraps its assignee at 320 in en').toBe(true);
     if (width === 1440 || width === 1024) {
-      await assertDoneCentredOnRow(page, width);
       await assertInterReady(page, `reference-row-height-${width}`);
       const smokeRow = page.locator('main li[data-item-id]').filter({ hasText: 'Replace the smoke alarm battery' });
       const rowHeight = await smokeRow.evaluate((row) => row.getBoundingClientRect().height);
@@ -700,9 +707,14 @@ test('approved reference fixture at approved widths, locales and themes', async 
     await assertNeedsSinceWording(page, 'cs', width);
     if (width === 390) await assertReferenceFactsAt390(page, 'cs');
     await assertDoneInWords(page, 'cs', width);
-    if (width === 1440) await assertDoneCentredOnRow(page, width);
+    await assertDoneCentredOnRow(page, width);
     await capture(page, `home-reference-cs-light-${width}`, width, height, true);
   }
+  // Czech at 320 wraps the assignee too. Checked without a capture, so it adds no baseline.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await assertSettledReference(page, 'cs');
+  const csWrapped = await assertDoneCentredOnRow(page, 320);
+  expect(csWrapped.some((row) => row.assigneeWrapped), 'a Home row wraps its assignee at 320 in cs').toBe(true);
 
   await page.evaluate(() => { localStorage.setItem('tendo.locale', 'en'); localStorage.setItem('tendo.theme', 'dark'); });
   await page.reload();
@@ -772,6 +784,8 @@ test('Home populated and dark', async ({ browser }) => {
     await page.goto('/');
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('main li[data-item-id]')).toHaveCount(ownerHomeItemCount());
+    // The long Czech title wraps to several lines at phone widths, so the centring check sees a block taller than the pill.
+    await assertDoneCentredOnRow(page, width);
     await capture(page, `home-populated-${width}`, width, width === 320 ? 640 : 900, false);
   }
   // The long title wraps at 1024 in both locales; a wrapped block is taller than the pill, so centring is really tested.
