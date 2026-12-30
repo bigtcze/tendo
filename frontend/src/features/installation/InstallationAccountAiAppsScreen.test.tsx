@@ -262,7 +262,7 @@ describe('one account’s AI apps', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Allowed' }));
     await userEvent.click(saveButton());
     expect(await screen.findByText('The settings couldn’t be saved, and nothing was changed.')).toBeVisible();
-    expect(screen.queryByText('Installation administrator access required')).not.toBeInTheDocument();
+    expect(screen.queryByText('Instance administrator access required')).not.toBeInTheDocument();
   });
 
   it('says the account is gone when the address names one that does not exist, without a retry', async () => {
@@ -286,14 +286,14 @@ describe('one account’s AI apps', () => {
     const fake = renderAt({ [readPath]: answer(policy(), 1), [savePath]: problem(403, 'instance_admin_required') });
     await userEvent.click(await screen.findByRole('radio', { name: 'Allowed' }));
     await userEvent.click(saveButton());
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' });
     await waitFor(() => expect(heading).toHaveFocus());
     await waitFor(() => expect(fake.requests.filter((request) => request.path === '/api/v1/session').length).toBeGreaterThanOrEqual(2));
   });
 
   it('shows the calm refusal on arrival without moving focus', async () => {
     renderAt({ [readPath]: problem(403, 'instance_admin_required') });
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' });
     expect(heading).not.toHaveFocus();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
@@ -371,7 +371,7 @@ describe('one account’s AI apps', () => {
 
   it('offers no Admin center sections without the installation grant', async () => {
     renderAt({ [readPath]: problem(403, 'instance_admin_required') }, pagePath, session());
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });
 

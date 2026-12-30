@@ -264,7 +264,7 @@ describe('installation AI apps', () => {
     });
     await userEvent.click(await screen.findByRole('checkbox', { name: /^Change/ }));
     await userEvent.click(saveButton());
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' });
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
@@ -302,7 +302,7 @@ describe('installation AI apps', () => {
     await userEvent.click(await screen.findByRole('switch', { name: 'Allow AI apps in Tendo' }));
     await userEvent.click(saveButton());
     expect(await screen.findByText('The settings couldn’t be saved, and nothing was changed.')).toBeVisible();
-    expect(screen.queryByText('Installation administrator access required')).not.toBeInTheDocument();
+    expect(screen.queryByText('Instance administrator access required')).not.toBeInTheDocument();
   });
 
   it('offers a retry when the settings cannot be read', async () => {
@@ -318,7 +318,7 @@ describe('installation AI apps', () => {
     renderAt({ [readPath]: problem(403) });
     expect(await screen.findByText('AI app settings couldn’t be loaded for this account.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Installation administrator access required')).not.toBeInTheDocument();
+    expect(screen.queryByText('Instance administrator access required')).not.toBeInTheDocument();
   });
 
   it('treats a read without its version as unusable rather than saving blind', async () => {
@@ -329,18 +329,18 @@ describe('installation AI apps', () => {
 
   it('shows the calm refusal when the grant is gone, and re-reads the session', async () => {
     const fake = renderAt({ [readPath]: problem(403, 'instance_admin_required') });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     await waitFor(() => expect(fake.requests.filter((request) => request.path === '/api/v1/session').length).toBeGreaterThanOrEqual(2));
     // Nothing the reader was using went away, so focus is left where the page put it.
-    expect(screen.getByRole('heading', { level: 2, name: 'Installation administrator access required' })).not.toHaveFocus();
+    expect(screen.getByRole('heading', { level: 2, name: 'Instance administrator access required' })).not.toHaveFocus();
   });
 
   it('moves focus to the calm refusal when a save is refused for the grant', async () => {
     renderAt({ [readPath]: answer(settings(), 1), [savePath]: problem(403, 'instance_admin_required') });
     await userEvent.click(await screen.findByRole('switch', { name: 'Allow AI apps in Tendo' }));
     await userEvent.click(saveButton());
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' });
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
@@ -372,7 +372,7 @@ describe('installation AI apps', () => {
 
   it('offers no AI apps section without the installation grant', async () => {
     renderAt({ [readPath]: problem(403, 'instance_admin_required') }, '/admin/ai-apps', session());
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });
 

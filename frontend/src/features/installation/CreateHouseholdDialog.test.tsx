@@ -197,7 +197,7 @@ describe('installation household creation', () => {
 
     const login = loginField(dialog);
     await waitFor(() => expect(login).toHaveAttribute('aria-invalid', 'true'));
-    expect(login).toHaveAccessibleDescription(/can’t be the first administrator/);
+    expect(login).toHaveAccessibleDescription(/can’t be the first household administrator/);
     await waitFor(() => expect(login).toHaveFocus());
     expect(screen.getByRole('dialog')).toBeVisible();
   });
@@ -483,7 +483,7 @@ describe('installation household creation', () => {
     await fillForm(dialog);
     await submit(dialog);
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(2));
   });

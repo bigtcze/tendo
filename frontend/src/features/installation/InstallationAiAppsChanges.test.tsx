@@ -56,7 +56,7 @@ const changesList = () => screen.getByRole('list', { name: 'Recent changes' });
 const rows = () => within(changesList()).getAllByRole('listitem');
 const changeReads = (fake: { requests: RecordedRequest[] }) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/mcp-policy-events');
-const refusal = 'Installation administrator access required';
+const refusal = 'Instance administrator access required';
 
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);

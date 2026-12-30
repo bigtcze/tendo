@@ -34,7 +34,7 @@ describe('members and invitations', () => {
     const fake = installFakeServer(defaults());
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
-    expect(await screen.findByText('Administrators can manage members and invitations. Members can use the household.')).toBeVisible();
+    expect(await screen.findByText('Household administrators manage members, invitations and household settings. Members use the household.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeVisible();
     const memberList = screen.getByRole('list', { name: 'Members' });
     expect(within(memberList).getAllByRole('listitem')).toHaveLength(2);
@@ -123,12 +123,12 @@ describe('members and invitations', () => {
     const rows = memberList.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('anna (you)');
-    expect(rows[0]).toHaveTextContent('Administrator');
+    expect(rows[0]).toHaveTextContent('Household administrator');
     expect(rows[1]).toHaveTextContent('petr');
     expect(rows[1]).toHaveTextContent('Member');
     // The admin row carries its login and role as data hooks; a decorative initial precedes the name.
     expect(rows[0].querySelector('[data-account-login]')).toHaveTextContent('anna');
-    expect(rows[0].querySelector('[data-account-role]')).toHaveTextContent('Administrator');
+    expect(rows[0].querySelector('[data-account-role]')).toHaveTextContent('Household administrator');
     expect(fake.requests.some((r) => r.method === 'GET' && r.path === `${base}/members`)).toBe(true);
   });
 
@@ -145,7 +145,7 @@ describe('members and invitations', () => {
     expect(list.className).not.toMatch(/rounded-2xl|bg-raised/);
     const rows = within(list).getAllByRole('listitem');
     const role = rows[0]!.querySelector('[data-account-role]');
-    expect(role).toHaveTextContent('Administrator');
+    expect(role).toHaveTextContent('Household administrator');
     expect(role!.classList.contains('rounded-full')).toBe(false);
     expect(role!.classList.contains('bg-sand')).toBe(false);
     expect(rows[0]!.querySelector('[data-account-login]')).toHaveTextContent('anna');
@@ -326,7 +326,7 @@ describe('members and invitations', () => {
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     const list = await screen.findByRole('list', { name: 'Members' });
-    expect(await within(list.closest('section')!).findByText('Administrators can manage members and invitations. Members can use the household.')).toBeVisible();
+    expect(await within(list.closest('section')!).findByText('Household administrators manage members, invitations and household settings. Members use the household.')).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Invite someone' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Need to invite someone?' })).not.toBeInTheDocument();
   });
@@ -469,7 +469,7 @@ describe('members and invitations', () => {
     installFakeServer({ ...defaults(), [`POST ${base}/invitations`]: problem(403) });
     renderApp(); await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Create invitation link' }));
-    const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your Tendo administrator to check its address settings.');
+    const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your instance administrator to check its address settings.');
     expect(notice).toBeVisible();
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Create invitation link' })).toBeVisible();
@@ -654,7 +654,7 @@ describe('members and invitations', () => {
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Tendo rejected this request. If the problem persists, ask your Tendo administrator to check its address settings.');
+    expect(alert).toHaveTextContent('Tendo rejected this request. If the problem persists, ask your instance administrator to check its address settings.');
     expect(alert).toBeVisible();
     failing = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -984,7 +984,7 @@ describe('members and invitations', () => {
     if (outcome === 'signed-out') expect(await screen.findByLabelText('Password')).toBeVisible();
     if (outcome === 'admin') expect(await screen.findByText('Only household administrators can manage invitations.')).toBeVisible();
     if (outcome === 'refused') {
-      const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your Tendo administrator to check its address settings.');
+      const notice = await screen.findByText('Tendo rejected this request. If the problem persists, ask your instance administrator to check its address settings.');
       expect(notice).toBeVisible();
       expect(notice.closest('[role="status"]')).not.toBeNull();
     }

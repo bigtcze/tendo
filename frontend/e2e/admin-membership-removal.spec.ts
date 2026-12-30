@@ -2,7 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
-import { acceptInvitationAsNewAccount, accountMenu, chooseAccountRowAction, chooseLocale, escapeRegExp, openRowMenu, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome } from './appPage';
+import { acceptInvitationAsNewAccount, accountMenu, chooseAccountRowAction, chooseLocale, escapeRegExp, householdSelector, openRowMenu, ownedHouseholdTest, required, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 
 // n7i (V5-10 D1): the admin and member refusals, removals and the account deletion as the people on the other end see
 // them, in their own live sessions, with the owner working the Admin center in Czech. The spec owns a runner-seeded
@@ -10,8 +10,9 @@ import { acceptInvitationAsNewAccount, accountMenu, chooseAccountRowAction, choo
 // installation grant, so it reads neither the onboarding household nor the bootstrap administrator. Two throwaway
 // accounts join that household through real invitations accepted at the public new-account endpoint (the /invite
 // screen is covered by n7 in member-invitation.spec.ts and by n25): d1_admin_e2e also administers a household of its
-// own, the only administrator there, and d1_member_e2e is a plain member. The owner removes d1_admin_e2e from the
-// owner household, d1_member_e2e leaves it on Members and is then deleted for good.
+// own, the only administrator there, and d1_member_e2e is a plain member. While d1_admin_e2e is still both (a member
+// here, an administrator there), it adds d1_member_e2e to its household by username and removes it again. The owner
+// then removes d1_admin_e2e from the owner household, d1_member_e2e leaves it on Members and is then deleted for good.
 //
 // What remains afterwards, exactly: “D1 admin household” with d1_admin_e2e as its only member and administrator,
 // d1_admin_e2e as an account of that household alone, d1_member_e2e deleted, and the two person entries the accepted
@@ -31,7 +32,7 @@ const householdName = `${ownerLogin} household`;
 
 const test = ownedHouseholdTest(baseURL, ownerLogin, existingAccountPassword);
 
-test('n7i. admin and member refusals hold in their own sessions, removals end access on the next request, and the Admin center works in Czech', async ({ page, browser }) => {
+test('n7i. household roles stay per household, refusals hold in their own sessions, removals end access on the next request, and the Admin center works in Czech', async ({ page, browser }) => {
   // Two acceptances and two throwaway sign-ins may each have to wait out a shared one-minute throttle window.
   // Only earlier specs fill the per-IP sign-in and acceptance windows (one worker), so the first one-minute throttle
   // wait drains both and this test's own attempts stay within them; the budget covers that one wait.
@@ -146,7 +147,57 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     expect(memberDirectory.status()).toBe(403);
     expect((await memberDirectory.json()).code).toBe('instance_admin_required');
 
-    // 3. The owner removes d1_admin_e2e from the owner household, in Czech, from Members (the household's admin view).
+    // 3. One account, two roles. In the owner household d1_admin_e2e is a member: Members offers no administration and
+    //    the server refuses a direct add there.
+    const adminNav = admin.page.getByRole('navigation', { name: en['nav.label'] });
+    const openMembers = async () => {
+      await adminNav.getByRole('link', { name: en['home.members'], exact: true }).click();
+      await expect(admin.page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
+      await waitForSettledHouseholdRequests(admin.page);
+    };
+    const switchHousehold = async (from: string, to: string) => {
+      await admin.page.getByRole('banner').getByRole('button', { name: householdSelector(from) }).click();
+      await admin.page.getByRole('banner').getByRole('group', { name: householdSelector(from) }).getByRole('button', { name: to, exact: true }).click();
+      await waitForSettledHome(admin.page, to);
+    };
+    const memberRows = admin.page.getByRole('main').getByRole('list', { name: en['members.list.title'] });
+    const addExisting = admin.page.getByRole('button', { name: en['members.add.action'], exact: true });
+    await openMembers();
+    await expect(memberRows.getByRole('listitem').filter({ has: exactLogin(admin.page, 'data-member-login', memberLogin) })).toHaveCount(1);
+    await expect(addExisting).toHaveCount(0);
+    await expect(admin.page.getByRole('button', { name: fill(en['members.actions.label'], { login: memberLogin }), exact: true })).toHaveCount(0);
+    const refusedAdd = await admin.page.request.post(`/api/v1/households/${householdId}/accounts`, { headers: { Origin: baseURL }, data: { login: memberLogin } });
+    expect(refusedAdd.status()).toBe(403);
+    expect((await refusedAdd.json()).code).toBe('admin_required');
+
+    //    In its own household it adds that existing account by username, as a member, and removes it again.
+    await switchHousehold(householdName, d1HouseholdName);
+    await openMembers();
+    await addExisting.click();
+    const addDialog = admin.page.getByRole('dialog', { name: fill(en['install.add.titleNamed'], { household: d1HouseholdName }) });
+    await expect(addDialog.getByLabel(en['install.add.query'], { exact: true })).toBeFocused();
+    await expectNoAxeViolations(admin.page, 'members-add-existing-account-dialog-en');
+    await addDialog.getByLabel(en['install.add.query'], { exact: true }).fill(memberLogin);
+    await addDialog.getByRole('button', { name: en['install.add.submit'], exact: true }).click();
+    await expect(addDialog).toHaveCount(0);
+    await expect(admin.page.getByText(fill(en['install.notice.added'], { login: memberLogin }), { exact: true })).toBeVisible();
+    const addedRow = memberRows.getByRole('listitem').filter({ has: exactLogin(admin.page, 'data-account-login', memberLogin) });
+    await expect(addedRow).toContainText(en['members.role.member']);
+    await expect(addExisting).toBeFocused();
+    expect((await d1Memberships()).sort()).toEqual([`${adminLogin} admin`, `${memberLogin} member`]);
+    await chooseAccountRowAction(admin.page, memberLogin, en['admin.action.remove']);
+    await admin.page.getByRole('dialog').getByRole('button', { name: en['admin.remove.confirm'], exact: true }).click();
+    await expect(addedRow).toHaveCount(0);
+
+    //    Only that one membership ended: the account still signs in and keeps the owner household.
+    expect(await d1Memberships()).toEqual([`${adminLogin} admin`]);
+    expect((await page.request.get(accountPath(householdId, memberId))).status()).toBe(200);
+    const keptSession = await member.page.request.get('/api/v1/session');
+    expect(keptSession.status()).toBe(200);
+    expect((await keptSession.json() as { defaultHouseholdId?: string }).defaultHouseholdId).toBe(householdId);
+    await switchHousehold(d1HouseholdName, householdName);
+
+    // 4. The owner removes d1_admin_e2e from the owner household, in Czech, from Members (the household's admin view).
     await chooseLocale(page, 'cs');
     await page.goto('/');
     await waitForSettledHome(page, householdName);
@@ -171,7 +222,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     await expect(householdRow(adminLogin)).toHaveCount(0);
     expect((await page.request.get(accountPath(householdId, adminId))).status(), 'the membership is gone on the server').toBe(404);
 
-    // 4. The removed account's open session is not signed out — it keeps its other household — but its very next
+    // 5. The removed account's open session is not signed out — it keeps its other household — but its very next
     //    request about the owner household is refused, and the screen says so instead of showing stale members.
     admin.allow(`/api/v1/households/${householdId}/members`, 404);
     // Opening Members also re-reads the shell's household (the on-open refresh). The viewer no longer has it, so that read
@@ -189,9 +240,8 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     await admin.page.goto('/');
     await waitForSettledHome(admin.page, d1HouseholdName);
 
-    // 5. A household administrator without the installation grant: their own household's people are on Members, with
+    // 6. A household administrator without the installation grant: their own household's people are on Members, with
     //    no Admin center entry, and both installation sections are refused by the server.
-    const adminNav = admin.page.getByRole('navigation', { name: en['nav.label'] });
     await expect(adminNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
     await adminNav.getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(admin.page).toHaveURL(/\/members$/);
@@ -217,7 +267,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
       expect((await refused.json()).code).toBe('instance_admin_required');
     }
 
-    // 6. The only administrator cannot leave. The Leave control is disabled before any request, with the reason
+    // 7. The only administrator cannot leave. The Leave control is disabled before any request, with the reason
     //    visible and attached to it; nothing is sent, and the server still refuses a direct leave with last_admin.
     // `/admin` is an old address: it lands on Members for this administrator, and the sole-administrator Leave is
     // disabled inside the row's own menu.
@@ -255,7 +305,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
       'GET /api/v1/admin/accounts 403',
     ]);
 
-    // 7. A plain member leaves on their own from Members, on their own row, the one place a member can, and lands in the
+    // 8. A plain member leaves on their own from Members, on their own row, the one place a member can, and lands in the
     //    no-household state with a note that says what happened.
     await member.page.goto('/members');
     await expect(member.page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();
@@ -279,7 +329,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     expect((await member.page.request.get(`/api/v1/households/${householdId}`)).status()).toBe(404);
     expect((await page.request.get(accountPath(householdId, memberId))).status(), 'the membership is gone on the server').toBe(404);
 
-    // 8. The owner deletes that account for good, in Czech, from the installation's account directory.
+    // 9. The owner deletes that account for good, in Czech, from the installation's account directory.
     await page.goto('/admin/accounts');
     await expect(page.getByRole('heading', { level: 1, name: cs['install.page.title'] })).toBeVisible();
     await page.getByLabel(cs['install.add.query'], { exact: true }).fill(memberLogin);
@@ -303,7 +353,7 @@ test('n7i. admin and member refusals hold in their own sessions, removals end ac
     expect(directory.status()).toBe(200);
     expect((await directory.json() as { items: unknown[] }).items, 'the directory no longer has the deleted login').toEqual([]);
 
-    // 9. The deleted account's live session ends with its next request: the server no longer knows it, and opening
+    // 10. The deleted account's live session ends with its next request: the server no longer knows it, and opening
     //    Tendo again shows the sign-in screen.
     expect((await member.page.request.get('/api/v1/session')).status(), 'deletion ends the live session').toBe(401);
     await member.page.reload();

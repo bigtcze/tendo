@@ -131,8 +131,8 @@ describe('installation household list', () => {
       [`GET ${base}`]: json(200, memberHousehold),
       [listPath]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'instance_admin_required' }),
     });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
-    expect(screen.getByRole('main')).toHaveTextContent('Ask your Tendo administrator if you need access.');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
+    expect(screen.getByRole('main')).toHaveTextContent('Ask your instance administrator if you need access.');
     expect(rows()).toHaveLength(0);
     // The stale grant is re-read once, and the Admin center entry follows the session the server just confirmed.
     await waitFor(() => expect(sessionReads).toBe(2));
@@ -145,7 +145,7 @@ describe('installation household list', () => {
   it('does not mistake a request-origin refusal for the calm grant refusal', async () => {
     renderAt({ [listPath]: problem(403, 'forbidden_origin') });
     expect(await screen.findByText('Households couldn’t be loaded. Try again in a moment.')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Installation administrator access required' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Instance administrator access required' })).not.toBeInTheDocument();
   });
 
   it('re-boots from the server when the re-read session belongs to another account', async () => {
@@ -159,7 +159,7 @@ describe('installation household list', () => {
       },
       [listPath]: json(403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'instance_admin_required' }),
     });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     await waitFor(() => expect(sessionReads).toBeGreaterThanOrEqual(3));
     // The re-booted shell is bea's: her household switcher is back in place of the household-less bar.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Household: Veselí' })).toBeVisible());

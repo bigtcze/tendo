@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import type { useHouseholdOnOpen } from '../../app/HouseholdData';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/ui/button';
+import { AddExistingAccountDialog } from './AddExistingAccountDialog';
 import { AdminAccountList } from './AdminAccountList';
 import { AdminHouseholdSettings } from './AdminHouseholdSettings';
 import { HouseholdAiApps } from './HouseholdAiApps';
+import { readHouseholdPermissions, saveHouseholdPermissions } from '../installation/aiAppsApi';
 import { AdminListSkeleton, AdminLoadError, formatResetExpiry, readyHouseholdRecord } from './AdminStates';
 import { PasswordResetDialog } from './PasswordResetDialog';
 import { RemoveAccountDialog } from './RemoveAccountDialog';
@@ -37,6 +40,18 @@ export type HouseholdAccountsProps = {
   invitations?: ReactNode;
 };
 
+/**
+ * The list's one action of its own. It waits for the row actions, never for the list's own reload: the add dialog
+ * hands the focus back to this button on success, and a control disabled at that instant drops it on the document.
+ */
+function AddAccountAction({ actions }: { actions: Actions }) {
+  const { t } = useTranslation();
+  const { add, change, reset, removal } = actions;
+  if (!add.offered) return null;
+  return <Button variant="secondary" size="small" disabled={change.busy || reset.busy || removal.busy}
+    onClick={(event) => add.start(event.currentTarget)}>{t('members.add.action')}</Button>;
+}
+
 /** The list's state: loading, error, the refusal, or the accounts with the settings after them. */
 function AccountsBody({ props, actions }: {
   props: HouseholdAccountsProps;
@@ -54,6 +69,7 @@ function AccountsBody({ props, actions }: {
   return <>
     {ready ? <AdminAccountList
       accounts={list.accounts}
+      action={<AddAccountAction actions={actions} />}
       viewerId={viewerId}
       adminCount={householdRecord?.adminCount}
       busy={busy}
@@ -78,6 +94,8 @@ function AccountsBody({ props, actions }: {
     {ready && householdRecord ? <HouseholdAiApps
       viewerId={viewerId}
       household={householdRecord}
+      read={readHouseholdPermissions}
+      save={saveHouseholdPermissions}
       onSignedOut={onSignedOut}
       onNotice={props.notify}
       onForbidden={refused}
@@ -93,10 +111,11 @@ function AccountsBody({ props, actions }: {
   </>;
 }
 
-/** The three dialogs the account list can open, each owned by one state machine. */
+/** The dialogs the account list can open, each owned by one state machine. */
 function AccountDialogs({ viewerId, actions }: { viewerId: string; actions: Actions }) {
-  const { change, reset, removal, householdName } = actions;
+  const { change, reset, removal, add, householdName } = actions;
   return <>
+    <AddExistingAccountDialog add={add} householdName={householdName} />
     <RoleChangeDialog
       pending={change.pending}
       viewerId={viewerId}

@@ -95,6 +95,41 @@ export async function changeAccountRole(householdId: string, userId: string, rol
   return { kind: 'error' };
 }
 
+export type DirectAdd =
+  | { kind: 'added' | 'unchanged'; account: Account }
+  /** The account already belongs here as a household administrator, so nothing changed. */
+  | { kind: 'alreadyAdmin' }
+  /** No account with exactly this username can be added. */
+  | { kind: 'accountNotFound' }
+  /** Open registration is on, which turns direct adding off (ADR 0029). */
+  | { kind: 'unavailable' }
+  | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rateLimited' | 'rejected' | 'error' };
+
+function directAddRefusal(status: number, code: string | undefined): DirectAdd {
+  if (status === 401) return { kind: 'unauthenticated' };
+  if (status === 403) return { kind: isAdminRequired(code) ? 'forbidden' : 'rejected' };
+  if (status === 404) return { kind: code === 'account_not_found' ? 'accountNotFound' : 'notFound' };
+  if (status === 409 && code === 'already_member') return { kind: 'alreadyAdmin' };
+  if (status === 409 && code === 'direct_assignment_unavailable') return { kind: 'unavailable' };
+  if (status === 429) return { kind: 'rateLimited' };
+  return { kind: 'error' };
+}
+
+/** Adds an existing account to the household as a member. The username must match exactly; there is no search. */
+export async function addAccount(householdId: string, login: string): Promise<DirectAdd> {
+  try {
+    const { data, error, response } = await api.POST(accountsPath, {
+      // Browsers set Origin themselves and ignore the value; it only satisfies the generated type.
+      params: { path: { householdId }, header: { Origin: window.location.origin } },
+      body: { login },
+    });
+    if (data && response.status === 201) return { kind: 'added', account: data };
+    if (data && response.status === 200) return { kind: 'unchanged', account: data };
+    return directAddRefusal(response.status, problemCode(error));
+  } catch { /* fall through */ }
+  return { kind: 'error' };
+}
+
 export type AccountRemoval =
   | { kind: 'ok' }
   | { kind: 'lastAdmin' }
@@ -151,7 +186,7 @@ export async function issuePasswordReset(householdId: string, userId: string): P
 
 export type PasswordResetCancel =
   | { kind: 'ok' }
-  | { kind: 'self' }
+  | { kind: 'self' | 'notPermitted' }
   | { kind: 'unauthenticated' | 'forbidden' | 'notFound' | 'rateLimited' | 'unavailable' | 'rejected' };
 
 /** Cancels the outstanding link; the server also answers 204 when there was nothing left to cancel. */
@@ -163,6 +198,7 @@ export async function cancelPasswordReset(householdId: string, userId: string): 
     if (response.status === 403) return isAdminRequired(problemCode(error)) ? { kind: 'forbidden' } : { kind: 'rejected' };
     if (response.status === 404) return { kind: 'notFound' };
     if (response.status === 409 && problemCode(error) === 'cannot_reset_self') return { kind: 'self' };
+    if (response.status === 409 && problemCode(error) === 'password_reset_not_permitted') return { kind: 'notPermitted' };
     if (response.status === 409) return { kind: 'rejected' };
     if (response.status === 429) return { kind: 'rateLimited' };
   } catch { /* fall through */ }

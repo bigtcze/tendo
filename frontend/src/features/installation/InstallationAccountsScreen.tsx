@@ -258,7 +258,7 @@ function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy,
 }
 
 /**
- * One flat account row: the login, which wraps rather than clipping, the way to the account's AI apps and the delete
+ * One flat account row: the login (and, under it, the instance-administrator grant), which wraps rather than clipping, the way to the account's AI apps and the delete
  * action. The viewer's own row says so and offers no delete — no account deletes itself, and the server refuses it too.
  */
 function AccountRow({ account, self, busy, onDelete, onRename, onOpenAiApps, t }: {
@@ -271,10 +271,13 @@ function AccountRow({ account, self, busy, onDelete, onRename, onOpenAiApps, t }
   t: Translate;
 }) {
   return <li data-install-directory-id={account.userId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-    <p className="min-w-0 flex-1 basis-40 break-words text-row-title font-semibold text-ink">
-      <span data-install-login>{account.login}</span>
-      {self ? <span className="font-normal text-muted"> ({t('members.you')})</span> : null}
-    </p>
+    <div className="min-w-0 flex-1 basis-40">
+      <p className="break-words text-row-title font-semibold text-ink">
+        <span data-install-login>{account.login}</span>
+        {self ? <span className="font-normal text-muted"> ({t('members.you')})</span> : null}
+      </p>
+      {account.instanceAdmin ? <p className="mt-0.5 text-meta leading-snug text-muted">{t('instanceAdmin.label')}</p> : null}
+    </div>
     {/* The actions wrap together, so a narrow row never splits them across the login. */}
     <div className="flex flex-wrap gap-2">
       <NavLink href={adminAccountAiAppsPath(account.userId)} onNavigate={() => onOpenAiApps(account.userId, account.login)}

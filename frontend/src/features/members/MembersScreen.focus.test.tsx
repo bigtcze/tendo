@@ -114,7 +114,7 @@ describe('members screen focus ordering', () => {
       [`GET ${base}/invitations`]: json(200, { items: [], nextCursor: null }),
     });
     await openMembers();
-    const next = within(screen.getByRole('heading', { name: 'Members' }).parentElement!).getByRole('button', { name: 'Next page' });
+    const next = within(screen.getByRole('region', { name: 'Members' })).getByRole('button', { name: 'Next page' });
     act(() => { next.click(); next.click(); });
     await waitFor(() => expect(pageCalls).toBe(2));
     await act(async () => {

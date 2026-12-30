@@ -182,7 +182,7 @@ An account that signs in only through an identity provider has no password, and 
 
 ### No instance administrator
 
-The instance administrator, called installation administrator in the app, manages the whole installation in the Admin center. The account that ran first-time setup gets this role. After an update from 4.x or older, Tendo assigns it only if it can tell for certain which account that was. Otherwise everything else works, and the app logs at every start:
+The instance administrator manages the whole installation in the Admin center. The account that ran first-time setup gets this role. After an update from 4.x or older, Tendo assigns it only if it can tell for certain which account that was. Otherwise everything else works, and the app logs at every start:
 
 ```text
 no instance administrator is configured; run `tendo instance-admin grant --login <login>` inside the app container
@@ -212,7 +212,7 @@ The role does not give access to the data of any household.
 | "This request is no longer valid" | A request lasts 5 minutes. Start again in the AI app and finish in the same browser. |
 | 401 after it worked before | The connection has ended: it was disconnected, unused for 30 days, 90 days old, the account's password changed, or the app reused an old token. Connect it again. |
 | 403 `insufficient_scope` | The app was approved with less access than it needs. Connect it again and approve the wider access. |
-| `the token does not grant the scope this tool requires` | The person's or the installation's AI app settings do not allow it. An installation administrator can check **AI apps** in the Admin center. |
+| `the token does not grant the scope this tool requires` | The person's or the installation's AI app settings do not allow it. An instance administrator can check **AI apps** in the Admin center. |
 
 ## Getting help
 

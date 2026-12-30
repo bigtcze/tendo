@@ -302,7 +302,7 @@ What an app may do depends on the access the person approves:
 
 An app sees only households the person belongs to at that moment. No tool manages members, invitations, roles, accounts or settings.
 
-A connection ends after 30 days without use, 90 days after it was approved, or when the account's password changes. People disconnect apps under **Connected apps** in **Account settings**. Installation administrators set limits under **AI apps** in the [Admin center](../user/household-members.md#ai-apps-installation-administrators).
+A connection ends after 30 days without use, 90 days after it was approved, or when the account's password changes. People disconnect apps under **Connected apps** in **Account settings**. Instance administrators set limits under **AI apps** in the [Admin center](../user/household-members.md#ai-apps-instance-administrators).
 
 `TENDO_MCP_ENABLED=false` stops all access at once but deletes no connections: unexpired ones work again when you turn it back on.
 

@@ -3,10 +3,10 @@ import type { PlainKey } from '../../i18n';
 import { fetchRegistrationEnabled, type RegistrationAvailability } from './sessionApi';
 
 /**
- * This installation's availability; `undefined` until the read answers. Read once per sign-in screen. `unknown` (a failed
+ * This installation's availability; `undefined` until the read answers. Read once per mount. `unknown` (a failed
  * read) never blocks sign-in and is not the same as `disabled`.
  */
-function useRegistrationAvailability(): RegistrationAvailability | undefined {
+export function useRegistrationAvailability(): RegistrationAvailability | undefined {
   const [availability, setAvailability] = useState<RegistrationAvailability>();
   useEffect(() => {
     let cancelled = false;

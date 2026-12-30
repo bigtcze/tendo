@@ -194,7 +194,7 @@ describe('onboarding', () => {
     await fillForm();
     await userEvent.click(screen.getByRole('button', { name: 'Create household' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Initial setup is closed. Ask your Tendo administrator to reopen it if you still need to create an account.',
+      'Initial setup is closed. Ask your instance administrator to reopen it if you still need to create an account.',
     );
     expect(screen.getByLabelText('Username')).toHaveValue('anna');
   });

@@ -52,8 +52,8 @@ afterEach(() => {
 });
 
 describe('installation account directory', () => {
-  it('lists every account as a login, marks the viewer, and offers deletion only for others', async () => {
-    const fake = renderAt({ [directoryPath]: json(200, { items: [anna, petr], nextCursor: null }) });
+  it('lists every account as a login, marks the viewer and instance administrators, and offers deletion only for others', async () => {
+    const fake = renderAt({ [directoryPath]: json(200, { items: [{ ...anna, instanceAdmin: true }, petr], nextCursor: null }) });
     await waitFor(() => expect(rows()).toHaveLength(2));
 
     expect(logins()).toEqual(['anna', 'petr']);
@@ -66,6 +66,8 @@ describe('installation account directory', () => {
     // No account deletes itself: the viewer's own row says so and carries no action at all.
     const [own, other] = rows();
     expect(own).toHaveTextContent('(you)');
+    expect(own).toHaveTextContent('Instance administrator');
+    expect(other).not.toHaveTextContent('Instance administrator');
     expect(within(own).queryByRole('button')).not.toBeInTheDocument();
     expect(within(other).getByRole('button', { name: 'Delete account: petr' })).toBeEnabled();
 
@@ -250,8 +252,8 @@ describe('installation account directory', () => {
       [`GET ${base}`]: json(200, memberHousehold),
       [directoryPath]: problem(403, 'instance_admin_required'),
     });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
-    expect(screen.getByRole('main')).toHaveTextContent('Ask your Tendo administrator if you need access.');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
+    expect(screen.getByRole('main')).toHaveTextContent('Ask your instance administrator if you need access.');
     expect(rows()).toHaveLength(0);
 
     // The stale grant is re-read once, and both the section switcher and the Admin center entry follow it.
@@ -266,7 +268,7 @@ describe('installation account directory', () => {
   it('does not mistake a request-origin refusal for the calm grant refusal', async () => {
     renderAt({ [directoryPath]: problem(403, 'forbidden_origin') });
     expect(await screen.findByText('Accounts couldn’t be loaded. Try again in a moment.')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Installation administrator access required' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Instance administrator access required' })).not.toBeInTheDocument();
   });
 
   it('returns to sign-in when the directory reports an ended session', async () => {
@@ -316,7 +318,7 @@ describe('account directory sections', () => {
       [directoryPath]: problem(403, 'instance_admin_required'),
       'GET /api/v1/session': json(200, session()),
     }, '/admin/accounts', session());
-    expect(await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Admin center sections' })).not.toBeInTheDocument();
   });
 });

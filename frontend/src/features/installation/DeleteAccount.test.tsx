@@ -240,7 +240,7 @@ describe('deleting an installation account', () => {
 
     await userEvent.click(submitButton(dialog));
     expect(await within(dialog).findByText(
-      'petr is the only administrator of a household. Make someone else an administrator there first.',
+      'petr is the only household administrator of a household. Make someone else a household administrator there first.',
     )).toBeVisible();
     // The pressed control is disabled while the request runs, so the refusal sentence itself takes the focus.
     await waitFor(() => expect(dialog.querySelector('[data-delete-refusal]')).toHaveFocus());
@@ -273,7 +273,7 @@ describe('deleting an installation account', () => {
     // A repeated refusal is a new answer, not a remembered one: the sentence takes the focus once more.
     await userEvent.click(submitButton(dialog));
     expect(await within(dialog).findByText(
-      'petr is the only administrator of a household. Make someone else an administrator there first.',
+      'petr is the only household administrator of a household. Make someone else a household administrator there first.',
     )).toBeVisible();
     await waitFor(() => expect(dialog.querySelector('[data-delete-refusal]')).toHaveFocus());
     expect(dialog.querySelector('[data-delete-refusal]')!.closest('[role="status"]')).toBe(host);
@@ -283,12 +283,12 @@ describe('deleting an installation account', () => {
     {
       what: 'the last installation administrator',
       answer: () => problem(409, 'last_instance_admin'),
-      message: 'This is the last installation administrator, so the account can’t be deleted.',
+      message: 'This is the last instance administrator, so the account can’t be deleted.',
     },
     {
       what: 'the reader themselves',
       answer: () => problem(409, 'cannot_delete_self'),
-      message: 'You can’t delete your own account here. Another installation administrator has to do it.',
+      message: 'You can’t delete your own account here. Another instance administrator has to do it.',
     },
     {
       what: 'another refusal',
@@ -390,7 +390,7 @@ describe('deleting an installation account', () => {
     await userEvent.click(submitButton(dialog));
     // A dialog cannot stay over a screen that has nothing left to administer, and its heading takes the focus the
     // trigger can no longer receive.
-    const refused = await screen.findByRole('heading', { level: 2, name: 'Installation administrator access required' });
+    const refused = await screen.findByRole('heading', { level: 2, name: 'Instance administrator access required' });
     expect(refused).toBeVisible();
     await waitFor(() => expect(refused).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

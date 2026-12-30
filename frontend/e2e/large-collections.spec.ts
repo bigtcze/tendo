@@ -311,7 +311,7 @@ test('n22. People and things and Members page large collections one page at a ti
     const expectedInvitationPageTwoSize = invitationWalk.length - 50;
 
     await page.getByRole('link', { name: en['home.members'], exact: true }).click();
-    const memberSection = page.getByRole('heading', { name: en['members.list.title'] }).locator('..');
+    const memberSection = page.getByRole('region', { name: en['members.list.title'] });
     const memberRows = memberSection.locator('ul').first().getByRole('listitem');
     // The first page of members holds the whole member list here: the dedicated household has only its owner.
     await expect.poll(async () => memberRows.count()).toBe(1);

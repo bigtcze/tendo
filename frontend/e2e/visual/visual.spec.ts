@@ -1302,6 +1302,8 @@ test('Installation households and one household’s accounts with their actions'
   await expect(accounts.getByRole('button', { name: en['admin.action.leaveLabel'].replace('{{login}}', OWNER_LOGIN), exact: true })).toBeVisible();
   await expect(accounts.getByRole('button', { name: en['admin.action.promoteLabel'].replace('{{login}}', REFERENCE_MEMBER_LOGIN), exact: true })).toBeVisible();
   await expect(accounts.getByRole('button', { name: en['admin.action.removeLabel'].replace('{{login}}', REFERENCE_MEMBER_LOGIN), exact: true })).toBeVisible();
+  // The household's AI apps permissions are a separate read; the captures below, with and without the dialog, wait for it.
+  await expect(page.getByRole('main').locator('[data-permission-now]')).toHaveCount(2);
   // The third action opens the add dialog on the installation's account directory. The seeded visual installation has
   // a small, fixed set of accounts, and the server orders them by login, so the empty search settles on stable rows;
   // the capture waits for the count line and every row before it, and Cancel leaves the page as it was.
