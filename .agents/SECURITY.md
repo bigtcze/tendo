@@ -38,7 +38,7 @@
   - resets and revokes sessions and tokens.
 - Admin-initiated password reset for local-password accounts:
   - only instance/household admins acting within the same household; only accounts with a local password;
-  - the target must hold at least one membership it joined itself (not added directly, ADR 0029); issue and redeem refuse a target whose every membership was added directly;
+  - the target must hold at least one membership not added directly by a household administrator (ADR 0029; instance-administrator assignments are not marked); issue and redeem refuse a target whose every membership was added directly;
   - a membership added directly by a household admin may be cancelled from that household only by an actor with full reset authority over the target (ADR 0029);
   - single-use, time-limited reset token stored hashed, shown ONCE; no email service;
   - throttled; audited; CSRF/authorization checked;

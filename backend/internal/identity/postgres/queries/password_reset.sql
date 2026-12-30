@@ -57,8 +57,8 @@ WHERE t.target_user_id = ANY($2::uuid[])
 SELECT added_directly FROM household_memberships WHERE user_id=$1 AND household_id=$2;
 
 -- name: HasConsentedMembership :one
--- At least one membership the target joined itself (ADR 0029). A target whose
--- memberships were all added directly cannot be the subject of a new reset.
+-- At least one membership not added directly by a household admin (ADR 0029).
+-- A target whose memberships were all added directly cannot be the subject of a new reset.
 SELECT EXISTS(SELECT 1 FROM household_memberships WHERE user_id=$1 AND NOT added_directly);
 
 -- name: PasswordResetPermitted :one

@@ -50,14 +50,16 @@ func TestDirectAddAgainstPostgres(t *testing.T) {
 					func(tx householddb.DBTX) household.DirectAccountLocker {
 						return identitypostgres.NewAssignmentEffects(tx)
 					},
-					func(tx householddb.DBTX) household.AssignableAccountLocker {
-						return identitypostgres.NewAssignmentEffects(tx)
-					},
-					func(tx householddb.DBTX) household.AssignmentDefaultSetter {
-						return identitypostgres.NewAssignmentEffects(tx)
-					},
-					func(tx householddb.DBTX) household.AssignmentPersonProvisioner {
-						return subjectpostgres.NewMemberPersonProvisioner(tx)
+					AssignmentEffectFactories{
+						Accounts: func(tx householddb.DBTX) household.AssignableAccountLocker {
+							return identitypostgres.NewAssignmentEffects(tx)
+						},
+						Defaults: func(tx householddb.DBTX) household.AssignmentDefaultSetter {
+							return identitypostgres.NewAssignmentEffects(tx)
+						},
+						Persons: func(tx householddb.DBTX) household.AssignmentPersonProvisioner {
+							return subjectpostgres.NewMemberPersonProvisioner(tx)
+						},
 					}),
 				Admit:               admit,
 				RegistrationEnabled: registrationEnabled,
@@ -164,10 +166,16 @@ func TestDirectAddAgainstPostgres(t *testing.T) {
 		}
 		service := newService(false, allow)
 		var messages []string
-		for _, login := range []string{"dd_unknown", "~deleted-dd", "dd_pending"} {
+		// A NUL-byte login is unknown too: it must not reach PostgreSQL (22021 would be a 503)
+		// and must spend budget like any other miss.
+		for _, login := range []string{"dd_unknown", "~deleted-dd", "dd_pending", "dd\x00nul"} {
+			before := admitted
 			_, _, err := service.AddDirectly(ctx, adminA, householdA, login)
 			if !errors.Is(err, household.ErrAccountNotFound) {
 				t.Fatalf("login %q err=%v want account_not_found", login, err)
+			}
+			if admitted != before+1 {
+				t.Fatalf("login %q did not spend exactly one attempt: %d->%d", login, before, admitted)
 			}
 			messages = append(messages, err.Error())
 		}

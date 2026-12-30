@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/ids"
@@ -298,7 +299,15 @@ func (s *AccountService) AddDirectly(ctx context.Context, actorID, householdID, 
 		if !ids.IsCanonicalUUID(householdID) {
 			return ErrNotFound
 		}
-		userID, e := effects.Login.LockAssignableAccountByLogin(bounded, login)
+		// A login with a NUL byte cannot exist and PostgreSQL rejects it as a
+		// parameter (SQLSTATE 22021), so it is an unknown login, not a 503.
+		var userID string
+		var e error
+		if strings.ContainsRune(login, 0) {
+			e = ErrNotFound
+		} else {
+			userID, e = effects.Login.LockAssignableAccountByLogin(bounded, login)
+		}
 		if errors.Is(e, ErrNotFound) {
 			// The attempt is spent before the miss is reported, so probing
 			// logins costs budget whether or not the login exists.

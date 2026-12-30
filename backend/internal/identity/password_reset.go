@@ -82,8 +82,8 @@ type PasswordResetTransaction interface {
 	// the target is one.
 	PasswordResetPermitted(context.Context, string, string) (bool, error)
 	// HasConsentedMembership reports whether the target holds at least one
-	// membership it joined itself (ADR 0029). A target whose memberships were all
-	// added directly by a household administrator cannot be reset by anyone.
+	// membership not added directly by a household administrator (ADR 0029).
+	// A target whose memberships were all added directly cannot be reset by anyone.
 	HasConsentedMembership(context.Context, string) (bool, error)
 	// MembershipAddedDirectly reports the consent mark of one membership. Callers
 	// check membership first; a missing membership is an error.

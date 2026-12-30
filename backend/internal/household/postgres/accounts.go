@@ -48,15 +48,13 @@ func (r *AccountRepository) WithAccountTransaction(ctx context.Context, work fun
 // Identity and subject effects are built on the same transaction, so the
 // membership, default, person and audit row commit or roll back together.
 type DirectAssignmentRepository struct {
-	pool     accountPool
-	login    func(dbgen.DBTX) household.DirectAccountLocker
-	accounts func(dbgen.DBTX) household.AssignableAccountLocker
-	defaults func(dbgen.DBTX) household.AssignmentDefaultSetter
-	persons  func(dbgen.DBTX) household.AssignmentPersonProvisioner
+	pool       accountPool
+	login      func(dbgen.DBTX) household.DirectAccountLocker
+	assignment AssignmentEffectFactories
 }
 
-func NewDirectAssignmentRepository(pool accountPool, login func(dbgen.DBTX) household.DirectAccountLocker, accounts func(dbgen.DBTX) household.AssignableAccountLocker, defaults func(dbgen.DBTX) household.AssignmentDefaultSetter, persons func(dbgen.DBTX) household.AssignmentPersonProvisioner) *DirectAssignmentRepository {
-	return &DirectAssignmentRepository{pool: pool, login: login, accounts: accounts, defaults: defaults, persons: persons}
+func NewDirectAssignmentRepository(pool accountPool, login func(dbgen.DBTX) household.DirectAccountLocker, assignment AssignmentEffectFactories) *DirectAssignmentRepository {
+	return &DirectAssignmentRepository{pool: pool, login: login, assignment: assignment}
 }
 
 func (r *DirectAssignmentRepository) WithDirectAssignmentTransaction(ctx context.Context, work func(household.DirectAssignmentTransaction, household.DirectAssignmentEffects) error) error {
@@ -72,9 +70,9 @@ func (r *DirectAssignmentRepository) WithDirectAssignmentTransaction(ctx context
 	effects := household.DirectAssignmentEffects{
 		Login: r.login(tx),
 		Assignment: household.AssignmentEffects{
-			Accounts: r.accounts(tx),
-			Defaults: r.defaults(tx),
-			Persons:  r.persons(tx),
+			Accounts: r.assignment.Accounts(tx),
+			Defaults: r.assignment.Defaults(tx),
+			Persons:  r.assignment.Persons(tx),
 		},
 	}
 	if err = work(&directAssignmentTx{accountTx: accountTx{q: dbgen.New(tx)}}, effects); err != nil {

@@ -10,8 +10,8 @@ import (
 // household-admin direct add (ADR 0029). It lives in its own file so each
 // caller reads the same code.
 
-// MemberAssignment is one audited instance-admin assignment of an existing
-// account into a household.
+// MemberAssignment is one audited assignment of an existing account into a
+// household, by an instance administrator or a household administrator.
 type MemberAssignment struct {
 	HouseholdID, TargetUserID, ActorUserID, Role, ActorAuthority string
 	AssignedAt                                                   time.Time
@@ -26,8 +26,9 @@ type AssignableAccountLocker interface {
 }
 
 // AssignmentDefaultSetter points the account default at the household only
-// when the account has no default yet. An instance admin's assignment never
-// moves an existing navigation hint. Owned by the identity module.
+// when the account has no default yet. Neither an instance administrator's nor
+// a household administrator's assignment moves an existing navigation hint.
+// Owned by the identity module.
 type AssignmentDefaultSetter interface {
 	SetDefaultHouseholdIfUnset(ctx context.Context, userID, householdID string) error
 }

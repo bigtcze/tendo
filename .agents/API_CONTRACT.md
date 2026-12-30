@@ -36,7 +36,7 @@ Household resources (household ID is always the authorization context):
 - `/api/v1/households/{householdId}`
 - `/api/v1/households/{householdId}/members`
 - `/api/v1/households/{householdId}/invitations`
-- `/api/v1/households/{householdId}/accounts` (`POST` only: a household admin adds an existing account directly as `member`, with body `{"login": string}`; `201` new, `200` already a member, `409 already_member` for an admin, `409 direct_assignment_unavailable` while registration is enabled, `404 account_not_found` for unknown, deleted or onboarding-pending accounts, `429 rate_limited`; ADR 0029)
+- `/api/v1/households/{householdId}/accounts`: `GET` lists the household's member accounts for an admin. `POST` lets a household admin add an existing account directly as `member`, with body `{"login": string}`. The POST answers `201` new, `200` already a member, `409 already_member` for an admin, `409 direct_assignment_unavailable` while registration is enabled (only after the admin check passes), `404 account_not_found` for unknown, deleted or onboarding-pending accounts, `429 rate_limited`. A non-member gets `404 not_found` and a plain member gets `403 admin_required` before any of these. ADR 0029.
 - `/api/v1/households/{householdId}/subjects`
 - `/api/v1/households/{householdId}/items`
 - `/api/v1/households/{householdId}/items/{itemId}`

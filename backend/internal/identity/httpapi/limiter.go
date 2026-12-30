@@ -27,15 +27,10 @@ func newWindowLimiter(maxAttempts int, window time.Duration) *limiter {
 	return &limiter{attempts: map[string][]time.Time{}, now: time.Now, maxAttempts: maxAttempts, window: window}
 }
 
-// NewAdmitFunc returns one attempt-budget decision as a plain function, so a
+// NewAdmitFuncAt returns one attempt-budget decision as a plain function, so a
 // module can inject it without seeing the limiter type. It is the same limiter
-// as the HTTP throttles, not a second implementation (ADR 0029).
-func NewAdmitFunc(maxAttempts int, window time.Duration) func(string) bool {
-	return NewAdmitFuncAt(maxAttempts, window, time.Now)
-}
-
-// NewAdmitFuncAt is NewAdmitFunc with an explicit clock, so a module can test
-// its budget wiring without sleeping. Production code uses NewAdmitFunc.
+// as the HTTP throttles, not a second implementation (ADR 0029). Production
+// passes time.Now as the clock; tests pass a fake one.
 func NewAdmitFuncAt(maxAttempts int, window time.Duration, now func() time.Time) func(string) bool {
 	l := newWindowLimiter(maxAttempts, window)
 	l.now = now

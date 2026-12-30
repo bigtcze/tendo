@@ -107,7 +107,7 @@ The person is added as a **Member**, never as a household administrator, and see
 
 - The button is shown only while public self-registration is off (`TENDO_REGISTRATION_ENABLED=false`). While it is on, use an invitation link instead.
 - Only the household's own administrators can add people to it. An administrator of another household cannot.
-- The person did not accept the membership. It is marked as added directly, and it cannot be used to reset their password. Their password can still be reset through a membership they joined themselves. They can leave the household like any member.
+- The person did not accept the membership. It is marked as added directly, and it cannot be used to reset their password. Their password can still be reset through a membership that an administrator did not add directly. They can leave the household like any member.
 - An unknown, deleted or not-yet-set-up username gets the same answer: **No account with this username can be added.** Tendo does still tell a household administrator whether a live account has that username, so do not treat usernames as private from household administrators.
 - You can try 5 times a minute and 20 times an hour. Failed attempts count.
 

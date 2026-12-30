@@ -153,8 +153,8 @@ type Querier interface {
 	FindUserLogin(ctx context.Context, id pgtype.UUID) (string, error)
 	GetHouseholdMembershipRole(ctx context.Context, arg GetHouseholdMembershipRoleParams) (string, error)
 	GrantInstanceAdmin(ctx context.Context, userID pgtype.UUID) error
-	// At least one membership the target joined itself (ADR 0029). A target whose
-	// memberships were all added directly cannot be the subject of a new reset.
+	// At least one membership not added directly by a household admin (ADR 0029).
+	// A target whose memberships were all added directly cannot be the subject of a new reset.
 	HasConsentedMembership(ctx context.Context, userID pgtype.UUID) (bool, error)
 	HasLocalCredential(ctx context.Context, userID pgtype.UUID) (bool, error)
 	// Unlocked. An instance administrator's read of an unknown household is not found.

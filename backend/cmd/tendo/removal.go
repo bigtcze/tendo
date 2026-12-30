@@ -39,14 +39,16 @@ func newDirectAssignmentPolicyAt(pool *pgxpool.Pool, registrationEnabled bool, n
 			func(tx householddb.DBTX) household.DirectAccountLocker {
 				return identitypostgres.NewAssignmentEffects(tx)
 			},
-			func(tx householddb.DBTX) household.AssignableAccountLocker {
-				return identitypostgres.NewAssignmentEffects(tx)
-			},
-			func(tx householddb.DBTX) household.AssignmentDefaultSetter {
-				return identitypostgres.NewAssignmentEffects(tx)
-			},
-			func(tx householddb.DBTX) household.AssignmentPersonProvisioner {
-				return subjectpostgres.NewMemberPersonProvisioner(tx)
+			householdpostgres.AssignmentEffectFactories{
+				Accounts: func(tx householddb.DBTX) household.AssignableAccountLocker {
+					return identitypostgres.NewAssignmentEffects(tx)
+				},
+				Defaults: func(tx householddb.DBTX) household.AssignmentDefaultSetter {
+					return identitypostgres.NewAssignmentEffects(tx)
+				},
+				Persons: func(tx householddb.DBTX) household.AssignmentPersonProvisioner {
+					return subjectpostgres.NewMemberPersonProvisioner(tx)
+				},
 			}),
 		Admit: func(actorID string) bool {
 			// Both windows always count the attempt, so a denied burst still

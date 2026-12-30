@@ -36,6 +36,7 @@ func (f *accountsFake) ListAccounts(_ context.Context, _, _, cursor string, _ in
 	return f.items, f.next, f.err
 }
 func (f *accountsFake) AddDirectly(_ context.Context, _, _, login string) (household.Account, bool, error) {
+	f.calls++
 	f.lastLogin = login
 	return f.account, f.created, f.err
 }
@@ -234,7 +235,11 @@ func TestAddDirectlyHTTPStatusesStrictBodyAndErrors(t *testing.T) {
 	r := accountsRouter(service, "u1", true)
 	const target = "/api/v1/households/h/accounts"
 
+	before := service.calls
 	w := serve(t, r, http.MethodPost, target, `{"login":"anna"}`, nil)
+	if service.calls != before+1 {
+		t.Fatalf("valid add did not reach the service: calls %d->%d", before, service.calls)
+	}
 	if w.Code != 201 || service.lastLogin != "anna" || w.Header().Get("ETag") != `"1"` {
 		t.Fatalf("created status=%d login=%q etag=%q body=%s", w.Code, service.lastLogin, w.Header().Get("ETag"), w.Body)
 	}

@@ -450,7 +450,7 @@ export interface paths {
         put?: never;
         /**
          * Add an existing account to the household directly
-         * @description Household admin only (ADR 0029). Puts the account with the given login into this household as a plain member, without its consent. The role is always member; promote it with the role change. Only the household admin gains authority here; an instance administrator without membership gets no extra authority. Refused with 409 direct_assignment_unavailable while TENDO_REGISTRATION_ENABLED is true, whatever the caller. Unknown, deleted and onboarding-pending logins all return the same 404 account_not_found. Every attempt spends the actor's budget, including a failed one; an exhausted budget returns 429 rate_limited. Requires the canonical Origin header.
+         * @description Household admin only (ADR 0029). Puts the account with the given login into this household as a plain member, without its consent. The role is always member; promote it with the role change. Only the household admin gains authority here; an instance administrator without membership gets no extra authority. A non-member gets 404 not_found and a plain member gets 403 admin_required before anything else. For a household admin, the add is refused with 409 direct_assignment_unavailable while TENDO_REGISTRATION_ENABLED is true. Unknown, deleted and onboarding-pending logins all return the same 404 account_not_found. Every attempt spends the actor's budget, including a failed one; an exhausted budget returns 429 rate_limited. Requires the canonical Origin header.
          */
         post: operations["addHouseholdAccountDirectly"];
         delete?: never;

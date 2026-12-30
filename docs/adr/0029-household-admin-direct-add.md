@@ -11,7 +11,9 @@ household role administration; this ADR decides the part that adds people.
 
 ## Context
 
-Until now a person joined a household only by accepting an invitation. A
+Until now a household admin could bring a person in only by sending an
+invitation, which the person accepts (an instance administrator's assignment
+is a separate route, ADR 0020). A
 household admin who wanted to add a relative who already had an account had
 to send an invitation and wait. Issue #943 asks that a household admin can
 add an existing account directly, and that the instance administrator's
@@ -59,7 +61,9 @@ stop.
   attempts count, including an unknown login. The `429` depends only on the
   actor, so it reveals nothing about a login.
 - Schema (migration 040): `household_memberships.added_directly boolean NOT
-  NULL DEFAULT false` marks a membership the target did not join itself.
+  NULL DEFAULT false` marks a membership a household admin added directly,
+  without the target's consent. Instance-administrator assignments are not
+  marked.
   Existing rows are `false`. Every production insert writes the column
   explicitly. The `household_member_assignments` CHECK admits
   `household_admin` as an authority, so direct adds leave an audit row.
@@ -72,8 +76,11 @@ stop.
 
 ### Why the registration refusal is narrower than the issue
 
-The issue text asked for the direct add to be disabled when self-registration
-is open, and to stay disabled for the instance administrator too. This ADR
+Issue #943 does not ask for a registration refusal. It asks that a household
+admin can directly assign existing accounts, and it does not mention the
+registration flag. The refusal below is a deliberate deviation this change
+introduces, for the maintainer to accept or reject. It is narrower than any
+reading that would refuse the instance administrator as well: this ADR
 refuses only the household-admin route while registration is open, and only
 while the flag is `true`.
 
@@ -82,8 +89,7 @@ anyone's expectation. Any such account could be added by an admin who has no
 connection to it. Refusing the route closes that path while open sign-up is on.
 Refusing it for the instance-admin route as well would add nothing, because
 that route already needs the instance-admin grant and is not reachable from a
-household admin. Narrowing it keeps the instance-admin route unchanged, as the
-issue also requires.
+household admin. Narrowing it keeps the instance-admin route unchanged.
 
 ## Threat model
 
@@ -91,12 +97,15 @@ Attacker: a household admin who wants to bring someone into a household or
 to take over that person's account.
 
 - Takeover through password reset: the added membership is marked, and reset
-  issue and redeem need an unmarked membership. A target whose only membership
-  was added directly cannot be reset by anyone. A target who later leaves their
+  issue and redeem need an unmarked membership (one not added directly by a
+  household admin). A target whose only membership was added directly cannot be
+  reset by anyone. A target who later leaves their
   consented household after a link was issued cannot redeem it. These are
   tested at issue and at redeem.
-- Cancelling another person's reset: a marked membership can be cancelled only
-  by an actor with full reset authority over the target.
+- Cancelling another person's reset: cancelling from a household where the
+  target's membership is marked needs full reset authority over the target.
+  Cancelling from a household where the membership is unmarked keeps the
+  household-admin behaviour of ADR 0017.
 - Probing for accounts: unknown, deleted and onboarding-pending logins give one
   identical `404`, and every attempt spends budget.
 - Mass addition: the two windows bound how many accounts one admin can add.
@@ -121,10 +130,17 @@ to take over that person's account.
   refusal only blocks the add while registration is open, so these accounts
   become addable once the operator sets `TENDO_REGISTRATION_ENABLED=false`.
   The operator can review them under Accounts in the Admin center.
-- A marked member blocking their own reset through another household's admin:
-  the other household's admin cannot cancel the link, and the member cannot be
-  reset by that admin. Exits: an instance administrator removes the marked
-  membership, or the CLI reset (`tendo users set-password`) is used.
+- A reset link voided by a direct add into another household: a reset link is
+  redeemable only while its issuer administers every household the target
+  belongs to (ADR 0017, `PasswordResetPermitted` at redeem). A household admin
+  of B who issued a link for a person in B, and who is not an admin of A, loses
+  that link when an admin of A directly adds the person to A. This blocks
+  recovery through that link. It never enables a takeover, because the redeem
+  check fails closed and the direct add cannot widen what the B admin may do.
+  Cancelling from B is also refused while the B membership is marked, unless the
+  canceller has full reset authority. Exits: an instance administrator removes
+  the marked membership, the person removes it, or the CLI reset
+  (`tendo users set-password`) is used.
 - A promoted direct member becoming the sole admin: the household may then be
   unable to remove them or to delete the account while the last-admin rule
   holds. The existing last-admin safeguards stay in force; no new exit is
