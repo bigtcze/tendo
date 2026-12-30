@@ -66,8 +66,6 @@ func TestOverviewMineOrUnassignedAgainstPostgres(t *testing.T) {
 		return "UTC", nil
 	}
 	svc := item.NewService(repo, houses, nil, nil, func() time.Time { return time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC) })
-	mineOnly := func(member string) []string { return visibleTitles(t, svc, member, h, titles, true) }
-
 	for _, tc := range []struct {
 		name, member string
 		want         []string
@@ -76,7 +74,8 @@ func TestOverviewMineOrUnassignedAgainstPostgres(t *testing.T) {
 		{"bob sees his own and unassigned only", bob, []string{"bob-1", "bob-2", "bob-3", "bob-4", "unassigned-1", "unassigned-2", "unassigned-3", "unassigned-4"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := mineOnly(tc.member)
+			// Pages of 3 cross the member boundary, so the whole walk is checked, not just the first page.
+			got := visibleTitles(t, svc, tc.member, h, titles)
 			if !slices.Equal(sorted(got), sorted(tc.want)) {
 				t.Fatalf("visible=%v want=%v", got, tc.want)
 			}
@@ -91,28 +90,7 @@ func TestOverviewMineOrUnassignedAgainstPostgres(t *testing.T) {
 		})
 	}
 
-	t.Run("pagination walks only the visible items", func(t *testing.T) {
-		seen := []string{}
-		cursor := ""
-		for pages := 0; pages < 10; pages++ {
-			page, err := svc.List(ctx, alice, h, item.ListQuery{MineOrUnassigned: true, Limit: 3, Cursor: cursor, Sort: item.SortAttention, AttentionDate: "2026-03-02"})
-			if err != nil {
-				t.Fatalf("page %d: %v", pages, err)
-			}
-			for _, row := range page.Items {
-				seen = append(seen, titles[row.ID])
-			}
-			if page.NextCursor == nil {
-				break
-			}
-			cursor = *page.NextCursor
-		}
-		if !slices.Equal(sorted(seen), sorted([]string{"alice-1", "alice-2", "alice-3", "alice-4", "unassigned-1", "unassigned-2", "unassigned-3", "unassigned-4"})) {
-			t.Fatalf("walked %v", seen)
-		}
-	})
-
-	t.Run("filtered cursor is bound to the member who resolved it", func(t *testing.T) {
+	t.Run("filtered cursor is bound to the member who resolved it and to the filter", func(t *testing.T) {
 		page, err := svc.List(ctx, alice, h, item.ListQuery{MineOrUnassigned: true, Limit: 3, Sort: item.SortAttention, AttentionDate: "2026-03-02"})
 		if err != nil || page.NextCursor == nil {
 			t.Fatalf("first page err=%v next=%v", err, page.NextCursor)
@@ -121,6 +99,10 @@ func TestOverviewMineOrUnassignedAgainstPostgres(t *testing.T) {
 		var invalid *item.InvalidQueryError
 		if !errors.As(err, &invalid) || invalid.Parameter != "cursor" {
 			t.Fatalf("Alice's cursor replayed as Bob err=%v, want invalid cursor", err)
+		}
+		_, err = svc.List(ctx, alice, h, item.ListQuery{Limit: 3, Cursor: *page.NextCursor, Sort: item.SortAttention, AttentionDate: "2026-03-02"})
+		if !errors.As(err, &invalid) || invalid.Parameter != "cursor" {
+			t.Fatalf("Alice's filtered cursor replayed without the filter err=%v, want invalid cursor", err)
 		}
 	})
 
@@ -137,13 +119,14 @@ func TestOverviewMineOrUnassignedAgainstPostgres(t *testing.T) {
 	})
 }
 
-// visibleTitles lists every page of the Overview filter for one member and returns the titles it shows.
-func visibleTitles(t *testing.T, svc *item.Service, member, h string, titles map[string]string, mine bool) []string {
+// visibleTitles walks every page of the Overview filter (attention sort, pages of 3) for one member and returns the
+// titles it shows.
+func visibleTitles(t *testing.T, svc *item.Service, member, h string, titles map[string]string) []string {
 	t.Helper()
 	var out []string
 	cursor := ""
 	for {
-		page, err := svc.List(context.Background(), member, h, item.ListQuery{MineOrUnassigned: mine, Limit: 100, Cursor: cursor})
+		page, err := svc.List(context.Background(), member, h, item.ListQuery{MineOrUnassigned: true, Limit: 3, Cursor: cursor, Sort: item.SortAttention, AttentionDate: "2026-03-02"})
 		if err != nil {
 			t.Fatal(err)
 		}
