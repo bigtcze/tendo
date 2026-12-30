@@ -14255,7 +14255,7 @@ export interface operations {
                 subjectId?: string;
                 /** @description Single UUID or exact lowercase unassigned; ANDed with other filters. Unknown or foreign IDs produce an empty result. Bound into filtered cursors. */
                 responsibleUserId?: string;
-                /** @description Single exact lowercase true or false. true keeps only items assigned to the signed-in member or to nobody, decided from the session, never from a client-supplied user; false or absent applies no such filter. ANDed with other filters, unaffected by responsibleUserId, and bound into filtered cursors. */
+                /** @description Single exact lowercase true or false. true keeps only items assigned to the signed-in member or to nobody, decided from the session, never from a client-supplied user; false or absent applies no such filter. ANDed with every other filter, including responsibleUserId (so a responsibleUserId naming another member yields an empty result), and bound into filtered cursors. */
                 mineOrUnassigned?: "true" | "false";
                 /** @description Single value open, in_progress, waiting, or paused; ANDed with other filters and bound into filtered cursors. */
                 workflowState?: components["schemas"]["WorkflowState"];
@@ -15447,7 +15447,7 @@ export interface operations {
                 subjectId?: string;
                 /** @description Only items assigned to this member userId, or exactly `unassigned` for items without a responsible member. */
                 responsibleUserId?: string;
-                /** @description Exact lowercase true or false. true counts only items assigned to the signed-in member or to nobody, decided from the session; false or absent applies no such filter. ANDed with other filters and not combined with responsibleUserId. */
+                /** @description Exact lowercase true or false. true counts only items assigned to the signed-in member or to nobody, decided from the session; false or absent applies no such filter. ANDed with every other filter, including responsibleUserId (so a responsibleUserId naming another member yields zero counts). */
                 mineOrUnassigned?: "true" | "false";
                 /** @description Only items in this workflow state (also applies to done and archived rows). */
                 workflowState?: components["schemas"]["WorkflowState"];
