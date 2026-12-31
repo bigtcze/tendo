@@ -85,14 +85,18 @@ const INVITATION_EXPIRES_AT = '2026-05-21T08:00:00Z';
 // comes from the server's real clock, so a reviewed baseline would go stale the next day.
 const HOUSEHOLD_CREATED_AT = '2026-05-14T08:00:00Z';
 
+// The list rows and the household page's own read (its "Created" line) both carry the creation day.
 export async function pinHouseholdCreatedDates(context: BrowserContext) {
-  await context.route((url) => /^\/api\/v1\/admin\/households$/.test(url.pathname), async (route) => {
+  await context.route((url) => /^\/api\/v1\/admin\/households(?:\/[^/]+)?$/.test(url.pathname), async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const response = await route.fetch();
     if (response.status() !== 200) return route.fulfill({ response });
-    const page = await response.json() as components['schemas']['AdminHouseholdList'];
-    const items = page.items.map((household) => ({ ...household, createdAt: HOUSEHOLD_CREATED_AT }));
-    await route.fulfill({ response, json: { ...page, items } });
+    const body = await response.json() as components['schemas']['AdminHouseholdList'] | components['schemas']['AdminHousehold'];
+    if ('items' in body) {
+      const items = body.items.map((household) => ({ ...household, createdAt: HOUSEHOLD_CREATED_AT }));
+      return route.fulfill({ response, json: { ...body, items } });
+    }
+    await route.fulfill({ response, json: { ...body, createdAt: HOUSEHOLD_CREATED_AT } });
   });
 }
 

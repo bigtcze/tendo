@@ -18,6 +18,7 @@ import { useAccountRemoval } from '../admin/useAccountRemoval';
 import { useRoleChange, type NoticeSpec } from '../admin/useRoleChange';
 import { AddAccountDialog } from './AddAccountDialog';
 import { readAdminHouseholdPermissions, saveAdminHouseholdPermissions } from './aiAppsApi';
+import { formatHouseholdCreated } from './householdCreated';
 import { InstallationHouseholdAccounts } from './InstallationHouseholdAccounts';
 import {
   changeAdminHouseholdAccountRole, readAdminHouseholdAccount, removeAdminHouseholdAccount, type AdminHouseholdAccount,
@@ -100,6 +101,7 @@ export function InstallationHouseholdScreen({
       <Heading headingRef={headingRef} className="text-h1 font-semibold text-ink">
         <span className="break-words">{shownName ?? t('install.household.title')}</span>
       </Heading>
+      <HouseholdCreated household={record.record} />
       {/* The one live host, right under the heading, exactly as the household Admin center keeps it. */}
       <div role="status" aria-atomic="true" className="mt-6 empty:mt-0">
         {notice ? <Notice tone={notice.tone === 'success' ? 'success' : 'neutral'} role={null}>{translateKey(t, notice)}</Notice> : null}
@@ -134,6 +136,18 @@ export function InstallationHouseholdScreen({
     <HouseholdSections viewerId={viewerId} list={list} household={record.record} lifecycle={lifecycle} onSignedOut={onSignedOut} onForbidden={onForbidden} />
     <ScreenDialogs viewerId={viewerId} householdName={shownName} change={change} removal={removal} assignment={assignment} />
   </Layout>;
+}
+
+/**
+ * The creation day, under the heading on every width. The list hides this day below `sm`, so a phone reads it here,
+ * from the same record and formatter as the list's date column.
+ */
+function HouseholdCreated({ household }: { household: { createdAt: string } | null }) {
+  const { t, i18n } = useTranslation();
+  if (!household) return null;
+  return <p data-install-household-created className="mt-1 text-meta text-muted">
+    {t('install.created', { date: formatHouseholdCreated(household.createdAt, i18n.language) })}
+  </p>;
 }
 
 /** What follows the accounts once they and the record are read: the household's AI apps, then its own settings. */

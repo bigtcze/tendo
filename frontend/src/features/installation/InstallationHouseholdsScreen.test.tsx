@@ -52,15 +52,18 @@ describe('installation household list', () => {
     expect(await screen.findByText('No households to show.')).toBeVisible();
   });
 
-  it('lists every household as a name link with its timezone and creation day', async () => {
+  it('lists every household as one link covering the whole row, with its creation day and no time zone', async () => {
     renderAt({ [listPath]: json(200, { items: [veseli, chata], nextCursor: null }) });
     await waitFor(() => expect(rows()).toHaveLength(2));
     const [first, second] = rows();
-    const link = within(first).getByRole('link', { name: 'Veselí' });
+    // The row's only link is the household's own page, and it contains the whole row, chevron included.
+    const link = within(first).getByRole('link', { name: 'Veselí Oct 6, 2026' });
     expect(link).toHaveAttribute('href', `/admin/households/${veseli.id}`);
-    expect(first.querySelector('[data-install-household-meta]')).toHaveTextContent('Europe/Prague');
-    expect(first.querySelector('[data-install-household-meta]')).toHaveTextContent(/Oct 6, 2026/);
-    expect(second.querySelector('[data-install-household-meta]')).toHaveTextContent(/Nov 1, 2026/);
+    expect(first.querySelectorAll('a')).toHaveLength(1);
+    expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(first.querySelector('[data-install-household-created]')).toHaveTextContent('Oct 6, 2026');
+    expect(second.querySelector('[data-install-household-created]')).toHaveTextContent('Nov 1, 2026');
+    expect(first).not.toHaveTextContent('Europe/Prague');
     expect(screen.getByRole('heading', { level: 2, name: 'Households' })).toBeVisible();
     expect(screen.getByRole('main')).toHaveTextContent('All households in this Tendo installation. Select a household to manage its members.');
     // The list's only action starts a household; the rows themselves stay plain drill-down links.
@@ -94,9 +97,9 @@ describe('installation household list', () => {
     });
     await waitFor(() => expect(rows()).toHaveLength(1));
     await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Chata' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Chata(?: |$)/ })).toBeVisible());
     await userEvent.click(screen.getByRole('button', { name: 'First page' }));
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Veselí' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Veselí(?: |$)/ })).toBeVisible());
     expect(fake.requests
       .filter((request) => request.path === '/api/v1/admin/households')
       .map((request) => request.query.get('cursor'))).toEqual([null, 'h2', null]);
@@ -117,7 +120,7 @@ describe('installation household list', () => {
     expect(await screen.findByText('Households couldn’t be loaded. Try again in a moment.')).toBeVisible();
     expect(rows()).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Chata' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Chata(?: |$)/ })).toBeVisible());
     expect(nextAttempts).toBe(2);
   });
 

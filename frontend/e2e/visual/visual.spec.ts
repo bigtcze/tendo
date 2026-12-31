@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import en from '../../src/i18n/locales/en.json' with { type: 'json' };
-import { chooseAccountRowAction, chooseDetailAction, openRowMenu } from '../appPage';
+import { chooseAccountRowAction, chooseDetailAction, householdRowName, openRowMenu } from '../appPage';
 import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
 import { assertInterReady, capture } from './capture';
 import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinAccountActivity, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
@@ -1282,10 +1282,11 @@ test('Installation households and one household’s accounts with their actions'
   await expect(page.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
   const households = page.getByRole('main').getByRole('list', { name: en['install.title'] });
   const ownRow = households.getByRole('listitem').filter({ hasText: HOUSEHOLD });
-  await expect(ownRow.getByRole('link', { name: HOUSEHOLD, exact: true })).toBeVisible();
-  // The created line renders the pinned server timestamp (the test clock only drives item dates), so a baseline
-  // that depends on it cannot go stale, and this assertion fails if the pin is dropped.
-  await expect(ownRow).toContainText(en['install.created'].replace('{{date}}', 'May 14, 2026'));
+  await expect(ownRow.getByRole('link', { name: householdRowName(HOUSEHOLD) })).toBeVisible();
+  // The creation day is the row's date column; it renders the pinned server timestamp (the test clock only drives item
+  // dates), so a baseline that depends on it cannot go stale, and this assertion fails if the pin is dropped. The column
+  // is hidden below `sm`, but its text is still in the row, so the check holds at every width.
+  await expect(ownRow.locator('[data-install-household-created]')).toHaveText('May 14, 2026');
 
   // The create dialog starts a household from this list: a name, the zone its dates follow and the account that
   // administers it. The seeded installation's directory is small and ordered by login, so the search settles on one
@@ -1311,7 +1312,7 @@ test('Installation households and one household’s accounts with their actions'
   // The drill-down: opening a row is a plain navigation, so the heading carries the household's name.
   await page.goto('/admin/households');
   await page.setViewportSize({ width: 390, height: 900 });
-  await households.getByRole('listitem').filter({ hasText: HOUSEHOLD }).getByRole('link', { name: HOUSEHOLD, exact: true }).click();
+  await households.getByRole('listitem').filter({ hasText: HOUSEHOLD }).getByRole('link', { name: householdRowName(HOUSEHOLD) }).click();
   await expect(page.getByRole('heading', { level: 1, name: HOUSEHOLD })).toBeVisible();
   const accounts = page.getByRole('main').getByRole('list', { name: en['admin.list.title'] });
   await expect(accounts.getByRole('listitem').filter({ hasText: OWNER_LOGIN })).toContainText(en['members.role.admin']);
@@ -1343,6 +1344,8 @@ test('Installation households and one household’s accounts with their actions'
   await capture(page, 'admin-households-add-1440', 1440, 900, false);
   await addDialog.getByRole('button', { name: en['admin.action.cancel'], exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The detail's creation day is the pinned server timestamp too, so this baseline cannot go stale and fails if the pin drops.
+  await expect(page.locator('[data-install-household-created]')).toHaveText(en['install.created'].replace('{{date}}', 'May 14, 2026'));
   await captureScreen(page, 'admin-households-detail', true);
 
   // Czech phone width after captureScreen left the page at 1440.

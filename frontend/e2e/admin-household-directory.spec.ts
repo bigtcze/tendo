@@ -2,7 +2,7 @@ import { expect, test, type Request } from '@playwright/test';
 import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
-import { applyReadDelay, chooseLocale, escapeRegExp, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { applyReadDelay, chooseLocale, escapeRegExp, householdRowName, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { pageLedger } from './pageLedger';
 import { waitForSettledAnimations } from './motion';
 
@@ -101,7 +101,7 @@ test('n7d. the installation administrator lists every household and manages hous
   const householdList = main.getByRole('list', { name: en['install.title'] });
   await expect(householdList.getByRole('listitem')).toHaveCount(listed.length);
   for (const entry of listed) {
-    await expect(householdList.getByRole('listitem').filter({ hasText: entry.name }).getByRole('link', { name: entry.name, exact: true })).toBeVisible();
+    await expect(householdList.getByRole('listitem').filter({ hasText: entry.name }).getByRole('link', { name: householdRowName(entry.name) })).toBeVisible();
   }
   await expectNoAxeViolations(page, 'admin-installation-households');
 
@@ -115,7 +115,7 @@ test('n7d. the installation administrator lists every household and manages hous
     }
   };
   page.on('request', recordOwnHouseholdAccountRoutes);
-  await householdList.locator(`li[data-install-household-id="${directoryHouseholdId}"]`).getByRole('link', { name: directoryHouseholdName, exact: true }).click();
+  await householdList.locator(`li[data-install-household-id="${directoryHouseholdId}"]`).getByRole('link', { name: householdRowName(directoryHouseholdName) }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/households/${directoryHouseholdId}$`));
   await expect(page.getByRole('heading', { level: 1, name: directoryHouseholdName })).toBeVisible();
   const accounts = main.getByRole('list', { name: en['admin.list.title'] });
@@ -184,7 +184,7 @@ test('n7d. the installation administrator lists every household and manages hous
   };
   page.on('request', recordHouseholdRoute);
   try {
-    const foreignRowLink = householdList.locator(`li[data-install-household-id="${foreignHouseholdId}"]`).getByRole('link', { name: foreignHouseholdName, exact: true });
+    const foreignRowLink = householdList.locator(`li[data-install-household-id="${foreignHouseholdId}"]`).getByRole('link', { name: householdRowName(foreignHouseholdName) });
     await foreignRowLink.click();
     await expect(page).toHaveURL(new RegExp(`/admin/households/${foreignHouseholdId}$`));
     await expect(page.getByRole('heading', { level: 1, name: foreignHouseholdName })).toBeVisible();
@@ -239,12 +239,12 @@ test('n7d. the installation administrator lists every household and manages hous
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px household list overflow').toBeLessThanOrEqual(0);
   // The maximum-length unbroken name wraps inside the viewport in full (#680): the link stays a 44 px target, the
   // name is neither clipped nor cut short, and it really breaks over several lines instead of hiding the excess.
-  const longRowLink = householdList.locator(`li[data-install-household-id="${foreignHouseholdId}"]`).getByRole('link', { name: foreignHouseholdName, exact: true });
-  await expect(longRowLink).toHaveText(foreignHouseholdName);
+  const longRowLink = householdList.locator(`li[data-install-household-id="${foreignHouseholdId}"]`).getByRole('link', { name: householdRowName(foreignHouseholdName) });
+  await expect(longRowLink.locator('[data-install-household-name]')).toHaveText(foreignHouseholdName);
   const longRow = await longRowLink.evaluate((link) => {
-    // The name is the link's one text span; measuring it (not the `max-w-full` link box) is what sees an overflow.
-    const name = link.querySelector(':scope > span');
-    if (!(name instanceof HTMLElement) || name.textContent !== link.textContent) throw new Error('the row link holds its name in one span');
+    // The name is its own span inside the link; measuring it (not the `max-w-full` link box) is what sees an overflow.
+    const name = link.querySelector('[data-install-household-name]');
+    if (!(name instanceof HTMLElement)) throw new Error('the row link holds its name in a named span');
     const nameBox = name.getBoundingClientRect();
     const style = getComputedStyle(name);
     return {
@@ -259,8 +259,15 @@ test('n7d. the installation administrator lists every household and manages hous
   expect(longRow.textOverflow, '320px long household name has no ellipsis').toBe('clip');
   expect(longRow.lines, '320px long household name wraps').toBeGreaterThan(1);
   expect(longRow.height, '320px long household row link touch target').toBeGreaterThanOrEqual(44);
+  // The chevron stays on screen beside the wrapped name, and a press in the row's trailing padding, past the chevron's
+  // edge, still opens the household: the whole row is the link, not only its text.
+  const chevron = await longRowLink.locator('svg').boundingBox();
+  const rowBox = await longRowLink.boundingBox();
+  if (!chevron || !rowBox) throw new Error('the long row link and its chevron are laid out');
+  expect(chevron.x, '320px chevron starts inside the viewport').toBeGreaterThanOrEqual(0);
+  expect(chevron.x + chevron.width, '320px chevron ends inside the viewport').toBeLessThanOrEqual(320);
   // Its detail heading (a block heading, where `break-words` already wraps) carries the same name and wraps too.
-  await longRowLink.click();
+  await longRowLink.click({ position: { x: rowBox.width - 4, y: rowBox.height / 2 } });
   await expect(page).toHaveURL(new RegExp(`/admin/households/${foreignHouseholdId}$`));
   const longHeading = page.getByRole('heading', { level: 1, name: foreignHouseholdName });
   await expect(longHeading).toHaveText(foreignHouseholdName);

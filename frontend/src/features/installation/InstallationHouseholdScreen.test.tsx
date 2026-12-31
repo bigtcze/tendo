@@ -111,7 +111,7 @@ describe('installation household detail', () => {
       [listPath]: json(200, { items: [veseli], nextCursor: null }),
       [accountsPath]: json(200, { items: [anna, petr], nextCursor: null }),
     }, '/admin/households');
-    await userEvent.click(await screen.findByRole('link', { name: 'Veselí' }));
+    await userEvent.click(await screen.findByRole('link', { name: /^Veselí(?: |$)/ }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Veselí' })).toBeVisible());
     expect(window.location.pathname).toBe(detailPath);
 
@@ -173,6 +173,15 @@ describe('installation household detail', () => {
     expectNoHouseholdReads(fake);
   });
 
+  it('shows the creation day under the heading, which the narrow list hides, and the time zone in the settings', async () => {
+    renderAt({
+      [accountsPath]: json(200, { items: [anna], nextCursor: null }),
+      [`GET ${householdLink}`]: json(200, { ...veseli, deletable: true }, { ETag: '"4"' }),
+    });
+    await waitFor(() => expect(screen.getByText('Created Oct 6, 2026', { selector: '[data-install-household-created]' })).toBeVisible());
+    expect(screen.getByText(/^Prague · /, { selector: '[data-household-timezone]' })).toBeVisible();
+  });
+
   it('reads the household record on a direct load and shows its name once it answers, never the list', async () => {
     const fake = renderAt({
       [accountsPath]: json(200, { items: [anna], nextCursor: null }),
@@ -220,7 +229,7 @@ describe('installation household detail', () => {
       // The record read is refused here, so the detail heading never has a name of its own to show.
       [`GET ${householdLink}`]: json(404, { title: 'Not found', status: 404, code: 'not_found' }),
     }, '/admin/households');
-    await userEvent.click(await screen.findByRole('link', { name: 'Veselí' }));
+    await userEvent.click(await screen.findByRole('link', { name: /^Veselí(?: |$)/ }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Veselí' })).toBeVisible();
 
     await act(async () => {
@@ -537,7 +546,7 @@ describe('installation household detail', () => {
     // The answer is adopted — the bar follows the moved household — but the notice it carried died with the visit.
     expect(await screen.findByRole('button', { name: 'Household: U Nováků' })).toBeVisible();
 
-    await userEvent.click(await screen.findByRole('link', { name: 'Veselí' }));
+    await userEvent.click(await screen.findByRole('link', { name: /^Veselí(?: |$)/ }));
     await waitFor(() => expect(accountRows()).toHaveLength(2));
     expect(screen.queryByText('You’re now a member of this household.')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe(detailPath);

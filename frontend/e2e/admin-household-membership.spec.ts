@@ -1,7 +1,7 @@
 import { expect, test, type Request } from '@playwright/test';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
-import { applyReadDelay, required, signInSession, trackInFlightApiFetches, waitForSettledHouseholdRequests } from './appPage';
+import { applyReadDelay, householdRowName, required, signInSession, trackInFlightApiFetches, waitForSettledHouseholdRequests } from './appPage';
 import { pageLedger } from './pageLedger';
 
 test.use({ timezoneId: 'America/New_York' });
@@ -50,7 +50,7 @@ test('n7e. the installation administrator adds an existing account to a househol
     // The fixture targets are seeded before the later suite-owned households and fit on the first list page.
     // 1a. This target has no memberships, so even an instance administrator cannot add its first member.
     await householdList.getByRole('listitem').filter({ hasText: 'Admin membership empty target' })
-      .getByRole('link', { name: 'Admin membership empty target', exact: true }).click();
+      .getByRole('link', { name: householdRowName('Admin membership empty target') }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/households/${emptyHouseholdId}$`));
     await expect(page.getByRole('heading', { level: 1, name: 'Admin membership empty target' })).toBeVisible();
     await expect(main.getByText(en['admin.list.empty'])).toBeVisible();
@@ -109,7 +109,7 @@ test('n7e. the installation administrator adds an existing account to a househol
     await page.getByRole('link', { name: en['install.household.back'], exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/households$/);
     await householdList.getByRole('listitem').filter({ hasText: singleAdminName })
-      .getByRole('link', { name: singleAdminName, exact: true }).click();
+      .getByRole('link', { name: householdRowName(singleAdminName) }).click();
     await expect(page).toHaveURL(new RegExp(`/admin/households/${singleAdminHouseholdId}$`));
     await expect(page.getByRole('heading', { level: 1, name: singleAdminName })).toBeVisible();
     const accounts = main.getByRole('list', { name: en['admin.list.title'] });
