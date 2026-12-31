@@ -90,27 +90,29 @@ func upstreamIDToken(t *testing.T, f *mcpEndpointFixture, p *testoidc.Provider, 
 // (ADR 0030) is compared too; a refused credential that stamps an account fails.
 func (f *mcpEndpointFixture) tableDigest(t *testing.T, tables ...string) string {
 	t.Helper()
-	return f.digestTables(t, false, tables...)
+	parts := make([]string, 0, len(tables))
+	for _, table := range tables {
+		parts = append(parts, table+"="+f.scalar(t, `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM `+table+` r`))
+	}
+	return strings.Join(parts, " ")
 }
 
-// authorityDigestAfterAuthentication is tableDigest with last_activity_at left
-// out of user_accounts. Use it only where a valid bearer authenticates and is
-// then refused by scope (ADR 0030 stamps the caller's own row). Every other
-// column of every table must stay identical.
-func (f *mcpEndpointFixture) authorityDigestAfterAuthentication(t *testing.T, tables ...string) string {
-	t.Helper()
-	return f.digestTables(t, true, tables...)
-}
-
-func (f *mcpEndpointFixture) digestTables(t *testing.T, skipActivity bool, tables ...string) string {
+// authorityDigestAfterAuthentication is tableDigest with the acting account's
+// last_activity_at left out of user_accounts. Use it only where actor's valid
+// bearer authenticates and is then refused by scope (ADR 0030 stamps the
+// caller's own row). Every other account's stamp and every other column of
+// every table must stay identical.
+func (f *mcpEndpointFixture) authorityDigestAfterAuthentication(t *testing.T, actor string, tables ...string) string {
 	t.Helper()
 	parts := make([]string, 0, len(tables))
 	for _, table := range tables {
-		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM ` + table + ` r`
-		if table == "user_accounts" && skipActivity {
-			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT to_jsonb(r) - 'last_activity_at' AS j FROM user_accounts r) s`
+		if table == "user_accounts" {
+			// Only the acting row loses its stamp; every other row keeps it.
+			query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT CASE WHEN r.id = $1::uuid THEN to_jsonb(r) - 'last_activity_at' ELSE to_jsonb(r) END AS j FROM user_accounts r) s`
+			parts = append(parts, table+"="+f.scalar(t, query, actor))
+			continue
 		}
-		parts = append(parts, table+"="+f.scalar(t, query))
+		parts = append(parts, table+"="+f.scalar(t, `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM `+table+` r`))
 	}
 	return strings.Join(parts, " ")
 }
@@ -208,7 +210,7 @@ func TestMCPEndpointRefusesAdministrativeToolNamesAgainstPostgres(t *testing.T) 
 
 	// The valid bearer authenticates, so each refused call stamps the owner's
 	// last_activity_at (ADR 0030). That stamp is the only change allowed here.
-	before := f.authorityDigestAfterAuthentication(t, authorityTables...)
+	before := f.authorityDigestAfterAuthentication(t, w.userA, authorityTables...)
 	promote := map[string]any{"householdId": w.houseB, "userId": w.userA, "role": household.RoleAdmin, "version": 1}
 	calls := map[string]map[string]any{
 		"delete_account":          {"userId": w.userB, "confirmation": "x"},
@@ -246,7 +248,7 @@ func TestMCPEndpointRefusesAdministrativeToolNamesAgainstPostgres(t *testing.T) 
 	if !refused {
 		t.Fatalf("tools/call without params: status=%d body=%s; want a refusal", bare.code, bare.raw)
 	}
-	if after := f.authorityDigestAfterAuthentication(t, authorityTables...); after != before {
+	if after := f.authorityDigestAfterAuthentication(t, w.userA, authorityTables...); after != before {
 		t.Fatalf("refused administrative tool names changed authority:\n%s\n->\n%s", before, after)
 	}
 	if _, err := mcpEndpointParseList(f.post(token, mcpEndpointListCall(14))); err != nil {

@@ -31,28 +31,34 @@ var confusionTables = []string{"user_accounts", "local_credentials", "password_r
 // refused credential that stamps an account fails the test.
 func (e *mcpEnv) confusionDigest(t *testing.T) string {
 	t.Helper()
-	return e.digestTables(t, false)
+	return e.digestTables(t, "")
 }
 
-// confusionDigestWithoutActivity is the same digest with last_activity_at left
-// out of user_accounts. It is used only for the one step that authenticates
-// and then refuses (an OIDC session's password change), where ADR 0030 allows
-// the caller's own stamp and nothing else may change.
-func (e *mcpEnv) confusionDigestWithoutActivity(t *testing.T) string {
+// confusionDigestAfterAuthentication is the same digest with the acting
+// account's last_activity_at left out of user_accounts. It is used only for a
+// step that authenticates as actor and then refuses (ADR 0030 stamps the
+// caller's own row). Every other account's stamp and every other column stays
+// compared.
+func (e *mcpEnv) confusionDigestAfterAuthentication(t *testing.T, actor string) string {
 	t.Helper()
-	return e.digestTables(t, true)
+	return e.digestTables(t, actor)
 }
 
-func (e *mcpEnv) digestTables(t *testing.T, skipActivity bool) string {
+// digestTables renders the confusion tables. A non-empty actor drops only that
+// account's last_activity_at from user_accounts; an empty actor compares it.
+func (e *mcpEnv) digestTables(t *testing.T, actor string) string {
 	t.Helper()
 	parts := make([]string, 0, len(confusionTables))
 	for _, table := range confusionTables {
 		var digest string
 		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM ` + table + ` r`
-		if table == "user_accounts" && skipActivity {
-			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT to_jsonb(r) - 'last_activity_at' AS j FROM user_accounts r) s`
+		var args []any
+		if table == "user_accounts" && actor != "" {
+			// Only the acting row loses its stamp; every other row keeps it.
+			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT CASE WHEN r.id = $1::uuid THEN to_jsonb(r) - 'last_activity_at' ELSE to_jsonb(r) END AS j FROM user_accounts r) s`
+			args = []any{actor}
 		}
-		if err := e.admin.QueryRow(e.ctx, query).Scan(&digest); err != nil {
+		if err := e.admin.QueryRow(e.ctx, query, args...).Scan(&digest); err != nil {
 			t.Fatalf("digest %s: %v", table, err)
 		}
 		parts = append(parts, table+"="+digest)
@@ -257,16 +263,16 @@ func TestSessionConfusionAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("a real OIDC session cannot change a local password", func(t *testing.T) {
-		// The HTTP request authenticates the OIDC session, so it stamps the
+		// The HTTP request authenticates the OIDC session, so it stamps that
 		// account's last_activity_at (ADR 0030) before the refusal. That one
 		// caller-owned stamp is the only change allowed; every other column of
-		// every confusion table must stay byte-identical.
-		before := env.confusionDigestWithoutActivity(t)
+		// every row, and every other account's stamp, must stay byte-identical.
+		before := env.confusionDigestAfterAuthentication(t, oidcUser)
 		w := confusionRequest(router, http.MethodPost, "/api/v1/auth/password", confusionPasswordBody, oidcSession, next())
 		if w.Code != http.StatusForbidden || problemCode(t, w) != "local_session_required" || len(w.Header().Values("Set-Cookie")) != 0 {
 			t.Fatalf("OIDC session password change: status=%d body=%s set-cookie=%v", w.Code, w.Body, w.Header().Values("Set-Cookie"))
 		}
-		if after := env.confusionDigestWithoutActivity(t); after != before {
+		if after := env.confusionDigestAfterAuthentication(t, oidcUser); after != before {
 			t.Fatalf("refused OIDC password change wrote state:\nbefore %s\nafter  %s", before, after)
 		}
 		// A caller that misreports the session kind still meets the account's
