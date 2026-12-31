@@ -125,6 +125,42 @@ func TestLoadTLSConfigurationAcceptsValidPair(t *testing.T) {
 	}
 }
 
+// TestTLSServerNameIsTheVerifiedLeafName: a client verifies the leaf against its
+// first DNS name, else its first IP address, else no name at all. The DNS name
+// wins even when an IP SAN is also present.
+func TestTLSServerNameIsTheVerifiedLeafName(t *testing.T) {
+	now := time.Now()
+	leafFor := func(dns []string, ips []net.IP) *x509.Certificate {
+		t.Helper()
+		certPEM, _ := newTestCert(t, now.Add(-time.Hour), now.Add(time.Hour), dns, ips)
+		block, _ := pem.Decode(certPEM)
+		if block == nil {
+			t.Fatal("test certificate is not PEM")
+		}
+		leaf, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return leaf
+	}
+	for _, tc := range []struct {
+		name string
+		dns  []string
+		ips  []net.IP
+		want string
+	}{
+		{"dns name first", []string{"tendo.test", "other.test"}, []net.IP{net.ParseIP("127.0.0.1")}, "tendo.test"},
+		{"ip when no dns name", nil, []net.IP{net.ParseIP("192.0.2.7")}, "192.0.2.7"},
+		{"no name", nil, nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TLSServerName(leafFor(tc.dns, tc.ips)); got != tc.want {
+				t.Fatalf("TLSServerName=%q want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestLoadTLSConfigurationDisabledByDefault pins that absent or empty settings
 // keep the plain HTTP configuration with no TLS.
 func TestLoadTLSConfigurationDisabledByDefault(t *testing.T) {

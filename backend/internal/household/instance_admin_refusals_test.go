@@ -79,6 +79,63 @@ func TestInstanceAdminCenterMalformedIdentifiersAreNotFound(t *testing.T) {
 	}
 }
 
+// accountRecordTx is a granted transaction whose GetAccount returns one stored
+// membership, so GetAccount reaches the identity join in decorateOne.
+type accountRecordTx struct {
+	refusalTx
+	record AccountRecord
+}
+
+func (tx accountRecordTx) GetAccount(context.Context, string, string) (AccountRecord, error) {
+	return tx.record, nil
+}
+
+type accountRecordRepo struct {
+	tx accountRecordTx
+}
+
+func (r *accountRecordRepo) WithInstanceAdminTransaction(_ context.Context, work func(InstanceAdminTransaction, InstanceAdminEffects) error) error {
+	return work(r.tx, InstanceAdminEffects{})
+}
+
+// TestInstanceAdminGetAccountFailsClosedWithoutIdentityFacts: the admin account
+// view joins the login and sign-in methods, and refuses to answer with a
+// partial or false-valued account when either fact is missing or a lookup is
+// not wired. The complete join answers the account.
+func TestInstanceAdminGetAccountFailsClosedWithoutIdentityFacts(t *testing.T) {
+	record := AccountRecord{UserID: adminCreateAdmin, Role: RoleMember, Version: 3}
+	repo := &accountRecordRepo{tx: accountRecordTx{record: record}}
+	logins := accountLoginFake{logins: map[string]string{adminCreateAdmin: "alice"}}
+	signIn := accountSignInFake{methods: map[string]SignInMethods{adminCreateAdmin: {Password: true}}}
+	ctx := context.Background()
+
+	account, err := NewInstanceAdminCenter(repo, logins, signIn, nil).GetAccount(ctx, adminCreateActor, adminCreateHouse, adminCreateAdmin)
+	if err != nil || account.Login != "alice" || !account.SignInMethods.Password || account.Version != 3 {
+		t.Fatalf("complete join: account=%+v err=%v", account, err)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		logins LoginLookup
+		signIn SignInMethodsLookup
+	}{
+		{"no login lookup wired", nil, signIn},
+		{"no sign-in lookup wired", logins, nil},
+		{"login missing", accountLoginFake{logins: map[string]string{}}, signIn},
+		{"sign-in methods missing", logins, accountSignInFake{methods: map[string]SignInMethods{}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := NewInstanceAdminCenter(repo, tc.logins, tc.signIn, nil).GetAccount(ctx, adminCreateActor, adminCreateHouse, adminCreateAdmin)
+			if err == nil {
+				t.Fatalf("account=%+v: answered without a complete identity join", got)
+			}
+			if got != (AdminAccount{}) {
+				t.Fatalf("partial account returned with error: %+v", got)
+			}
+		})
+	}
+}
+
 // TestRemoveAccountRequiresAFreshVersionBeforeTheHousehold: a removal without a
 // positive expected version is a precondition failure, so an unversioned
 // request can never remove a membership.

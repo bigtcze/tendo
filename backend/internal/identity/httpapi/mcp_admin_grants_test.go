@@ -37,30 +37,36 @@ func (f *fakeMCPPolicyService) RevokeAccountGrants(_ context.Context, actor, use
 	return f.grantErr
 }
 
-func (f *fakeMCPPolicyService) HouseholdPermissions(_ context.Context, _, _ string) (identity.MCPHouseholdPermissions, error) {
-	return identity.MCPHouseholdPermissions{}, f.permissionErr
+func (f *fakeMCPPolicyService) HouseholdPermissions(_ context.Context, userID, householdID string) (identity.MCPHouseholdPermissions, error) {
+	f.permActor, f.permHousehold = userID, householdID
+	return f.permHouseholdOut, f.permissionErr
 }
 
-func (f *fakeMCPPolicyService) UpdateHouseholdPermissions(_ context.Context, _, _ string, _ identity.MCPPermissionChange, _ int64) (identity.MCPHouseholdPermissions, error) {
-	return identity.MCPHouseholdPermissions{}, f.permissionErr
+func (f *fakeMCPPolicyService) UpdateHouseholdPermissions(_ context.Context, actorID, householdID string, change identity.MCPPermissionChange, expected int64) (identity.MCPHouseholdPermissions, error) {
+	f.permActor, f.permHousehold, f.permChange, f.permExpected = actorID, householdID, change, expected
+	return f.permHouseholdOut, f.permissionErr
 }
 
-func (f *fakeMCPPolicyService) AdminHouseholdPermissions(_ context.Context, _, _ string) (identity.MCPHouseholdPermissions, error) {
+func (f *fakeMCPPolicyService) AdminHouseholdPermissions(_ context.Context, actorID, householdID string) (identity.MCPHouseholdPermissions, error) {
 	f.adminHouseholdCalls++
-	return identity.MCPHouseholdPermissions{}, f.permissionErr
+	f.permActor, f.permHousehold = actorID, householdID
+	return f.permHouseholdOut, f.permissionErr
 }
 
-func (f *fakeMCPPolicyService) UpdateAdminHouseholdPermissions(_ context.Context, _, _ string, _ identity.MCPPermissionChange, _ int64) (identity.MCPHouseholdPermissions, error) {
+func (f *fakeMCPPolicyService) UpdateAdminHouseholdPermissions(_ context.Context, actorID, householdID string, change identity.MCPPermissionChange, expected int64) (identity.MCPHouseholdPermissions, error) {
 	f.adminHouseholdCalls++
-	return identity.MCPHouseholdPermissions{}, f.permissionErr
+	f.permActor, f.permHousehold, f.permChange, f.permExpected = actorID, householdID, change, expected
+	return f.permHouseholdOut, f.permissionErr
 }
 
-func (f *fakeMCPPolicyService) PersonalPermissions(_ context.Context, _ string, _ *string) (identity.MCPPersonalPermissions, error) {
-	return identity.MCPPersonalPermissions{}, f.permissionErr
+func (f *fakeMCPPolicyService) PersonalPermissions(_ context.Context, userID string, householdID *string) (identity.MCPPersonalPermissions, error) {
+	f.permActor, f.permPersonalHH = userID, householdID
+	return f.permPersonalOut, f.permissionErr
 }
 
-func (f *fakeMCPPolicyService) UpdatePersonalPermissions(_ context.Context, _ string, _ *string, _ identity.MCPPermissionChange, _ int64) (identity.MCPPersonalPermissions, error) {
-	return identity.MCPPersonalPermissions{}, f.permissionErr
+func (f *fakeMCPPolicyService) UpdatePersonalPermissions(_ context.Context, userID string, householdID *string, change identity.MCPPermissionChange, expected int64) (identity.MCPPersonalPermissions, error) {
+	f.permActor, f.permPersonalHH, f.permChange, f.permExpected = userID, householdID, change, expected
+	return f.permPersonalOut, f.permissionErr
 }
 
 func adminGrantCalls() []policyCall {
