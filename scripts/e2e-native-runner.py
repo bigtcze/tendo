@@ -10,6 +10,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,8 @@ register_database_url = diagnostics.register_database_url
 CANCELLED = False
 CANCEL_STARTED: float | None = None
 LIVE_TREES: list["ChildTree"] = []
+# Set when a stop left a process group alive after SIGKILL. The run then never establishes completion (no marker).
+PROCESS_GROUPS_SURVIVED = False
 DEFERRED = 0
 STOP_GRACE = 20
 # The PostgreSQL wrapper SIGKILLs the runner 25 s after forwarding a cancellation. Stopping children (at most
@@ -138,6 +141,7 @@ class ChildTree:
     def stop(self):
         """Send the stop signal once, wait for the leader and every recorded group, then SIGKILL survivors. After a
         cancellation the graceful wait ends CANCEL_STOP_GRACE after the signal (at least one second)."""
+        global PROCESS_GROUPS_SURVIVED
         if self.proc.poll() is None:
             signal_group(self.proc.pid, self.stop_signal)
         started = time.monotonic()
@@ -155,6 +159,7 @@ class ChildTree:
         while (live := self.live_groups()) or self.proc.poll() is None:
             if time.monotonic() >= kill_deadline:
                 print(f"E2E process groups {sorted(live)} survived SIGKILL", file=sys.stderr)
+                PROCESS_GROUPS_SURVIVED = True
                 break
             for pgid in live:
                 signal_group(pgid, signal.SIGKILL)
@@ -189,6 +194,11 @@ GROUPS: dict[str, dict[str, Any]] = {
 }
 REQUIRED_PROJECTS = {"onboarding"} | {project for group in GROUPS.values() for project, _ in group["invocations"]}
 OPT_IN_PROJECTS = {"readme-screenshot", "ux-audit", "design-capture", "visual", "screen-reader"}
+# A finished run writes COMPLETION_MARKER last, after its process trees are stopped. Retention deletes a run directory only
+# when that marker is a regular file older than RETENTION_SECONDS. Unmarked directories (active, killed or legacy) are kept.
+COMPLETION_MARKER = ".tendo-e2e-complete"
+RETENTION_SECONDS = 24 * 60 * 60
+RUN_DIR_NAME = re.compile("native-(?:" + "|".join([*GROUPS, "opt-in"]) + ")-[0-9a-f]{32}")
 
 
 def validate_group(name):
@@ -463,6 +473,45 @@ def run_seeded_suite(root, app_path, provider_path, inherited, log, artifact_dir
     db_fixtures.verify_suite_fixtures(inherited, fixture_env, tuple(GROUPS[group]["checks"]))
 
 
+def mark_completed(artifact_dir):
+    try:
+        (artifact_dir / COMPLETION_MARKER).write_text("completed\n", encoding="ascii")
+    except OSError as exc:
+        print(f"E2E completion marker not written in {artifact_dir}: {exc}", file=sys.stderr)
+
+
+def prune_completed_runs(test_results):
+    """Delete completed run directories older than RETENTION_SECONDS. Only a real directory directly under test_results,
+    with the runner's exact name and a regular marker, qualifies. Symlinks are never followed: a symlinked entry is
+    skipped, and shutil.rmtree unlinks a symlink inside a run without following it. A directory that another runner
+    removes meanwhile is skipped; other errors are reported and do not stop the rest."""
+    if test_results.is_symlink() or not test_results.is_dir():
+        return
+    cutoff = time.time() - RETENTION_SECONDS
+    try:
+        names = sorted(os.listdir(test_results))
+    except OSError as exc:
+        print(f"E2E retention could not list {test_results}: {exc}", file=sys.stderr)
+        return
+    for name in names:
+        if CANCELLED:  # cleanup must not hold up a cancelled run; the remaining directories are kept for the next run
+            return
+        if not RUN_DIR_NAME.fullmatch(name):
+            continue
+        run_dir = test_results / name
+        try:
+            if not stat.S_ISDIR(os.lstat(run_dir).st_mode):
+                continue
+            marker = os.lstat(run_dir / COMPLETION_MARKER)
+            if not stat.S_ISREG(marker.st_mode) or marker.st_mtime > cutoff:
+                continue
+            shutil.rmtree(run_dir)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            print(f"E2E retention could not remove {run_dir}: {exc}", file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
@@ -559,6 +608,12 @@ def main():
                             diagnostics.stage_ci_upload(upload_destination, artifact_dir)
                         diagnostics.print_failure_log_tail(artifact_dir / "process.log")
                         print(f"E2E failure artifacts retained at {artifact_dir}", file=sys.stderr)
+                    # Completion is established only when no tree is left and no group survived SIGKILL. Cancelled runs
+                    # skip retention so the cancellation budget is not spent on it.
+                    if not LIVE_TREES and not PROCESS_GROUPS_SURVIVED:
+                        mark_completed(artifact_dir)
+                    if signal_seen is None:
+                        prune_completed_runs(test_results_dir)
                 if signal_seen is not None:
                     raise SystemExit(128 + signal_seen)
     finally:

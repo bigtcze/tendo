@@ -87,7 +87,7 @@ mise run verify
 Expected result: the task prints `==> <stage>` for each stage and exits 0. Stages run in order and stop at the first failure. In order, they cover:
 
 1. Locked engineering contracts: `sha256sum -c .agents/LOCKED_SHA256SUMS`.
-2. Policy tests for the latest-release resolver, release notes, release source, the release SBOM (`scripts/test_release_sbom.py`, offline) and the CodeQL gate (`scripts/test_codeql_pr_gate.py`, with a fake `gh`).
+2. Policy tests for the latest-release resolver, release notes, release source, the release SBOM (`scripts/test_release_sbom.py`, offline), the CodeQL gate (`scripts/test_codeql_pr_gate.py`, with a fake `gh`) and local E2E result retention (`scripts/test_e2e_native_retention.py`, offline).
 3. Formatting check: Prettier (`frontend/` and `api/` TS, JS and CSS), Ruff format (`scripts/`) and shfmt (`scripts/`). Go formatting is stage 6.
 4. Python type check: `ty check scripts`.
 5. Workflow lint: `actionlint`, with ShellCheck on workflow `run:` scripts.
@@ -178,7 +178,7 @@ The [required workflow](../../.github/workflows/required.yml) has one branch-pro
 
 | Job | Runs |
 |---|---|
-| `backend` | Locked-contract checksums; latest-release resolver, release-notes, release-source, release SBOM and CodeQL gate policy tests; actionlint; gofmt; Ruff format check and shfmt check on `scripts/`; `ty check scripts`; `golangci-lint run ./...`; unit race tests; `go build ./...` |
+| `backend` | Locked-contract checksums; latest-release resolver, release-notes, release-source, release SBOM, CodeQL gate and E2E result retention policy tests; actionlint; gofmt; Ruff format check and shfmt check on `scripts/`; `ty check scripts`; `golangci-lint run ./...`; unit race tests; `go build ./...` |
 | `api` | `npm ci`, `npm run check` |
 | `frontend` | `npm ci`, `npm run check`; then root `npm ci --ignore-scripts` and a Prettier check over `frontend/` and `api/` (`api/**/*.{mjs,js,ts}`) |
 | `postgres` | PostgreSQL service, `tendo` role bootstrap, race-enabled integration suite, sqlc drift check |
@@ -349,6 +349,8 @@ A local native run writes to `frontend/test-results/native-<group-or-opt-in>-<uu
 - `attention-clock.json`: the state the midnight-boundary test carries between its before and after phases.
 
 Open a trace or report from `frontend/` as shown above. To reproduce, re-run the group that failed: `TENDO_E2E_GROUP=<group> bash scripts/e2e-smoke.sh`.
+
+A finished run writes a `.tendo-e2e-complete` marker into its directory once its processes have stopped. After each run, the runner deletes only `native-*` directories that have this marker and are more than 24 hours old. It keeps everything else: recent runs, runs still in progress, runs that were killed, directories from older runners without a marker, and `e2e-bin/`. Remove unmarked directories by hand, and only when no run is active. A cancelled run skips the cleanup.
 
 Other failure points:
 
