@@ -185,6 +185,11 @@ func (h *OIDCHandler) callback(w http.ResponseWriter, r *http.Request) {
 	if result.SessionToken != "" {
 		h.sessions.setCookie(w, result.SessionToken, int(identity.SessionLifetime/time.Second))
 	}
+	// Only an account link proves an existing account is in use (ADR 0030); a
+	// login or a refused callback records nothing.
+	if result.ActivityUserID != "" && h.sessions != nil {
+		recordActivity(r, h.sessions.service.RecordActivity, result.ActivityUserID)
+	}
 	h.redirect(w, result.Destination)
 }
 func (h *OIDCHandler) redirect(w http.ResponseWriter, destination string) {

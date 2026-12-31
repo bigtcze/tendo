@@ -160,6 +160,9 @@ func (*startupOIDCSessionRepo) FindActive(context.Context, []byte, time.Time) (i
 	return identityapp.SessionInfo{}, identityapp.ErrNotFound
 }
 func (*startupOIDCSessionRepo) DeleteByTokenHash(context.Context, []byte) error { return nil }
+func (*startupOIDCSessionRepo) RecordAccountActivity(context.Context, string, time.Time) error {
+	return nil
+}
 func (*startupOIDCSessionRepo) SetDefaultHousehold(context.Context, string, string) error {
 	return nil
 }
@@ -189,7 +192,8 @@ func (*fakeOIDCSessionService) Login(context.Context, string, string) (identitya
 func (*fakeOIDCSessionService) Lookup(context.Context, string) (identityapp.SessionInfo, error) {
 	return identityapp.SessionInfo{}, nil
 }
-func (*fakeOIDCSessionService) Logout(context.Context, string) error { return nil }
+func (*fakeOIDCSessionService) Logout(context.Context, string) error         { return nil }
+func (*fakeOIDCSessionService) RecordActivity(context.Context, string) error { return nil }
 func (*fakeOIDCSessionService) SetDefaultHousehold(context.Context, string, string) error {
 	return nil
 }

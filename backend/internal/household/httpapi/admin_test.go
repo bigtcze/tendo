@@ -549,6 +549,18 @@ func TestAdminListAccountsAdminShape(t *testing.T) {
 	}
 }
 
+// A recorded activity time is returned as an RFC3339 UTC instant (ADR 0030).
+func TestAdminListDirectoryReportsRecordedActivity(t *testing.T) {
+	at := time.Date(2026, 12, 30, 8, 15, 0, 0, time.FixedZone("CET", 3600))
+	service := &instanceAdminFake{directory: []household.DirectoryAccount{{UserID: "u1", Login: "alice", LastActivityAt: &at}}}
+	r := adminRouter(service, "instance-admin", true)
+	w := serve(t, r, http.MethodGet, "/api/v1/admin/accounts", "", nil)
+	requireStatus(t, w, http.StatusOK)
+	if !strings.Contains(w.Body.String(), `"lastActivityAt":"2026-12-30T07:15:00Z"`) {
+		t.Fatalf("recorded activity not returned as UTC RFC3339: body=%s", w.Body)
+	}
+}
+
 func TestAdminListDirectorySearchAndPaging(t *testing.T) {
 	service := &instanceAdminFake{directory: []household.DirectoryAccount{{UserID: "u1", Login: "alice"}}}
 	r := adminRouter(service, "instance-admin", true)
@@ -563,7 +575,11 @@ func TestAdminListDirectorySearchAndPaging(t *testing.T) {
 	if !equalJSON(body, want) {
 		t.Fatalf("body=%s", w.Body)
 	}
-	if keys := listItemKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"instanceAdmin", "login", "loginRenameable", "userId"}) {
+	// lastActivityAt is always present: null when unknown (ADR 0030).
+	if !strings.Contains(w.Body.String(), `"lastActivityAt":null`) {
+		t.Fatalf("unknown activity must be an explicit null: body=%s", w.Body)
+	}
+	if keys := listItemKeys(t, w.Body.Bytes()); !slices.Equal(keys, []string{"instanceAdmin", "lastActivityAt", "login", "loginRenameable", "userId"}) {
 		t.Fatalf("item keys=%v body=%s", keys, w.Body)
 	}
 	requireNullNextCursor(t, w)

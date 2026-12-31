@@ -58,6 +58,23 @@ type foreignSeed struct {
 	itemA, itemB, itemBDone, completionB, invB string
 }
 
+// actorID maps an attack's actor login to the seeded account it authenticates
+// as. An actor that is not a seeded login maps to no account, so any stamp on
+// it is a foreign write.
+func (s foreignSeed) actorID(login string) string {
+	switch login {
+	case "mallory":
+		return s.mallory
+	case "alice":
+		return s.alice
+	case "victor":
+		return s.victor
+	case "bob":
+		return s.bob
+	}
+	return ""
+}
+
 type foreignRequest struct {
 	actor, method, path, body, ifMatch, idem string
 }
@@ -258,9 +275,46 @@ func (m *foreignMatrix) do(app http.Handler, r foreignRequest) *httptest.Respons
 	return w
 }
 
+// activityStamps reads every account's last_activity_at, keyed by user ID.
+func (m *foreignMatrix) activityStamps() map[string]string {
+	m.t.Helper()
+	rows, err := m.admin.Query(m.ctx, `SELECT id::text, coalesce(last_activity_at::text, '') FROM user_accounts`)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	defer rows.Close()
+	stamps := map[string]string{}
+	for rows.Next() {
+		var id, at string
+		if err := rows.Scan(&id, &at); err != nil {
+			m.t.Fatal(err)
+		}
+		stamps[id] = at
+	}
+	if err := rows.Err(); err != nil {
+		m.t.Fatal(err)
+	}
+	return stamps
+}
+
+// stampsOnlyActor fails unless the only account whose last_activity_at changed
+// is the actor's own row (ADR 0030). The digest drops only the actor's stamp, so
+// this is the check that stops a request from stamping a foreign account.
+func (m *foreignMatrix) stampsOnlyActor(before, after map[string]string, actor string) {
+	m.t.Helper()
+	for id, at := range after {
+		if before[id] != at && id != actor {
+			m.t.Fatalf("request for %s stamped foreign account %s: %q -> %q", actor, id, before[id], at)
+		}
+	}
+}
+
 // digest renders every row of every public table, all columns, in a stable
-// order, so any insert, update or delete anywhere changes the result.
-func (m *foreignMatrix) digest() string {
+// order, so any insert, update or delete anywhere changes the result. The
+// acting account's last_activity_at (ADR 0030) is the one stamp an
+// authenticated request may write, so it is left out for actor only; every
+// other account's stamp is compared, and so is every other column.
+func (m *foreignMatrix) digest(actor string) string {
 	m.t.Helper()
 	rows, err := m.admin.Query(m.ctx, `SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name`)
 	if err != nil {
@@ -273,7 +327,14 @@ func (m *foreignMatrix) digest() string {
 	parts := make([]string, 0, len(tables))
 	for _, table := range tables {
 		var digest string
-		if err := m.admin.QueryRow(m.ctx, `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM public.`+pgx.Identifier{table}.Sanitize()+` r`).Scan(&digest); err != nil {
+		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM public.` + pgx.Identifier{table}.Sanitize() + ` r`
+		var args []any
+		if table == "user_accounts" {
+			// Only the acting row loses its stamp; every other row keeps it.
+			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT CASE WHEN r.id = $1::uuid THEN to_jsonb(r) - 'last_activity_at' ELSE to_jsonb(r) END AS j FROM public.user_accounts r) s`
+			args = []any{actor}
+		}
+		if err := m.admin.QueryRow(m.ctx, query, args...).Scan(&digest); err != nil {
 			m.t.Fatalf("digest %s: %v", table, err)
 		}
 		parts = append(parts, table+"="+digest)
@@ -435,13 +496,16 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 			for _, tc := range foreignCases(s) {
 				t.Run("attack/"+tc.name, func(t *testing.T) {
 					m := m.with(t)
-					before := m.digest()
+					actor := s.actorID(tc.attack.actor)
+					before := m.digest(actor)
+					stampsBefore := m.activityStamps()
 					w := m.do(app, tc.attack)
-					after := m.digest()
+					after := m.digest(actor)
 					checkForeignRefusal(t, tc, w, s.secrets())
 					if after != before {
 						t.Fatalf("refused request changed the database:\nbefore %s\nafter  %s", before, after)
 					}
+					m.stampsOnlyActor(stampsBefore, m.activityStamps(), actor)
 					if tc.unknown == nil {
 						return
 					}
@@ -449,7 +513,7 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 					if missing.Code != w.Code || !bytes.Equal(missing.Body.Bytes(), w.Body.Bytes()) {
 						t.Fatalf("foreign reference answered %d %s but an unknown one %d %s; want identical", w.Code, w.Body, missing.Code, missing.Body)
 					}
-					if m.digest() != before {
+					if m.digest(actor) != before {
 						t.Fatal("refused unknown reference changed the database")
 					}
 				})
@@ -465,8 +529,10 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 		t.Run("control/"+tc.name, func(t *testing.T) {
 			m := m.with(t)
 			app := m.newApp()
-			tc := foreignCases(m.seed(app))[i]
-			before := m.digest()
+			s := m.seed(app)
+			tc := foreignCases(s)[i]
+			actor := s.actorID(tc.control.actor)
+			before := m.digest(actor)
 			w := m.do(app, *tc.control)
 			if w.Code != tc.controlStatus {
 				t.Fatalf("legitimate %s %s status=%d body=%s; want %d", tc.control.method, tc.control.path, w.Code, w.Body, tc.controlStatus)
@@ -475,7 +541,7 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 				t.Fatalf("legitimate read body=%s; want it to contain %s", w.Body, tc.controlContains)
 			}
 			writes := tc.control.method != http.MethodGet && tc.controlStatus < http.StatusBadRequest
-			if changed := m.digest() != before; changed != writes {
+			if changed := m.digest(actor) != before; changed != writes {
 				t.Fatalf("legitimate %s %s changed the database=%v; want %v", tc.control.method, tc.control.path, changed, writes)
 			}
 		})
@@ -516,9 +582,9 @@ func TestForeignMCPGrantRevocationIsRefusedWithoutWritesAgainstPostgres(t *testi
 			if own := m.do(app, foreignRequest{actor: "bob", method: http.MethodGet, path: "/api/v1/mcp/grants"}); own.Code != http.StatusOK || !strings.Contains(own.Body.String(), grant) {
 				t.Fatalf("connected apps of the owner status=%d body=%s; want the grant", own.Code, own.Body)
 			}
-			before := m.digest()
+			before := m.digest(s.mallory)
 			w := revoke("mallory", grant)
-			if m.digest() != before {
+			if m.digest(s.mallory) != before {
 				t.Fatal("refused grant revocation changed the database")
 			}
 			want := map[string]any{"type": "about:blank", "title": "Not Found", "status": float64(404), "code": "mcp_grant_not_found"}
@@ -529,7 +595,7 @@ func TestForeignMCPGrantRevocationIsRefusedWithoutWritesAgainstPostgres(t *testi
 			if missing := revoke("mallory", unknownID); missing.Code != w.Code || !bytes.Equal(missing.Body.Bytes(), w.Body.Bytes()) {
 				t.Fatalf("foreign grant answered %d %s but an unknown one %d %s; want identical", w.Code, w.Body, missing.Code, missing.Body)
 			}
-			if m.digest() != before {
+			if m.digest(s.mallory) != before {
 				t.Fatal("refused unknown grant revocation changed the database")
 			}
 			if own := revoke("bob", grant); own.Code != http.StatusNoContent {

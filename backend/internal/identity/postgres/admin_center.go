@@ -147,7 +147,12 @@ func (d *AccountDirectory) ListDirectoryAccounts(ctx context.Context, page house
 	}
 	out := make([]household.DirectoryAccount, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, household.DirectoryAccount{UserID: row.ID, Login: row.Login, LoginRenameable: row.LoginRenameable, InstanceAdmin: row.InstanceAdmin})
+		account := household.DirectoryAccount{UserID: row.ID, Login: row.Login, LoginRenameable: row.LoginRenameable, InstanceAdmin: row.InstanceAdmin}
+		if row.LastActivityAt.Valid {
+			at := row.LastActivityAt.Time.UTC()
+			account.LastActivityAt = &at
+		}
+		out = append(out, account)
 	}
 	return out, nil
 }

@@ -78,7 +78,7 @@ SETUP_SMOKE_ORIGIN="$origin" \
   SETUP_SMOKE_FIXTURES="$session_fixtures" \
   SETUP_SMOKE_ITEM_FIXTURES="$item_fixtures" \
   SETUP_SMOKE_PSQL="$psql_command" python3 - <<'PY'
-import base64,hashlib,json,os,shlex,subprocess,urllib.request,urllib.error
+import base64,datetime,hashlib,json,os,shlex,subprocess,urllib.request,urllib.error
 origin=os.environ['SETUP_SMOKE_ORIGIN']
 fixtures=[]
 item_fixtures=[]
@@ -934,9 +934,16 @@ assert st==200 and admin_households['nextCursor'] is None and {h['id'] for h in 
 assert all({'id','name','timezone','createdAt'}<=set(h) and 'viewerRole' not in h and 'items' not in h for h in admin_households['items']),('admin household items carry no household content',admin_households)
 assert any(h['id']==other_id and h['name']=='Other' and h['timezone']=='UTC' for h in admin_households['items']),('admin household list content',admin_households)
 st,_,admin_directory=aareq('GET',ADM_DIRECTORY+'?q=free',ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and admin_directory['items']==[{'userId':free_user,'login':'free_smoke','loginRenameable':False,'instanceAdmin':False}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
+def utc_time(value):
+  return isinstance(value,str) and value.endswith('Z') and datetime.datetime.fromisoformat(value).utcoffset()==datetime.timedelta(0)
+# free_smoke has made an authenticated request, so its last activity is a time (ADR 0030).
+free_seen=admin_directory['items'][0].get('lastActivityAt') if st==200 and admin_directory['items'] else None
+assert st==200 and utc_time(free_seen) and admin_directory['items']==[{'userId':free_user,'login':'free_smoke','loginRenameable':False,'instanceAdmin':False,'lastActivityAt':free_seen}] and admin_directory['nextCursor'] is None,('admin account directory search',st,admin_directory)
 st,_,all_directory=aareq('GET',ADM_DIRECTORY,ADM_DIRECTORY,headers=cookie_header)
-assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login','loginRenameable','instanceAdmin'} and isinstance(a['loginRenameable'],bool) and a['instanceAdmin'] is (a['login']=='owner_smoke') for a in all_directory['items']),('admin account directory',st,all_directory)
+assert st==200 and {'owner_smoke','member_smoke','free_smoke'}<={a['login'] for a in all_directory['items']} and all(set(a)=={'userId','login','loginRenameable','instanceAdmin','lastActivityAt'} and isinstance(a['loginRenameable'],bool) and a['instanceAdmin'] is (a['login']=='owner_smoke') and (a['lastActivityAt'] is None or utc_time(a['lastActivityAt'])) for a in all_directory['items']),('admin account directory',st,all_directory)
+seen={a['login']:a['lastActivityAt'] for a in all_directory['items']}
+# The caller has a time; direct_smoke never signed in, so its activity is unknown.
+assert utc_time(seen['owner_smoke']) and seen['direct_smoke'] is None,('admin account directory activity',seen)
 # Login rename (ADR 0028): an SSO-only account (no local credential) is renamed through the real route. The first answer
 # is 200 and the stored row and audit row prove it; a replay of the same request is an idempotent 200 with no new audit
 # row; a stale currentLogin is 409 login_changed and changes nothing. Only the owner's grant is exercised here.

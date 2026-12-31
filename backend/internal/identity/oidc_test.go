@@ -339,6 +339,10 @@ func TestOIDCLinkSuccessIdempotentAndConflict(t *testing.T) {
 		if res.Destination != "/account#oidc=connected" || res.SessionToken == "" {
 			t.Fatalf("%+v", res)
 		}
+		// An accepted link names the linked account for activity (ADR 0030).
+		if res.ActivityUserID != "user-1" {
+			t.Fatalf("accepted link ActivityUserID=%q; want user-1", res.ActivityUserID)
+		}
 		if _, ok := f.repo.sessions[string(sha256Digest([]byte(old)))]; ok {
 			t.Fatal("initiating session kept")
 		}
@@ -360,6 +364,10 @@ func TestOIDCLinkSuccessIdempotentAndConflict(t *testing.T) {
 		res := invoke(t, f.service, st, callbackParams(startState(t, st), "code"), old)
 		if res.Destination != "/account#oidcError=identity_conflict" {
 			t.Fatalf("%+v", res)
+		}
+		// A refused link names no account for activity (ADR 0030).
+		if res.ActivityUserID != "" {
+			t.Fatalf("refused link ActivityUserID=%q; want empty", res.ActivityUserID)
 		}
 		if _, ok := f.repo.sessions[string(sha256Digest([]byte(old)))]; !ok || f.repo.created != 0 || f.repo.identities[identityKey(oidcIssuer, "subject-1")] != "user-2" {
 			t.Fatalf("state sessions=%v identities=%v", f.repo.sessions, f.repo.identities)

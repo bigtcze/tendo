@@ -39,6 +39,8 @@ func (m *memMCPStore) FindActiveAccessToken(context.Context, []byte, time.Time) 
 	return identity.MCPActiveAccess{}, identity.ErrNotFound
 }
 
+func (m *memMCPStore) RecordAccountActivity(context.Context, string, time.Time) error { return nil }
+
 // ReadInstallationSwitch answers the installation as on (B1b2), the state these
 // registration tests exercise. Without it an enabled gate fails closed.
 func (m *memMCPStore) ReadInstallationSwitch(context.Context) (bool, error) {

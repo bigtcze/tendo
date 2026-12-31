@@ -186,7 +186,7 @@ The account that completed first-time setup administers the whole installation. 
 
 **Recent changes** lists changes to these settings, including those made to households and to people's own choices. **Show more** loads older ones.
 
-To set one account differently, open **Accounts** and choose **AI apps** on its row.
+To set one account differently, open **Accounts**, open the **⋮** menu on its row and choose **AI apps**.
 
 - Under **AI apps by default** for the account, choose **Use account defaults**, **Allowed** or **Not allowed**.
 - **Not allowed** sets this account's default to off. Apps that depend on the default stop, but a household or the person can still allow them. Nothing is disconnected.
@@ -206,15 +206,15 @@ If someone else changed these settings while you were editing, Tendo shows the c
 
 ### Change a username (instance administrators)
 
-Use this when a person signs in only through an identity provider and their generated username is unclear. Select **Change username** on the person's row, type the new username and confirm. Only the username changes: the account, its sign-in through the provider, its household memberships and its data stay the same. The person keeps signing in with single sign-on as before. Their name in **People and things** does not change; a household administrator can rename it there.
+Use this when a person signs in only through an identity provider and their generated username is unclear. Open the **⋮** menu on the person's row, select **Change username**, type the new username and confirm. Only the username changes: the account, its sign-in through the provider, its household memberships and its data stay the same. The person keeps signing in with single sign-on as before. Their name in **People and things** does not change; a household administrator can rename it there.
 
 The action is offered only for accounts that have no Tendo password. An account with a password keeps its username. If the username is taken by another account, or the list is out of date, Tendo says so and changes nothing. See [ADR 0028](../adr/0028-installation-login-rename.md).
 
 ### Delete an account (instance administrators)
 
-**Accounts** lists every account, including people in no household, and marks each **Instance administrator**. Search by username.
+**Accounts** lists every account, including people in no household, and marks each **Instance administrator**. Search by username. **Last activity** shows the date and time the account last used Tendo, as recorded by the server. **Unknown** means Tendo has no record of it; it does not mean the account was never used.
 
-Select **Delete account** on the person's row. Tendo asks you to type their username to confirm. Nothing is deleted before that.
+Open the **⋮** menu on the person's row and select **Delete account**. Tendo asks you to type their username to confirm. Nothing is deleted before that.
 
 Deleting an account:
 

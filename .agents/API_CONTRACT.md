@@ -54,7 +54,7 @@ Rules:
 
 ## HTTP semantics
 - Standard status codes, used correctly.
-- GET and HEAD are side-effect free.
+- GET and HEAD are side-effect free, with one narrow exception: authenticating a request may update the caller's own last-activity time (ADR 0030), with no effect on the requested resource, its version or the response.
 - PUT, PATCH and DELETE are idempotent where used.
 - Retryable non-idempotent POST operations, especially completion creation, support `Idempotency-Key`.
 - Creation returns `201 Created` with `Location` where applicable.

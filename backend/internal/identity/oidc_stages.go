@@ -200,7 +200,7 @@ func (s *OIDCService) issueCallbackSession(ctx context.Context, flow OIDCFlow, v
 		}
 		return failure(flow.Purpose, code), nil
 	}
-	return OIDCCallbackResult{Destination: "/account#oidc=connected", SessionToken: sessionToken}, nil
+	return OIDCCallbackResult{Destination: "/account#oidc=connected", SessionToken: sessionToken, ActivityUserID: userID}, nil
 }
 
 // loginCallback resolves the first-login decision table inside one repository

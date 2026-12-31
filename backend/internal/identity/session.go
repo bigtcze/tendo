@@ -60,6 +60,9 @@ const (
 	DummyPassword    = "tendo fixed dummy password"
 	maxPasswordBytes = 512
 	repositoryBudget = 5 * time.Second
+	// activityBudget bounds the throttled activity write on its own, so a slow
+	// write can never hold a request that already authenticated.
+	activityBudget = time.Second
 )
 
 // Principal identifies the authenticated user. DefaultHouseholdID is a UI
@@ -140,6 +143,10 @@ type SessionRepository interface {
 	// returns ErrInvalidReference for a malformed, unknown, or non-member
 	// household and ErrUnauthenticated when the user row no longer exists.
 	SetDefaultHousehold(ctx context.Context, userID, householdID string) error
+	// RecordAccountActivity stamps the account's last authenticated activity,
+	// throttled and skipped when the row is busy (ADR 0030). It does not wait on
+	// a row lock.
+	RecordAccountActivity(ctx context.Context, userID string, now time.Time) error
 }
 
 type SessionService struct {
@@ -322,6 +329,29 @@ func (s *SessionService) SetDefaultHousehold(ctx context.Context, userID, househ
 	case errors.Is(err, ErrInvalidReference):
 		return ErrInvalidReference
 	case err != nil:
+		return errors.New("session persistence failed")
+	}
+	return nil
+}
+
+// RecordActivity stamps the caller's last authenticated activity (ADR 0030). The
+// HTTP layer calls it only after a successful authentication; Lookup stays
+// read-only. A failure is returned for the caller to record, never to refuse.
+func (s *SessionService) RecordActivity(ctx context.Context, userID string) error {
+	return recordAccountActivity(ctx, s.repository.RecordAccountActivity, userID, s.now)
+}
+
+// recordAccountActivity is the one guard and budget both credential seams use:
+// a malformed account ID is refused before any write, and the write gets its
+// own short budget so it can never hold a request that already authenticated.
+func recordAccountActivity(ctx context.Context, record func(context.Context, string, time.Time) error, userID string, now func() time.Time) error {
+	if !ids.IsCanonicalUUID(userID) {
+		return ErrUnauthenticated
+	}
+	ctx, cancel := context.WithTimeout(ctx, activityBudget)
+	defer cancel()
+	if err := record(ctx, userID, now()); err != nil {
+		// The cause stays in the repository; the seam reports one fixed message.
 		return errors.New("session persistence failed")
 	}
 	return nil

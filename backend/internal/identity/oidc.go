@@ -131,6 +131,10 @@ type OIDCCallbackResult struct {
 	Destination  string
 	Code         OIDCCode
 	SessionToken string
+	// ActivityUserID names the account whose signed-in caller completed an
+	// account link and received a new session. It is set only on that success
+	// (ADR 0030); a login, a continuation or a refusal leaves it empty.
+	ActivityUserID string
 	// PendingToken is the raw continuation handle. It is delivered only as an
 	// HttpOnly cookie by the transport layer.
 	PendingToken string

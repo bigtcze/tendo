@@ -2,9 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 're
 import { AccountActions } from '../../app/AccountActions';
 import { Heading } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
-import { NavLink } from '../../app/NavLink';
-import { adminAccountAiAppsPath } from '../../app/routes';
-import { Button, buttonLook } from '../../components/ui/button';
+import { Button } from '../../components/ui/button';
 import { CursorPager } from '../../components/ui/cursor-pager';
 import { Input } from '../../components/ui/input';
 import { ListSkeleton } from '../../components/ui/list-skeleton';
@@ -18,6 +16,7 @@ import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { RenameAccountDialog } from './RenameAccountDialog';
 import type { DirectoryAccount } from './instanceAdminApi';
+import { InstallationAccountsTable } from './InstallationAccountsTable';
 import { InstallationOnlyAdmins } from './InstallationStates';
 import { useAccountDeletion } from './useAccountDeletion';
 import { useAccountRename } from './useAccountRename';
@@ -29,8 +28,8 @@ const QUERY_ERROR_ID = `${QUERY_ID}-error`;
 
 /**
  * Every account of the installation: the Admin center section next to the household list, for the same installation
- * grant. It is a directory, not a household: the rows are logins only, and the one action on them deletes the
- * account everywhere — changing a single household stays the household list's job.
+ * grant. It is a directory, not a household: each row is a login, its last activity and a menu whose delete action
+ * removes the account everywhere — changing a single household stays the household list's job.
  *
  * The list is the account directory itself, so the search is server-side and every page says which search it
  * answers. Nothing is deleted locally: the dialog asks the reader to repeat the login, the server decides, and the
@@ -233,18 +232,15 @@ function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy,
 }) {
   return <>
     {accounts.length
-      ? <ul aria-labelledby="install-directory-heading" className="mt-3 divide-y divide-line border-t border-line">
-        {accounts.map((account) => <AccountRow
-          key={account.userId}
-          account={account}
-          self={account.userId === viewerId}
-          busy={deleteBusy}
-          onDelete={onDelete}
-          onRename={onRename}
-          onOpenAiApps={onOpenAiApps}
-          t={t}
-        />)}
-      </ul>
+      ? <InstallationAccountsTable
+        accounts={accounts}
+        viewerId={viewerId}
+        deleteBusy={deleteBusy}
+        onDelete={onDelete}
+        onRename={onRename}
+        onOpenAiApps={onOpenAiApps}
+        t={t}
+      />
       : <p className="mt-3 min-w-0 break-words border-t border-line pt-3 text-body text-muted">
         {needle ? t('install.accounts.emptySearch', { q: needle }) : t('install.accounts.empty')}
       </p>}
@@ -255,53 +251,4 @@ function Rows({ accounts, needle, viewerId, stack, nextCursor, busy, deleteBusy,
       ? <LoadError className="mt-8" message={t('install.error.accounts')} retryLabel={t('app.error.retry')} onRetry={onRetryPage} />
       : null}
   </>;
-}
-
-/**
- * One flat account row: the login (and, under it, the instance-administrator grant), which wraps rather than clipping, the way to the account's AI apps and the delete
- * action. The viewer's own row says so and offers no delete — no account deletes itself, and the server refuses it too.
- */
-function AccountRow({ account, self, busy, onDelete, onRename, onOpenAiApps, t }: {
-  account: DirectoryAccount;
-  self: boolean;
-  busy: boolean;
-  onDelete: (account: DirectoryAccount, trigger: HTMLElement) => void;
-  onRename: (account: DirectoryAccount, trigger: HTMLElement) => void;
-  onOpenAiApps: (userId: string, login: string) => void;
-  t: Translate;
-}) {
-  return <li data-install-directory-id={account.userId} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-    <div className="min-w-0 flex-1 basis-40">
-      <p className="break-words text-row-title font-semibold text-ink">
-        <span data-install-login>{account.login}</span>
-        {self ? <span className="font-normal text-muted"> ({t('members.you')})</span> : null}
-      </p>
-      {account.instanceAdmin ? <p className="mt-0.5 text-meta leading-snug text-muted">{t('instanceAdmin.label')}</p> : null}
-    </div>
-    {/* The actions wrap together, so a narrow row never splits them across the login. */}
-    <div className="flex flex-wrap gap-2">
-      <NavLink href={adminAccountAiAppsPath(account.userId)} onNavigate={() => onOpenAiApps(account.userId, account.login)}
-        aria-label={t('accountAiApps.openLabel', { login: account.login })}
-        {...buttonLook({ variant: 'secondary', size: 'small' })}>
-        {t('accountAiApps.open')}
-      </NavLink>
-      {account.loginRenameable ? <Button
-        variant="secondary"
-        size="small"
-        aria-label={t('install.accounts.rename.label', { login: account.login })}
-        onClick={(event) => onRename(account, event.currentTarget)}
-      >
-        {t('install.accounts.rename.action')}
-      </Button> : null}
-      {self ? null : <Button
-        variant="secondary"
-        size="small"
-        disabled={busy}
-        aria-label={t('install.accounts.delete.label', { login: account.login })}
-        onClick={(event) => onDelete(account, event.currentTarget)}
-      >
-        {t('install.accounts.delete.action')}
-      </Button>}
-    </div>
-  </li>;
 }

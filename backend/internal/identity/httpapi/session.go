@@ -18,6 +18,7 @@ type sessionService interface {
 	Lookup(ctx context.Context, token string) (identity.SessionInfo, error)
 	Logout(ctx context.Context, token string) error
 	SetDefaultHousehold(ctx context.Context, userID, householdID string) error
+	RecordActivity(ctx context.Context, userID string) error
 }
 
 type SessionHandler struct {
@@ -162,6 +163,8 @@ func (h *SessionHandler) authenticate(w http.ResponseWriter, r *http.Request) (i
 
 // authenticateAllowingOnboarding resolves the session without the onboarding
 // refusal. It is used only by the routes that a pending account must reach.
+// Only a successful resolution records activity (ADR 0030): a refused or
+// unknown credential writes nothing.
 func (h *SessionHandler) authenticateAllowingOnboarding(w http.ResponseWriter, r *http.Request) (identity.SessionInfo, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	token, ok := h.sessionToken(r)
@@ -179,7 +182,17 @@ func (h *SessionHandler) authenticateAllowingOnboarding(w http.ResponseWriter, r
 		problem(w, 503, "unavailable")
 		return identity.SessionInfo{}, false
 	}
+	recordActivity(r, h.service.RecordActivity, info.Principal.UserID)
 	return info, true
+}
+
+// recordActivity stamps the caller's last activity after a successful
+// authentication. A failed write never refuses the request: it is recorded as a
+// fixed fault class unless the client cancelled, which is not a service fault.
+func recordActivity(r *http.Request, record func(context.Context, string) error, userID string) {
+	if err := record(r.Context(), userID); err != nil && r.Context().Err() == nil {
+		httpx.RecordFault(r, "account_activity")
+	}
 }
 
 func (h *SessionHandler) delete(w http.ResponseWriter, r *http.Request) {

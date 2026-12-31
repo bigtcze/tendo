@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
+import { chooseRowAction, openMenu, rowAction } from '../../test/accountRows';
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import type { components } from '../../../../api/generated/api';
@@ -15,18 +16,26 @@ const renamePath = 'PATCH /api/v1/admin/accounts/0198a2f0-0000-7000-8000-0000000
 const problem = (status: number, code?: string, field?: string) =>
   json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}), ...(field ? { field } : {}) });
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: true, instanceAdmin: false };
+const anna: DirectoryAccount = {
+  userId: session().userId,
+  login: 'anna',
+  loginRenameable: true,
+  instanceAdmin: false,
+  lastActivityAt: null,
+};
 const petr: DirectoryAccount = {
   userId: '0198a2f0-0000-7000-8000-000000000002',
   login: 'petr',
   loginRenameable: true,
   instanceAdmin: false,
+  lastActivityAt: null,
 };
 const jana: DirectoryAccount = {
   userId: '0198a2f0-0000-7000-8000-000000000003',
   login: 'jana',
   loginRenameable: false,
   instanceAdmin: false,
+  lastActivityAt: null,
 };
 
 function renderAt(routes: Parameters<typeof installFakeServer>[0], viewer = instanceAdminSession()) {
@@ -50,11 +59,10 @@ const renames = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'PATCH' && request.path.startsWith('/api/v1/admin/accounts/'));
 const directoryReads = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts').length;
-const renameTrigger = (login: string) => screen.getByRole('button', { name: `Change username: ${login}` });
 
-/** Opens the rename dialog through the row's own action and returns its username field. */
+/** Opens the rename dialog through the row's menu and returns its username field. */
 async function openFor(login: string) {
-  await userEvent.click(renameTrigger(login));
+  await chooseRowAction(login, 'Change username');
   const dialog = await screen.findByRole('dialog');
   return { dialog, field: within(dialog).getByLabelText('New username') };
 }
@@ -74,9 +82,10 @@ describe('renaming an installation account login', () => {
     renderAt({ [directoryPath]: json(200, { items: [anna, petr, jana], nextCursor: null }) });
     await waitFor(() => expect(logins()).toEqual(['anna', 'petr', 'jana']));
 
-    expect(renameTrigger('petr')).toBeEnabled();
-    expect(renameTrigger('anna')).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Change username: jana' })).not.toBeInTheDocument();
+    expect(await rowAction('anna', 'Change username')).toHaveAttribute('aria-disabled', 'false');
+    expect(within(await openMenu('jana')).queryByRole('button', { name: 'Change username' })).not.toBeInTheDocument();
+    expect(await rowAction('petr', 'Change username')).toHaveAttribute('aria-disabled', 'false');
+    await userEvent.keyboard('{Escape}');
 
     const { dialog, field } = await openFor('petr');
     expect(dialog).toHaveTextContent('Change petr’s username?');
@@ -276,9 +285,7 @@ describe('renaming an installation account login', () => {
       [`PATCH /api/v1/admin/accounts/${anna.userId}`]: json(200, { userId: anna.userId, login: 'anka' }),
     });
     await waitFor(() => expect(logins()).toEqual(['anna']));
-    await userEvent.click(renameTrigger('anna'));
-    const dialog = await screen.findByRole('dialog');
-    const field = within(dialog).getByLabelText('New username');
+    const { dialog, field } = await openFor('anna');
     await userEvent.clear(field);
     await userEvent.type(field, 'anka');
     await userEvent.click(submitButton(dialog));

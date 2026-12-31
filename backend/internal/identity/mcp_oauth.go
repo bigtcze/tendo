@@ -148,6 +148,9 @@ type MCPRepository interface {
 	// whose grant is unrevoked and unexpired and whose account is not deleted,
 	// with the account's policy read in the same statement.
 	FindActiveAccessToken(ctx context.Context, tokenHash []byte, now time.Time) (MCPActiveAccess, error)
+	// RecordAccountActivity stamps the account's last authenticated activity
+	// (ADR 0030). It is never part of verification.
+	RecordAccountActivity(ctx context.Context, userID string, now time.Time) error
 }
 
 // MCPService is the hand-written OAuth 2.1 authorization server core for MCP
@@ -397,6 +400,13 @@ func (s *MCPService) VerifyAccessToken(ctx context.Context, token string) (MCPAc
 		return MCPAccess{}, ErrMCPInvalidToken
 	}
 	return MCPAccess{GrantID: grant.ID, UserID: grant.UserID, ClientID: grant.ClientID, Scopes: scopes, Policy: active.Policy}, nil
+}
+
+// RecordActivity stamps the grant owner's last authenticated activity (ADR
+// 0030) after a successful bearer verification. VerifyAccessToken stays
+// read-only; a failure is returned for the endpoint to record, never to refuse.
+func (s *MCPService) RecordActivity(ctx context.Context, userID string) error {
+	return recordAccountActivity(ctx, s.repository.RecordAccountActivity, userID, s.now)
 }
 
 // HouseholdPolicy reads the caller's policy for one tool call (#942). It runs

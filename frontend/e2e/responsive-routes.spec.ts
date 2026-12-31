@@ -1,4 +1,4 @@
-import { expect, test as baseTest, type BrowserContext, type Locator } from '@playwright/test';
+import { expect, test as baseTest, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import cs from '../src/i18n/locales/cs.json' with { type: 'json' };
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { applyReadDelay, chooseDetailAction, chooseLocale, homeHeadings, ownedHouseholdTest, required, signInSession, waitForSettledHome } from './appPage';
@@ -129,6 +129,72 @@ test('n15. responsive: every household route fits 320, 360, 390, 768, 1024 and 1
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
+/**
+ * The account table with a search of more than one page, at phone and desktop widths. The accounts are the runner's
+ * large paging members (scripts/e2e_db_fixtures.py): 99 of them match, and none has ever signed in. Read-only.
+ */
+async function checkAccountDirectory(page: Page) {
+  const needle = 'large_paging_member_00';
+  const main = page.getByRole('main');
+  const rows = main.locator('tbody tr');
+  const logins = main.locator('[data-install-login]');
+  const menus = rows.getByRole('button');
+  const searchFor = async (text: string, catalogue: typeof en | typeof cs) => {
+    await main.getByLabel(catalogue['install.add.query'], { exact: true }).fill(text);
+    await main.getByRole('button', { name: catalogue['install.add.search'], exact: true }).click();
+  };
+  /** Every row has one menu button, all in one column on the right, on screen, and nothing scrolls sideways. */
+  const expectAlignedMenus = async (label: string, count: number) => {
+    await expect(menus).toHaveCount(count);
+    const boxes = await menus.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right));
+    expect(new Set(boxes.map(Math.round)).size, `${label}: menu buttons share one column`).toBe(1);
+    const overflow = await page.evaluate(() => document.scrollingElement!.scrollWidth - window.innerWidth);
+    expect(overflow, `${label}: no horizontal overflow`).toBeLessThanOrEqual(0);
+    const table = (await main.getByRole('table').boundingBox())!;
+    expect(Math.round(boxes[0]), `${label}: menu column is the table's right edge`).toBe(Math.round(table.x + table.width));
+  };
+
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/admin/accounts');
+    await searchFor(needle, en);
+    await expect(logins.first()).toHaveText(`${needle}01`);
+    await expectAlignedMenus(`Accounts ${width}`, 20);
+    await expect(main.getByRole('cell', { name: en['install.accounts.lastActivity.unknown'], exact: true })).toHaveCount(20);
+    await main.getByRole('button', { name: en['members.page.next'], exact: true }).click();
+    await expect(logins.first(), `Accounts ${width}: the second page answers the same search`).toHaveText(`${needle}21`);
+    await expect(rows).toHaveCount(20);
+    await expect(main.getByLabel(en['install.add.query'], { exact: true })).toHaveValue(needle);
+    // The last row's menu opens over the pager and stays inside the viewport's width.
+    const trigger = menus.last();
+    await trigger.click();
+    const panel = page.getByRole('group', { name: en['members.actions.label'].replace('{{login}}', `${needle}40`), exact: true });
+    const box = (await panel.boundingBox())!;
+    expect(box.x, `Accounts ${width}: the menu starts on screen`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `Accounts ${width}: the menu ends on screen`).toBeLessThanOrEqual(width);
+    // A trial click passes only when the choice can be scrolled to and nothing clips or covers it.
+    for (const choice of await panel.locator('a, button').all()) await choice.click({ trial: true });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await main.getByRole('button', { name: en['members.page.first'], exact: true }).click();
+    await expect(logins.first()).toHaveText(`${needle}01`);
+  }
+
+  // The viewer's own row is marked, has been active just now, and keeps the menu column without a deletion.
+  await page.setViewportSize({ width: 320, height: 800 });
+  await searchFor('owner_e2e', en);
+  const own = rows.filter({ has: page.locator('[data-install-login]', { hasText: /^owner_e2e$/ }) });
+  await expect(own).toContainText(`(${en['members.you']})`);
+  await expect(own.locator('[data-install-activity] time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
+  await expectAlignedMenus('Accounts 320 own row', await rows.count());
+
+  await chooseLocale(page, 'cs');
+  await page.goto('/admin/accounts');
+  await searchFor(needle, cs);
+  await expectAlignedMenus('Accounts 320 Czech', 20);
+  await expect(main.getByRole('cell', { name: cs['install.accounts.lastActivity.unknown'], exact: true })).toHaveCount(20);
+}
+
 baseTest('n15. responsive installation admin route fits six widths with real instance-admin authority', async ({ browser }) => {
   baseTest.setTimeout(120_000);
   let context: BrowserContext | undefined;
@@ -156,6 +222,7 @@ baseTest('n15. responsive installation admin route fits six widths with real ins
       expect(reloaded.width).toBe(width);
       expect(reloaded.scrollWidth, `Reloaded admin households ${width} has no horizontal overflow`).toBeLessThanOrEqual(width);
     }
+    await checkAccountDirectory(adminPage);
     ledger.assertClean([]);
   } finally {
     if (context) await context.close();

@@ -180,6 +180,30 @@ func (q *Queries) MemberLogins(ctx context.Context, dollar_1 []pgtype.UUID) ([]M
 	return items, nil
 }
 
+const recordAccountActivity = `-- name: RecordAccountActivity :exec
+UPDATE user_accounts SET last_activity_at = $1::timestamptz
+WHERE id = (
+  SELECT id FROM user_accounts
+  WHERE id = $2::uuid AND deleted_at IS NULL
+    AND (last_activity_at IS NULL OR last_activity_at < $1::timestamptz - interval '1 minute')
+  FOR NO KEY UPDATE SKIP LOCKED
+)
+`
+
+type RecordAccountActivityParams struct {
+	Now    pgtype.Timestamptz
+	UserID pgtype.UUID
+}
+
+// The activity stamp of an authenticated request (ADR 0030). It does not wait on
+// a row another transaction holds: that row is skipped. A row written within the
+// last minute, or a deleted account, matches nothing. Zero rows is normal. The
+// subselect takes FOR NO KEY UPDATE, so it does not block session key shares.
+func (q *Queries) RecordAccountActivity(ctx context.Context, arg RecordAccountActivityParams) error {
+	_, err := q.db.Exec(ctx, recordAccountActivity, arg.Now, arg.UserID)
+	return err
+}
+
 const setAccountDefaultHousehold = `-- name: SetAccountDefaultHousehold :execrows
 UPDATE user_accounts SET default_household_id=$2 WHERE id=$1
 `

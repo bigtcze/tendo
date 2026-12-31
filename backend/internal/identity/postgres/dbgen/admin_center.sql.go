@@ -32,7 +32,8 @@ func (q *Queries) InsertLoginRename(ctx context.Context, arg InsertLoginRenamePa
 const listDirectoryAccounts = `-- name: ListDirectoryAccounts :many
 SELECT id::text AS id, login,
   NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS login_renameable,
-  EXISTS(SELECT 1 FROM instance_admins g WHERE g.user_id = user_accounts.id) AS instance_admin
+  EXISTS(SELECT 1 FROM instance_admins g WHERE g.user_id = user_accounts.id) AS instance_admin,
+  last_activity_at
 FROM user_accounts
 WHERE deleted_at IS NULL
   AND ($1::text = '' OR lower(login) LIKE '%' || lower($1::text) || '%' ESCAPE '\')
@@ -53,6 +54,7 @@ type ListDirectoryAccountsRow struct {
 	Login           string
 	LoginRenameable bool
 	InstanceAdmin   bool
+	LastActivityAt  pgtype.Timestamptz
 }
 
 // Keyset on (lower(login), id), served by user_accounts_lower_login_id_idx.
@@ -60,6 +62,7 @@ type ListDirectoryAccountsRow struct {
 // Deleted accounts are excluded: the tombstone login is not a directory entry.
 // login_renameable is true for an account without a local password (ADR 0028).
 // instance_admin is true for a live account that holds the instance-administrator grant (ADR 0020).
+// last_activity_at is the latest authenticated activity (ADR 0030), NULL when unknown.
 func (q *Queries) ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAccountsParams) ([]ListDirectoryAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listDirectoryAccounts,
 		arg.Pattern,
@@ -79,6 +82,7 @@ func (q *Queries) ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAc
 			&i.Login,
 			&i.LoginRenameable,
 			&i.InstanceAdmin,
+			&i.LastActivityAt,
 		); err != nil {
 			return nil, err
 		}

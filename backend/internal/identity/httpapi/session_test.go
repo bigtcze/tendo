@@ -39,6 +39,10 @@ type fakeSessionService struct {
 	gotPassword    string
 	setUserID      string
 	setHouseholdID string
+	// activityCalls records each user whose activity was stamped; activityErr
+	// makes the stamp fail.
+	activityCalls []string
+	activityErr   error
 }
 
 func (f *fakeSessionService) Login(_ context.Context, login, password string) (identity.Session, error) {
@@ -61,6 +65,10 @@ func (f *fakeSessionService) Lookup(_ context.Context, token string) (identity.S
 		return identity.SessionInfo{}, identity.ErrUnauthenticated
 	}
 	return identity.SessionInfo{ID: "sid-1", Principal: f.principal, ExpiresAt: f.expires, SignInMethod: f.signInMethod}, nil
+}
+func (f *fakeSessionService) RecordActivity(_ context.Context, userID string) error {
+	f.activityCalls = append(f.activityCalls, userID)
+	return f.activityErr
 }
 func (f *fakeSessionService) Logout(_ context.Context, token string) error {
 	f.logouts++
@@ -102,6 +110,7 @@ func (*loginServiceFake) Lookup(context.Context, string) (identity.SessionInfo, 
 	return identity.SessionInfo{}, nil
 }
 func (*loginServiceFake) Logout(context.Context, string) error                      { return nil }
+func (*loginServiceFake) RecordActivity(context.Context, string) error              { return nil }
 func (*loginServiceFake) SetDefaultHousehold(context.Context, string, string) error { return nil }
 
 func sessionFixture(publicURL string) (*fakeSessionService, *SessionHandler, http.Handler) {

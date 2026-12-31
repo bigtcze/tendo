@@ -140,7 +140,7 @@ test('n7i. household roles stay per household, refusals hold in their own sessio
     member.allow('/api/v1/admin/accounts', 403);
     await member.page.goto('/admin/accounts');
     await expect(member.page.getByRole('heading', { name: en['install.onlyAdmins.title'] })).toBeVisible();
-    await expect(member.page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
+    await expect(member.page.getByRole('main').getByRole('table', { name: en['admin.list.title'] })).toHaveCount(0);
     await expect(member.page.getByLabel(en['install.add.query'], { exact: true })).toHaveCount(0);
     await expect(member.page.getByRole('navigation', { name: en['admin.sections.label'] })).toHaveCount(0);
     const memberDirectory = await member.page.request.get('/api/v1/admin/accounts');
@@ -260,7 +260,7 @@ test('n7i. household roles stay per household, refusals hold in their own sessio
     admin.allow('/api/v1/admin/accounts', 403);
     await admin.page.goto('/admin/accounts');
     await expect(admin.page.getByRole('heading', { name: en['install.onlyAdmins.title'] })).toBeVisible();
-    await expect(admin.page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
+    await expect(admin.page.getByRole('main').getByRole('table', { name: en['admin.list.title'] })).toHaveCount(0);
     for (const path of ['/api/v1/admin/households', '/api/v1/admin/accounts']) {
       const refused = await admin.page.request.get(path);
       expect(refused.status(), `${path} for a household administrator`).toBe(403);
@@ -334,10 +334,10 @@ test('n7i. household roles stay per household, refusals hold in their own sessio
     await expect(page.getByRole('heading', { level: 1, name: cs['install.page.title'] })).toBeVisible();
     await page.getByLabel(cs['install.add.query'], { exact: true }).fill(memberLogin);
     await page.getByRole('button', { name: cs['install.add.search'], exact: true }).click();
-    const directoryRow = page.getByRole('main').getByRole('list', { name: cs['admin.list.title'] }).getByRole('listitem')
+    const directoryRow = page.getByRole('main').getByRole('table', { name: cs['admin.list.title'] }).locator('tbody tr')
       .filter({ has: exactLogin(page, 'data-install-login', memberLogin) });
     await expect(directoryRow).toHaveCount(1);
-    await directoryRow.getByRole('button', { name: fill(cs['install.accounts.delete.label'], { login: memberLogin }), exact: true }).click();
+    await chooseAccountRowAction(page, memberLogin, cs['install.accounts.delete.action'], cs);
     const deleteDialog = page.getByRole('dialog');
     await expect(deleteDialog.getByRole('heading', { name: fill(cs['install.accounts.delete.title'], { login: memberLogin }) })).toBeVisible();
     await expect(deleteDialog).toContainText(cs['install.accounts.delete.lead']);

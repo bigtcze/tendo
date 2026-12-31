@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
+import { menuTriggerOf, rowAction } from '../../test/accountRows';
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import type { components } from '../../../../api/generated/api';
@@ -15,9 +16,9 @@ const deletionPath = 'POST /api/v1/admin/account-deletions';
 const problem = (status: number, code?: string) => json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}) });
 const mismatch = () => json(422, { type: 'about:blank', title: 'x', status: 422, code: 'mismatch', field: 'confirmLogin' });
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false, instanceAdmin: false };
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false, instanceAdmin: false };
-const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false, instanceAdmin: false };
+const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false, instanceAdmin: false, lastActivityAt: null };
+const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false, instanceAdmin: false, lastActivityAt: null };
+const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false, instanceAdmin: false, lastActivityAt: null };
 
 /** The account directory with the deletion contract layered over it by each test. */
 function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admin/accounts', viewer = instanceAdminSession()) {
@@ -32,18 +33,18 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admi
   return fake;
 }
 
-const rows = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('li[data-install-directory-id]')];
+const rows = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('tr[data-install-directory-id]')];
 const logins = () => [...screen.getByRole('main').querySelectorAll('[data-install-login]')].map((node) => node.textContent);
 const posts = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'POST' && request.path === '/api/v1/admin/account-deletions');
 const directoryReads = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts').length;
-const deleteTrigger = (login: string) => screen.getByRole('button', { name: `Delete account: ${login}` });
+const deleteAction = (login: string) => rowAction(login, 'Delete account');
 
-/** Opens the dialog through the row's own action, once the directory has brought that row. */
+/** Opens the dialog through the row's menu, once the directory has brought that row. */
 async function openFor(login: string) {
-  const trigger = deleteTrigger(login);
-  await userEvent.click(trigger);
+  const trigger = menuTriggerOf(login);
+  await userEvent.click(await deleteAction(login));
   const dialog = await screen.findByRole('dialog');
   return { trigger, dialog, confirm: within(dialog).getByLabelText(`Type ${login} to confirm`) };
 }
@@ -191,6 +192,8 @@ describe('deleting an installation account', () => {
     // Two presses that reach the handler in the same batch, before the disabled state can be rendered between them.
     await act(async () => { press(); press(); });
     expect(posts(fake)).toHaveLength(1);
+    // While the deletion is running, the row behind the dialog offers no second one.
+    expect(within(rows()[0]).getByRole('button', { name: 'Delete account', hidden: true })).toHaveAttribute('aria-disabled', 'true');
 
     release(json(204));
     expect(await screen.findByText('petr’s account was deleted.')).toBeVisible();
@@ -218,11 +221,11 @@ describe('deleting an installation account', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     // The quiet reload never disables the rows it is replacing: another account can be deleted right away.
     await waitFor(() => expect(reads).toBe(2));
-    expect(deleteTrigger('jana')).toBeEnabled();
+    expect(await deleteAction('jana')).toHaveAttribute('aria-disabled', 'false');
 
     release(json(200, { items: [anna, jana], nextCursor: null }));
     await waitFor(() => expect(logins()).toEqual(['anna', 'jana']));
-    expect(deleteTrigger('jana')).toBeEnabled();
+    expect(await deleteAction('jana')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('keeps the dialog when a household would lose its last administrator, and deletes on the next try', async () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
+import { menuTriggerOf, openMenu } from '../../test/accountRows';
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import type { components } from '../../../../api/generated/api';
@@ -14,9 +15,9 @@ const directoryPath = 'GET /api/v1/admin/accounts';
 const householdsPath = 'GET /api/v1/admin/households';
 const problem = (status: number, code?: string) => json(status, { type: 'about:blank', title: 'x', status, ...(code ? { code } : {}) });
 
-const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false, instanceAdmin: false };
-const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false, instanceAdmin: false };
-const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false, instanceAdmin: false };
+const anna: DirectoryAccount = { userId: session().userId, login: 'anna', loginRenameable: false, instanceAdmin: false, lastActivityAt: null };
+const petr: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', loginRenameable: false, instanceAdmin: false, lastActivityAt: null };
+const jana: DirectoryAccount = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', loginRenameable: false, instanceAdmin: false, lastActivityAt: null };
 
 /** The Admin center's account directory, on its own address, with every route a test does not override already here. */
 function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admin/accounts', viewer = instanceAdminSession()) {
@@ -32,12 +33,19 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admi
 }
 
 function rows() {
-  return [...screen.getByRole('main').querySelectorAll<HTMLElement>('li[data-install-directory-id]')];
+  return [...screen.getByRole('main').querySelectorAll<HTMLElement>('tr[data-install-directory-id]')];
 }
 function logins() {
   return [...screen.getByRole('main').querySelectorAll('[data-install-login]')].map((node) => node.textContent);
 }
 const field = () => screen.getByLabelText('Username');
+/** Opens one account's menu, which names that account, and returns the names of its actions, in order. */
+async function menuOf(login: string) {
+  const menu = await openMenu(login);
+  expect(menu).toHaveAccessibleName(`Actions for ${login}`);
+  expect(menuTriggerOf(login)).toHaveAccessibleName(`Actions for ${login}`);
+  return [...menu.querySelectorAll('a, button')].map((row) => row.textContent);
+}
 const asks = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts');
 const sections = () => screen.getByRole('navigation', { name: 'Admin center sections' });
@@ -63,18 +71,43 @@ describe('installation account directory', () => {
       'View all Tendo accounts, including those without a household. Search by username.',
     );
 
-    // No account deletes itself: the viewer's own row says so and carries no action at all.
+    // No account deletes itself: the viewer's own row says so, and its menu carries no deletion.
     const [own, other] = rows();
     expect(own).toHaveTextContent('(you)');
     expect(own).toHaveTextContent('Instance administrator');
     expect(other).not.toHaveTextContent('Instance administrator');
-    expect(within(own).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(other).getByRole('button', { name: 'Delete account: petr' })).toBeEnabled();
+    // Each row carries one control, the menu that names its account; the actions live only inside it.
+    for (const row of [own, other]) expect(within(row).getAllByRole('button')).toHaveLength(1);
+    // With the menus closed, the table shows no link (AI apps) and there is no deletion to press.
+    expect(within(screen.getByRole('main').querySelector('table')!).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Delete account/ })).not.toBeInTheDocument();
+    expect(await menuOf('anna')).toEqual(['AI apps']);
+    expect(await menuOf('petr')).toEqual(['AI apps', 'Delete account']);
 
     // The empty search is the directory itself: no `q`, and the dialog's own page size.
     expect(asks(fake)).toHaveLength(1);
     expect(asks(fake)[0].query.has('q')).toBe(false);
     expect(asks(fake)[0].query.get('limit')).toBe('20');
+  });
+
+  it('lays the accounts out as a table of username, last activity and one actions menu', async () => {
+    const lastActivityAt = '2026-03-04T17:05:00Z';
+    renderAt({ [directoryPath]: json(200, { items: [anna, { ...petr, lastActivityAt }, { ...jana, loginRenameable: true }], nextCursor: null }) });
+    const table = await screen.findByRole('table', { name: 'Accounts' });
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Username', 'Last activity', 'Actions']);
+    expect(within(table).getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual(['anna (you)', 'petr', 'jana']);
+
+    // A missing value is said as unknown; a known one is the reader's own date and time, with the instant kept.
+    const [own, active] = rows();
+    expect(within(own).getByRole('cell', { name: 'Unknown' })).toBeVisible();
+    const at = new Date(lastActivityAt);
+    const time = active.querySelector('time')!;
+    expect(time).toHaveAttribute('datetime', lastActivityAt);
+    expect(time.textContent).toBe(`${new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(at)} ${new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(at)}`);
+
+    expect(await menuOf('anna')).toEqual(['AI apps']);
+    expect(await menuOf('petr')).toEqual(['AI apps', 'Delete account']);
+    expect(await menuOf('jana')).toEqual(['AI apps', 'Change username', 'Delete account']);
   });
 
   it('holds the list place while the accounts load', async () => {

@@ -1231,9 +1231,9 @@ observe on screen; endpoint fields and error codes stay in `api/openapi.yaml`.
 
 ### Account screen (`/admin/accounts/{userId}/ai-apps`)
 
-- Reached from an **AI apps** link on every row of the account directory, the
+- Reached from an **AI apps** action in the row menu of every account in the account directory, the
   viewer's own row included: the grant concerns the installation, not whose row it
-  is. The installation screen points to **Accounts** for it. The route is an
+  is. The action is a link, so it can be opened in a new tab or window. The installation screen points to **Accounts** for it. The route is an
   installation route; a malformed identifier or any deeper address is the ordinary
   not-found page.
 - The heading names the login the directory row carried in. That login is display

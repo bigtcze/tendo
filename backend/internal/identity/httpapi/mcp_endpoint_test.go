@@ -30,9 +30,19 @@ type fakeMCPVerifier struct {
 	enabled bool
 	access  map[string]identity.MCPAccess
 	err     error
+	// activityCalls and activityErr back RecordActivity.
+	activityCalls []string
+	activityErr   error
 	// installationOff and availErr model the B1b2 installation switch.
 	installationOff bool
 	availErr        error
+}
+
+// RecordActivity records each user whose activity the endpoint stamped after a
+// successful verification; activityErr makes the stamp fail.
+func (f *fakeMCPVerifier) RecordActivity(_ context.Context, userID string) error {
+	f.activityCalls = append(f.activityCalls, userID)
+	return f.activityErr
 }
 
 // Available is TENDO_MCP_ENABLED and the installation switch (B1b2).

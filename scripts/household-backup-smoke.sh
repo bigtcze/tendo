@@ -164,6 +164,10 @@ def capture(state):
     snap['invitations'] = all_pages(f'{base}/invitations?limit=2', cookie)
     snap['own mcp grants'] = all_pages('/api/v1/mcp/grants?limit=1', cookie)
     snap['admin accounts'] = all_pages('/api/v1/admin/accounts?limit=2', cookie)
+    # These requests move the owner's own last activity once a minute (ADR 0030), so only that value
+    # may differ after the restore. Every other account's is compared, and so is the stored column.
+    owners = [a for p in snap['admin accounts'] for a in p['body']['items'] if a['userId'] == state['ownerId']]
+    assert len(owners) == 1 and owners[0].pop('lastActivityAt'), ('owner last activity', owners)
     snap['admin owner mcp grants'] = all_pages(f'/api/v1/admin/accounts/{state["ownerId"]}/mcp-grants?limit=1', cookie)
     snap['mcp policy events'] = all_pages('/api/v1/admin/mcp-policy-events?limit=2', cookie)
     for name, path in (('installation mcp policy', '/api/v1/admin/mcp-policy'), ('member mcp policy', f'/api/v1/admin/accounts/{state["memberId"]}/mcp-policy')):

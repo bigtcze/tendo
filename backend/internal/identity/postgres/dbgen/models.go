@@ -329,6 +329,7 @@ type UserAccount struct {
 	EmailIssuer                   pgtype.Text
 	DeletedAt                     pgtype.Timestamptz
 	RegistrationOnboardingPending bool
+	LastActivityAt                pgtype.Timestamptz
 }
 
 type UserSession struct {

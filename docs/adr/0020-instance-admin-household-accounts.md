@@ -36,7 +36,8 @@ the actor used.
   - `GET /api/v1/admin/households` (`listAdminHouseholds`): every household in
     ID order; items carry `id`, `name`, `timezone`, `createdAt` only.
   - `GET /api/v1/admin/accounts` (`listAdminAccounts`): the account directory,
-    `userId` and `login` only, ordered by `(lower(login), id)`, with an optional
+    whose items carry `userId`, `login`, `loginRenameable`, `instanceAdmin` and
+    `lastActivityAt` (ADR 0030) only, ordered by `(lower(login), id)`, with an optional
     `q` login substring matched literally (LIKE wildcards are escaped).
   - `GET /api/v1/admin/households/{householdId}/accounts`
     (`listAdminHouseholdAccounts`) and `GET .../accounts/{userId}`
