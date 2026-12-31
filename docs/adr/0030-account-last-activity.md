@@ -66,8 +66,8 @@ boundary before any code records it.
 
 - The value is returned only as `lastActivityAt` on the instance administrator directory item (`DirectoryAccount`),
   as RFC3339 UTC or `null`.
-- It is not returned by household member lists, session responses or MCP tools. An administrator may use it only to
-  decide who to assign, never as an authorization input.
+- It is not returned by household member lists, session responses or MCP tools. It is informational: it lets the
+  instance administrator see when each account was last active (#944). It is never an authorization input.
 
 ### Contract
 
@@ -89,5 +89,5 @@ boundary before any code records it.
 - Every authenticated request now issues one statement, synchronous and bounded by the one-second budget. The
   row itself changes at most once per account per minute. A locked row is skipped without waiting on its lock, so the
   statement itself never blocks on that lock, but the request still pays the statement's round trip.
-- A deployment that is partly upgraded shows NULL for existing accounts until they next sign in. Operators should not
-  read NULL as "never active".
+- An upgraded installation shows NULL for existing accounts until each one's next authenticated request. Operators
+  should not read NULL as "never active".
