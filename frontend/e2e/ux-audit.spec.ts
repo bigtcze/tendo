@@ -27,7 +27,7 @@ const routeMetrics: Record<string, CaptureMetrics> = {};
 const journeyMetrics: Record<string, import('./audit/journeys').JourneyResult> = {};
 const shownInviteTokens: string[] = [];
 
-/** Archive, Members and the Admin center open from the phone More sheet; wider layouts show them in the rail. */
+/** Account, Members and the Admin center open from the phone More sheet; wider layouts show them in the rail. */
 async function openNavDestination(page: Page, name: string) {
   const nav = page.getByRole('navigation', { name: en['nav.label'] });
   const link = nav.getByRole('link', { name, exact: true });
@@ -945,7 +945,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         // The one-time invitation token is a bearer secret: mask the link field in committed evidence.
         await capture(page, join(dir, `audit-members-invite-en-${width}.png`), true, [inviteLink]);
         await page.goto('/');
-        await page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.account'], exact: true }).click();
+        await openNavDestination(page, en['home.account']);
         await expect(page.getByRole('heading', { name: en['account.title'] })).toBeVisible();
         await expect(page.locator('[data-account-identity]')).toContainText('audit_owner');
         await capture(page, join(dir, `audit-account-en-${width}.png`));

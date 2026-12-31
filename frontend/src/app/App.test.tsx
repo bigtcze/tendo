@@ -170,11 +170,14 @@ describe('signed in', () => {
     });
     renderApp();
     const nav = await screen.findByRole('navigation', { name: 'Household navigation' });
-    const currentHrefs = () => within(screen.getByRole('navigation', { name: 'Household navigation' })).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.getAttribute('href'));
-    // Archive is its own destination. Household administration lives on Members, so no Admin center link is offered.
-    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(6));
+    // Archive has two copies, one per breakpoint, so the distinct marked hrefs are what must be exactly one destination.
+    const currentHrefs = () => [...new Set(within(screen.getByRole('navigation', { name: 'Household navigation' })).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.getAttribute('href')))];
+    // Archive has one entry per breakpoint: the rail's copy before People (hidden on phones) and the phone tab after it
+    // (hidden from lg). jsdom applies no CSS, so both copies are listed here in DOM order. Household administration
+    // lives on Members, so no Admin center link is offered.
+    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(7));
     expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href')))
-      .toEqual(['/', '/items', '/items?status=archived', '/people', '/members', '/account']);
+      .toEqual(['/', '/items', '/items?status=archived', '/people', '/items?status=archived', '/members', '/account']);
     expect(screen.getAllByRole('navigation')).toHaveLength(1);
     expect(screen.getByRole('main').compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(currentHrefs()).toEqual(['/']);
@@ -186,7 +189,8 @@ describe('signed in', () => {
       ['Account settings', '/account', 'Account settings'],
       ['Home', '/', 'Home'],
     ] as const) {
-      await userEvent.click(within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name: new RegExp(`^${name}$`) }));
+      // Archive has two copies (rail and phone tab), both naming the same destination; the first is enough here.
+      await userEvent.click(within(screen.getByRole('navigation', { name: 'Household navigation' })).getAllByRole('link', { name: new RegExp(`^${name}$`) })[0]!);
       expect(await screen.findByRole('heading', { level: 1, name: heading })).toHaveFocus();
       expect(window.location.pathname + window.location.search).toBe(href);
       expect(currentHrefs()).toEqual([href]);
@@ -204,7 +208,7 @@ describe('signed in', () => {
     });
     renderApp();
     const nav = await screen.findByRole('navigation', { name: locale === 'cs' ? 'Navigace domácnosti' : 'Household navigation' });
-    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(6));
+    await waitFor(() => expect(within(nav).getAllByRole('link')).toHaveLength(7));
     const links = within(nav).getAllByRole('link');
     for (const link of links) {
       const name = link.getAttribute('aria-label') ?? '';
@@ -352,7 +356,7 @@ describe('signed in', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Household: Veselí' })).toHaveAttribute('aria-expanded', 'false'));
   });
 
-  it('reaches Archive, Members and the admin center from the phone More sheet', async () => {
+  it('reaches Account, Members and the admin center from the phone More sheet, in that order', async () => {
     installFakeServer({
       'GET /api/v1/session': json(200, session()),
       [householdPath]: json(200, household),
@@ -363,22 +367,24 @@ describe('signed in', () => {
     const nav = () => screen.getByRole('navigation', { name: 'Household navigation' });
     const more = () => within(nav()).getByRole('button', { name: 'More' });
     const sheet = () => document.getElementById(more().getAttribute('aria-controls')!)!;
-    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(6));
+    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(7));
     expect(more()).toHaveAttribute('aria-expanded', 'false');
     // A closed sheet holds no links, so nothing off screen can be tabbed into.
     expect(sheet().querySelectorAll('a')).toHaveLength(0);
     await userEvent.click(more());
     expect(more()).toHaveAttribute('aria-expanded', 'true');
-    expect(within(sheet()).getByRole('link', { name: 'Archive' })).toHaveAttribute('href', '/items?status=archived');
+    // Archive is a phone tab now, so the sheet holds Account and Members only, Account first.
+    expect(within(sheet()).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/account', '/members']);
+    expect(within(sheet()).getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
     expect(within(sheet()).getByRole('link', { name: 'Household members' })).toHaveAttribute('href', '/members');
     expect(within(sheet()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
-    await userEvent.click(within(sheet()).getByRole('link', { name: 'Archive' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'All items' })).toHaveFocus();
-    expect(window.location.pathname + window.location.search).toBe('/items?status=archived');
-    // Navigating closes the sheet, so Archive stays one tap away without hiding the page behind a panel.
+    await userEvent.click(within(sheet()).getByRole('link', { name: 'Account settings' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toHaveFocus();
+    expect(window.location.pathname).toBe('/account');
+    // Navigating closes the sheet, and More marks the open screen's group while the sheet keeps Account.
     await waitFor(() => expect(more()).toHaveAttribute('aria-expanded', 'false'));
     expect(sheet().querySelectorAll('a')).toHaveLength(0);
-    expect(within(nav()).getByRole('link', { name: 'Archive' })).toHaveAttribute('aria-current', 'page');
+    expect(more()).toHaveAttribute('aria-current', 'true');
   });
 
   it('closes the household panel on Escape, on an outside press, and when focus leaves it', async () => {

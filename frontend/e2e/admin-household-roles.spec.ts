@@ -55,13 +55,22 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     await expect(memberRow).toContainText(en['members.role.member']);
     await expectNoAxeViolations(page, 'admin-center-owner');
 
-    // Phones keep four everyday destinations plus More; Archive and Members open from that sheet, and the
-    // installation-wide Admin center is absent for a household administrator without the installation grant.
+    // Phones show Home, Items, People and Archive as tabs, then More. Account and Members open from the More sheet,
+    // and the installation-wide Admin center is absent for a household administrator without the installation grant.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/account');
     await expect(page.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
     await expect(page.locator(`nav[aria-label="${en['nav.label']}"] a:visible`)).toHaveCount(4);
     await expect(householdNav.getByRole('button', { name: en['nav.more'], exact: true })).toBeVisible();
+    // Visual order is DOM order on phones: the tabs in the bar's order, Archive after People, More marked on Account.
+    const phoneTabTargets = await householdNav.locator('a:visible, button[data-nav-more]:visible').evaluateAll((nodes) => nodes.map((node) => (
+      node instanceof HTMLButtonElement ? 'more' : node.getAttribute('href')
+    )));
+    expect(phoneTabTargets, 'phone bar tabs in visual order').toEqual(['/', '/items', '/people', '/items?status=archived', 'more']);
+    await expect(householdNav.getByRole('button', { name: en['nav.more'], exact: true })).toHaveAttribute('aria-current', 'true');
+    // Each destination is visible exactly once on the phone bar: no href repeats among the visible links.
+    const visibleHrefs = phoneTabTargets.filter((target) => target !== 'more');
+    expect(new Set(visibleHrefs).size, `each phone destination once: ${visibleHrefs.join(', ')}`).toBe(visibleHrefs.length);
     // Every phone tab, More included, is a full 44 px target in both directions (UX.md "Touch targets").
     const phoneTabs = await householdNav.locator('a:visible, button:visible').evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
@@ -74,8 +83,10 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     }
     await expect(householdNav.getByRole('link', { name: en['nav.adminInstallation'], exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 320, height: 640 });
-    // Members is not a phone tab: a phone reaches it from the More sheet, the way a user does.
+    // Members is not a phone tab: a phone reaches it from the More sheet, the way a user does. Account leads the sheet.
     await householdNav.getByRole('button', { name: en['nav.more'], exact: true }).click();
+    const sheetLinks = await householdNav.locator('[id]:not([hidden]) a:visible').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')));
+    expect(sheetLinks, 'More sheet order').toEqual(['/account', '/members']);
     await householdNav.getByRole('link', { name: en['home.members'], exact: true }).click();
     await expect(page).toHaveURL(/\/members$/);
     await expect(page.getByRole('heading', { level: 1, name: en['members.title'] })).toBeVisible();

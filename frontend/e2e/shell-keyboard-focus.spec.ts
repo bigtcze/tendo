@@ -74,7 +74,8 @@ test('n15b. app shell: bottom bar never covers keyboard focus, short viewports k
     const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top + window.scrollY;
     return { position: getComputedStyle(document.querySelector(navSelector)!).position, header: top('body header'), nav: top(navSelector), main: top('main') };
   }, navSelector);
-  expect(shortLayout.position, 'short viewport bar is static').toBe('static');
+  // On short viewports the bar is in flow (not fixed), and stays `relative` so its More sheet opens above it, on screen.
+  expect(shortLayout.position, 'short viewport bar is in flow and positions its More sheet').toBe('relative');
   expect(shortLayout.header < shortLayout.main && shortLayout.main < shortLayout.nav, `short viewport visual order follows DOM order ${JSON.stringify(shortLayout)}`).toBe(true);
   await page.setViewportSize({ width: 1024, height: 800 });
   const rail = await page.evaluate((navSelector) => {

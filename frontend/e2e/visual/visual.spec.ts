@@ -8,7 +8,7 @@ import { chooseDetailAction, openRowMenu } from '../appPage';
 import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
 import { assertInterReady, capture } from './capture';
 import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
-import { assertArchiveSettled, assertHistoryPage, openMoreSheet, seedPagedHistory } from './archiveHistory';
+import { assertArchiveSettled, assertHistoryPage, assertPhoneArchiveTab, seedPagedHistory } from './archiveHistory';
 import { openConsent, setOwnAiApps } from './consentStates';
 import { assertDateOrderFollowsLanguage, launchCzechBrowser } from './dateOrder';
 import { captureLargeDataset } from './largeData';
@@ -1863,12 +1863,12 @@ test('Archive and paged item history', async ({ browser }) => {
     }
   }
   await page.evaluate(() => localStorage.setItem('tendo.theme', 'light'));
-  // Phone: Archive lives in the More sheet and is marked as the current page there.
+  // Phone: Archive is its own bar tab and is the current page there; the More sheet holds Account and Members.
   await page.setViewportSize({ width: 390, height: 900 });
   await page.reload();
   await assertArchiveSettled(page, 'en', archivedTotal);
-  await openMoreSheet(page, 'en');
-  await capture(page, 'archive-more-390', 390, 900, false);
+  await assertPhoneArchiveTab(page, 'en');
+  await capture(page, 'archive-more-sheet-390', 390, 900, false);
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));
   await page.reload();
   await assertArchiveSettled(page, 'cs', archivedTotal);
