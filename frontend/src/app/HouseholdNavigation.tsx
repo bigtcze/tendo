@@ -178,13 +178,15 @@ export function HouseholdNavigation({ rail }: { rail: boolean }) {
         <MoreButton open={moreOpen} current={sheet.some((spec) => spec.key === activeKey(navigation))} panelId={panelId} buttonRef={moreButtonRef} onToggle={() => setMoreOpen(!moreOpen)} />
       </li>
     </ul>
-    {moreOpen ? <div id={panelId} className={SHEET}>
-      <ul className="mx-auto max-w-md">
-        {sheet.map((spec) => <li key={spec.key}>
-          <NavItem spec={spec} className={SHEET_LINK} context={navigation} onSelect={() => setMoreOpen(false)} />
-        </li>)}
-      </ul>
-    </div> : <div id={panelId} hidden />}
+    <div className={SHEET_CLIP}>
+      <div id={panelId} inert={!moreOpen} aria-hidden={!moreOpen} className={`${SHEET} ${moreOpen ? SHEET_OPEN : SHEET_CLOSED}`}>
+        <ul className="mx-auto max-w-md">
+          {sheet.map((spec) => <li key={spec.key}>
+            <NavItem spec={spec} className={SHEET_LINK} context={navigation} onSelect={() => setMoreOpen(false)} />
+          </li>)}
+        </ul>
+      </div>
+    </div>
     {admin.length ? <ul className={LIST_SECONDARY}>
       {admin.map((spec) => <li key={spec.key}><NavItem spec={spec} className={BAR_LINK} context={navigation} /></li>)}
     </ul> : null}
@@ -212,9 +214,19 @@ const NAV_RAIL = [
 // On short viewports the bar is put in flow (relative, no insets) but keeps its positioning context, so the More sheet
 // opens upward from the bar rather than from the page's initial containing block.
 const NAV_BAR = 'fixed inset-x-0 bottom-0 z-20 border-t border-line bg-raised pb-[env(safe-area-inset-bottom)] short:relative short:pb-0';
+// The clip sits on the bar's top edge, so a closed or sliding panel never paints over the bar. overflow-clip, not
+// overflow-hidden: it adds no scroll container, so the translated panel cannot make the wrapper scrollable. pt-14 keeps
+// the open panel's upward shadow inside the clip.
+const SHEET_CLIP = 'pointer-events-none absolute inset-x-0 bottom-full overflow-clip pt-14 lg:hidden';
+// Opening transitions only the slide, so the panel is focusable at once; closing also transitions visibility, so it
+// stays visible while sliding down. The closed offset is 100% + 3.5rem: the shadow reaches about 56 px above the panel
+// in Chromium and WebKit (about 49 px in Firefox), so this parks it behind the bar. inert removes the closed sheet from focus and the accessibility tree;
+// aria-hidden mirrors it for engines and tests that ignore inert.
+const SHEET_OPEN = 'visible translate-y-0 transition-[translate]';
+const SHEET_CLOSED = 'invisible translate-y-[calc(100%+3.5rem)] transition-[translate,visibility]';
 const SHEET = [
-  'absolute inset-x-0 bottom-full rounded-t-2xl border-t border-line bg-raised px-3 pb-2 pt-2.5',
-  'shadow-[0_-24px_48px_-24px_rgb(15_23_33/0.5)] lg:hidden',
+  'pointer-events-auto rounded-t-2xl border-t border-line bg-raised px-3 pb-2 pt-2.5',
+  'shadow-[0_-24px_48px_-24px_rgb(15_23_33/0.5)] duration-200 ease-out',
 ].join(' ');
 const LIST_PRIMARY = 'mx-auto flex max-w-xl gap-1 px-2 py-1 lg:mx-0 lg:max-w-none lg:flex-col lg:gap-0.5 lg:px-0 lg:py-0';
 const LIST_SECONDARY = 'hidden lg:mt-4 lg:flex lg:flex-col lg:gap-0.5 lg:border-t lg:border-line lg:pt-4';

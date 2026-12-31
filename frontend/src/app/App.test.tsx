@@ -369,10 +369,14 @@ describe('signed in', () => {
     const sheet = () => document.getElementById(more().getAttribute('aria-controls')!)!;
     await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(7));
     expect(more()).toHaveAttribute('aria-expanded', 'false');
-    // A closed sheet holds no links, so nothing off screen can be tabbed into.
-    expect(sheet().querySelectorAll('a')).toHaveLength(0);
+    // The closed sheet stays mounted for the slide but is hidden from assistive technology, so no link in it is reachable.
+    expect(sheet()).toHaveAttribute('aria-hidden', 'true');
+    expect(sheet()).toHaveAttribute('inert');
+    expect(within(sheet()).queryAllByRole('link')).toHaveLength(0);
     await userEvent.click(more());
     expect(more()).toHaveAttribute('aria-expanded', 'true');
+    expect(sheet()).not.toHaveAttribute('inert');
+    expect(sheet()).toHaveAttribute('aria-hidden', 'false');
     // Archive is a phone tab now, so the sheet holds Account and Members only, Account first.
     expect(within(sheet()).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/account', '/members']);
     expect(within(sheet()).getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
@@ -383,7 +387,8 @@ describe('signed in', () => {
     expect(window.location.pathname).toBe('/account');
     // Navigating closes the sheet, and More marks the open screen's group while the sheet keeps Account.
     await waitFor(() => expect(more()).toHaveAttribute('aria-expanded', 'false'));
-    expect(sheet().querySelectorAll('a')).toHaveLength(0);
+    expect(sheet()).toHaveAttribute('aria-hidden', 'true');
+    expect(within(sheet()).queryAllByRole('link')).toHaveLength(0);
     expect(more()).toHaveAttribute('aria-current', 'true');
   });
 
@@ -462,7 +467,8 @@ describe('signed in', () => {
     members().focus();
     await userEvent.tab();
     await waitFor(() => expect(more()).toHaveAttribute('aria-expanded', 'false'));
-    expect(sheet().querySelectorAll('a')).toHaveLength(0);
+    expect(sheet()).toHaveAttribute('aria-hidden', 'true');
+    expect(within(sheet()).queryAllByRole('link')).toHaveLength(0);
   });
 
   it('shared navigation and popstate restore the prior route and focus', async () => {

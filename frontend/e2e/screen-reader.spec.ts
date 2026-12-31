@@ -249,10 +249,10 @@ test('Orca speaks localized screen-reader evidence', async ({ page }) => {
     await focusControl(page, 'nav a[href="/people"]');
     await evidence(page, locale, 'people.navigation', 'Activate people navigation; focus moves to the page heading', 'Return', [catalog['subjects.title']], 'h1');
     await expect(page.getByRole('heading', { level: 1, name: catalog['subjects.title'] })).toBeVisible();
-    await focusControl(page, 'nav a[href="/members"]');
+    await focusControl(page, 'nav a[href="/members"]:visible');
     await evidence(page, locale, 'members.navigation', 'Activate members navigation; focus moves to the page heading', 'Return', [catalog['members.title']], 'h1');
     await expect(page.getByRole('heading', { level: 1, name: catalog['members.title'] })).toBeVisible();
-    await focusControl(page, 'nav a[href="/account"]');
+    await focusControl(page, 'nav a[href="/account"]:visible');
     await evidence(page, locale, 'account.navigation', 'Activate account navigation; focus moves to the page heading', 'Return', [catalog['account.title']], 'h1');
     await expect(page.getByRole('heading', { level: 1, name: catalog['account.title'] })).toBeVisible();
     await page.goto('/');
