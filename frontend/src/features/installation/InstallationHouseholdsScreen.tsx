@@ -5,6 +5,7 @@ import { Layout } from '../../app/Layout';
 import { NavLink } from '../../app/NavLink';
 import { Button } from '../../components/ui/button';
 import { CursorPager } from '../../components/ui/cursor-pager';
+import { Glyph } from '../../components/ui/glyph';
 import { ListSkeleton } from '../../components/ui/list-skeleton';
 import { LoadError } from '../../components/ui/load-error';
 import { Notice } from '../../components/ui/notice';
@@ -13,23 +14,21 @@ import { type Translate, translateKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { AdminSectionSwitcher } from '../admin/AdminSectionSwitcher';
 import { CreateHouseholdDialog } from './CreateHouseholdDialog';
+import { formatHouseholdCreated } from './householdCreated';
 import type { AdminHousehold } from './instanceAdminApi';
 import { InstallationOnlyAdmins } from './InstallationStates';
 import { useHouseholdCreate } from './useHouseholdCreate';
 import { useAdminHouseholdList } from './useInstanceAdminList';
 
+// The whole row is the link: its padding is inside the box, so a click on the whitespace or the chevron opens the household.
 const ROW_LINK = [
-  'inline-flex min-h-11 max-w-full items-center text-row-title font-semibold text-ink underline-offset-4 hover:underline',
+  'flex min-h-11 items-center gap-4 rounded-lg px-3 py-3 text-row-title font-semibold text-ink transition-colors hover:bg-sand active:bg-line',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
 ].join(' ');
 
-function formatCreated(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
-}
-
 /**
  * The installation-wide household list: the Admin center of an account that holds the installation grant. It
- * shows only what a household is (name, timezone, when it was created) and never its contents, so opening one is
+ * shows only what a household is (its name and when it was created) and never its contents, so opening one is
  * a plain drill-down, not a household switch.
  */
 export function InstallationHouseholdsScreen({ login, viewerId, notice, onNoticeDone, onSignedOut, onForbidden, onOpenHousehold, onCreated }: {
@@ -123,7 +122,7 @@ function Households({ households, locale, stack, nextCursor, busy, headingRef, o
       {households.length
         ? <ul aria-labelledby="install-households-heading" className="mt-3 divide-y divide-line border-t border-line">
           {households.map((household) => (
-            <HouseholdRow key={household.id} household={household} locale={locale} onOpen={onOpen} t={t} />
+            <HouseholdRow key={household.id} household={household} locale={locale} onOpen={onOpen} />
           ))}
         </ul>
         : <p className="mt-3 border-t border-line pt-3 text-body text-muted">{t('install.empty')}</p>}
@@ -137,22 +136,23 @@ function Households({ households, locale, stack, nextCursor, busy, headingRef, o
   </>;
 }
 
-/** One flat household row: the name opens the household, then one muted line stating where and when it began. */
-function HouseholdRow({ household, locale, onOpen, t }: {
+/**
+ * One household row, and the whole row is the link to its administration page. From `sm` the creation day sits in an
+ * aligned column beside the name; below it the day is on the household page instead, so no phone loses it.
+ */
+function HouseholdRow({ household, locale, onOpen }: {
   household: AdminHousehold;
   locale: string;
   onOpen: (householdId: string, name: string) => void;
-  t: Translate;
 }) {
-  return <li data-install-household-id={household.id} className="py-3">
+  return <li data-install-household-id={household.id}>
     <NavLink href={`/admin/households/${household.id}`} onNavigate={() => onOpen(household.id, household.name)} className={ROW_LINK}>
       {/* An unbroken 100-character name must wrap: the flex item may shrink (`min-w-0`) and break anywhere (#680). */}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{household.name}</span>
+      <span data-install-household-name className="min-w-0 flex-1 [overflow-wrap:anywhere]">{household.name}</span>
+      {' '}<span data-install-household-created className="hidden w-36 shrink-0 text-right text-meta text-muted tabular-nums sm:block">
+        {formatHouseholdCreated(household.createdAt, locale)}
+      </span>{' '}
+      <Glyph className="size-5 shrink-0 text-ink"><path d="m9 6 6 6-6 6" /></Glyph>
     </NavLink>
-    <p data-install-household-meta className="mt-0.5 text-meta leading-snug text-muted">
-      <span>{household.timezone}</span>
-      {' '}<span aria-hidden="true" className="select-none">·</span>{' '}
-      <span>{t('install.created', { date: formatCreated(household.createdAt, locale) })}</span>
-    </p>
   </li>;
 }

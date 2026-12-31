@@ -1,7 +1,7 @@
 import { expect, test, type Request } from '@playwright/test';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
-import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from './appPage';
+import { applyReadDelay, householdRowName, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { waitForSettledAnimations } from './motion';
 import { pageLedger } from './pageLedger';
 
@@ -118,8 +118,7 @@ test('n7f. the installation administrator creates a household with an existing a
     await expect(page).toHaveURL(/\/admin\/households$/);
     await expect(page.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
     const createdRow = householdList.getByRole('listitem').filter({ hasText: createdName });
-    await expect(createdRow.getByRole('link', { name: createdName, exact: true })).toBeVisible();
-    await expect(createdRow).toContainText('America/New_York');
+    await expect(createdRow.getByRole('link', { name: householdRowName(createdName) })).toBeVisible();
   } finally {
     page.off('request', recordRequest);
   }

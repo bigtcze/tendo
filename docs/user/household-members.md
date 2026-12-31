@@ -163,9 +163,9 @@ The account that completed first-time setup administers the whole installation. 
 
 ### Households (instance administrators)
 
-**Households** lists every household with its time zone and creation date. It does not show what a household contains.
+**Households** lists every household by name, with its creation date beside it on wider screens. It does not show what a household contains. On a narrow screen the date is not in the list, so open a household to see when it was created. Its time zone is in **Household settings** on that page.
 
-- Select a household's name to see its accounts, their roles and how they sign in. Opening a household does not make you a member.
+- Select a household to see its accounts, their roles and how they sign in. Opening a household does not make you a member.
 - On that page you can use **Make household administrator**, **Make member** and **Remove from household** for any account.
 - You can also rename the household, change its time zone or delete it from its page, with the same rules as for a household administrator (see [Rename, change the time zone or delete the household](#rename-change-the-time-zone-or-delete-the-household)).
 - **AI apps** sets what members' AI apps may do in that household, the same section a household administrator has on **Members** (see [AI apps](#ai-apps-instance-administrators)).

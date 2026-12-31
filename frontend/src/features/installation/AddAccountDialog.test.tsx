@@ -111,7 +111,8 @@ describe('installation household adding an account', () => {
       'GET /api/v1/admin/households': json(200, { items: [veseli], nextCursor: null }),
       [directoryPath]: json(200, { items: [petr], nextCursor: null }),
     }, '/admin/households');
-    await userEvent.click(await screen.findByRole('link', { name: 'Veselí' }));
+    // The row link's name is the household's name, then its creation day from `sm` up, so the name is anchored.
+    await userEvent.click(await screen.findByRole('link', { name: /^Veselí(?: |$)/ }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Veselí' })).toBeVisible());
 
     const dialog = await openDialog();

@@ -11,6 +11,11 @@ export function required(name: string): string {
 
 export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * An installation household list row's link: its name, then the creation day from `sm` up. Matches the name at the start.
+ */
+export const householdRowName = (name: string) => new RegExp(`^${escapeRegExp(name)}(?: |$)`);
+
 /** The People list row whose text contains `name`. */
 export function row(page: Page, name: string) {
   return page.getByRole('listitem').filter({ hasText: name });
