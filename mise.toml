@@ -81,6 +81,7 @@ stage "Release notes policy" python3 scripts/test_release_notes.py
 stage "Release source policy" python3 scripts/test_release_source.py
 stage "Release SBOM policy" python3 scripts/test_release_sbom.py
 stage "CodeQL gate policy" python3 scripts/test_codeql_pr_gate.py
+stage "E2E result retention policy" python3 scripts/test_e2e_native_retention.py
 stage "Formatting (Prettier, Ruff, shfmt)" bash -c "npm ci --ignore-scripts && npx --no-install prettier --check 'frontend/**/*.{ts,tsx,js,mjs,css}' 'api/**/*.{mjs,js,ts}' && ruff format --check scripts && shfmt -d scripts"
 stage "Python type check (ty)" ty check scripts
 stage "Workflow lint (actionlint with shellcheck)" actionlint

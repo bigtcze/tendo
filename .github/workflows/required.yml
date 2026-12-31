@@ -32,6 +32,8 @@ jobs:
         run: python3 scripts/test_release_sbom.py
       - name: CodeQL gate policy
         run: python3 scripts/test_codeql_pr_gate.py
+      - name: E2E result retention policy
+        run: python3 scripts/test_e2e_native_retention.py
       - uses: ./.github/actions/toolchain
       # release.yml runs only for a pushed tag; this is the only check of its syntax, expressions and scripts before a
       # tag runs it. actionlint silently skips ShellCheck when it is not on PATH, so fail first if it is missing.

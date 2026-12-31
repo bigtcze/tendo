@@ -31,6 +31,11 @@ const keepEmbedPlaceholder: Plugin = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), keepEmbedPlaceholder],
+  // Dev dependency discovery crawls only these pages. Without `entries`, Vite globs every **/*.html under the root,
+  // which would include generated Playwright reports under test-results/.
+  optimizeDeps: {
+    entries: ['index.html', 'e2e/harness/index.html'],
+  },
   server: {
     proxy: {
       '/api': proxyOptions,
