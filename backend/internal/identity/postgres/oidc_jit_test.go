@@ -301,6 +301,39 @@ func TestOIDCJITPendingAttemptsExhaustion(t *testing.T) {
 	}
 }
 
+// TestOIDCJITCancelPendingDeletesOnlyItsHandle: cancelling a pending handle
+// makes it unreadable, cancelling it again is a no-op, and cancelling an
+// unknown handle leaves a live continuation readable.
+func TestOIDCJITCancelPendingDeletesOnlyItsHandle(t *testing.T) {
+	ctx, admin, app, _ := invitationPools(t)
+	if _, err := admin.Exec(ctx, `TRUNCATE user_accounts, household_memberships, households CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	repo := jitRepo(app)
+	now := time.Now().UTC().Truncate(time.Second)
+	_, handleHash := jitHandle(42)
+	_, otherHash := jitHandle(43)
+	jitResolve(t, repo, identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-cancel"}, handleHash, now, nil)
+	jitResolve(t, repo, identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-keep"}, otherHash, now, nil)
+
+	if err := repo.CancelPendingLogin(ctx, otherHash); err != nil {
+		t.Fatalf("cancel of another live handle: %v", err)
+	}
+	if _, err := repo.ReadPendingLogin(ctx, handleHash, now, jitIssuer, jitClient); err != nil {
+		t.Fatalf("cancelling another handle removed this one: %v", err)
+	}
+
+	if err := repo.CancelPendingLogin(ctx, handleHash); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if _, err := repo.ReadPendingLogin(ctx, handleHash, now, jitIssuer, jitClient); !errors.Is(err, identity.ErrOIDCPendingNotFound) {
+		t.Fatalf("cancelled handle still readable: err=%v", err)
+	}
+	if err := repo.CancelPendingLogin(ctx, handleHash); err != nil {
+		t.Fatalf("second cancel is not idempotent: %v", err)
+	}
+}
+
 func TestOIDCJITConcurrentCallbacksSameSubjectCreateOneUser(t *testing.T) {
 	ctx, admin, app, _ := invitationPools(t)
 	owner, _ := invitationFixture(t, ctx, admin)

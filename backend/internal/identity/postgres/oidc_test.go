@@ -226,6 +226,21 @@ func TestOIDCPostgresLinkingAndAdmissionInvariants(t *testing.T) {
 	if err = admin.QueryRow(ctx, `SELECT count(*) FROM user_sessions WHERE id=$1::uuid`, sessionID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("initiating session count=%d err=%v", count, err)
 	}
+	// Linked is true only for the user and issuer the identity was linked to.
+	// The identity linked above, so this runs after LinkAndCreateSession.
+	for _, tc := range []struct {
+		name, user, issuer string
+		want               bool
+	}{
+		{"linked user and issuer", user1, verified.Issuer, true},
+		{"other user, same issuer", user2, verified.Issuer, false},
+		{"linked user, other issuer", user1, "https://other-issuer.test", false},
+	} {
+		got, err := repo.Linked(ctx, tc.user, tc.issuer)
+		if err != nil || got != tc.want {
+			t.Fatalf("%s: linked=%v err=%v want %v", tc.name, got, err, tc.want)
+		}
+	}
 	var nextSession string
 	if err = admin.QueryRow(ctx, `INSERT INTO user_sessions(user_id,token_hash,created_at,expires_at,sign_in_method) VALUES($1,decode(repeat('e2',32),'hex'),now(),now()+interval '1 day','password') RETURNING id::text`, user1).Scan(&nextSession); err != nil {
 		t.Fatal(err)

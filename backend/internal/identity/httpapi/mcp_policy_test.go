@@ -78,6 +78,16 @@ type fakeMCPPolicyService struct {
 	eventsLimit   int
 	eventsCursor  string
 	eventsErr     error
+	// The household and personal permission routes record the actor, the
+	// household, the change and the precondition, and answer the configured
+	// values, so the success paths can be asserted.
+	permHouseholdOut identity.MCPHouseholdPermissions
+	permPersonalOut  identity.MCPPersonalPermissions
+	permActor        string
+	permHousehold    string
+	permPersonalHH   *string
+	permChange       identity.MCPPermissionChange
+	permExpected     int64
 }
 
 // total counts every service call, admin pre-check included.
