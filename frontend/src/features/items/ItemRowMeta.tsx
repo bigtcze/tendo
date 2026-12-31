@@ -40,10 +40,9 @@ export function ItemRowMeta({ item, subject, subjectName, members, membersLoaded
     title={t('itemDetail.fact.repeat')} className="ml-1 inline-flex shrink-0 text-muted">
     <RepeatIcon className="size-3.5" />
   </span> : null;
+  // The icon is the SVG itself (hidden from assistive technology by its frame): one element fewer per row.
   const subjectFact = <span data-subject-pill className="inline-flex min-w-0 max-w-full items-center gap-1 font-medium text-ink [overflow-wrap:anywhere]">
-    <span aria-hidden="true" data-subject-icon={kind} className="inline-flex shrink-0 text-muted">
-      <SubjectTypeIcon type={kind} className="size-3.5" />
-    </span>
+    <SubjectTypeIcon type={kind} data-subject-icon={kind} className="size-3.5 shrink-0 text-muted" />
     {subjectName}
   </span>;
   return <div className="min-w-0 overflow-hidden lg:max-w-[60%] lg:shrink-0">

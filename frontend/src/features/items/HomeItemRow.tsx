@@ -69,9 +69,10 @@ export function HomeItemRow(props: Props) {
           href={`/items/${encodeURIComponent(item.id)}`}
           onNavigate={() => onOpenItem(item.id)}
           aria-label={t('itemDetail.open', { title: item.title })}
-          className={`${ROW_LINK} lg:min-w-0 lg:flex-1`}
+          data-item-title
+          className={`${ROW_LINK} lg:min-w-0 lg:flex-1 [overflow-wrap:anywhere]`}
         >
-          <span data-item-title className="[overflow-wrap:anywhere]">{item.title}</span>
+          {item.title}
         </NavLink>
         <ItemRowMeta
           item={item}
@@ -95,10 +96,12 @@ function homeDateFact(item: Item, group: ItemGroup, evaluatedOn: string, locale:
   if (!item.attentionOn) return null;
   const attention = group === 'needs';
   const Icon = attention ? AlertIcon : CalendarIcon;
-  return <span data-item-fact="attention" className="inline-flex max-w-full items-center gap-1 [overflow-wrap:anywhere]">
+  // The text is a direct flex item: the needs-attention weight and colour sit on this box, and the icon keeps its own colour.
+  const boxClass = attention
+    ? 'inline-flex max-w-full items-center gap-1 font-semibold text-needs-attention [overflow-wrap:anywhere]'
+    : 'inline-flex max-w-full items-center gap-1 [overflow-wrap:anywhere]';
+  return <span data-item-fact="attention" className={boxClass}>
     <Icon className={`inline-block size-3.5 shrink-0 ${attention ? 'text-needs-attention' : 'text-muted'}`} />
-    <span className={attention ? 'font-semibold text-needs-attention' : undefined}>
-      {formatRelativeAttention(item.attentionOn, evaluatedOn, locale, t, group === 'needs')}
-    </span>
+    {formatRelativeAttention(item.attentionOn, evaluatedOn, locale, t, group === 'needs')}
   </span>;
 }
