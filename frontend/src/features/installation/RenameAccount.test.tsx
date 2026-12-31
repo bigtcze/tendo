@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
+import { chooseRowAction, openMenu, rowAction } from '../../test/accountRows';
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import type { components } from '../../../../api/generated/api';
@@ -58,17 +59,10 @@ const renames = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'PATCH' && request.path.startsWith('/api/v1/admin/accounts/'));
 const directoryReads = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts').length;
-/** Opens one account's menu and returns the rows it offers. */
-async function openMenu(login: string) {
-  const name = `Actions for ${login}`;
-  await userEvent.click(screen.getByRole('button', { name }));
-  return within(screen.getByRole('group', { name }));
-}
-const renameRow = { name: 'Change username' };
 
 /** Opens the rename dialog through the row's menu and returns its username field. */
 async function openFor(login: string) {
-  await userEvent.click((await openMenu(login)).getByRole('button', renameRow));
+  await chooseRowAction(login, 'Change username');
   const dialog = await screen.findByRole('dialog');
   return { dialog, field: within(dialog).getByLabelText('New username') };
 }
@@ -88,9 +82,9 @@ describe('renaming an installation account login', () => {
     renderAt({ [directoryPath]: json(200, { items: [anna, petr, jana], nextCursor: null }) });
     await waitFor(() => expect(logins()).toEqual(['anna', 'petr', 'jana']));
 
-    expect((await openMenu('anna')).getByRole('button', renameRow)).toHaveAttribute('aria-disabled', 'false');
-    expect((await openMenu('jana')).queryByRole('button', renameRow)).not.toBeInTheDocument();
-    expect((await openMenu('petr')).getByRole('button', renameRow)).toHaveAttribute('aria-disabled', 'false');
+    expect(await rowAction('anna', 'Change username')).toHaveAttribute('aria-disabled', 'false');
+    expect(within(await openMenu('jana')).queryByRole('button', { name: 'Change username' })).not.toBeInTheDocument();
+    expect(await rowAction('petr', 'Change username')).toHaveAttribute('aria-disabled', 'false');
     await userEvent.keyboard('{Escape}');
 
     const { dialog, field } = await openFor('petr');

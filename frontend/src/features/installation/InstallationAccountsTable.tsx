@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionMenu, type ActionMenuAction } from '../../app/ActionMenu';
+import { adminAccountAiAppsPath } from '../../app/routes';
 import type { Translate } from '../../i18n';
 import type { DirectoryAccount } from './instanceAdminApi';
 
@@ -86,7 +87,12 @@ function rowActions(
   t: Translate,
 ) {
   const actions: ActionMenuAction[] = [
-    { key: 'ai-apps', label: t('accountAiApps.open'), run: () => onOpenAiApps(account.userId, account.login) },
+    {
+      key: 'ai-apps',
+      label: t('accountAiApps.open'),
+      href: adminAccountAiAppsPath(account.userId),
+      run: () => onOpenAiApps(account.userId, account.login),
+    },
   ];
   if (account.loginRenameable) {
     actions.push({ key: 'rename', label: t('install.accounts.rename.action'), run: (trigger) => onRename(account, trigger) });
@@ -134,6 +140,7 @@ function AccountRow({
       <td className="py-2 align-middle">
         <ActionMenu
           compact
+          vertical
           align="end"
           label={t('members.actions.label', { login: account.login })}
           busy={false}

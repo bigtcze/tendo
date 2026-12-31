@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
@@ -6,6 +6,7 @@ import { I18nProvider } from '../../i18n';
 import {
   HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, session, type RecordedRequest,
 } from '../../test/fakeServer';
+import { openMenu } from '../../test/accountRows';
 import { itemRoutes } from '../../test/fakeItems';
 import type { components } from '../../../../api/generated/api';
 
@@ -335,13 +336,16 @@ describe('one account’s AI apps', () => {
         { userId: ACCOUNT, login: 'bob', loginRenameable: false, instanceAdmin: false, lastActivityAt: null },
       ], nextCursor: null }),
     }, '/admin/accounts');
-    const openMenu = async (login: string) => {
-      await userEvent.click(await screen.findByRole('button', { name: `Actions for ${login}` }));
-      return within(screen.getByRole('group', { name: `Actions for ${login}` })).getByRole('button', { name: 'AI apps' });
-    };
+    await screen.findByRole('table', { name: 'Accounts' });
+    const aiApps = async (login: string) => within(await openMenu(login)).getByRole('link', { name: 'AI apps' });
     // The viewer's own account is set the same way: the grant is about the installation, not about whose row it is.
-    expect(await openMenu('anna')).toBeVisible();
-    await userEvent.click(await openMenu('bob'));
+    expect(await aiApps('anna')).toHaveAttribute('href', '/admin/accounts/0198a2f0-0000-7000-8000-000000000001/ai-apps');
+    // A modified or middle click is the browser's, for a new tab: the app neither cancels it nor moves.
+    const bob = await aiApps('bob');
+    expect(bob).toHaveAttribute('href', pagePath);
+    for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { button: 1 }]) expect(fireEvent.click(bob, modifier)).toBe(true);
+    expect(window.location.pathname).toBe('/admin/accounts');
+    await userEvent.click(bob);
     expect(await screen.findByRole('heading', { level: 1, name: 'AI apps for bob' })).toHaveFocus();
     expect(window.location.pathname).toBe(pagePath);
     expect(reads(fake)).toHaveLength(1);

@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState, type RefObject } from 'react';
 import { BUSY_LOOK, Button } from '../components/ui/button';
 import { Glyph } from '../components/ui/glyph';
+import { NavLink } from './NavLink';
 import { useDismiss } from './useDismiss';
 
 export { BUSY_LOOK } from '../components/ui/button';
@@ -18,6 +19,8 @@ const ALIGN = { start: 'left-0 max-sm:left-auto max-sm:right-0', end: 'right-0' 
 export type ActionMenuAction = {
   key: string;
   label: string;
+  /** Makes the row a link: a modified or middle click opens it in a new tab, a plain one is chosen like any row. */
+  href?: string;
   /** Runs after the menu closes and focus has returned to the trigger, which it receives. */
   run: (trigger: HTMLElement) => void;
   /** Shown but not choosable: the row is `aria-disabled` and choosing it does nothing. */
@@ -33,6 +36,8 @@ export type ActionMenuProps = {
   label: string;
   /** Icon-only 44 px trigger for a row; the ellipsis glyph is drawn and `label` names it. */
   compact?: boolean;
+  /** Stands the compact trigger's dots up (⋮ rather than ⋯). */
+  vertical?: boolean;
   align?: 'start' | 'end';
   /** Locks the trigger and every row with `aria-disabled`, so keyboard focus stays where the reader put it. */
   busy: boolean;
@@ -51,12 +56,27 @@ function Chevron({ open }: { open: boolean }) {
   </svg>;
 }
 
-function MoreGlyph() {
-  return <Glyph className="size-5">
+function MoreGlyph({ vertical }: { vertical: boolean }) {
+  return <Glyph className={vertical ? 'size-5 rotate-90' : 'size-5'}>
     <circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none" />
     <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
     <circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none" />
   </Glyph>;
+}
+
+/** One row of the panel: a button, or a link for an action with an `href`. A separated row sits under a rule. */
+function MenuRow({ action, busy, onChoose }: { action: ActionMenuAction; busy: boolean; onChoose: (action: ActionMenuAction) => void }) {
+  const disabled = busy || action.disabled === true;
+  const row = action.href
+    ? <NavLink href={action.href} disabled={disabled} aria-describedby={action.describedBy}
+      onNavigate={() => onChoose(action)} className={ROW}>
+      {action.label}
+    </NavLink>
+    : <button type="button" aria-disabled={disabled} aria-describedby={action.describedBy}
+      onClick={() => onChoose(action)} className={ROW}>
+      {action.label}
+    </button>;
+  return action.separated ? <div className="mt-1 border-t border-line pt-1">{row}</div> : row;
 }
 
 /**
@@ -64,7 +84,7 @@ function MoreGlyph() {
  * the menu and returns focus to the trigger before the action runs, so focus never falls to the document while the
  * action is in flight. Escape, a press outside and tabbing out close it through `useDismiss`.
  */
-export function ActionMenu({ label, compact = false, align = 'start', busy, triggerRef, focusKey, actions }: ActionMenuProps) {
+export function ActionMenu({ label, compact = false, vertical = false, align = 'start', busy, triggerRef, focusKey, actions }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -82,13 +102,6 @@ export function ActionMenu({ label, compact = false, align = 'start', busy, trig
     action.run(trigger);
   }
 
-  function renderRow(action: ActionMenuAction) {
-    return <button key={action.key} type="button" aria-disabled={busy || action.disabled === true} aria-describedby={action.describedBy}
-      onClick={() => choose(action)} className={ROW}>
-      {action.label}
-    </button>;
-  }
-
   return <div ref={rootRef} className="relative">
     <Button
       ref={triggerRef} variant={compact ? 'quiet' : 'secondary'} data-focus={focusKey}
@@ -96,12 +109,10 @@ export function ActionMenu({ label, compact = false, align = 'start', busy, trig
       className={`${compact ? COMPACT : ''} ${BUSY_LOOK}`}
       onClick={() => { if (open) setOpen(false); else if (!busy) setOpen(true); }}
     >
-      {compact ? <MoreGlyph /> : <>{label}<Chevron open={open} /></>}
+      {compact ? <MoreGlyph vertical={vertical} /> : <>{label}<Chevron open={open} /></>}
     </Button>
     <div id={panelId} role="group" aria-label={label} hidden={!open} className={`${PANEL} ${ALIGN[align]}`}>
-      {actions.map((action) => action.separated
-        ? <div key={action.key} className="mt-1 border-t border-line pt-1">{renderRow(action)}</div>
-        : renderRow(action))}
+      {actions.map((action) => <MenuRow key={action.key} action={action} busy={busy} onChoose={choose} />)}
     </div>
   </div>;
 }

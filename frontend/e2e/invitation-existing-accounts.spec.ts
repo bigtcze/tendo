@@ -496,7 +496,7 @@ test('n25. existing accounts accept invitations, join a second household, and in
     await searchField.fill('owner_e2e');
     await searchButton.click();
     await expect(rowFor('owner_e2e')).toHaveCount(1);
-    await expect((await openRowMenu(adminPage, 'owner_e2e')).getByRole('button')).toHaveText([en['accountAiApps.open']]);
+    await expect((await openRowMenu(adminPage, 'owner_e2e')).locator('a, button')).toHaveText([en['accountAiApps.open']]);
     const ownEntry = (await directory('owner_e2e')).find((item) => item.login === 'owner_e2e');
     expect(ownEntry?.loginRenameable, 'a local-password account is not renameable').toBe(false);
     const refused = await adminContext.request.patch(`${directoryPath}/${adminBody.userId}`, {

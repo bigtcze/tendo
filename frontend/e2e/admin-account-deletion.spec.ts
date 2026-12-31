@@ -132,7 +132,7 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
     const ownRow = rowFor(ownerLogin);
     await expect(ownRow).toHaveCount(1);
     await expect(ownRow).toContainText(en['members.you']);
-    await expect((await openRowMenu(page, ownerLogin)).getByRole('button')).toHaveText([en['accountAiApps.open']]);
+    await expect((await openRowMenu(page, ownerLogin)).locator('a, button')).toHaveText([en['accountAiApps.open']]);
     await page.keyboard.press('Escape');
 
     // 2d. 320 CSS px with a 64-character login: neither the list, the open menu nor the dialog scrolls sideways.

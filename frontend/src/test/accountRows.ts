@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-/** The account row whose data carries this login, on the Admin center or the Members page. */
+/** The account row whose data carries this login: a list row on a household, a table row in the account directory. */
 export function rowOf(login: string): HTMLElement {
-  const rows = screen.getByRole('main').querySelectorAll('li[data-account-id]');
-  return [...rows].find((row) => row.querySelector('[data-account-login]')?.textContent === login) as HTMLElement;
+  const rows = screen.getByRole('main').querySelectorAll('li[data-account-id], tr[data-install-directory-id]');
+  return [...rows].find((row) => row.querySelector('[data-account-login], [data-install-login]')?.textContent === login) as HTMLElement;
 }
 
 /**

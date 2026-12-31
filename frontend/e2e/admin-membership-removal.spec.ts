@@ -140,7 +140,7 @@ test('n7i. household roles stay per household, refusals hold in their own sessio
     member.allow('/api/v1/admin/accounts', 403);
     await member.page.goto('/admin/accounts');
     await expect(member.page.getByRole('heading', { name: en['install.onlyAdmins.title'] })).toBeVisible();
-    await expect(member.page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
+    await expect(member.page.getByRole('main').getByRole('table', { name: en['admin.list.title'] })).toHaveCount(0);
     await expect(member.page.getByLabel(en['install.add.query'], { exact: true })).toHaveCount(0);
     await expect(member.page.getByRole('navigation', { name: en['admin.sections.label'] })).toHaveCount(0);
     const memberDirectory = await member.page.request.get('/api/v1/admin/accounts');
@@ -260,7 +260,7 @@ test('n7i. household roles stay per household, refusals hold in their own sessio
     admin.allow('/api/v1/admin/accounts', 403);
     await admin.page.goto('/admin/accounts');
     await expect(admin.page.getByRole('heading', { name: en['install.onlyAdmins.title'] })).toBeVisible();
-    await expect(admin.page.getByRole('main').getByRole('list', { name: en['admin.list.title'] })).toHaveCount(0);
+    await expect(admin.page.getByRole('main').getByRole('table', { name: en['admin.list.title'] })).toHaveCount(0);
     for (const path of ['/api/v1/admin/households', '/api/v1/admin/accounts']) {
       const refused = await admin.page.request.get(path);
       expect(refused.status(), `${path} for a household administrator`).toBe(403);

@@ -173,7 +173,7 @@ async function checkAccountDirectory(page: Page) {
     expect(box.x, `Accounts ${width}: the menu starts on screen`).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, `Accounts ${width}: the menu ends on screen`).toBeLessThanOrEqual(width);
     // A trial click passes only when the choice can be scrolled to and nothing clips or covers it.
-    for (const choice of await panel.getByRole('button').all()) await choice.click({ trial: true });
+    for (const choice of await panel.locator('a, button').all()) await choice.click({ trial: true });
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await main.getByRole('button', { name: en['members.page.first'], exact: true }).click();

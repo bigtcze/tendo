@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
+import { menuTriggerOf, rowAction } from '../../test/accountRows';
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import type { components } from '../../../../api/generated/api';
@@ -38,17 +39,11 @@ const posts = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'POST' && request.path === '/api/v1/admin/account-deletions');
 const directoryReads = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts').length;
-const menuTrigger = (login: string) => screen.getByRole('button', { name: `Actions for ${login}` });
-/** The delete row of one account's menu, opening that menu first when it is closed. */
-async function deleteAction(login: string) {
-  const trigger = menuTrigger(login);
-  if (trigger.getAttribute('aria-expanded') !== 'true') await userEvent.click(trigger);
-  return within(screen.getByRole('group', { name: `Actions for ${login}` })).getByRole('button', { name: 'Delete account' });
-}
+const deleteAction = (login: string) => rowAction(login, 'Delete account');
 
 /** Opens the dialog through the row's menu, once the directory has brought that row. */
 async function openFor(login: string) {
-  const trigger = menuTrigger(login);
+  const trigger = menuTriggerOf(login);
   await userEvent.click(await deleteAction(login));
   const dialog = await screen.findByRole('dialog');
   return { trigger, dialog, confirm: within(dialog).getByLabelText(`Type ${login} to confirm`) };

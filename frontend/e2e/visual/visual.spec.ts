@@ -1389,7 +1389,7 @@ test('Installation accounts and the delete dialog', async ({ browser }) => {
   await expect(referenceRow.locator('[data-install-login]')).toHaveText(REFERENCE_MEMBER_LOGIN);
   // No account deletes itself: the viewer's own menu holds no deletion.
   await expect(ownRow).toContainText(en['members.you']);
-  await expect((await openRowMenu(page, OWNER_LOGIN)).getByRole('button')).toHaveText([en['accountAiApps.open']]);
+  await expect((await openRowMenu(page, OWNER_LOGIN)).locator('a, button')).toHaveText([en['accountAiApps.open']]);
   await page.keyboard.press('Escape');
 
   // The dialog asks for the login itself, so the capture shows the confirmation text before the enabled action. It is
@@ -1490,9 +1490,10 @@ test('Installation account AI apps', async ({ browser }) => {
   // Reached from the reference member's row in Accounts. Nothing is set for that account and nothing is saved, so it
   // follows the shipped installation defaults and the captures that follow find apps as they were.
   await page.goto('/admin/accounts');
-  await chooseAccountRowAction(page, REFERENCE_MEMBER_LOGIN, en['accountAiApps.open']);
-  await expect(page).toHaveURL(/\/admin\/accounts\/[0-9a-f-]{36}\/ai-apps$/);
-  const href = new URL(page.url()).pathname;
+  const link = (await openRowMenu(page, REFERENCE_MEMBER_LOGIN)).getByRole('link', { name: en['accountAiApps.open'], exact: true });
+  const href = await link.getAttribute('href');
+  expect(href).toMatch(/^\/admin\/accounts\/[0-9a-f-]{36}\/ai-apps$/);
+  await link.click();
   const heading = en['accountAiApps.titleFor'].replace('{{login}}', REFERENCE_MEMBER_LOGIN);
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   const useGroup = page.getByRole('group', { name: en['accountAiApps.use.title'], exact: true });
@@ -1504,7 +1505,7 @@ test('Installation account AI apps', async ({ browser }) => {
   await capture(page, 'admin-account-ai-apps-320', 320, 640, true);
 
   // A direct visit carries no login, so the dark pass and Czech show the generic heading.
-  await darkScreen(browser, statePath, href, 'admin-account-ai-apps', (page) => accountAiAppsSettled(page, en));
+  await darkScreen(browser, statePath, href!, 'admin-account-ai-apps', (page) => accountAiAppsSettled(page, en));
 
   await page.setViewportSize({ width: 390, height: 900 });
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { I18nProvider } from '../../i18n';
+import { menuTriggerOf, openMenu } from '../../test/accountRows';
 import { HOUSEHOLD_ID, household, instanceAdminSession, installFakeServer, json, memberHousehold, session } from '../../test/fakeServer';
 import { itemRoutes } from '../../test/fakeItems';
 import type { components } from '../../../../api/generated/api';
@@ -38,11 +39,12 @@ function logins() {
   return [...screen.getByRole('main').querySelectorAll('[data-install-login]')].map((node) => node.textContent);
 }
 const field = () => screen.getByLabelText('Username');
-/** Opens one account's menu and returns the names of the actions in it, in order. */
+/** Opens one account's menu, which names that account, and returns the names of its actions, in order. */
 async function menuOf(login: string) {
-  const name = `Actions for ${login}`;
-  await userEvent.click(screen.getByRole('button', { name }));
-  return within(screen.getByRole('group', { name })).getAllByRole('button').map((row) => row.textContent);
+  const menu = await openMenu(login);
+  expect(menu).toHaveAccessibleName(`Actions for ${login}`);
+  expect(menuTriggerOf(login)).toHaveAccessibleName(`Actions for ${login}`);
+  return [...menu.querySelectorAll('a, button')].map((row) => row.textContent);
 }
 const asks = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts');
@@ -76,8 +78,9 @@ describe('installation account directory', () => {
     expect(other).not.toHaveTextContent('Instance administrator');
     // Each row carries one control, the menu that names its account; the actions live only inside it.
     for (const row of [own, other]) expect(within(row).getAllByRole('button')).toHaveLength(1);
+    // With the menus closed, the table shows no link (AI apps) and there is no deletion to press.
     expect(within(screen.getByRole('main').querySelector('table')!).queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /AI apps|Delete account/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Delete account/ })).not.toBeInTheDocument();
     expect(await menuOf('anna')).toEqual(['AI apps']);
     expect(await menuOf('petr')).toEqual(['AI apps', 'Delete account']);
 
