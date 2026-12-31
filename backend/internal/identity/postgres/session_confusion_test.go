@@ -26,17 +26,30 @@ var confusionTables = []string{"user_accounts", "local_credentials", "password_r
 	"mcp_refresh_tokens", "mcp_grant_events"}
 
 // confusionDigest renders every row of every confusion table, all columns, in a
-// stable order, so any insert, update or delete changes the result.
+// stable order, so any insert, update or delete changes the result. The account
+// activity stamp (ADR 0030) is part of user_accounts and is compared here: a
+// refused credential that stamps an account fails the test.
 func (e *mcpEnv) confusionDigest(t *testing.T) string {
+	t.Helper()
+	return e.digestTables(t, false)
+}
+
+// confusionDigestWithoutActivity is the same digest with last_activity_at left
+// out of user_accounts. It is used only for the one step that authenticates
+// and then refuses (an OIDC session's password change), where ADR 0030 allows
+// the caller's own stamp and nothing else may change.
+func (e *mcpEnv) confusionDigestWithoutActivity(t *testing.T) string {
+	t.Helper()
+	return e.digestTables(t, true)
+}
+
+func (e *mcpEnv) digestTables(t *testing.T, skipActivity bool) string {
 	t.Helper()
 	parts := make([]string, 0, len(confusionTables))
 	for _, table := range confusionTables {
 		var digest string
 		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM ` + table + ` r`
-		if table == "user_accounts" {
-			// last_activity_at (ADR 0030) is stamped by an authenticated request even
-			// when a later step refuses it, so it is the one column excluded here.
-			// Every other account column, including the default household, is compared.
+		if table == "user_accounts" && skipActivity {
 			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT to_jsonb(r) - 'last_activity_at' AS j FROM user_accounts r) s`
 		}
 		if err := e.admin.QueryRow(e.ctx, query).Scan(&digest); err != nil {
@@ -244,25 +257,34 @@ func TestSessionConfusionAgainstPostgres(t *testing.T) {
 	})
 
 	t.Run("a real OIDC session cannot change a local password", func(t *testing.T) {
-		before := env.confusionDigest(t)
+		// The HTTP request authenticates the OIDC session, so it stamps the
+		// account's last_activity_at (ADR 0030) before the refusal. That one
+		// caller-owned stamp is the only change allowed; every other column of
+		// every confusion table must stay byte-identical.
+		before := env.confusionDigestWithoutActivity(t)
 		w := confusionRequest(router, http.MethodPost, "/api/v1/auth/password", confusionPasswordBody, oidcSession, next())
 		if w.Code != http.StatusForbidden || problemCode(t, w) != "local_session_required" || len(w.Header().Values("Set-Cookie")) != 0 {
 			t.Fatalf("OIDC session password change: status=%d body=%s set-cookie=%v", w.Code, w.Body, w.Header().Values("Set-Cookie"))
 		}
+		if after := env.confusionDigestWithoutActivity(t); after != before {
+			t.Fatalf("refused OIDC password change wrote state:\nbefore %s\nafter  %s", before, after)
+		}
 		// A caller that misreports the session kind still meets the account's
-		// missing local credential inside the service and is refused the same way.
+		// missing local credential inside the service. The service path does not
+		// authenticate through HTTP and stamps nothing, so every column is exact.
 		info, lookupErr := sessions.Lookup(env.ctx, oidcSession)
 		if lookupErr != nil {
 			t.Fatal(lookupErr)
 		}
+		exact := env.confusionDigest(t)
 		if _, changeErr := change.ChangePassword(env.ctx, identity.ChangePasswordInput{
 			Principal: info.Principal, SignInMethod: identity.SignInPassword, SessionToken: oidcSession,
 			CurrentPassword: "mcp-test", NewPassword: "a brand new long password",
 		}); !errors.Is(changeErr, identity.ErrLocalSessionRequired) {
 			t.Fatalf("misreported OIDC session change: %v", changeErr)
 		}
-		if after := env.confusionDigest(t); after != before {
-			t.Fatalf("refused OIDC password change wrote state:\nbefore %s\nafter  %s", before, after)
+		if after := env.confusionDigest(t); after != exact {
+			t.Fatalf("misreported OIDC change wrote state:\nbefore %s\nafter  %s", exact, after)
 		}
 		// The refusal signed nobody out: the OIDC session still resolves.
 		if w = confusionRequest(router, http.MethodGet, "/api/v1/session", "", oidcSession, next()); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"signInMethod":"oidc"`) {

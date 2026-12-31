@@ -2,16 +2,18 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/household"
+	"github.com/bigtcze/tendo/backend/internal/identity"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ADR 0030 repository behaviour, against real PostgreSQL through the runtime
 // role: the first write, the one-minute throttle, a skipped locked row that
-// never waits, a deleted account that is never written, and the cleared value
+// does not wait on the lock, a deleted account that is never written, and the cleared value
 // after deletion.
 
 func activityValue(t *testing.T, ctx context.Context, admin *pgxpool.Pool, user string) *time.Time {
@@ -184,5 +186,26 @@ func TestDirectoryReportsActivityNullOrSet(t *testing.T) {
 	}
 	if v := seen[known]; v == nil || !v.Equal(at) || v.Location() != time.UTC {
 		t.Fatalf("known account lastActivityAt=%v, want %v in UTC", v, at)
+	}
+}
+
+// Both credential paths run one shared statement (ADR 0030). The MCP adapter
+// must stamp the account through the same SQL, and a malformed ID is refused
+// before the database is asked.
+func TestMCPAccountActivityUsesTheSharedStatement(t *testing.T) {
+	ctx, admin, app, _ := invitationPools(t)
+	if _, err := admin.Exec(ctx, `TRUNCATE mcp_clients, user_accounts, household_memberships, households CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	user := newLiveAccount(t, ctx, admin, "activity_mcp")
+	at := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	if err := NewMCPRepository(app).RecordAccountActivity(ctx, user, at); err != nil {
+		t.Fatal(err)
+	}
+	if got := activityValue(t, ctx, admin, user); got == nil || !got.Equal(at) {
+		t.Fatalf("MCP path stamped %v, want %v", got, at)
+	}
+	if err := NewMCPRepository(app).RecordAccountActivity(ctx, "not-a-uuid", at); !errors.Is(err, identity.ErrUnauthenticated) {
+		t.Fatalf("malformed MCP owner err=%v; want ErrUnauthenticated", err)
 	}
 }

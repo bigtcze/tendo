@@ -406,9 +406,7 @@ func (s *MCPService) VerifyAccessToken(ctx context.Context, token string) (MCPAc
 // 0030) after a successful bearer verification. VerifyAccessToken stays
 // read-only; a failure is returned for the endpoint to record, never to refuse.
 func (s *MCPService) RecordActivity(ctx context.Context, userID string) error {
-	ctx, cancel := context.WithTimeout(ctx, activityBudget)
-	defer cancel()
-	return s.repository.RecordAccountActivity(ctx, userID, s.now())
+	return recordAccountActivity(ctx, s.repository.RecordAccountActivity, userID, s.now)
 }
 
 // HouseholdPolicy reads the caller's policy for one tool call (#942). It runs

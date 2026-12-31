@@ -13,19 +13,23 @@ import (
 )
 
 type fakeSessionRepo struct {
-	logins       map[string]LoginRecord
-	sessions     map[string]SessionInfo // keyed by string(digest)
-	created      []NewSession
-	pruned       []string
-	prunedAt     []time.Time
-	findCalls    int
-	deleteCall   int
-	writes       int
-	findErr      error
-	defaultCalls int
-	defaultUser  string
-	defaultHouse string
-	defaultErr   error
+	activityCalls int
+	activityUser  string
+	activityAt    time.Time
+	activityErr   error
+	logins        map[string]LoginRecord
+	sessions      map[string]SessionInfo // keyed by string(digest)
+	created       []NewSession
+	pruned        []string
+	prunedAt      []time.Time
+	findCalls     int
+	deleteCall    int
+	writes        int
+	findErr       error
+	defaultCalls  int
+	defaultUser   string
+	defaultHouse  string
+	defaultErr    error
 	// defaultDeadline records whether SetDefaultHousehold received a bounded
 	// context, so the service budget is observable.
 	defaultDeadline bool
@@ -76,7 +80,14 @@ func (f *fakeSessionRepo) FindActive(_ context.Context, hash []byte, now time.Ti
 	}
 	return s, nil
 }
-func (f *fakeSessionRepo) RecordAccountActivity(context.Context, string, time.Time) error { return nil }
+
+// RecordAccountActivity records the last stamp it was asked for and returns the
+// configured error, so the service guard and error mapping are observable.
+func (f *fakeSessionRepo) RecordAccountActivity(_ context.Context, userID string, now time.Time) error {
+	f.activityCalls++
+	f.activityUser, f.activityAt = userID, now
+	return f.activityErr
+}
 func (f *fakeSessionRepo) DeleteByTokenHash(_ context.Context, hash []byte) error {
 	f.deleteCall++
 	delete(f.sessions, string(hash))
@@ -382,4 +393,37 @@ func TestVerifyCurrentPasswordClassifiesStoredHash(t *testing.T) {
 	if err := service.VerifyCurrentPassword(hash, testPassword); err != ErrPasswordWorkLimit {
 		t.Fatalf("work limit error=%v", err)
 	}
+}
+
+// ADR 0030: the service stamps only a canonical account ID, with the clock's
+// instant, and maps a failed write to the fixed message. A malformed ID is
+// refused before the repository is asked.
+func TestSessionRecordActivityGuardAndErrorMapping(t *testing.T) {
+	const user = "0198a2f0-0000-7000-8000-000000000001"
+	t.Run("canonical account stamps with the service clock", func(t *testing.T) {
+		service, repo, now := newSessionFixture(t)
+		if err := service.RecordActivity(context.Background(), user); err != nil {
+			t.Fatal(err)
+		}
+		if repo.activityCalls != 1 || repo.activityUser != user || !repo.activityAt.Equal(*now) {
+			t.Fatalf("calls=%d user=%q at=%v; want one stamp for %s at %v", repo.activityCalls, repo.activityUser, repo.activityAt, user, *now)
+		}
+	})
+	t.Run("malformed account is refused before any write", func(t *testing.T) {
+		service, repo, _ := newSessionFixture(t)
+		if err := service.RecordActivity(context.Background(), "not-a-uuid"); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("err=%v; want ErrUnauthenticated", err)
+		}
+		if repo.activityCalls != 0 {
+			t.Fatalf("malformed account reached the repository %d times", repo.activityCalls)
+		}
+	})
+	t.Run("repository failure maps to the fixed message", func(t *testing.T) {
+		service, repo, _ := newSessionFixture(t)
+		repo.activityErr = errors.New("connection reset by peer: internal detail")
+		err := service.RecordActivity(context.Background(), user)
+		if err == nil || err.Error() != "session persistence failed" {
+			t.Fatalf("err=%v; want the fixed persistence message without the cause", err)
+		}
+	})
 }

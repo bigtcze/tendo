@@ -307,9 +307,9 @@ type Querier interface {
 	// constraint fails the removal. The lowest-id remaining membership is
 	// deterministic; no membership leaves NULL.
 	ReassignDefaultHousehold(ctx context.Context, arg ReassignDefaultHouseholdParams) error
-	// The activity stamp of an authenticated request (ADR 0030). It never waits: a
-	// row another transaction holds is skipped, and a row written within the last
-	// minute, or a deleted account, matches nothing. Zero rows is normal. The
+	// The activity stamp of an authenticated request (ADR 0030). It does not wait on
+	// a row another transaction holds: that row is skipped. A row written within the
+	// last minute, or a deleted account, matches nothing. Zero rows is normal. The
 	// subselect takes FOR NO KEY UPDATE, so it does not block session key shares.
 	RecordAccountActivity(ctx context.Context, arg RecordAccountActivityParams) error
 	RecordMCPGrantCreated(ctx context.Context, id pgtype.UUID) error

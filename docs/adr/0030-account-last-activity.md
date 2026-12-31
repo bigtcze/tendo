@@ -17,8 +17,12 @@ boundary before any code records it.
 ### What is recorded
 
 - `user_accounts.last_activity_at timestamptz`, nullable. It holds only the latest value. It is not a history.
-- It is written when a request authenticates successfully with the account's browser session cookie, or with an MCP
-  bearer access token (ADR 0023). Both paths call the same single statement.
+- It is written when a request authenticates successfully with the account's browser session cookie, with an MCP
+  bearer access token (ADR 0023), or as the signed-in caller of a completed OIDC account link (`purpose=link`). These
+  paths call the same single statement.
+- An OIDC link callback that succeeds with an accepted session records the linked account. A sign-in callback
+  (`purpose=login`) does not, because it creates a session rather than using one, and a refused or failed callback
+  records nothing.
 - A request that authenticates and is then refused by a later check still counts, because the account was genuinely
   present. For example, an account that must still complete onboarding is stamped on its authenticated request even
   though that request gets `403 onboarding_required`.
@@ -37,12 +41,15 @@ boundary before any code records it.
 
 ### Throttle and failure
 
-- The write is one autocommit statement. It updates the row only when the stored value is NULL or older than one
-  minute (`last_activity_at < now - interval '1 minute'`). A write within the minute is a no-op, so the column does not
-  change on every request.
-- The statement takes `FOR NO KEY UPDATE SKIP LOCKED`. A row another transaction holds is skipped and the write does
-  not wait. Zero affected rows is a normal result.
-- The write has its own short timeout (one second). It never delays or fails the request that already authenticated.
+- Each authenticated request issues one autocommit `UPDATE`. The write is synchronous: the request waits for it, bounded
+  by its own one-second budget. The throttle limits how often the row changes, not how often the statement runs. The
+  statement updates the row only when the stored value is NULL or older than one minute
+  (`last_activity_at < now - interval '1 minute'`), so a write within the minute matches no row and changes nothing.
+  Every authenticated request still sends that statement.
+- The statement takes `FOR NO KEY UPDATE SKIP LOCKED`. A row another transaction holds is skipped, and the statement
+  does not wait on that lock. Zero affected rows is a normal result.
+- The write has its own short timeout (one second). A slow or failed write cannot fail the request that already
+  authenticated, but it can add up to that second of latency to it.
 - A write failure does not refuse the request. It is recorded as the fixed fault class `account_activity` in the access
   log, unless the client cancelled, which is not a service fault.
 - The stored value may therefore lag. A skipped, locked or failed write means the value can be a minute or more behind
@@ -79,7 +86,8 @@ boundary before any code records it.
 
 - Administrators can see which accounts are in use. The time is approximate by design, so no decision should depend on
   it being exact.
-- The authentication paths now perform a write, bounded to at most one row per account per minute. Hot accounts
-  generate few writes, and a locked row never delays a request.
+- Every authenticated request now issues one statement, synchronous and bounded by the one-second budget. The
+  row itself changes at most once per account per minute. A locked row is skipped without waiting on its lock, so the
+  statement itself never blocks on that lock, but the request still pays the statement's round trip.
 - A deployment that is partly upgraded shows NULL for existing accounts until they next sign in. Operators should not
   read NULL as "never active".

@@ -250,14 +250,10 @@ func (r *MCPRepository) FindActiveAccessToken(ctx context.Context, tokenHash []b
 	return identity.MCPActiveAccess{Grant: grant, Policy: policy}, nil
 }
 
-// RecordAccountActivity stamps last_activity_at for one live account (ADR
-// 0030). It is the same single statement the browser session path runs.
+// RecordAccountActivity stamps last_activity_at for one live account (ADR 0030).
+// It is the same single statement the browser session path runs.
 func (r *MCPRepository) RecordAccountActivity(ctx context.Context, userID string, now time.Time) error {
-	var user pgtype.UUID
-	if err := user.Scan(userID); err != nil {
-		return identity.ErrUnauthenticated
-	}
-	return identitydb.New(r.pool).RecordAccountActivity(ctx, identitydb.RecordAccountActivityParams{UserID: user, Now: ts(now.UTC())})
+	return recordAccountActivity(ctx, r.pool, userID, now.UTC())
 }
 
 // ListLiveGrants reads one keyset page of the account's live connected apps as

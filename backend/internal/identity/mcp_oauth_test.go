@@ -37,6 +37,11 @@ type mcpFake struct {
 	mu  sync.Mutex
 	now time.Time
 
+	activityCalls int
+	activityUser  string
+	activityAt    time.Time
+	activityErr   error
+
 	calls []string
 	// failOn names an operation that returns errMCPInjected.
 	failOn        string
@@ -115,7 +120,12 @@ func (f *mcpFake) WithMCPTransaction(ctx context.Context, work func(MCPTransacti
 	return nil
 }
 
-func (*mcpFake) RecordAccountActivity(context.Context, string, time.Time) error { return nil }
+// RecordAccountActivity records the last stamp and returns the configured error.
+func (f *mcpFake) RecordAccountActivity(_ context.Context, userID string, now time.Time) error {
+	f.activityCalls++
+	f.activityUser, f.activityAt = userID, now
+	return f.activityErr
+}
 
 func (f *mcpFake) FindActiveAccessToken(ctx context.Context, tokenHash []byte, now time.Time) (MCPActiveAccess, error) {
 	f.mu.Lock()
@@ -1208,4 +1218,48 @@ func TestMCPRefreshInfrastructureErrorOnRevokedGrantRollsBack(t *testing.T) {
 	if fx.f.state.refresh[string(mcpDigest(tokens.RefreshToken))].Consumed {
 		t.Fatal("failed refresh consumed the token")
 	}
+}
+
+// ADR 0030: the MCP seam shares the session guard: a malformed grant owner is
+// refused before any write, a canonical owner is stamped with the clock's
+// instant, and a failed write maps to the fixed message.
+func TestMCPRecordActivityGuardAndErrorMapping(t *testing.T) {
+	const user = "0198a2f0-0000-7000-8000-000000000001"
+	t.Run("canonical owner stamps with the service clock", func(t *testing.T) {
+		f := newMCPFake(mcpTestStart)
+		svc, err := NewMCPService(f, MCPOptions{Enabled: true, Resource: mcpTestResource}, f.clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordActivity(context.Background(), user); err != nil {
+			t.Fatal(err)
+		}
+		if f.activityCalls != 1 || f.activityUser != user || !f.activityAt.Equal(mcpTestStart) {
+			t.Fatalf("calls=%d user=%q at=%v; want one stamp for %s at %v", f.activityCalls, f.activityUser, f.activityAt, user, mcpTestStart)
+		}
+	})
+	t.Run("malformed owner is refused before any write", func(t *testing.T) {
+		f := newMCPFake(mcpTestStart)
+		svc, err := NewMCPService(f, MCPOptions{Enabled: true, Resource: mcpTestResource}, f.clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordActivity(context.Background(), "not-a-uuid"); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("err=%v; want ErrUnauthenticated", err)
+		}
+		if f.activityCalls != 0 {
+			t.Fatalf("malformed owner reached the repository %d times", f.activityCalls)
+		}
+	})
+	t.Run("repository failure maps to the fixed message", func(t *testing.T) {
+		f := newMCPFake(mcpTestStart)
+		f.activityErr = errors.New("driver detail")
+		svc, err := NewMCPService(f, MCPOptions{Enabled: true, Resource: mcpTestResource}, f.clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordActivity(context.Background(), user); err == nil || err.Error() != "session persistence failed" {
+			t.Fatalf("err=%v; want the fixed persistence message", err)
+		}
+	})
 }

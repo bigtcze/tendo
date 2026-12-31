@@ -58,6 +58,23 @@ type foreignSeed struct {
 	itemA, itemB, itemBDone, completionB, invB string
 }
 
+// actorID maps an attack's actor login to the seeded account it authenticates
+// as. An actor that is not a seeded login maps to no account, so any stamp on
+// it is a foreign write.
+func (s foreignSeed) actorID(login string) string {
+	switch login {
+	case "mallory":
+		return s.mallory
+	case "alice":
+		return s.alice
+	case "victor":
+		return s.victor
+	case "bob":
+		return s.bob
+	}
+	return ""
+}
+
 type foreignRequest struct {
 	actor, method, path, body, ifMatch, idem string
 }
@@ -258,8 +275,45 @@ func (m *foreignMatrix) do(app http.Handler, r foreignRequest) *httptest.Respons
 	return w
 }
 
+// activityStamps reads every account's last_activity_at, keyed by user ID.
+func (m *foreignMatrix) activityStamps() map[string]string {
+	m.t.Helper()
+	rows, err := m.admin.Query(m.ctx, `SELECT id::text, coalesce(last_activity_at::text, '') FROM user_accounts`)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	defer rows.Close()
+	stamps := map[string]string{}
+	for rows.Next() {
+		var id, at string
+		if err := rows.Scan(&id, &at); err != nil {
+			m.t.Fatal(err)
+		}
+		stamps[id] = at
+	}
+	if err := rows.Err(); err != nil {
+		m.t.Fatal(err)
+	}
+	return stamps
+}
+
+// stampsOnlyActor fails unless the only account whose last_activity_at changed
+// is the actor's own row (ADR 0030). The digest excludes the stamp, so this is
+// the check that stops a request from stamping a foreign account.
+func (m *foreignMatrix) stampsOnlyActor(before, after map[string]string, actor string) {
+	m.t.Helper()
+	for id, at := range after {
+		if before[id] != at && id != actor {
+			m.t.Fatalf("request for %s stamped foreign account %s: %q -> %q", actor, id, before[id], at)
+		}
+	}
+}
+
 // digest renders every row of every public table, all columns, in a stable
-// order, so any insert, update or delete anywhere changes the result.
+// order, so any insert, update or delete anywhere changes the result. Every
+// request here is authenticated as its actor, so the actor's own
+// last_activity_at (ADR 0030) is stamped by each one; that column alone is left
+// out, and every other account column is still compared.
 func (m *foreignMatrix) digest() string {
 	m.t.Helper()
 	rows, err := m.admin.Query(m.ctx, `SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name`)
@@ -275,9 +329,9 @@ func (m *foreignMatrix) digest() string {
 		var digest string
 		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM public.` + pgx.Identifier{table}.Sanitize() + ` r`
 		if table == "user_accounts" {
-			// last_activity_at (ADR 0030) is stamped by authenticated requests, even
-			// refused ones; it is the one column excluded. Every other account column
-			// is still compared.
+			// An authenticated request stamps its actor's last_activity_at (ADR 0030).
+			// That one column is left out here; every other column of every account is
+			// compared, and the stamp is checked for the actor only by stampsOnlyActor.
 			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT to_jsonb(r) - 'last_activity_at' AS j FROM public.user_accounts r) s`
 		}
 		if err := m.admin.QueryRow(m.ctx, query).Scan(&digest); err != nil {
@@ -443,12 +497,14 @@ func TestForeignHouseholdIDsAreRefusedWithoutWritesAgainstPostgres(t *testing.T)
 				t.Run("attack/"+tc.name, func(t *testing.T) {
 					m := m.with(t)
 					before := m.digest()
+					stampsBefore := m.activityStamps()
 					w := m.do(app, tc.attack)
 					after := m.digest()
 					checkForeignRefusal(t, tc, w, s.secrets())
 					if after != before {
 						t.Fatalf("refused request changed the database:\nbefore %s\nafter  %s", before, after)
 					}
+					m.stampsOnlyActor(stampsBefore, m.activityStamps(), s.actorID(tc.attack.actor))
 					if tc.unknown == nil {
 						return
 					}

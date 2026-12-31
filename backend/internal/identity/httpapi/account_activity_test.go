@@ -110,6 +110,38 @@ func TestCancelledClientDoesNotRecordFault(t *testing.T) {
 	}
 }
 
+// A completed account link is an authenticated use of the account (ADR 0030),
+// so it stamps the linked account. A login creates a session, and a refused
+// callback accepts nothing, so neither stamps.
+func TestOIDCCallbackRecordsActivityOnlyForAcceptedLink(t *testing.T) {
+	cases := []struct {
+		name     string
+		result   identity.OIDCCallbackResult
+		wantCall bool
+	}{
+		{"accepted link stamps", identity.OIDCCallbackResult{Destination: "/account#oidc=connected", SessionToken: fakeToken, ActivityUserID: "user-1"}, true},
+		{"login records nothing", identity.OIDCCallbackResult{Destination: "/", SessionToken: fakeToken}, false},
+		{"refused link records nothing", identity.OIDCCallbackResult{Destination: "/account#oidcError=identity_conflict", Code: identity.OIDCIdentityConflict}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &oidcHTTPFake{callback: tc.result}
+			sessions := &fakeSessionService{}
+			w := httptest.NewRecorder()
+			oidcRouter(fake, "http://localhost", sessions).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code=secret&state=opaque", nil))
+			if w.Code != http.StatusSeeOther {
+				t.Fatalf("status=%d", w.Code)
+			}
+			if tc.wantCall && (len(sessions.activityCalls) != 1 || sessions.activityCalls[0] != "user-1") {
+				t.Fatalf("activity calls=%v, want exactly one for user-1", sessions.activityCalls)
+			}
+			if !tc.wantCall && len(sessions.activityCalls) != 0 {
+				t.Fatalf("activity calls=%v, want none", sessions.activityCalls)
+			}
+		})
+	}
+}
+
 func TestSuccessfulMCPAuthenticationRecordsActivity(t *testing.T) {
 	verifier := &fakeMCPVerifier{enabled: true, access: map[string]identity.MCPAccess{testMCPToken: readAccess("grant-activity")}}
 	e := newTestEndpoint(t, verifier)
