@@ -59,6 +59,9 @@ type DirectoryAccount struct {
 	// InstanceAdmin is true for a live account that holds the instance-administrator
 	// grant. It is shown on the admin directory only, never on household views.
 	InstanceAdmin bool
+	// LastActivityAt is the account's latest authenticated activity, nil when
+	// unknown (ADR 0030). Shown on the admin directory only.
+	LastActivityAt *time.Time
 }
 
 // DirectoryPage asks the identity-owned directory for accounts ordered by

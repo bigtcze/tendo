@@ -137,6 +137,17 @@ func (r *Repository) FindActive(ctx context.Context, tokenHash []byte, now time.
 	return identity.SessionInfo{ID: row.ID, ExpiresAt: row.ExpiresAt.Time.UTC(), SignInMethod: identity.SignInMethod(row.SignInMethod), Principal: identity.Principal{UserID: row.UserID, Login: row.Login, DefaultHouseholdID: row.DefaultHouseholdID, InstanceAdmin: row.InstanceAdmin, OnboardingRequired: row.OnboardingRequired}}, nil
 }
 
+// RecordAccountActivity stamps last_activity_at for one live account. The
+// write is one autocommit statement; a row another transaction holds, a row
+// stamped within the last minute, or a deleted account matches nothing.
+func (r *Repository) RecordAccountActivity(ctx context.Context, userID string, now time.Time) error {
+	var user pgtype.UUID
+	if err := user.Scan(userID); err != nil {
+		return identity.ErrUnauthenticated
+	}
+	return identitydb.New(r.pool).RecordAccountActivity(ctx, identitydb.RecordAccountActivityParams{UserID: user, Now: timestamptz(now)})
+}
+
 func (r *Repository) DeleteByTokenHash(ctx context.Context, tokenHash []byte) error {
 	return identitydb.New(r.pool).DeleteSession(ctx, tokenHash)
 }

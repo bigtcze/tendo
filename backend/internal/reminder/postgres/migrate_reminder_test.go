@@ -85,11 +85,12 @@ func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
 		t.Helper()
 		out := make(map[string]string, len(tables))
 		for _, table := range tables {
-			// Migration 037 adds user_accounts.registration_onboarding_pending, and
-			// migration 040 adds household_memberships.added_directly. Each is
-			// checked on its own below, so it is removed from the row comparison.
+			// Migration 037 adds user_accounts.registration_onboarding_pending,
+			// migration 040 adds household_memberships.added_directly, and
+			// migration 041 adds user_accounts.last_activity_at. Each is checked on
+			// its own below, so it is removed from the row comparison.
 			var body string
-			if err := admin.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(j ORDER BY j::text),'[]')::text FROM (SELECT to_jsonb(r) - 'registration_onboarding_pending' - 'added_directly' AS j FROM `+table+` r) s`).Scan(&body); err != nil {
+			if err := admin.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(j ORDER BY j::text),'[]')::text FROM (SELECT to_jsonb(r) - 'registration_onboarding_pending' - 'added_directly' - 'last_activity_at' AS j FROM `+table+` r) s`).Scan(&body); err != nil {
 				t.Fatalf("snapshot %s: %v", table, err)
 			}
 			if body == "[]" {
@@ -104,8 +105,8 @@ func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("upgrade: %v", err)
 	}
-	if v := version(); v != 40 {
-		t.Fatalf("schema version after the upgrade=%d, want 40", v)
+	if v := version(); v != 41 {
+		t.Fatalf("schema version after the upgrade=%d, want 41", v)
 	}
 	if err := database.ValidateSchema(ctx, admin); err != nil {
 		t.Fatalf("schema invalid after the upgrade: %v", err)
@@ -130,6 +131,11 @@ func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
 	var marked int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM household_memberships WHERE added_directly`).Scan(&marked); err != nil || marked != 0 {
 		t.Fatalf("upgrade marked %d existing memberships as added directly: err=%v", marked, err)
+	}
+	// Migration 041: no backfill, so every existing account starts unknown.
+	var stamped int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM user_accounts WHERE last_activity_at IS NOT NULL`).Scan(&stamped); err != nil || stamped != 0 {
+		t.Fatalf("upgrade stamped %d existing accounts with activity: err=%v", stamped, err)
 	}
 	for _, table := range []string{"reminder_household_runs", "reminder_digests", "reminder_sent"} {
 		var n int

@@ -91,7 +91,14 @@ func (f *mcpEndpointFixture) tableDigest(t *testing.T, tables ...string) string 
 	t.Helper()
 	parts := make([]string, 0, len(tables))
 	for _, table := range tables {
-		parts = append(parts, table+"="+f.scalar(t, `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM `+table+` r`))
+		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM ` + table + ` r`
+		if table == "user_accounts" {
+			// last_activity_at (ADR 0030) is written by every authenticated
+			// request, including a scope-refused call with a valid bearer. It is
+			// the one column excluded: every authority column still must not change.
+			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT to_jsonb(r) - 'last_activity_at' AS j FROM user_accounts r) s`
+		}
+		parts = append(parts, table+"="+f.scalar(t, query))
 	}
 	return strings.Join(parts, " ")
 }

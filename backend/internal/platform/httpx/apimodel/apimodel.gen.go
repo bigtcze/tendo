@@ -2180,8 +2180,11 @@ type DirectAddAccountRequest struct {
 // DirectoryAccount defines model for DirectoryAccount.
 type DirectoryAccount struct {
 	// InstanceAdmin True when the account holds the instance-administrator grant (ADR 0020). Shown in the instance-administrator directory only.
-	InstanceAdmin bool   `json:"instanceAdmin"`
-	Login         string `json:"login"`
+	InstanceAdmin bool `json:"instanceAdmin"`
+
+	// LastActivityAt The time of the account's most recent authenticated activity (ADR 0030), UTC. A sign-in alone counts only at its next authenticated request. null when unknown, for example before the account's first recorded activity.
+	LastActivityAt *time.Time `json:"lastActivityAt"`
+	Login          string     `json:"login"`
 
 	// LoginRenameable Advisory: true when the account has no local password, so an instance administrator may rename its login (ADR 0028). The server re-checks it under the rename lock.
 	LoginRenameable bool   `json:"loginRenameable"`

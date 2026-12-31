@@ -24,6 +24,8 @@ func (f *registerFake) FindActiveAccessToken(context.Context, []byte, time.Time)
 	return MCPActiveAccess{}, ErrNotFound
 }
 
+func (f *registerFake) RecordAccountActivity(context.Context, string, time.Time) error { return nil }
+
 func (f *registerFake) CreateClientWithinCap(_ context.Context, client MCPClient, _ time.Time, cap int) (bool, error) {
 	f.calls++
 	f.last = client
@@ -85,6 +87,8 @@ func (b *bareMCPRepository) FindActiveAccessToken(context.Context, []byte, time.
 	b.called = true
 	return MCPActiveAccess{}, ErrNotFound
 }
+
+func (*bareMCPRepository) RecordAccountActivity(context.Context, string, time.Time) error { return nil }
 
 // TestServiceWithoutStoresFailsClosed proves a repository lacking the client
 // store and the sweep store refuses to register and refuses to sweep, rather

@@ -76,6 +76,7 @@ func (f *fakeSessionRepo) FindActive(_ context.Context, hash []byte, now time.Ti
 	}
 	return s, nil
 }
+func (f *fakeSessionRepo) RecordAccountActivity(context.Context, string, time.Time) error { return nil }
 func (f *fakeSessionRepo) DeleteByTokenHash(_ context.Context, hash []byte) error {
 	f.deleteCall++
 	delete(f.sessions, string(hash))

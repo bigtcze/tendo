@@ -155,7 +155,8 @@ func (f *policySessions) Lookup(_ context.Context, token string) (identity.Sessi
 	return identity.SessionInfo{ID: "sid-" + token, Principal: p, ExpiresAt: time.Now().Add(time.Hour), SignInMethod: identity.SignInPassword}, nil
 }
 
-func (f *policySessions) Logout(context.Context, string) error { return nil }
+func (f *policySessions) Logout(context.Context, string) error         { return nil }
+func (f *policySessions) RecordActivity(context.Context, string) error { return nil }
 
 func (f *policySessions) SetDefaultHousehold(context.Context, string, string) error { return nil }
 

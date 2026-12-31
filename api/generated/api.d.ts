@@ -544,7 +544,7 @@ export interface paths {
         };
         /**
          * Search the installation account directory
-         * @description Instance administrator only (ADR 0020). Returns accounts ordered by case-folded login, then identifier, optionally filtered by q: a case-insensitive literal substring of the login (wildcards have no special meaning). Only the identifier and login are returned, so an existing account can be assigned to a household.
+         * @description Instance administrator only (ADR 0020). Returns accounts ordered by case-folded login, then identifier, optionally filtered by q: a case-insensitive literal substring of the login (wildcards have no special meaning). Each item carries the identifier, login, the renameable and instance-administrator flags, and lastActivityAt (ADR 0030), the time of the account's most recent authenticated activity, null when unknown. The directory is the only place this time is returned, so an existing account can be assigned to a household.
          */
         get: operations["listAdminAccounts"];
         put?: never;
@@ -2118,6 +2118,11 @@ export interface components {
             loginRenameable: boolean;
             /** @description True when the account holds the instance-administrator grant (ADR 0020). Shown in the instance-administrator directory only. */
             instanceAdmin: boolean;
+            /**
+             * Format: date-time
+             * @description The time of the account's most recent authenticated activity (ADR 0030), UTC. A sign-in alone counts only at its next authenticated request. null when unknown, for example before the account's first recorded activity.
+             */
+            lastActivityAt: string | null;
         };
         AdminAccountRenameRequest: {
             /** @description The new login. It must match the login pattern (^[a-z0-9][a-z0-9._-]{2,63}$); any other value is 422 invalid_format with field login. */
@@ -9259,7 +9264,8 @@ export interface operations {
                      *           "userId": "0198a2f0-7c1e-7a53-9b0e-5d3f2c1a4b62",
                      *           "login": "bob",
                      *           "loginRenameable": true,
-                     *           "instanceAdmin": false
+                     *           "instanceAdmin": false,
+                     *           "lastActivityAt": "2026-12-30T08:15:00Z"
                      *         }
                      *       ],
                      *       "nextCursor": null

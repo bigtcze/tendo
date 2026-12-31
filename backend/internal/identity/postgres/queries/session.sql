@@ -36,5 +36,18 @@ WHERE s.token_hash=$1 AND s.expires_at>$2 AND u.deleted_at IS NULL;
 -- name: DeleteSession :exec
 DELETE FROM user_sessions WHERE token_hash=$1;
 
+-- name: RecordAccountActivity :exec
+-- The activity stamp of an authenticated request (ADR 0030). It never waits: a
+-- row another transaction holds is skipped, and a row written within the last
+-- minute, or a deleted account, matches nothing. Zero rows is normal. The
+-- subselect takes FOR NO KEY UPDATE, so it does not block session key shares.
+UPDATE user_accounts SET last_activity_at = sqlc.arg(now)::timestamptz
+WHERE id = (
+  SELECT id FROM user_accounts
+  WHERE id = sqlc.arg(user_id)::uuid AND deleted_at IS NULL
+    AND (last_activity_at IS NULL OR last_activity_at < sqlc.arg(now)::timestamptz - interval '1 minute')
+  FOR NO KEY UPDATE SKIP LOCKED
+);
+
 -- name: SetAccountDefaultHousehold :execrows
 UPDATE user_accounts SET default_household_id=$2 WHERE id=$1;

@@ -47,7 +47,7 @@ func TestMigrationFortyDownRefusesOnceDirectAddExists(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "migration 040 cannot be reversed") {
 				t.Fatalf("Down err=%v want refusal", err)
 			}
-			requireSchemaVersion(t, ctx, admin, 40)
+			requireSchemaVersion(t, ctx, admin, 41)
 			if err := execWithArgs(ctx, admin, tc.reset, tc.args...); err != nil {
 				t.Fatalf("reset: %v", err)
 			}
@@ -61,5 +61,5 @@ func TestMigrationFortyDownRefusesOnceDirectAddExists(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("re-apply 040: %v", err)
 	}
-	requireSchemaVersion(t, ctx, admin, 40)
+	requireSchemaVersion(t, ctx, admin, 41)
 }

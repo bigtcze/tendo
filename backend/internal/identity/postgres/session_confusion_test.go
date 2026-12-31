@@ -32,7 +32,14 @@ func (e *mcpEnv) confusionDigest(t *testing.T) string {
 	parts := make([]string, 0, len(confusionTables))
 	for _, table := range confusionTables {
 		var digest string
-		if err := e.admin.QueryRow(e.ctx, `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM `+table+` r`).Scan(&digest); err != nil {
+		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM ` + table + ` r`
+		if table == "user_accounts" {
+			// last_activity_at (ADR 0030) is stamped by an authenticated request even
+			// when a later step refuses it, so it is the one column excluded here.
+			// Every other account column, including the default household, is compared.
+			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT to_jsonb(r) - 'last_activity_at' AS j FROM user_accounts r) s`
+		}
+		if err := e.admin.QueryRow(e.ctx, query).Scan(&digest); err != nil {
 			t.Fatalf("digest %s: %v", table, err)
 		}
 		parts = append(parts, table+"="+digest)

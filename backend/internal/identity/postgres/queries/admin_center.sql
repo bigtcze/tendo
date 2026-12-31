@@ -45,9 +45,11 @@ VALUES(sqlc.arg(user_id)::uuid, sqlc.arg(actor_user_id)::uuid, sqlc.arg(changed_
 -- Deleted accounts are excluded: the tombstone login is not a directory entry.
 -- login_renameable is true for an account without a local password (ADR 0028).
 -- instance_admin is true for a live account that holds the instance-administrator grant (ADR 0020).
+-- last_activity_at is the latest authenticated activity (ADR 0030), NULL when unknown.
 SELECT id::text AS id, login,
   NOT EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id = user_accounts.id) AS login_renameable,
-  EXISTS(SELECT 1 FROM instance_admins g WHERE g.user_id = user_accounts.id) AS instance_admin
+  EXISTS(SELECT 1 FROM instance_admins g WHERE g.user_id = user_accounts.id) AS instance_admin,
+  last_activity_at
 FROM user_accounts
 WHERE deleted_at IS NULL
   AND (sqlc.arg(pattern)::text = '' OR lower(login) LIKE '%' || lower(sqlc.arg(pattern)::text) || '%' ESCAPE '\')

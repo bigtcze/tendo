@@ -41,6 +41,7 @@ const (
 type mcpTokenVerifier interface {
 	Available(ctx context.Context) (bool, error)
 	VerifyAccessToken(ctx context.Context, token string) (identity.MCPAccess, error)
+	RecordActivity(ctx context.Context, userID string) error
 }
 
 // mcpAccessKey carries the verified MCPAccess from the front checks to the SDK
@@ -217,6 +218,7 @@ func (e *MCPEndpoint) authenticate(w http.ResponseWriter, r *http.Request) (iden
 		httpx.RecordFault(r, "mcp_verify")
 		writeOAuthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "Token service is temporarily unavailable.")
 	default:
+		recordActivity(r, e.service.RecordActivity, access.UserID)
 		return access, true
 	}
 	return identity.MCPAccess{}, false

@@ -273,7 +273,14 @@ func (m *foreignMatrix) digest() string {
 	parts := make([]string, 0, len(tables))
 	for _, table := range tables {
 		var digest string
-		if err := m.admin.QueryRow(m.ctx, `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM public.`+pgx.Identifier{table}.Sanitize()+` r`).Scan(&digest); err != nil {
+		query := `SELECT count(*)::text||':'||coalesce(md5(string_agg(r::text, ',' ORDER BY r::text)), '-') FROM public.` + pgx.Identifier{table}.Sanitize() + ` r`
+		if table == "user_accounts" {
+			// last_activity_at (ADR 0030) is stamped by authenticated requests, even
+			// refused ones; it is the one column excluded. Every other account column
+			// is still compared.
+			query = `SELECT count(*)::text||':'||coalesce(md5(string_agg(j::text, ',' ORDER BY j::text)), '-') FROM (SELECT to_jsonb(r) - 'last_activity_at' AS j FROM public.user_accounts r) s`
+		}
+		if err := m.admin.QueryRow(m.ctx, query).Scan(&digest); err != nil {
 			m.t.Fatalf("digest %s: %v", table, err)
 		}
 		parts = append(parts, table+"="+digest)

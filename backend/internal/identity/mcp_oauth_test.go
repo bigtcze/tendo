@@ -115,6 +115,8 @@ func (f *mcpFake) WithMCPTransaction(ctx context.Context, work func(MCPTransacti
 	return nil
 }
 
+func (*mcpFake) RecordAccountActivity(context.Context, string, time.Time) error { return nil }
+
 func (f *mcpFake) FindActiveAccessToken(ctx context.Context, tokenHash []byte, now time.Time) (MCPActiveAccess, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

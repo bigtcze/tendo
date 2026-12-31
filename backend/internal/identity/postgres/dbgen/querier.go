@@ -15,8 +15,8 @@ type Querier interface {
 	// The tombstone keeps the row and its identifier so every history row still
 	// references a real account. The login becomes '~deleted-<32 hex>', which no
 	// login pattern accepts and which is unique by construction, so the partial
-	// unique index frees the old login. Email facts, the default household and
-	// every session are cleared; exactly one live row must change.
+	// unique index frees the old login. Email facts, the default household, the
+	// last-activity time and every session are cleared; exactly one live row must change.
 	AnonymizeAccount(ctx context.Context, arg AnonymizeAccountParams) (int64, error)
 	// Append-only. The target is NULL for the installation level, which also sets
 	// default_account_enabled; the table checks keep the two shapes apart.
@@ -177,6 +177,7 @@ type Querier interface {
 	// Deleted accounts are excluded: the tombstone login is not a directory entry.
 	// login_renameable is true for an account without a local password (ADR 0028).
 	// instance_admin is true for a live account that holds the instance-administrator grant (ADR 0020).
+	// last_activity_at is the latest authenticated activity (ADR 0030), NULL when unknown.
 	ListDirectoryAccounts(ctx context.Context, arg ListDirectoryAccountsParams) ([]ListDirectoryAccountsRow, error)
 	ListInvitations(ctx context.Context, arg ListInvitationsParams) ([]ListInvitationsRow, error)
 	// A plain read for the connected-apps list: live means not revoked and not
@@ -306,6 +307,11 @@ type Querier interface {
 	// constraint fails the removal. The lowest-id remaining membership is
 	// deterministic; no membership leaves NULL.
 	ReassignDefaultHousehold(ctx context.Context, arg ReassignDefaultHouseholdParams) error
+	// The activity stamp of an authenticated request (ADR 0030). It never waits: a
+	// row another transaction holds is skipped, and a row written within the last
+	// minute, or a deleted account, matches nothing. Zero rows is normal. The
+	// subselect takes FOR NO KEY UPDATE, so it does not block session key shares.
+	RecordAccountActivity(ctx context.Context, arg RecordAccountActivityParams) error
 	RecordMCPGrantCreated(ctx context.Context, id pgtype.UUID) error
 	// Only the login changes: the account ID, sign-in bindings, memberships and
 	// data keep their identity. A taken login is the user_accounts_login_key

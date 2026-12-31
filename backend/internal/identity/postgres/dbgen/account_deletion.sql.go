@@ -19,6 +19,7 @@ SET login = '~deleted-' || replace(id::text, '-', ''),
     email_source = NULL,
     email_issuer = NULL,
     default_household_id = NULL,
+    last_activity_at = NULL,
     deleted_at = $2
 WHERE id = $1 AND deleted_at IS NULL
 `
@@ -31,8 +32,8 @@ type AnonymizeAccountParams struct {
 // The tombstone keeps the row and its identifier so every history row still
 // references a real account. The login becomes '~deleted-<32 hex>', which no
 // login pattern accepts and which is unique by construction, so the partial
-// unique index frees the old login. Email facts, the default household and
-// every session are cleared; exactly one live row must change.
+// unique index frees the old login. Email facts, the default household, the
+// last-activity time and every session are cleared; exactly one live row must change.
 func (q *Queries) AnonymizeAccount(ctx context.Context, arg AnonymizeAccountParams) (int64, error) {
 	result, err := q.db.Exec(ctx, anonymizeAccount, arg.ID, arg.DeletedAt)
 	if err != nil {

@@ -60,6 +60,9 @@ const (
 	DummyPassword    = "tendo fixed dummy password"
 	maxPasswordBytes = 512
 	repositoryBudget = 5 * time.Second
+	// activityBudget bounds the throttled activity write on its own, so a slow
+	// write can never hold a request that already authenticated.
+	activityBudget = time.Second
 )
 
 // Principal identifies the authenticated user. DefaultHouseholdID is a UI
@@ -140,6 +143,9 @@ type SessionRepository interface {
 	// returns ErrInvalidReference for a malformed, unknown, or non-member
 	// household and ErrUnauthenticated when the user row no longer exists.
 	SetDefaultHousehold(ctx context.Context, userID, householdID string) error
+	// RecordAccountActivity stamps the account's last authenticated activity,
+	// throttled and skipped when the row is busy (ADR 0030). It never waits.
+	RecordAccountActivity(ctx context.Context, userID string, now time.Time) error
 }
 
 type SessionService struct {
@@ -322,6 +328,21 @@ func (s *SessionService) SetDefaultHousehold(ctx context.Context, userID, househ
 	case errors.Is(err, ErrInvalidReference):
 		return ErrInvalidReference
 	case err != nil:
+		return errors.New("session persistence failed")
+	}
+	return nil
+}
+
+// RecordActivity stamps the caller's last authenticated activity (ADR 0030). The
+// HTTP layer calls it only after a successful authentication; Lookup stays
+// read-only. A failure is returned for the caller to record, never to refuse.
+func (s *SessionService) RecordActivity(ctx context.Context, userID string) error {
+	if !ids.IsCanonicalUUID(userID) {
+		return ErrUnauthenticated
+	}
+	ctx, cancel := context.WithTimeout(ctx, activityBudget)
+	defer cancel()
+	if err := s.repository.RecordAccountActivity(ctx, userID, s.now()); err != nil {
 		return errors.New("session persistence failed")
 	}
 	return nil
