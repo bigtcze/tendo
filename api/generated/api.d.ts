@@ -544,7 +544,7 @@ export interface paths {
         };
         /**
          * Search the installation account directory
-         * @description Instance administrator only (ADR 0020). Returns accounts ordered by case-folded login, then identifier, optionally filtered by q: a case-insensitive literal substring of the login (wildcards have no special meaning). Each item carries the identifier, login, the renameable and instance-administrator flags, and lastActivityAt (ADR 0030), the time of the account's most recent authenticated activity, null when unknown. The directory is the only place this time is returned, so an existing account can be assigned to a household.
+         * @description Instance administrator only (ADR 0020). Returns accounts ordered by case-folded login, then identifier, optionally filtered by q: a case-insensitive literal substring of the login (wildcards have no special meaning). Each item carries the identifier, login, the renameable and instance-administrator flags, and lastActivityAt (ADR 0030), the time of the account's most recent authenticated activity, null when unknown. The directory is for assigning an existing account to a household and for seeing when each account was last active. It is the only place this time is returned.
          */
         get: operations["listAdminAccounts"];
         put?: never;

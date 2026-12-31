@@ -17,19 +17,22 @@ type fakeSessionRepo struct {
 	activityUser  string
 	activityAt    time.Time
 	activityErr   error
-	logins        map[string]LoginRecord
-	sessions      map[string]SessionInfo // keyed by string(digest)
-	created       []NewSession
-	pruned        []string
-	prunedAt      []time.Time
-	findCalls     int
-	deleteCall    int
-	writes        int
-	findErr       error
-	defaultCalls  int
-	defaultUser   string
-	defaultHouse  string
-	defaultErr    error
+	// activityBudgeted records whether the activity write got a deadline no
+	// more than activityBudget away, so the one-second bound is observable.
+	activityBudgeted bool
+	logins           map[string]LoginRecord
+	sessions         map[string]SessionInfo // keyed by string(digest)
+	created          []NewSession
+	pruned           []string
+	prunedAt         []time.Time
+	findCalls        int
+	deleteCall       int
+	writes           int
+	findErr          error
+	defaultCalls     int
+	defaultUser      string
+	defaultHouse     string
+	defaultErr       error
 	// defaultDeadline records whether SetDefaultHousehold received a bounded
 	// context, so the service budget is observable.
 	defaultDeadline bool
@@ -83,9 +86,12 @@ func (f *fakeSessionRepo) FindActive(_ context.Context, hash []byte, now time.Ti
 
 // RecordAccountActivity records the last stamp it was asked for and returns the
 // configured error, so the service guard and error mapping are observable.
-func (f *fakeSessionRepo) RecordAccountActivity(_ context.Context, userID string, now time.Time) error {
+func (f *fakeSessionRepo) RecordAccountActivity(ctx context.Context, userID string, now time.Time) error {
 	f.activityCalls++
 	f.activityUser, f.activityAt = userID, now
+	if deadline, ok := ctx.Deadline(); ok {
+		f.activityBudgeted = time.Until(deadline) <= activityBudget
+	}
 	return f.activityErr
 }
 func (f *fakeSessionRepo) DeleteByTokenHash(_ context.Context, hash []byte) error {
@@ -407,6 +413,11 @@ func TestSessionRecordActivityGuardAndErrorMapping(t *testing.T) {
 		}
 		if repo.activityCalls != 1 || repo.activityUser != user || !repo.activityAt.Equal(*now) {
 			t.Fatalf("calls=%d user=%q at=%v; want one stamp for %s at %v", repo.activityCalls, repo.activityUser, repo.activityAt, user, *now)
+		}
+		// The write is bounded by its own one-second budget, so it can never hold
+		// a request that already authenticated (ADR 0030).
+		if !repo.activityBudgeted {
+			t.Fatal("activity write had no deadline within activityBudget")
 		}
 	})
 	t.Run("malformed account is refused before any write", func(t *testing.T) {

@@ -41,6 +41,9 @@ type mcpFake struct {
 	activityUser  string
 	activityAt    time.Time
 	activityErr   error
+	// activityBudgeted records whether the write got a deadline no more than
+	// activityBudget away (ADR 0030).
+	activityBudgeted bool
 
 	calls []string
 	// failOn names an operation that returns errMCPInjected.
@@ -121,9 +124,12 @@ func (f *mcpFake) WithMCPTransaction(ctx context.Context, work func(MCPTransacti
 }
 
 // RecordAccountActivity records the last stamp and returns the configured error.
-func (f *mcpFake) RecordAccountActivity(_ context.Context, userID string, now time.Time) error {
+func (f *mcpFake) RecordAccountActivity(ctx context.Context, userID string, now time.Time) error {
 	f.activityCalls++
 	f.activityUser, f.activityAt = userID, now
+	if deadline, ok := ctx.Deadline(); ok {
+		f.activityBudgeted = time.Until(deadline) <= activityBudget
+	}
 	return f.activityErr
 }
 
@@ -1236,6 +1242,9 @@ func TestMCPRecordActivityGuardAndErrorMapping(t *testing.T) {
 		}
 		if f.activityCalls != 1 || f.activityUser != user || !f.activityAt.Equal(mcpTestStart) {
 			t.Fatalf("calls=%d user=%q at=%v; want one stamp for %s at %v", f.activityCalls, f.activityUser, f.activityAt, user, mcpTestStart)
+		}
+		if !f.activityBudgeted {
+			t.Fatal("MCP activity write had no deadline within activityBudget")
 		}
 	})
 	t.Run("malformed owner is refused before any write", func(t *testing.T) {

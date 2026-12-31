@@ -171,9 +171,9 @@ var RevertVersion41SQL = revertVersion41SQL()
 // migrating forward again. The Down of 040 refuses once the feature has been used.
 var RevertVersion40SQL = RevertVersion41SQL + " ; " + revertVersion40SQL()
 
-// RevertVersion39SQL reverses migrations 040 and 039 and removes both ledger
-// rows so an upgrade fixture can present the exact version 38 schema before
-// migrating forward again. Every RevertVersionN includes the later migrations,
+// RevertVersion39SQL reverses migrations 041, 040 and 039 and removes their
+// ledger rows so an upgrade fixture can present the exact version 38 schema
+// before migrating forward again. Every RevertVersionN includes the later migrations,
 // because the chain runs in one transaction and the ledger must match.
 var RevertVersion39SQL = RevertVersion40SQL + " ; " + revertVersion39SQL()
 
