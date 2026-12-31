@@ -102,7 +102,7 @@ async function captureShell(page: Page) {
   };
   const nav = page.getByRole('navigation', { name: en['nav.label'] });
   const evidence: Record<string, string> = {};
-  for (const [width, height, expected] of [[320, 640, 'fixed'], [390, 844, 'fixed'], [768, 1024, 'fixed'], [640, 360, 'static'], [1024, 768, 'sticky'], [1440, 900, 'sticky']] as const) {
+  for (const [width, height, expected] of [[320, 640, 'fixed'], [390, 844, 'fixed'], [768, 1024, 'fixed'], [640, 360, 'relative'], [1024, 768, 'sticky'], [1440, 900, 'sticky']] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();

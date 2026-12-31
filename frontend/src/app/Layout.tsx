@@ -16,7 +16,7 @@ type Shell = 'household' | 'householdLess' | 'centered';
 /**
  * Padding alone only clears the end of the page. When Tab scrolls a control into view, the browser also needs to
  * know what covers the viewport's last stretch, so every descendant reserves it as scroll margin: the fixed bottom
- * bar plus the notice it carries. Short viewports make the bar in flow and relative (it must never cover content at 200–400 % zoom)
+ * bar plus the notice it carries. Short viewports put the bar in flow, relative (it must never cover content at 200–400 % zoom)
  * but the notice keeps its 5.5rem lift there so it still clears the bar at maximum scroll, so they reserve the same
  * band as the base rule. `lg` replaces the bar with the sidebar and keeps only the notice — its measured height
  * (`--notice-clearance`) plus its own offset. The notice floats at every width, so this clearance is never dropped:
@@ -49,7 +49,7 @@ const MAIN_CENTERED = MAIN_BASE;
 /**
  * Bottom padding keeps the last content clear of the fixed phone bar and of the floating notice; the sidebar needs
  * only the notice's measured height, so `lg` reserves that plus the shared 3rem. Short viewports drop the bar (it
- * turns in flow) but not the notice, so they reserve the notice's height and its lower offset. MAIN's `sm:py-8` is
+ * puts it in flow) but not the notice, so they reserve the notice's height and its lower offset. MAIN's `sm:py-8` is
  * declared after the base utilities, so the clearance must be repeated at `sm` too — otherwise the final row of a
  * long list can sit behind the bar at max scroll.
  */

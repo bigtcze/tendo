@@ -133,7 +133,7 @@ function MoreButton({ open, current, panelId, onToggle, buttonRef }: {
 }
 
 /**
- * One navigation landmark with one set of destinations. It is a fixed bottom bar on phones (in flow and relative on
+ * One navigation landmark with one set of destinations. It is a fixed bottom bar on phones (put in flow and relative on
  * short viewports, so 200–400% zoom never covers content and the More sheet still opens above it) and a quiet left
  * column from `lg`.
  * The phone bar holds Home, Items, People, Archive and More; Account, Members and the Admin center live in the More
@@ -209,7 +209,7 @@ const NAV_RAIL = [
   'lg:sticky lg:top-0 lg:col-start-1 lg:row-start-1 lg:self-start lg:h-[100dvh]',
   'lg:overflow-y-auto lg:border-t-0 lg:border-r lg:border-line lg:bg-transparent lg:px-3 lg:py-6',
 ].join(' ');
-// On short viewports the bar stays in flow (relative, no insets) but keeps its positioning context, so the More sheet
+// On short viewports the bar is put in flow (relative, no insets) but keeps its positioning context, so the More sheet
 // opens upward from the bar rather than from the page's initial containing block.
 const NAV_BAR = 'fixed inset-x-0 bottom-0 z-20 border-t border-line bg-raised pb-[env(safe-area-inset-bottom)] short:relative short:pb-0';
 const SHEET = [

@@ -68,9 +68,6 @@ test('n7b. the Admin center changes roles, refuses the last admin, and stays clo
     )));
     expect(phoneTabTargets, 'phone bar tabs in visual order').toEqual(['/', '/items', '/people', '/items?status=archived', 'more']);
     await expect(householdNav.getByRole('button', { name: en['nav.more'], exact: true })).toHaveAttribute('aria-current', 'true');
-    // Each destination is visible exactly once on the phone bar: no href repeats among the visible links.
-    const visibleHrefs = phoneTabTargets.filter((target) => target !== 'more');
-    expect(new Set(visibleHrefs).size, `each phone destination once: ${visibleHrefs.join(', ')}`).toBe(visibleHrefs.length);
     // Every phone tab, More included, is a full 44 px target in both directions (UX.md "Touch targets").
     const phoneTabs = await householdNav.locator('a:visible, button:visible').evaluateAll((nodes) => nodes.map((node) => {
       const box = node.getBoundingClientRect();
