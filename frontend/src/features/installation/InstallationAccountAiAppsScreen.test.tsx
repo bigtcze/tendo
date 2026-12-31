@@ -331,20 +331,23 @@ describe('one account’s AI apps', () => {
     const fake = renderAt({
       [readPath]: answer(policy(), 1),
       'GET /api/v1/admin/accounts': json(200, { items: [
-        { userId: '0198a2f0-0000-7000-8000-000000000001', login: 'anna' },
-        { userId: ACCOUNT, login: 'bob' },
+        { userId: '0198a2f0-0000-7000-8000-000000000001', login: 'anna', loginRenameable: false, instanceAdmin: true, lastActivityAt: null },
+        { userId: ACCOUNT, login: 'bob', loginRenameable: false, instanceAdmin: false, lastActivityAt: null },
       ], nextCursor: null }),
     }, '/admin/accounts');
-    const own = await screen.findByRole('link', { name: 'AI apps for anna' });
+    const openMenu = async (login: string) => {
+      await userEvent.click(await screen.findByRole('button', { name: `Actions for ${login}` }));
+      return within(screen.getByRole('group', { name: `Actions for ${login}` })).getByRole('button', { name: 'AI apps' });
+    };
     // The viewer's own account is set the same way: the grant is about the installation, not about whose row it is.
-    expect(own).toHaveAttribute('href', '/admin/accounts/0198a2f0-0000-7000-8000-000000000001/ai-apps');
-    await userEvent.click(screen.getByRole('link', { name: 'AI apps for bob' }));
+    expect(await openMenu('anna')).toBeVisible();
+    await userEvent.click(await openMenu('bob'));
     expect(await screen.findByRole('heading', { level: 1, name: 'AI apps for bob' })).toHaveFocus();
     expect(window.location.pathname).toBe(pagePath);
     expect(reads(fake)).toHaveLength(1);
 
     await userEvent.click(screen.getByRole('link', { name: 'Back to accounts' }));
-    expect(await screen.findByRole('link', { name: 'AI apps for bob' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Actions for bob' })).toBeVisible();
     expect(window.location.pathname).toBe('/admin/accounts');
 
     // Back and Forward carry no login, so the page reached that way keeps the generic heading.

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
-import { acceptInvitationAsNewAccount, accountMenu, applyReadDelay, escapeRegExp, formSignIn, required, signInSession, trackInFlightApiFetches } from './appPage';
+import { acceptInvitationAsNewAccount, accountMenu, applyReadDelay, chooseAccountRowAction, escapeRegExp, formSignIn, openRowMenu, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { pageLedger } from './pageLedger';
 
 const baseURL = required('E2E_BASE_URL');
@@ -34,7 +34,6 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
     const adminHouseholdsPath = '/api/v1/admin/households';
     const directoryPath = '/api/v1/admin/accounts';
     const deletionsPath = '/api/v1/admin/account-deletions';
-    const deleteLabel = (login: string) => en['install.accounts.delete.label'].replace('{{login}}', login);
     const dialogTitle = en['install.accounts.delete.title'].replace('{{login}}', probeLogin);
     const lastAdminText = en['install.accounts.delete.error.lastAdmin'].replace('{{login}}', probeLogin);
     const deletedNotice = en['install.notice.deleted'].replace('{{login}}', probeLogin);
@@ -110,11 +109,12 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
     await expect(switcher.getByRole('link', { name: en['admin.sections.accounts'], exact: true })).toHaveAttribute('aria-current', 'page');
     const heading = page.getByRole('heading', { level: 2, name: en['admin.list.title'], exact: true });
     await expect(heading).toBeVisible();
-    const rows = page.getByRole('main').getByRole('list', { name: en['admin.list.title'] });
+    const table = page.getByRole('main').getByRole('table', { name: en['admin.list.title'] });
+    const rows = table.locator('tbody tr');
     const searchField = page.getByLabel(en['install.add.query'], { exact: true });
     const searchButton = page.getByRole('button', { name: en['install.add.search'], exact: true });
     /** The one row whose login is exactly this one: the search is a substring match, so a seeded login can contain it. */
-    const rowFor = (login: string) => rows.getByRole('listitem')
+    const rowFor = (login: string) => rows
       .filter({ has: page.locator('[data-install-login]', { hasText: new RegExp(`^${escapeRegExp(login)}$`) }) });
 
     // 2b. The search is the server's: one login finds exactly the account that carries it.
@@ -123,28 +123,40 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
     const probeRow = rowFor(probeLogin);
     await expect(probeRow).toHaveCount(1);
     await expect(probeRow.locator('[data-install-login]')).toHaveText(probeLogin);
-    await expect(rows.getByRole('listitem')).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
     await expectNoAxeViolations(page, 'admin-installation-accounts');
 
-    // 2c. The viewer's own row says so and offers no action: no account deletes itself.
+    // 2c. The viewer's own row says so and offers no deletion: no account deletes itself.
     await searchField.fill(ownerLogin);
     await searchField.press('Enter');
     const ownRow = rowFor(ownerLogin);
     await expect(ownRow).toHaveCount(1);
     await expect(ownRow).toContainText(en['members.you']);
-    await expect(ownRow.getByRole('button')).toHaveCount(0);
-    await expect(rows.getByRole('button', { name: deleteLabel(ownerLogin), exact: true })).toHaveCount(0);
+    await expect((await openRowMenu(page, ownerLogin)).getByRole('button')).toHaveText([en['accountAiApps.open']]);
+    await page.keyboard.press('Escape');
 
-    // 2d. 320 CSS px: neither the list nor the open dialog scrolls sideways.
+    // 2d. 320 CSS px with a 64-character login: neither the list, the open menu nor the dialog scrolls sideways.
     await searchField.fill(probeLogin);
     await searchField.press('Enter');
     await expect(probeRow).toHaveCount(1);
     await page.setViewportSize({ width: 320, height: 640 });
     await expect(probeRow).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px account list overflow').toBeLessThanOrEqual(0);
+    // The login wraps inside its own cell: the menu button stays beside it, in its row and on screen.
+    const loginBox = (await probeRow.locator('[data-install-login]').boundingBox())!;
+    const triggerBox = (await probeRow.getByRole('button').boundingBox())!;
+    const rowBox = (await probeRow.boundingBox())!;
+    expect(loginBox.x + loginBox.width, 'the long login ends before its menu button').toBeLessThanOrEqual(triggerBox.x);
+    expect(triggerBox.x + triggerBox.width, 'the menu button is on screen').toBeLessThanOrEqual(320);
+    expect(triggerBox.y, 'the menu button is inside its row').toBeGreaterThanOrEqual(rowBox.y);
+    expect(triggerBox.y + triggerBox.height, 'the menu button is inside its row').toBeLessThanOrEqual(rowBox.y + rowBox.height);
+    const probeMenu = await openRowMenu(page, probeLogin);
+    await expect(probeMenu).toBeInViewport({ ratio: 1 });
+    await expectNoAxeViolations(page, 'admin-installation-account-menu');
+    await page.keyboard.press('Escape');
     const dialog = page.getByRole('dialog');
     const confirmField = dialog.getByLabel(confirmLabel, { exact: true });
-    await probeRow.getByRole('button', { name: deleteLabel(probeLogin), exact: true }).click();
+    await chooseAccountRowAction(page, probeLogin, en['install.accounts.delete.action']);
     await expect(dialog.getByRole('heading', { name: dialogTitle })).toBeVisible();
     await expect(confirmField).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px delete dialog page overflow').toBeLessThanOrEqual(0);
@@ -213,7 +225,7 @@ test('n7g/n7h. the installation administrator deletes an account and proves its 
     await expect(deletedNoticeText).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), '320px deletion notice overflow').toBeLessThanOrEqual(0);
     if (originalViewport) await page.setViewportSize(originalViewport);
-    await expect(rows).toHaveCount(0);
+    await expect(table).toHaveCount(0);
 
     // 2h. A fresh read of the screen agrees, and the server's own search no longer finds the login anywhere.
     await page.reload();

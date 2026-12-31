@@ -334,10 +334,10 @@ test('n7i. household roles stay per household, refusals hold in their own sessio
     await expect(page.getByRole('heading', { level: 1, name: cs['install.page.title'] })).toBeVisible();
     await page.getByLabel(cs['install.add.query'], { exact: true }).fill(memberLogin);
     await page.getByRole('button', { name: cs['install.add.search'], exact: true }).click();
-    const directoryRow = page.getByRole('main').getByRole('list', { name: cs['admin.list.title'] }).getByRole('listitem')
+    const directoryRow = page.getByRole('main').getByRole('table', { name: cs['admin.list.title'] }).locator('tbody tr')
       .filter({ has: exactLogin(page, 'data-install-login', memberLogin) });
     await expect(directoryRow).toHaveCount(1);
-    await directoryRow.getByRole('button', { name: fill(cs['install.accounts.delete.label'], { login: memberLogin }), exact: true }).click();
+    await chooseAccountRowAction(page, memberLogin, cs['install.accounts.delete.action'], cs);
     const deleteDialog = page.getByRole('dialog');
     await expect(deleteDialog.getByRole('heading', { name: fill(cs['install.accounts.delete.title'], { login: memberLogin }) })).toBeVisible();
     await expect(deleteDialog).toContainText(cs['install.accounts.delete.lead']);

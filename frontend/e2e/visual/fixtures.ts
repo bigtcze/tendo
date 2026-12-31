@@ -163,6 +163,22 @@ export async function pinMcpRequestExpiry(context: BrowserContext) {
   });
 }
 
+// The account directory states when each account was last active, from the server's wall clock and from which
+// accounts the run happened to use. Pin one known time for the owner and none for everyone else, so the capture holds
+// both the date and the unknown state.
+const ACCOUNT_LAST_ACTIVITY_AT = '2026-05-14T08:00:00Z';
+
+export async function pinAccountActivity(context: BrowserContext) {
+  await context.route((url) => url.pathname === '/api/v1/admin/accounts', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    if (response.status() !== 200) return route.fulfill({ response });
+    const page = await response.json() as components['schemas']['DirectoryAccountList'];
+    const items = page.items.map((account) => ({ ...account, lastActivityAt: account.login === OWNER_LOGIN ? ACCOUNT_LAST_ACTIVITY_AT : null }));
+    await route.fulfill({ response, json: { ...page, items } });
+  });
+}
+
 // AI app changes are stamped with the server's wall clock as well. Pin `occurredAt` in real policy-change pages to
 // the suite's instant; ids, logins and every other field pass through, as do non-200 responses.
 const MCP_POLICY_CHANGED_AT = '2026-05-14T08:00:00Z';

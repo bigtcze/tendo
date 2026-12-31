@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { waitForSettledAnimations } from './motion';
-import { accountMenu, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, newAccountAcceptPath, ownedHouseholdTest, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
+import { accountMenu, chooseAccountRowAction, createInvitedAccount, escapeRegExp, formSignIn, homeHeadings, householdSelector, newAccountAcceptPath, openRowMenu, ownedHouseholdTest, required, signInSession, trackInFlightApiFetches, waitForSettledHome, waitForSettledHouseholdRequests } from './appPage';
 import { expectNoAxeViolations } from './a11y';
 import { pageLedger } from './pageLedger';
 
@@ -449,23 +449,23 @@ test('n25. existing accounts accept invitations, join a second household, and in
     const directory = async (needle: string) => {
       const response = await adminContext.request.get(`${directoryPath}?limit=20&q=${encodeURIComponent(needle)}`);
       expect(response.status()).toBe(200);
-      return (await response.json() as { items: Array<{ userId: string; login: string; loginRenameable: boolean }> }).items;
+      return (await response.json() as { items: Array<{ userId: string; login: string; loginRenameable: boolean; instanceAdmin: boolean; lastActivityAt: string | null }> }).items;
     };
 
     await adminPage.goto('/admin/accounts');
     await expect(adminPage.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
-    const rows = adminPage.getByRole('main').getByRole('list', { name: en['admin.list.title'] });
+    const rows = adminPage.getByRole('main').getByRole('table', { name: en['admin.list.title'] }).locator('tbody tr');
     const searchField = adminPage.getByLabel(en['install.add.query'], { exact: true });
     const searchButton = adminPage.getByRole('button', { name: en['install.add.search'], exact: true });
     /** The one row whose login is exactly this one: the search is a substring match. */
-    const rowFor = (login: string) => rows.getByRole('listitem')
+    const rowFor = (login: string) => rows
       .filter({ has: adminPage.locator('[data-install-login]', { hasText: new RegExp(`^${escapeRegExp(login)}$`) }) });
 
     // The SSO-only account: rename it through the dialog, at 320 CSS px.
     await searchField.fill(renamed.login);
     await searchButton.click();
     await expect(rowFor(renamed.login)).toHaveCount(1);
-    await rowFor(renamed.login).getByRole('button', { name: en['install.accounts.rename.label'].replace('{{login}}', renamed.login), exact: true }).click();
+    await chooseAccountRowAction(adminPage, renamed.login, en['install.accounts.rename.action']);
     const dialog = adminPage.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: en['install.accounts.rename.title'].replace('{{login}}', renamed.login) })).toBeVisible();
     const loginField = dialog.getByLabel(en['install.accounts.rename.field'], { exact: true });
@@ -481,14 +481,22 @@ test('n25. existing accounts accept invitations, join a second household, and in
 
     // The persisted outcome: the same account carries the new login, and the old login resolves to nobody.
     expect((await directory(renamedLogin)).filter((item) => item.login === renamedLogin), 'the directory lists the new login on the same account')
-      .toEqual([{ userId: renamed.userId, login: renamedLogin, loginRenameable: true, instanceAdmin: false }]);
+      .toEqual([{
+        userId: renamed.userId, login: renamedLogin, loginRenameable: true, instanceAdmin: false,
+        // This account signed in above and made requests with its session, so the server has its activity (ADR 0030).
+        lastActivityAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/),
+      }]);
+    // The list still answers the old login's search, so the renamed row is found by searching for the new one.
+    await searchField.fill(renamedLogin);
+    await searchButton.click();
+    await expect(rowFor(renamedLogin).locator('[data-install-activity] time')).toHaveAttribute('datetime', (await directory(renamedLogin))[0].lastActivityAt!);
     expect((await directory(renamed.login)).filter((item) => item.login === renamed.login), 'the old login no longer resolves').toEqual([]);
 
     // The administrator's own password account: no rename action on its row, the advisory flag is false, and the server refuses.
     await searchField.fill('owner_e2e');
     await searchButton.click();
     await expect(rowFor('owner_e2e')).toHaveCount(1);
-    await expect(rowFor('owner_e2e').getByRole('button', { name: en['install.accounts.rename.action'], exact: true })).toHaveCount(0);
+    await expect((await openRowMenu(adminPage, 'owner_e2e')).getByRole('button')).toHaveText([en['accountAiApps.open']]);
     const ownEntry = (await directory('owner_e2e')).find((item) => item.login === 'owner_e2e');
     expect(ownEntry?.loginRenameable, 'a local-password account is not renameable').toBe(false);
     const refused = await adminContext.request.patch(`${directoryPath}/${adminBody.userId}`, {

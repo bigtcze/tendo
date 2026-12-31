@@ -32,18 +32,24 @@ function renderAt(routes: Parameters<typeof installFakeServer>[0], path = '/admi
   return fake;
 }
 
-const rows = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('li[data-install-directory-id]')];
+const rows = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('tr[data-install-directory-id]')];
 const logins = () => [...screen.getByRole('main').querySelectorAll('[data-install-login]')].map((node) => node.textContent);
 const posts = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'POST' && request.path === '/api/v1/admin/account-deletions');
 const directoryReads = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts').length;
-const deleteTrigger = (login: string) => screen.getByRole('button', { name: `Delete account: ${login}` });
+const menuTrigger = (login: string) => screen.getByRole('button', { name: `Actions for ${login}` });
+/** The delete row of one account's menu, opening that menu first when it is closed. */
+async function deleteAction(login: string) {
+  const trigger = menuTrigger(login);
+  if (trigger.getAttribute('aria-expanded') !== 'true') await userEvent.click(trigger);
+  return within(screen.getByRole('group', { name: `Actions for ${login}` })).getByRole('button', { name: 'Delete account' });
+}
 
-/** Opens the dialog through the row's own action, once the directory has brought that row. */
+/** Opens the dialog through the row's menu, once the directory has brought that row. */
 async function openFor(login: string) {
-  const trigger = deleteTrigger(login);
-  await userEvent.click(trigger);
+  const trigger = menuTrigger(login);
+  await userEvent.click(await deleteAction(login));
   const dialog = await screen.findByRole('dialog');
   return { trigger, dialog, confirm: within(dialog).getByLabelText(`Type ${login} to confirm`) };
 }
@@ -191,6 +197,8 @@ describe('deleting an installation account', () => {
     // Two presses that reach the handler in the same batch, before the disabled state can be rendered between them.
     await act(async () => { press(); press(); });
     expect(posts(fake)).toHaveLength(1);
+    // While the deletion is running, the row behind the dialog offers no second one.
+    expect(within(rows()[0]).getByRole('button', { name: 'Delete account', hidden: true })).toHaveAttribute('aria-disabled', 'true');
 
     release(json(204));
     expect(await screen.findByText('petr’s account was deleted.')).toBeVisible();
@@ -218,11 +226,11 @@ describe('deleting an installation account', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     // The quiet reload never disables the rows it is replacing: another account can be deleted right away.
     await waitFor(() => expect(reads).toBe(2));
-    expect(deleteTrigger('jana')).toBeEnabled();
+    expect(await deleteAction('jana')).toHaveAttribute('aria-disabled', 'false');
 
     release(json(200, { items: [anna, jana], nextCursor: null }));
     await waitFor(() => expect(logins()).toEqual(['anna', 'jana']));
-    expect(deleteTrigger('jana')).toBeEnabled();
+    expect(await deleteAction('jana')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('keeps the dialog when a household would lose its last administrator, and deletes on the next try', async () => {

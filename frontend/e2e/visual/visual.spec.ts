@@ -4,10 +4,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import en from '../../src/i18n/locales/en.json' with { type: 'json' };
-import { chooseDetailAction, openRowMenu } from '../appPage';
+import { chooseAccountRowAction, chooseDetailAction, openRowMenu } from '../appPage';
 import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
 import { assertInterReady, capture } from './capture';
-import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
+import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinAccountActivity, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
 import { assertArchiveSettled, assertHistoryPage, assertPhoneArchiveTabAndOpenSheet, seedPagedHistory } from './archiveHistory';
 import { openConsent, setOwnAiApps } from './consentStates';
 import { assertDateOrderFollowsLanguage, launchCzechBrowser } from './dateOrder';
@@ -31,6 +31,7 @@ async function authenticated(browser: Browser): Promise<{ context: BrowserContex
   const context = await browser.newContext({ ...CONTEXT, storageState: statePath, viewport: { width: 390, height: 844 } });
   await pinInvitationDates(context);
   await pinHouseholdCreatedDates(context);
+  await pinAccountActivity(context);
   await pinMcpGrantDates(context);
   await pinMcpPolicyEventDates(context);
   const page = await context.newPage();
@@ -527,6 +528,7 @@ async function darkScreen(browser: Browser, storageState: string | undefined, pa
   const context = await browser.newContext({ ...CONTEXT, ...(storageState ? { storageState } : {}), viewport: { width: 390, height: 900 } });
   await pinInvitationDates(context);
   await pinHouseholdCreatedDates(context);
+  await pinAccountActivity(context);
   await pinMcpGrantDates(context);
   await pinMcpPolicyEventDates(context);
   const page = await context.newPage();
@@ -600,7 +602,7 @@ async function detailSettled(page: Page, item: { title: string }) {
 
 /** The installation account directory (/admin/accounts) with the reference member's row read. */
 async function adminAccountsSettled(page: Page) {
-  await expect(page.getByRole('main').getByRole('list', { name: en['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('table', { name: en['admin.list.title'] }).locator('tbody tr').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
 }
 
 /** The household's account list on Members, the administrator's view, with the reference member's row read. */
@@ -1381,18 +1383,18 @@ test('Installation accounts and the delete dialog', async ({ browser }) => {
   await expect(page.getByRole('heading', { level: 1, name: en['install.page.title'] })).toBeVisible();
   const switcher = page.getByRole('navigation', { name: en['admin.sections.label'] });
   await expect(switcher.getByRole('link', { name: en['admin.sections.accounts'], exact: true })).toHaveAttribute('aria-current', 'page');
-  const directory = page.getByRole('main').getByRole('list', { name: en['admin.list.title'] });
-  const referenceRow = directory.getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN });
-  const ownRow = directory.getByRole('listitem').filter({ hasText: OWNER_LOGIN });
+  const directory = page.getByRole('main').getByRole('table', { name: en['admin.list.title'] }).locator('tbody tr');
+  const referenceRow = directory.filter({ hasText: REFERENCE_MEMBER_LOGIN });
+  const ownRow = directory.filter({ hasText: OWNER_LOGIN });
   await expect(referenceRow.locator('[data-install-login]')).toHaveText(REFERENCE_MEMBER_LOGIN);
-  // No account deletes itself: the viewer's own row is a login and nothing else.
+  // No account deletes itself: the viewer's own menu holds no deletion.
   await expect(ownRow).toContainText(en['members.you']);
-  await expect(ownRow.getByRole('button')).toHaveCount(0);
+  await expect((await openRowMenu(page, OWNER_LOGIN)).getByRole('button')).toHaveText([en['accountAiApps.open']]);
+  await page.keyboard.press('Escape');
 
   // The dialog asks for the login itself, so the capture shows the confirmation text before the enabled action. It is
   // only a capture: Cancel is pressed, no account is deleted, and the list stays exactly as it was found.
-  const deleteLabel = en['install.accounts.delete.label'].replace('{{login}}', REFERENCE_MEMBER_LOGIN);
-  await referenceRow.getByRole('button', { name: deleteLabel, exact: true }).click();
+  await chooseAccountRowAction(page, REFERENCE_MEMBER_LOGIN, en['install.accounts.delete.action']);
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: en['install.accounts.delete.title'].replace('{{login}}', REFERENCE_MEMBER_LOGIN) })).toBeVisible();
   const confirmField = dialog.getByLabel(en['install.accounts.delete.confirm'].replace('{{login}}', REFERENCE_MEMBER_LOGIN), { exact: true });
@@ -1413,7 +1415,7 @@ test('Installation accounts and the delete dialog', async ({ browser }) => {
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: cs['install.page.title'] })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('list', { name: cs['admin.list.title'] }).getByRole('listitem').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('table', { name: cs['admin.list.title'] }).locator('tbody tr').filter({ hasText: REFERENCE_MEMBER_LOGIN })).toBeVisible();
   await capture(page, 'admin-accounts-cs-390', 390, 900, true);
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'en'));
   await context.close();
@@ -1488,11 +1490,9 @@ test('Installation account AI apps', async ({ browser }) => {
   // Reached from the reference member's row in Accounts. Nothing is set for that account and nothing is saved, so it
   // follows the shipped installation defaults and the captures that follow find apps as they were.
   await page.goto('/admin/accounts');
-  const openLabel = en['accountAiApps.openLabel'].replace('{{login}}', REFERENCE_MEMBER_LOGIN);
-  const link = page.getByRole('link', { name: openLabel, exact: true });
-  const href = await link.getAttribute('href');
-  expect(href).toMatch(/^\/admin\/accounts\/[0-9a-f-]{36}\/ai-apps$/);
-  await link.click();
+  await chooseAccountRowAction(page, REFERENCE_MEMBER_LOGIN, en['accountAiApps.open']);
+  await expect(page).toHaveURL(/\/admin\/accounts\/[0-9a-f-]{36}\/ai-apps$/);
+  const href = new URL(page.url()).pathname;
   const heading = en['accountAiApps.titleFor'].replace('{{login}}', REFERENCE_MEMBER_LOGIN);
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   const useGroup = page.getByRole('group', { name: en['accountAiApps.use.title'], exact: true });
@@ -1504,7 +1504,7 @@ test('Installation account AI apps', async ({ browser }) => {
   await capture(page, 'admin-account-ai-apps-320', 320, 640, true);
 
   // A direct visit carries no login, so the dark pass and Czech show the generic heading.
-  await darkScreen(browser, statePath, href!, 'admin-account-ai-apps', (page) => accountAiAppsSettled(page, en));
+  await darkScreen(browser, statePath, href, 'admin-account-ai-apps', (page) => accountAiAppsSettled(page, en));
 
   await page.setViewportSize({ width: 390, height: 900 });
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));

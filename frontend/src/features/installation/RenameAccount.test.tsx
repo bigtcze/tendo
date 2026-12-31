@@ -58,11 +58,17 @@ const renames = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'PATCH' && request.path.startsWith('/api/v1/admin/accounts/'));
 const directoryReads = (fake: ReturnType<typeof installFakeServer>) =>
   fake.requests.filter((request) => request.method === 'GET' && request.path === '/api/v1/admin/accounts').length;
-const renameTrigger = (login: string) => screen.getByRole('button', { name: `Change username: ${login}` });
+/** Opens one account's menu and returns the rows it offers. */
+async function openMenu(login: string) {
+  const name = `Actions for ${login}`;
+  await userEvent.click(screen.getByRole('button', { name }));
+  return within(screen.getByRole('group', { name }));
+}
+const renameRow = { name: 'Change username' };
 
-/** Opens the rename dialog through the row's own action and returns its username field. */
+/** Opens the rename dialog through the row's menu and returns its username field. */
 async function openFor(login: string) {
-  await userEvent.click(renameTrigger(login));
+  await userEvent.click((await openMenu(login)).getByRole('button', renameRow));
   const dialog = await screen.findByRole('dialog');
   return { dialog, field: within(dialog).getByLabelText('New username') };
 }
@@ -82,9 +88,10 @@ describe('renaming an installation account login', () => {
     renderAt({ [directoryPath]: json(200, { items: [anna, petr, jana], nextCursor: null }) });
     await waitFor(() => expect(logins()).toEqual(['anna', 'petr', 'jana']));
 
-    expect(renameTrigger('petr')).toBeEnabled();
-    expect(renameTrigger('anna')).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Change username: jana' })).not.toBeInTheDocument();
+    expect((await openMenu('anna')).getByRole('button', renameRow)).toHaveAttribute('aria-disabled', 'false');
+    expect((await openMenu('jana')).queryByRole('button', renameRow)).not.toBeInTheDocument();
+    expect((await openMenu('petr')).getByRole('button', renameRow)).toHaveAttribute('aria-disabled', 'false');
+    await userEvent.keyboard('{Escape}');
 
     const { dialog, field } = await openFor('petr');
     expect(dialog).toHaveTextContent('Change petr’s username?');
@@ -284,9 +291,7 @@ describe('renaming an installation account login', () => {
       [`PATCH /api/v1/admin/accounts/${anna.userId}`]: json(200, { userId: anna.userId, login: 'anka' }),
     });
     await waitFor(() => expect(logins()).toEqual(['anna']));
-    await userEvent.click(renameTrigger('anna'));
-    const dialog = await screen.findByRole('dialog');
-    const field = within(dialog).getByLabelText('New username');
+    const { dialog, field } = await openFor('anna');
     await userEvent.clear(field);
     await userEvent.type(field, 'anka');
     await userEvent.click(submitButton(dialog));

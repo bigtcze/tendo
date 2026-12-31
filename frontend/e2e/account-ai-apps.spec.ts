@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './a11y';
-import { applyReadDelay, required, signInSession, trackInFlightApiFetches } from './appPage';
+import { applyReadDelay, chooseAccountRowAction, required, signInSession, trackInFlightApiFetches } from './appPage';
 import { pageLedger } from './pageLedger';
 
 // n33b: the installation administrator sets one account's AI apps from its row in Accounts. The target is a dedicated
@@ -56,7 +56,7 @@ async function setAndRestoreAccountAiApps(page: Page, targetId: string, policyPa
   const search = page.getByRole('form', { name: en['install.accounts.searchForm'], exact: true });
   await search.getByLabel(en['install.add.query'], { exact: true }).fill(targetLogin);
   await search.getByRole('button', { name: en['install.add.search'], exact: true }).click();
-  await page.getByRole('link', { name: en['accountAiApps.openLabel'].replace('{{login}}', targetLogin), exact: true }).click();
+  await chooseAccountRowAction(page, targetLogin, en['accountAiApps.open']);
   await expect(page).toHaveURL(new RegExp(`/admin/accounts/${targetId}/ai-apps$`));
   await expect(page.getByRole('heading', { level: 1, name: en['accountAiApps.titleFor'].replace('{{login}}', targetLogin) })).toBeVisible();
   const useGroup = page.getByRole('group', { name: en['accountAiApps.use.title'], exact: true });
