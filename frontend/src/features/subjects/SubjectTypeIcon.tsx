@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { Glyph } from '../../components/ui/glyph';
 import type { SubjectType } from './subjectsApi';
 
@@ -11,6 +11,7 @@ const subjectPaths: Record<SubjectType, ReactNode> = {
 };
 
 /** Real subject type only: person, home, vehicle, pet or the generic custom thing. Never an invented topic category. */
-export function SubjectTypeIcon({ type, className }: { type: SubjectType; className?: string }) {
-  return <Glyph className={className}>{subjectPaths[type]}</Glyph>;
+export function SubjectTypeIcon({ type, className, ...props }: { type: SubjectType; className?: string }
+  & Omit<ComponentPropsWithoutRef<'svg'>, 'children' | 'className' | 'type'>) {
+  return <Glyph {...props} className={className}>{subjectPaths[type]}</Glyph>;
 }
