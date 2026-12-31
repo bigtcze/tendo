@@ -77,17 +77,23 @@ export async function assertArchiveSettled(page: Page, locale: Locale, total: nu
   await expect(main.getByText(catalog['items.subjectLabels.loading'], { exact: true })).toHaveCount(0);
 }
 
-/** Phones keep Archive in the More sheet; it must be the current page there while the archived list is shown. */
-export async function openMoreSheet(page: Page, locale: Locale) {
+/**
+ * Phones keep Archive on the bar as its own tab, marked as the current page while the archived list is shown. More
+ * is not current here (it is marked only with aria-current="true", and only on the sheet's own destinations), and the
+ * sheet holds Account and Members, never Archive. Also opens the More sheet and pins it for the capture.
+ */
+export async function assertPhoneArchiveTabAndOpenSheet(page: Page, locale: Locale) {
   const catalog = catalogFor(locale);
   const nav = page.getByRole('navigation', { name: catalog['nav.label'] });
+  // The rail copy of Archive is display:none at phone width, so this role query matches only the phone tab.
+  await expect(nav.getByRole('link', { name: catalog['nav.archive'], exact: true })).toHaveAttribute('aria-current', 'page');
   const more = nav.getByRole('button', { name: catalog['nav.more'], exact: true });
+  await expect(more).not.toHaveAttribute('aria-current');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
   const sheet = page.locator(`[id="${await more.getAttribute('aria-controls')}"]`);
-  const archive = sheet.getByRole('link', { name: catalog['nav.archive'], exact: true });
-  await expect(archive).toBeVisible();
-  await expect(archive).toHaveAttribute('aria-current', 'page');
+  await expect(sheet.getByRole('link', { name: catalog['nav.archive'], exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole('link', { name: catalog['home.account'], exact: true })).toBeVisible();
   // A press on the sheet's own padding keeps it open (useDismiss) and moves focus off the More button, so the
   // capture's blur cannot read as focus leaving the sheet. The top corners are rounded, so press the centre of
   // the top padding, above the first link.

@@ -25,7 +25,7 @@ Tendo is a self-hosted shared list for the things a household needs to remember,
 
 ![Tendo Home on a computer, with the household sidebar and items grouped under Needs attention, In progress, Waiting and Coming up](docs/images/v5-overview.png)
 
-<img src="docs/images/v5-overview-phone.png" width="260" alt="The same Home on a phone: the household name in the top bar, the Home heading with an Add item button, items under Needs attention and In progress with a check button to mark each done, and Home, Items, People, Account, and More in a bar at the bottom of the screen">
+<img src="docs/images/v5-overview-phone.png" width="260" alt="The same Home on a phone: the household name in the top bar, the Home heading with an Add item button, items under Needs attention and In progress with a check button to mark each done, and Home, Items, People, Archive, and More in a bar at the bottom of the screen">
 
 ## What Tendo does
 

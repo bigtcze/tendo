@@ -50,7 +50,7 @@ describe('Admin center entry', () => {
       [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }),
     }));
     app('/');
-    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(6));
+    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(7));
     expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
   });
 
@@ -95,7 +95,7 @@ describe('Admin center entry', () => {
     installFakeServer(routesFor({ role: 'member' }));
     app('/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
-    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(6));
+    await waitFor(() => expect(within(nav()).getAllByRole('link')).toHaveLength(7));
     expect(within(nav()).queryByRole('link', { name: 'Admin center' })).not.toBeInTheDocument();
   });
 

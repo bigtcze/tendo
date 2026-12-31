@@ -176,7 +176,13 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     await inView(result, 'search result at 200%');
     // Search state cannot survive a real navigation to Account; AllItemsScreen.test.tsx covers the in-place
     // locale change with the actual i18n setter (search value, result and request count preserved).
-    await zoomed.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.account'], exact: true }).click();
+    // At 200% the layout is 640 CSS px wide, so the phone bar applies and Account is the first row of the More sheet.
+    const zoomedNav = zoomed.getByRole('navigation', { name: en['nav.label'] });
+    await zoomedNav.getByRole('button', { name: en['nav.more'], exact: true }).click();
+    // On this short viewport (640 x 406 CSS px) the sheet must sit on screen; a click on Account also fails if it is covered.
+    const zoomedAccount = zoomedNav.getByRole('link', { name: en['home.account'], exact: true });
+    await expect(zoomedAccount, 'Account row inside the More sheet at 200%').toBeInViewport();
+    await zoomedAccount.click();
     await expect(zoomed.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
     const czech = zoomed.getByRole('main').getByRole('button', { name: 'Čeština', exact: true });
     await inView(czech, 'language switch at 200%');
@@ -188,7 +194,9 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     await main.getByRole('button', { name: cs['allItems.searchButton'], exact: true }).click();
     await expect(zoomed.getByRole('region', { name: cs['allItems.results'] }).getByRole('link', { name: renamed, exact: true })).toBeVisible();
     await measure(zoomed, 200, 'All items with a search in Czech');
-    await zoomed.getByRole('navigation', { name: cs['nav.label'] }).getByRole('link', { name: cs['home.account'], exact: true }).click();
+    const zoomedCsNav = zoomed.getByRole('navigation', { name: cs['nav.label'] });
+    await zoomedCsNav.getByRole('button', { name: cs['nav.more'], exact: true }).click();
+    await zoomedCsNav.getByRole('link', { name: cs['home.account'], exact: true }).click();
     await expect(zoomed.getByRole('heading', { level: 1, name: cs['account.title'] })).toBeVisible();
     await zoomed.getByRole('main').getByRole('button', { name: 'English', exact: true }).click();
     await expect(zoomed.locator('html')).toHaveAttribute('lang', 'en');
@@ -216,6 +224,18 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
       await inView(deep.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['nav.home'], exact: true }), `${route.name} navigation at 400%`);
       await measure(deep, 400, `${route.name} after scrolling to its controls`);
     }
+    // The More sheet at 400% (320 x 225 CSS px): it opens above the in-flow bar and every row must be reachable by
+    // scrolling the page, with the bar still at the page end. Checked as a clickable Account row, not only as a box.
+    await deep.goto('/items');
+    await expect(deep.getByRole('heading', { level: 1, name: en['allItems.title'] })).toBeVisible();
+    const deepNav = deep.getByRole('navigation', { name: en['nav.label'] });
+    await deepNav.getByRole('button', { name: en['nav.more'], exact: true }).scrollIntoViewIfNeeded();
+    await deepNav.getByRole('button', { name: en['nav.more'], exact: true }).click();
+    const deepAccount = deepNav.getByRole('link', { name: en['home.account'], exact: true });
+    await deepAccount.scrollIntoViewIfNeeded();
+    await expect(deepAccount, 'Account row reachable in the More sheet at 400%').toBeInViewport();
+    await deepAccount.click();
+    await expect(deep.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
     // Exact ledgers: the zoomed page's one boot-probe 401 and any sign-in throttle refusals, nothing from the 400% pages.
     ledger.assertClean(['GET /api/v1/session 401', ...throttleRefusals]);
     deepLedger.assertClean([]);

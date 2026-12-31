@@ -27,7 +27,7 @@ const routeMetrics: Record<string, CaptureMetrics> = {};
 const journeyMetrics: Record<string, import('./audit/journeys').JourneyResult> = {};
 const shownInviteTokens: string[] = [];
 
-/** Archive, Members and the Admin center open from the phone More sheet; wider layouts show them in the rail. */
+/** Account, Members and the Admin center open from the phone More sheet; wider layouts show them in the rail. */
 async function openNavDestination(page: Page, name: string) {
   const nav = page.getByRole('navigation', { name: en['nav.label'] });
   const link = nav.getByRole('link', { name, exact: true });
@@ -102,7 +102,7 @@ async function captureShell(page: Page) {
   };
   const nav = page.getByRole('navigation', { name: en['nav.label'] });
   const evidence: Record<string, string> = {};
-  for (const [width, height, expected] of [[320, 640, 'fixed'], [390, 844, 'fixed'], [768, 1024, 'fixed'], [640, 360, 'static'], [1024, 768, 'sticky'], [1440, 900, 'sticky']] as const) {
+  for (const [width, height, expected] of [[320, 640, 'fixed'], [390, 844, 'fixed'], [768, 1024, 'fixed'], [640, 360, 'relative'], [1024, 768, 'sticky'], [1440, 900, 'sticky']] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: en['home.overview'] })).toBeVisible();
@@ -945,7 +945,7 @@ Třetí odstavec obsahuje další důležité podrobnosti, které mají zůstat 
         // The one-time invitation token is a bearer secret: mask the link field in committed evidence.
         await capture(page, join(dir, `audit-members-invite-en-${width}.png`), true, [inviteLink]);
         await page.goto('/');
-        await page.getByRole('navigation', { name: en['nav.label'] }).getByRole('link', { name: en['home.account'], exact: true }).click();
+        await openNavDestination(page, en['home.account']);
         await expect(page.getByRole('heading', { name: en['account.title'] })).toBeVisible();
         await expect(page.locator('[data-account-identity]')).toContainText('audit_owner');
         await capture(page, join(dir, `audit-account-en-${width}.png`));

@@ -242,7 +242,8 @@ describe('App route characterization', () => {
       [`GET ${base}/items/${archivedId}/completions`]: json(200, { items: [], nextCursor: null }),
     }));
     renderApp();
-    const navLink = (name: string) => within(screen.getByRole('navigation', { name: 'Household navigation' })).getByRole('link', { name });
+    // Archive has two copies (rail and phone tab); both carry the same highlight, so the first one speaks for it.
+    const navLink = (name: string) => within(screen.getByRole('navigation', { name: 'Household navigation' })).getAllByRole('link', { name })[0]!;
     await userEvent.click(await screen.findByRole('link', { name: 'Open item Routing item' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Routing item' })).toBeVisible();
     expect(navLink('Home')).toHaveAttribute('aria-current', 'page');
@@ -257,11 +258,12 @@ describe('App route characterization', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Archived routing item' })).toBeVisible();
     expect(navLink('Archive')).toHaveAttribute('aria-current', 'page');
     // Opening a detail page from any of the three lists highlights that one list, never a second entry.
-    expect(within(screen.getByRole('navigation', { name: 'Household navigation' }))
-      .getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(1);
+    const marked = within(screen.getByRole('navigation', { name: 'Household navigation' }))
+      .getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.getAttribute('href'));
+    expect(new Set(marked)).toEqual(new Set(['/items?status=archived']));
   });
 
-  it.each([['/members', 'true'], ['/items?status=archived', 'true'], ['/', null], ['/account', null]])(
+  it.each([['/members', 'true'], ['/account', 'true'], ['/items?status=archived', null], ['/', null], ['/items', null], ['/people', null]])(
     'More aria-current on %s is %s: set only while the open screen lives in its sheet', async (path, current) => {
       window.history.replaceState(null, '', path);
       installFakeServer(signedInRoutes({ [`GET ${base}/accounts`]: json(200, { items: [], nextCursor: null }) }));
@@ -341,7 +343,9 @@ describe('App route characterization', () => {
     try {
       renderApp();
       const navigation = await screen.findByRole('navigation', { name: 'Household navigation' });
-      await waitFor(() => expect(within(navigation).getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'true'));
+      // Archive is a phone tab now, so the settled state is its own tab marked as the page, with More unmarked.
+      await waitFor(() => expect(within(navigation).getAllByRole('link', { name: 'Archive' }).some((link) => link.getAttribute('aria-current') === 'page')).toBe(true));
+      expect(within(navigation).getByRole('button', { name: 'More' })).not.toHaveAttribute('aria-current');
       record();
     } finally { observer.disconnect(); }
     expect(marked.length).toBeGreaterThan(0);

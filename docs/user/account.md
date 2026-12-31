@@ -1,6 +1,6 @@
 # Your account and sign-in
 
-**Account settings** shows the username you are signed in with and how you sign in. Select **Account** in the household navigation to open it.
+**Account settings** shows the username you are signed in with and how you sign in. Select **Account** in the household navigation to open it. On phones and tablets, select **More** first, then **Account**. If you have no household yet, **Account** is in the bottom bar directly, with no **More** button.
 
 ## Create an account
 

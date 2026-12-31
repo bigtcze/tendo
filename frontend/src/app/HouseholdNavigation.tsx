@@ -133,11 +133,11 @@ function MoreButton({ open, current, panelId, onToggle, buttonRef }: {
 }
 
 /**
- * One navigation landmark with one set of destinations. It is a fixed bottom bar on phones (static after
- * main on short viewports, so 200–400% zoom never covers content) and a quiet left column from `lg`.
- * The phone bar keeps the five everyday destinations (Home, Items, People, Account and More); Archive,
- * Members and the Admin center live in the More sheet, so Archive has a phone entry without cramping the bar.
- * Every tab, row and sheet link is a full 44 px target.
+ * One navigation landmark with one set of destinations. It is a fixed bottom bar on phones (put in flow and relative on
+ * short viewports, so 200–400% zoom never covers content and the More sheet still opens above it) and a quiet left
+ * column from `lg`.
+ * The phone bar holds Home, Items, People, Archive and More; Account, Members and the Admin center live in the More
+ * sheet. Every tab, row and sheet link is a full 44 px target.
  * The installation grant alone decides whether the Admin center entry is offered; every admin request is
  * re-authorized.
  */
@@ -161,16 +161,19 @@ export function HouseholdNavigation({ rail }: { rail: boolean }) {
       </ul>
     </nav>;
   }
-  const sheet = [ARCHIVE, MEMBERS, ...admin];
+  const sheet = [ACCOUNT, MEMBERS, ...admin];
   return <nav ref={rootRef} aria-label={t('nav.label')} className={rail ? NAV_RAIL : NAV_BAR}>
+    {/* Archive is the third rail row but the fourth phone tab, so each width renders its own entry in its own place.
+        The hidden one leaves the focus order and the accessibility tree, so DOM order is visual order at every width. */}
     <ul className={LIST_PRIMARY}>
       <li className="min-w-0 flex-1 lg:flex-none"><NavItem spec={HOME} className={BAR_LINK} context={navigation} /></li>
       <li className="min-w-0 flex-1 lg:flex-none"><NavItem spec={ALL_ITEMS} className={BAR_LINK} context={navigation} /></li>
       <li className="hidden min-w-0 flex-1 lg:flex lg:flex-none"><NavItem spec={ARCHIVE} className={BAR_LINK} context={navigation} /></li>
       <li className="min-w-0 flex-1 lg:mt-4 lg:flex-none lg:border-t lg:border-line lg:pt-4"><NavItem spec={PEOPLE} className={BAR_LINK} context={navigation} /></li>
+      <li className="min-w-0 flex-1 lg:hidden"><NavItem spec={ARCHIVE} className={BAR_LINK} context={navigation} /></li>
       <li className="hidden min-w-0 flex-1 lg:flex lg:flex-none"><NavItem spec={MEMBERS} className={BAR_LINK} context={navigation} /></li>
-      {/* One Account link for both widths: the last phone tab, and the quiet last row of the desktop rail. */}
-      <li className="min-w-0 flex-1 lg:mt-4 lg:flex-none lg:border-t lg:border-line lg:pt-4"><NavItem spec={ACCOUNT} className={BAR_LINK} context={navigation} /></li>
+      {/* Desktop rail only: on phones Account is the first row of the More sheet. */}
+      <li className="hidden min-w-0 flex-1 lg:mt-4 lg:flex lg:flex-none lg:border-t lg:border-line lg:pt-4"><NavItem spec={ACCOUNT} className={BAR_LINK} context={navigation} /></li>
       <li className="min-w-0 flex-1 lg:hidden">
         <MoreButton open={moreOpen} current={sheet.some((spec) => spec.key === activeKey(navigation))} panelId={panelId} buttonRef={moreButtonRef} onToggle={() => setMoreOpen(!moreOpen)} />
       </li>
@@ -202,11 +205,13 @@ const INLINE_LINK = `flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-3 te
 
 const NAV_RAIL = [
   'fixed inset-x-0 bottom-0 z-20 border-t border-line bg-raised pb-[env(safe-area-inset-bottom)]',
-  'short:static short:pb-0',
+  'short:relative short:pb-0',
   'lg:sticky lg:top-0 lg:col-start-1 lg:row-start-1 lg:self-start lg:h-[100dvh]',
   'lg:overflow-y-auto lg:border-t-0 lg:border-r lg:border-line lg:bg-transparent lg:px-3 lg:py-6',
 ].join(' ');
-const NAV_BAR = 'fixed inset-x-0 bottom-0 z-20 border-t border-line bg-raised pb-[env(safe-area-inset-bottom)] short:static short:pb-0';
+// On short viewports the bar is put in flow (relative, no insets) but keeps its positioning context, so the More sheet
+// opens upward from the bar rather than from the page's initial containing block.
+const NAV_BAR = 'fixed inset-x-0 bottom-0 z-20 border-t border-line bg-raised pb-[env(safe-area-inset-bottom)] short:relative short:pb-0';
 const SHEET = [
   'absolute inset-x-0 bottom-full rounded-t-2xl border-t border-line bg-raised px-3 pb-2 pt-2.5',
   'shadow-[0_-24px_48px_-24px_rgb(15_23_33/0.5)] lg:hidden',
