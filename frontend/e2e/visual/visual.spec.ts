@@ -8,7 +8,7 @@ import { chooseDetailAction, openRowMenu } from '../appPage';
 import cs from '../../src/i18n/locales/cs.json' with { type: 'json' };
 import { assertInterReady, capture } from './capture';
 import { api, BASE_URL, firstRun, HOUSEHOLD, OWNER_LOGIN, ownerPassword, PASSWORD_RESET_DATES, pinHouseholdCreatedDates, pinInvitationDates, pinMcpGrantDates, pinMcpPolicyEventDates, pinMcpRequestExpiry, seed, type Fixture } from './fixtures';
-import { assertArchiveSettled, assertHistoryPage, assertPhoneArchiveTab, seedPagedHistory } from './archiveHistory';
+import { assertArchiveSettled, assertHistoryPage, assertPhoneArchiveTabAndOpenSheet, seedPagedHistory } from './archiveHistory';
 import { openConsent, setOwnAiApps } from './consentStates';
 import { assertDateOrderFollowsLanguage, launchCzechBrowser } from './dateOrder';
 import { captureLargeDataset } from './largeData';
@@ -196,7 +196,7 @@ async function openDetailMenu(page: Page) {
   await expect(panel.getByRole('button', { name: en['itemDetail.edit.button'], exact: true })).toBeVisible();
 }
 
-/** Opens the top bar's account menu and pins it open through capture()'s blur, as openMoreSheet does for More. */
+/** Opens the top bar's account menu and pins it open through capture()'s blur, as assertPhoneArchiveTabAndOpenSheet does for More. */
 async function openAccountMenu(page: Page) {
   const trigger = page.getByRole('banner').getByRole('button', { name: en['header.menu'].replace('{{login}}', OWNER_LOGIN), exact: true });
   await trigger.click();
@@ -1867,7 +1867,7 @@ test('Archive and paged item history', async ({ browser }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.reload();
   await assertArchiveSettled(page, 'en', archivedTotal);
-  await assertPhoneArchiveTab(page, 'en');
+  await assertPhoneArchiveTabAndOpenSheet(page, 'en');
   await capture(page, 'archive-more-sheet-390', 390, 900, false);
   await page.evaluate(() => localStorage.setItem('tendo.locale', 'cs'));
   await page.reload();

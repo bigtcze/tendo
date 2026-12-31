@@ -133,8 +133,9 @@ function MoreButton({ open, current, panelId, onToggle, buttonRef }: {
 }
 
 /**
- * One navigation landmark with one set of destinations. It is a fixed bottom bar on phones (static after
- * main on short viewports, so 200–400% zoom never covers content) and a quiet left column from `lg`.
+ * One navigation landmark with one set of destinations. It is a fixed bottom bar on phones (in flow and relative on
+ * short viewports, so 200–400% zoom never covers content and the More sheet still opens above it) and a quiet left
+ * column from `lg`.
  * The phone bar holds Home, Items, People, Archive and More; Account, Members and the Admin center live in the More
  * sheet. Every tab, row and sheet link is a full 44 px target.
  * The installation grant alone decides whether the Admin center entry is offered; every admin request is

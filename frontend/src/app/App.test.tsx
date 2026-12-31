@@ -315,7 +315,7 @@ describe('signed in', () => {
     // The clearance lives on the household shell, which arrives with the household itself.
     await screen.findByRole('button', { name: 'Household: Veselí' });
     const main = screen.getByRole('main');
-    // Short viewports (landscape phones, 200–400 % zoom) turn the bottom bar static, but the Home notice keeps
+    // Short viewports (landscape phones, 200–400 % zoom) turn the bottom bar in flow, but the Home notice keeps
     // floating over the content there. Zeroing the clearance along with the bar's offset would leave a keyboard
     // focused row control under the card (WCAG 2.4.11), so the short rule reserves the card's own height instead.
     expect(main.className).toContain('short:pb-[calc(var(--notice-clearance,0px)+1.5rem+env(safe-area-inset-bottom))]');

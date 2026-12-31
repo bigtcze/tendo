@@ -79,15 +79,16 @@ export async function assertArchiveSettled(page: Page, locale: Locale, total: nu
 
 /**
  * Phones keep Archive on the bar as its own tab, marked as the current page while the archived list is shown. More
- * is not the current page here: the sheet holds Account and Members, never Archive.
+ * is not current here (it is marked only with aria-current="true", and only on the sheet's own destinations), and the
+ * sheet holds Account and Members, never Archive. Also opens the More sheet and pins it for the capture.
  */
-export async function assertPhoneArchiveTab(page: Page, locale: Locale) {
+export async function assertPhoneArchiveTabAndOpenSheet(page: Page, locale: Locale) {
   const catalog = catalogFor(locale);
   const nav = page.getByRole('navigation', { name: catalog['nav.label'] });
   // The rail copy of Archive is display:none at phone width, so this role query matches only the phone tab.
   await expect(nav.getByRole('link', { name: catalog['nav.archive'], exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(nav.getByRole('button', { name: catalog['nav.more'], exact: true })).not.toHaveAttribute('aria-current', 'page');
   const more = nav.getByRole('button', { name: catalog['nav.more'], exact: true });
+  await expect(more).not.toHaveAttribute('aria-current');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
   const sheet = page.locator(`[id="${await more.getAttribute('aria-controls')}"]`);

@@ -179,21 +179,10 @@ test('n23. real browser page zoom: sign in and manage an item at 200 %, every ho
     // At 200% the layout is 640 CSS px wide, so the phone bar applies and Account is the first row of the More sheet.
     const zoomedNav = zoomed.getByRole('navigation', { name: en['nav.label'] });
     await zoomedNav.getByRole('button', { name: en['nav.more'], exact: true }).click();
-    // The More sheet at 200% (640 x 406 CSS px, a short viewport): it must open on screen and its Account row must be the
-    // element under the pointer, so a click reaches it. Before the short-viewport fix it sat above the page, unclickable.
-    const sheetAtZoom = await zoomed.evaluate(() => {
-      const nav = document.querySelector('nav[aria-label="Household navigation"]') as HTMLElement;
-      const more = nav.querySelector('button[data-nav-more]') as HTMLElement;
-      const sheet = document.getElementById(more.getAttribute('aria-controls')!) as HTMLElement;
-      const link = [...nav.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/account' && a.offsetParent !== null) as HTMLElement | undefined;
-      const sheetBox = sheet.getBoundingClientRect();
-      const linkBox = link?.getBoundingClientRect();
-      const hit = linkBox ? document.elementFromPoint(linkBox.left + linkBox.width / 2, linkBox.top + linkBox.height / 2) : null;
-      return { sheetTop: sheetBox.top, hitIsLink: !!link && !!hit && (hit === link || link.contains(hit)) };
-    });
-    expect(sheetAtZoom.sheetTop, 'More sheet opens on screen at 200%').toBeGreaterThanOrEqual(0);
-    expect(sheetAtZoom.hitIsLink, 'Account link is the element under the pointer at 200%').toBe(true);
-    await zoomedNav.getByRole('link', { name: en['home.account'], exact: true }).click();
+    // On this short viewport (640 x 406 CSS px) the sheet must sit on screen; a click on Account also fails if it is covered.
+    const zoomedAccount = zoomedNav.getByRole('link', { name: en['home.account'], exact: true });
+    await expect(zoomedAccount, 'Account row inside the More sheet at 200%').toBeInViewport();
+    await zoomedAccount.click();
     await expect(zoomed.getByRole('heading', { level: 1, name: en['account.title'] })).toBeVisible();
     const czech = zoomed.getByRole('main').getByRole('button', { name: 'Čeština', exact: true });
     await inView(czech, 'language switch at 200%');
