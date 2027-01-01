@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/bigtcze/tendo/backend/internal/identity"
 	"github.com/bigtcze/tendo/backend/internal/platform/httpx"
 )
@@ -216,8 +218,12 @@ func TestOIDCPendingLinkContract(t *testing.T) {
 				Invitation: identity.OIDCInvitationNone,
 				EmailSaved: true,
 			}}
-			mux := oidcRouter(fake, oidcTestPublicURL, &fakeSessionService{})
-			w := pendingRequest(t, mux, http.MethodPost, "/api/v1/auth/oidc/pending/link", `{"login":"owner","password":"passphrase"}`, map[string]string{"Origin": oidcTestPublicURL}, &http.Cookie{Name: "tendo_oidc_pending", Value: fakeToken})
+			const revision = "0123456789abcdef0123456789abcdef"
+			r := chi.NewRouter()
+			sessions := NewSession(&fakeSessionService{}, oidcTestPublicURL).WithPhotoVersions(fakePhotoRevisions{"user-1": revision})
+			sessions.Register(r)
+			NewOIDC(fake, sessions, oidcTestPublicURL).Register(r)
+			w := pendingRequest(t, r, http.MethodPost, "/api/v1/auth/oidc/pending/link", `{"login":"owner","password":"passphrase"}`, map[string]string{"Origin": oidcTestPublicURL}, &http.Cookie{Name: "tendo_oidc_pending", Value: fakeToken})
 			if w.Code != 201 {
 				t.Fatalf("status=%d body=%s", w.Code, w.Body)
 			}
@@ -231,6 +237,9 @@ func TestOIDCPendingLinkContract(t *testing.T) {
 			session, ok := body["session"].(map[string]any)
 			if !ok || session["instanceAdmin"] != tc.admin {
 				t.Fatalf("session=%v want instanceAdmin=%v body=%s", session, tc.admin, w.Body)
+			}
+			if session["photoVersion"] != revision {
+				t.Fatalf("link session photoVersion=%v, want %s", session["photoVersion"], revision)
 			}
 			if want := `"instanceAdmin":` + map[bool]string{true: "true", false: "false"}[tc.admin]; !strings.Contains(w.Body.String(), want) {
 				t.Fatalf("body=%s want %s", w.Body, want)

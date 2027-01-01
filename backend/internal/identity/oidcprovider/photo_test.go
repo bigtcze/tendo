@@ -2,6 +2,8 @@ package oidcprovider
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -45,8 +47,12 @@ func TestPhotoFetcherRefusesOversizeBody(t *testing.T) {
 		_, _ = w.Write([]byte(big))
 	}))
 	defer server.Close()
+	// The server is the issuer origin, so the real dial check admits it. Only
+	// the test certificate is trusted; the client and its transport are the real ones.
 	fetcher := NewPhotoFetcher(server.URL, false)
-	fetcher.client = server.Client()
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	fetcher.client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}
 	_, err := fetcher.Fetch(context.Background(), server.URL+"/a.png")
 	if err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatalf("an oversize picture must fail with the size cap, got %v", err)

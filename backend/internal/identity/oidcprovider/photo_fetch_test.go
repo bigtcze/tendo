@@ -151,23 +151,69 @@ func TestPhotoFetchCheckRedirect(t *testing.T) {
 // TestPublicDestinationClassification checks the special-purpose ranges at
 // their first and last addresses and just outside them, so a prefix off-by-one fails.
 func TestPublicDestinationClassification(t *testing.T) {
-	refused := []string{
-		"100.64.0.0", "100.127.255.255", // CGNAT 100.64.0.0/10
-		"198.18.0.0", "198.19.255.255", // benchmarking 198.18.0.0/15
-		"240.0.0.0", "255.255.255.254", // reserved 240.0.0.0/4
-		"192.0.2.1", "198.51.100.1", "203.0.113.1", // documentation /24 ranges
-		"2001:db8::1",     // IPv6 documentation 2001:db8::/32
-		"239.255.255.255", // IPv4 multicast 224.0.0.0/4
+	cases := []struct {
+		name string
+		addr string
+		want bool // true means the address may be dialed
+	}{
+		// IPv4 special-purpose ranges (IANA IPv4 registry).
+		{"this network 0.0.0.0/8 first", "0.0.0.1", false},
+		{"this network 0.0.0.0/8 last", "0.255.255.255", false},
+		{"shared 100.64.0.0/10 first", "100.64.0.0", false},
+		{"shared 100.64.0.0/10 last", "100.127.255.255", false},
+		{"shared just below", "100.63.255.255", true},
+		{"shared just above", "100.128.0.0", true},
+		{"IETF assignments 192.0.0.0/24", "192.0.0.8", false},
+		{"TEST-NET-1 192.0.2.0/24", "192.0.2.1", false},
+		{"deprecated 6to4 relay 192.88.99.0/24", "192.88.99.2", false},
+		{"benchmarking 198.18.0.0/15 first", "198.18.0.0", false},
+		{"benchmarking 198.18.0.0/15 last", "198.19.255.255", false},
+		{"benchmarking just below", "198.17.255.255", true},
+		{"benchmarking just above", "198.20.0.0", true},
+		{"TEST-NET-2 198.51.100.0/24", "198.51.100.1", false},
+		{"TEST-NET-3 203.0.113.0/24", "203.0.113.1", false},
+		{"reserved 240.0.0.0/4 first", "240.0.0.0", false},
+		{"reserved 240.0.0.0/4 last", "255.255.255.254", false},
+		{"limited broadcast", "255.255.255.255", false},
+		{"multicast 224.0.0.0/4", "239.255.255.255", false},
+		{"ordinary public IPv4", "93.184.216.34", true},
+
+		// IPv6 special-purpose ranges (IANA IPv6 registry), including the
+		// embedding forms: IPv4-compatible, NAT64, 6to4, Teredo.
+		{"reserved ::/8 IPv4-compatible form", "::1.2.3.4", false},
+		{"reserved ::/8 low address", "::2", false},
+		{"IPv4-mapped public is checked as IPv4", "::ffff:93.184.216.34", true},
+		{"IPv4-mapped private is checked as IPv4", "::ffff:10.0.0.1", false},
+		{"NAT64 well-known 64:ff9b::/96", "64:ff9b::1.2.3.4", false},
+		{"local-use NAT64 64:ff9b:1::/48", "64:ff9b:1::1", false},
+		{"discard-only 100::/64", "100::1", false},
+		{"dummy prefix 100:0:0:1::/64", "100:0:0:1::1", false},
+		{"IETF assignments 2001::/23", "2001::1", false},
+		{"Teredo 2001::/32", "2001:0:4136:e378:8000:63bf:3fff:fdd2", false},
+		{"benchmarking 2001:2::/48", "2001:2::1", false},
+		{"documentation 2001:db8::/32", "2001:db8::1", false},
+		{"RFC 9637 documentation 3fff::/20 first", "3fff::1", false},
+		{"RFC 9637 documentation 3fff::/20 last", "3fff:fff:ffff::1", false},
+		{"just above 3fff::/20", "3fff:1000::1", true},
+		{"6to4 2002::/16 embedding", "2002:5db8:d822::1", false},
+		{"SRv6 SIDs 5f00::/16", "5f00::1", false},
+		{"reserved 400::/6", "400::1", false},
+		{"global unicast control 2400:cb00::1", "2400:cb00::1", true},
+		{"global unicast control 2620:4f:8000::1", "2620:4f:8000::1", true},
+		{"global unicast control 2001:4860:4860::8888", "2001:4860:4860::8888", true},
+
+		// Refusals kept from the original table.
+		{"loopback", "127.0.0.1", false},
+		{"RFC 1918 10/8", "10.1.2.3", false},
+		{"link local", "169.254.1.1", false},
+		{"unique local fc00::/7", "fc00::1", false},
+		{"link-local fe80::/10", "fe80::1", false},
 	}
-	for _, s := range refused {
-		if publicDestination(netip.MustParseAddr(s)) {
-			t.Errorf("%s must be refused", s)
-		}
-	}
-	allowed := []string{"100.63.255.255", "100.128.0.0", "198.17.255.255", "198.20.0.0", "93.184.216.34"}
-	for _, s := range allowed {
-		if !publicDestination(netip.MustParseAddr(s)) {
-			t.Errorf("%s must be allowed", s)
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := publicDestination(netip.MustParseAddr(tc.addr)); got != tc.want {
+				t.Fatalf("publicDestination(%s)=%v, want %v", tc.addr, got, tc.want)
+			}
+		})
 	}
 }
