@@ -48,7 +48,7 @@ type fakePhotoFetcher struct {
 
 func (f fakePhotoFetcher) Fetch(context.Context, string) ([]byte, error) { return f.body, f.err }
 
-// pngBytes is a minimal valid PNG signature, which http.DetectContentType sniffs as image/png.
+// pngBytes starts with the PNG signature, which http.DetectContentType sniffs as image/png.
 var pngBytes = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
 
 // servePhoto runs the photo handler for actor against target. The session
@@ -174,7 +174,7 @@ func expiredContext() (context.Context, context.CancelFunc) {
 // refusal and a cancelled client record nothing, and a deadline is a service
 // fault. The cancelled row uses a non-Canceled stub error, so only ctx.Err()
 // decides whether the fault is recorded.
-func TestPhotoFaultIsRecordedWithoutURLOrProviderDetail(t *testing.T) {
+func TestPhotoFaultRecordsFixedClassOnly(t *testing.T) {
 	photo := identity.OIDCPhoto{URL: "https://cdn.example.com/a.png", Revision: "r"}
 	cases := []struct {
 		name      string

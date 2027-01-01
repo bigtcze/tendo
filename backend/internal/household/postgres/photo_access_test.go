@@ -101,12 +101,21 @@ func TestPhotoViewersAgainstPostgres(t *testing.T) {
 		t.Fatalf("co-member access=%+v err=%v, want a shared household", access, err)
 	}
 
-	// Removing the co-member's membership ends the shared household, so the
-	// photo is refused at once.
+	// Deleting the co-member's membership row removes the shared household fact,
+	// and the next read refuses the photo.
 	if _, err := admin.Exec(ctx, `DELETE FROM household_memberships WHERE household_id=$1::uuid AND user_id=$2::uuid`, shared, coMember); err != nil {
 		t.Fatal(err)
 	}
 	if may(member, coMember) {
 		t.Fatal("a removed co-member must not see the photo")
+	}
+
+	// An instance administrator who shares no household with the account gets no
+	// extra access: the grant does not open a photo.
+	if _, err := admin.Exec(ctx, `INSERT INTO instance_admins(user_id, granted_at, grant_source) VALUES ($1::uuid, now(), 'cli')`, stranger); err != nil {
+		t.Fatal(err)
+	}
+	if may(stranger, member) {
+		t.Fatal("an instance administrator with no shared household must not see the photo")
 	}
 }

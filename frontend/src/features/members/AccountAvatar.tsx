@@ -9,10 +9,8 @@ const AVATAR =
  * photo is a same-origin image keyed by photoVersion, so a refreshed photo is a new URL. Screen readers hear the login
  * beside it, never the avatar.
  *
- * The initial is drawn, not written: as text it would sit before the login in the top bar's visible label, which then
- * no longer matches the accessible name (WCAG 2.5.3, axe label-content-name-mismatch). Both read DOM text and ignore
- * generated content, so the initial stays in ::before; aria-hidden alone does not exempt it. The photo is absolutely
- * positioned over it, so it never shifts layout and the initial shows through until the photo paints.
+ * The initial is drawn with ::before, not written as text. The photo is absolutely
+ * positioned over it, so it does not shift layout.
  */
 export function AccountAvatar({ userId, login, photoVersion }: { userId: string; login: string; photoVersion?: string }) {
   const src = photoVersion ? `/api/v1/users/${userId}/photo?v=${photoVersion}` : null;

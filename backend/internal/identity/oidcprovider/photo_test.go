@@ -17,7 +17,7 @@ func TestPhotoFetcherRefusesOversizeBody(t *testing.T) {
 	}))
 	defer server.Close()
 	// The server is the issuer origin, so the real dial check admits it. Only
-	// the test certificate is trusted; the client and its transport are the real ones.
+	// only the test certificate is added to the trusted roots; the client itself is the real one.
 	fetcher := NewPhotoFetcher(server.URL, false)
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())

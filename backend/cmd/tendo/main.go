@@ -316,7 +316,7 @@ func newOIDCService(cfg config.Config, repo identityapp.OIDCRepository, sessions
 }
 
 // registerPhotos wires the SSO photo source, the session photo version and the
-// photo endpoint (ADR 0031). Disabled OIDC leaves every source nil.
+// photo endpoint (ADR 0031). Disabled OIDC leaves the SSO photo source and fetcher nil.
 func registerPhotos(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, repo *identitypostgres.Repository, sessions *identityhttp.SessionHandler) {
 	sessions.WithPhotoVersions(newIssuerPhotos(cfg, repo))
 	var source identityhttp.PhotoSource

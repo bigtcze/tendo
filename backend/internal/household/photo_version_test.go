@@ -34,11 +34,10 @@ func TestPhotoVersionsSkipReadWithoutAccounts(t *testing.T) {
 	}
 }
 
-// TestPhotoReadFailureOmitsPhotosAndNeverFailsAResponse is the decision in ADR
-// 0031: a failed photo-version read omits the field. It checks the shared
-// helper and the account list through AccountService; no other household list
-// is exercised here.
-func TestPhotoReadFailureOmitsPhotosAndNeverFailsAResponse(t *testing.T) {
+// TestFailedPhotoReadOmitsPhotoFromAccountList checks the ADR 0031 rule that a
+// failed photo-version read omits the photo and still succeeds, through the
+// shared helper and the account list only.
+func TestFailedPhotoReadOmitsPhotoFromAccountList(t *testing.T) {
 	got := photoVersions(context.Background(), failingPhotoVersions{}, []string{"user-1"})
 	if len(got) != 0 {
 		t.Fatalf("a failed photo read must omit every photo, got %v", got)

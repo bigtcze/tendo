@@ -37,10 +37,9 @@ type SignInMethodsLookup interface {
 	SignInMethodsByUserIDs(context.Context, []string) (map[string]SignInMethods, error)
 }
 
-// PhotoVersionLookup is an identity-owned batched lookup of the profile photo
-// revision per account. The household photo reads never touch identity tables
-// (the lookup is implemented by identity). A user ID
-// missing from the result has no photo, so the response omits photoVersion.
+// PhotoVersionLookup is the batched lookup of the profile photo revision per
+// account, implemented by identity. A user ID missing from the result has no
+// photo, so the response omits photoVersion.
 type PhotoVersionLookup interface {
 	PhotoRevisionsByUserIDs(context.Context, []string) (map[string]string, error)
 }
@@ -174,8 +173,8 @@ func (s *AccountService) WithPhotoVersions(photos PhotoVersionLookup) *AccountSe
 // photoVersions reads the photo revision of the listed accounts. A nil source
 // means no photos anywhere. A failed read omits every photo rather than failing
 // the response (ADR 0031): a photo is a convenience, so its availability never
-// decides whether a list or a membership answer succeeds. Every household caller
-// reads through this one helper.
+// decides whether a list or a membership answer succeeds. Both household photo reads call
+// this helper.
 func photoVersions(ctx context.Context, lookup PhotoVersionLookup, ids []string) map[string]string {
 	if lookup == nil || len(ids) == 0 {
 		return map[string]string{}

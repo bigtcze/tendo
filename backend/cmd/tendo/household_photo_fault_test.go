@@ -49,7 +49,7 @@ func accessLogEntry(t *testing.T, logs, requestID string) map[string]any {
 // and still returns the error to household, which omits the photo (ADR 0031).
 // A client cancel records nothing, but a deadline is a service fault. The
 // deadline case uses an already-expired context, so it does not sleep. The
-// provider detail never reaches the log.
+// the error detail never reaches the log.
 func TestHouseholdPhotoReadFaultIsRecordedWithoutDetail(t *testing.T) {
 	cases := []struct {
 		name      string

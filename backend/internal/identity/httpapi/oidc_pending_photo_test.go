@@ -24,9 +24,8 @@ func (f fakePhotoRevisions) PhotoRevisionsByUserIDs(_ context.Context, ids []str
 	return out, nil
 }
 
-// TestOIDCPendingSessionCarriesPhotoVersion proves that a session finished
-// through a pending continuation, including the SSO invitation path, reports
-// the account's photoVersion exactly as a direct session read does.
+// TestOIDCPendingSessionCarriesPhotoVersion checks that a session finished
+// through a pending continuation reports the account's photoVersion.
 func TestOIDCPendingSessionCarriesPhotoVersion(t *testing.T) {
 	const revision = "0123456789abcdef0123456789abcdef"
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)

@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// picturePNG is a 1x1 PNG served at /picture.png when pictures are enabled.
+// picturePNG is a 1x1 PNG served at /picture.png. The picture claim points to it only when pictures are enabled.
 const picturePNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 
 type options struct {

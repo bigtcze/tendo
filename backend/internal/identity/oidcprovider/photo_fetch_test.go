@@ -30,8 +30,7 @@ func newTLSPictureServer(t *testing.T, handler http.HandlerFunc) *httptest.Serve
 }
 
 // TestPhotoFetchDialAndRedirectRules drives the real fetcher client, including
-// its dial-time address check, with no client swap. Every case is either a
-// refusal or an issuer-exempt success.
+// its dial-time address check. Only the test certificate is trusted.
 func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 	picture := newTLSPictureServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(pngBody))
@@ -199,9 +198,9 @@ func TestPhotoFetchCheckRedirect(t *testing.T) {
 	}
 }
 
-// TestPublicDestinationClassification checks each named special-purpose range
-// with an address inside it. Some ranges also have rows at their first or last
-// address, or just outside, so an off-by-one at those boundaries is caught there.
+// TestPublicDestinationClassification checks one address inside each listed
+// special-purpose range. Some ranges also have rows at their first or last
+// address, or just outside them.
 func TestPublicDestinationClassification(t *testing.T) {
 	cases := []struct {
 		name string

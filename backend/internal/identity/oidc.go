@@ -254,11 +254,10 @@ func failure(p OIDCPurpose, c OIDCCode) OIDCCallbackResult {
 }
 
 // photoFor turns the picture claim into the photo state stored by this sign-in.
-// The provider has already validated the claim (oidcprovider.pictureClaim, the
-// one validation point), so a non-empty picture is storable. A usable picture
-// gets a fresh revision, so a changed or re-fetched picture is never served from
-// a stale client cache. An absent claim yields the zero value, which clears the
-// stored photo. A failed revision draw never fails sign-in: it also clears it.
+// The provider has validated the claim (oidcprovider.pictureClaim) before it
+// reaches here. A usable picture gets a fresh revision, so a changed picture gets
+// a new URL. An absent claim yields the zero value, which clears the stored photo.
+// A failed revision draw never fails sign-in: it also clears it.
 func (s *OIDCService) photoFor(picture string) OIDCPhoto {
 	if picture == "" {
 		return OIDCPhoto{}
@@ -277,7 +276,7 @@ const maxPictureURLBytes = 2048
 // http(s) URL with a host, no userinfo and no fragment, valid UTF-8 and at most
 // 2048 bytes.
 // Plain http is accepted only when the installation itself is served over
-// plain http (allowHTTP), mirroring the endpoint rule for the issuer.
+// plain http (allowHTTP).
 func ValidPictureURL(raw string, allowHTTP bool) bool {
 	if raw == "" || len(raw) > maxPictureURLBytes || !utf8.ValidString(raw) {
 		return false

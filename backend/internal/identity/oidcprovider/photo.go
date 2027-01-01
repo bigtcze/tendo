@@ -23,10 +23,9 @@ const (
 	photoMaxChain = 3
 )
 
-// nonPublicPrefixes lists the special-purpose ranges that netip reports as
-// global unicast but that a photo fetch must never reach. The source is the IANA
-// IPv4 and IPv6 Special-Purpose Address Registries (globally reachable = False,
-// or a deprecated range). Embedding forms (6to4, Teredo) are listed because an
+// nonPublicPrefixes lists special-purpose ranges that netip reports as global
+// unicast but that a photo fetch must never reach. Embedding forms (6to4, Teredo)
+// are listed because an
 // embedded IPv4 address can name a private host. The IPv4-compatible ::/96 form,
 // NAT64 (64:ff9b::/96 and 64:ff9b:1::/48) and every other address outside
 // 2000::/3 need no entry: publicDestination refuses them before this list.

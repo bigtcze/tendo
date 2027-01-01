@@ -2,8 +2,7 @@
 
 Status: accepted. Part of issue [#939](https://github.com/bigtcze/tendo/issues/939). Not in any release yet.
 
-Builds on [ADR 0008](0008-oidc-account-linking.md) (OIDC identity binding) and
-[ADR 0020](0020-instance-admin-household-accounts.md) (the instance administrator directory).
+Builds on [ADR 0008](0008-oidc-account-linking.md) (OIDC identity binding).
 
 ## Context
 
@@ -19,8 +18,7 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
 - **Store the URL, never the bytes.** `oidc_identities` gains `picture_url` and `picture_revision` (migration 042). The
   pair is NULL together. The runtime role gets a column-level `UPDATE` on those two columns only.
 - **Refresh on every sign-in that yields an OIDC session.** Each successful OIDC sign-in or link sets or clears the
-  stored photo. A usable claim gets a fresh opaque revision. An absent or invalid claim clears the photo. No claim
-  value can fail a database write or a sign-in.
+  stored photo. A usable claim gets a fresh opaque revision. An absent or invalid claim clears the photo.
 - **Pending continuations carry the photo.** A first-login continuation stores the picture state of the sign-in that
   created it, so the account created or linked from it gets the same photo. Discarding an account carries its stored
   photo forward the same way.
@@ -32,11 +30,10 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
   `Cache-Control: private, max-age=86400`.
 - **Cache-busting through `photoVersion`.** Session, member and household account responses carry an optional
   `photoVersion` (absent when there is no photo, and absent when OIDC is disabled). The client appends it as `?v=`. A
-  refreshed photo gets a new revision, so a stale cache entry is never shown.
+  refreshed photo gets a new revision, so the client requests a new URL.
 - **Photo availability never fails a response.** A failed photo-version read omits the photo from that response and the
   response still succeeds. This applies to every consumer: the session, the pending continuation, the member list, and
-  the household account list and detail. Household reads share one helper (`photoVersions`) so the rule cannot drift
-  per caller.
+  the household account list and detail. Household reads call one helper (`photoVersions`).
 - **Visibility.** The account itself, and any account that shares a current household with the caller. An instance
   administrator has no extra access to a photo. Everything else, every missing photo, every failed fetch and every
   unusable image answers the same 404, so existence is not revealed. The household module owns the rule and reads only
@@ -52,7 +49,7 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
 
 ## Consequences
 
-- Sign-in does no photo I/O, so a slow or hostile provider cannot delay or fail a login.
+- Sign-in does no photo I/O.
 - A photo is only as fresh as the user's last sign-in. Photos are not refreshed in the background.
 - The server makes an outbound request per photo view, bounded by the five-second timeout. Browser caching limits the
   repeat fetches for one day per revision.

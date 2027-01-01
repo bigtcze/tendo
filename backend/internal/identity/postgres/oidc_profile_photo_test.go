@@ -98,7 +98,7 @@ func signInWithPicture(t *testing.T, ctx context.Context, fake *testoidc.Provide
 	return result
 }
 
-// TestOIDCProfilePhotoInvitedFirstSignInStoresPhoto proves the invitation
+// TestOIDCProfilePhotoInvitedFirstSignInStoresPhoto checks the invitation
 // first-login path: the picture rides the pending continuation and the account
 // created from it gets the stored photo, with a revision.
 func TestOIDCProfilePhotoInvitedFirstSignInStoresPhoto(t *testing.T) {
@@ -219,7 +219,7 @@ func TestOIDCProfilePhotoRefreshAndClear(t *testing.T) {
 	}
 }
 
-// TestOIDCProfilePhotoLinkStoresPhoto proves the account-page link flow: an
+// TestOIDCProfilePhotoLinkStoresPhoto checks the account-page link flow: an
 // existing signed-in account links a provider identity whose picture claim is
 // stored on that link.
 func TestOIDCProfilePhotoLinkStoresPhoto(t *testing.T) {

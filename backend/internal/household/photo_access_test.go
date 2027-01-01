@@ -38,7 +38,9 @@ func TestMayViewPhotoFollowsHouseholdRule(t *testing.T) {
 	}
 }
 
-func TestMayViewPhotoAlwaysAllowsSelf(t *testing.T) {
+// TestMayViewPhotoAllowsSelfWithEmptyFacts checks that an account may see its own
+// photo even when the lookup reports no shared household.
+func TestMayViewPhotoAllowsSelfWithEmptyFacts(t *testing.T) {
 	got, err := NewPhotoViewers(fakePhotoAccess{}).MayViewPhoto(context.Background(), actorUUID, actorUUID)
 	if err != nil || !got {
 		t.Fatalf("self must see own photo: %v, %v", got, err)

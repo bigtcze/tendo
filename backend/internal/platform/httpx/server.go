@@ -31,7 +31,7 @@ func RecordFault(r *http.Request, class string) {
 }
 
 // RecordFaultContext is RecordFault for code that holds the request context
-// rather than the request. It is a no-op outside a request.
+// rather than the request. It does nothing when ctx carries no fault slot.
 func RecordFaultContext(ctx context.Context, class string) {
 	if fault, ok := ctx.Value(faultKey{}).(*string); ok {
 		*fault = class

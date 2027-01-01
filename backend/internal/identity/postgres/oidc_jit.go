@@ -229,8 +229,7 @@ func insertIdentityTx(ctx context.Context, tx pgx.Tx, issuer, subject, userID st
 }
 
 // setIdentityPhotoTx refreshes the stored photo of an identity the sign-in has
-// just verified. It runs in the caller's transaction, after the identity lock,
-// so the photo state is the one this sign-in observed. A zero photo clears it.
+// just verified. It runs in the caller's transaction. A zero photo clears it.
 func setIdentityPhotoTx(ctx context.Context, tx pgx.Tx, issuer, subject string, photo identity.OIDCPhoto) error {
 	_, err := tx.Exec(ctx, `UPDATE oidc_identities SET picture_url=$3, picture_revision=$4 WHERE issuer=$1 AND subject=$2`,
 		issuer, subject, nullableString(photo.URL), nullableString(photo.Revision))

@@ -9,8 +9,7 @@ import (
 )
 
 // PhotoAccessRepository reads the household fact behind a profile photo
-// visibility decision from household_memberships. It never reads identity
-// tables such as oidc_identities, user_accounts or sessions.
+// visibility decision from household_memberships.
 type PhotoAccessRepository struct {
 	queries *dbgen.Queries
 }

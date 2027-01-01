@@ -7,8 +7,7 @@ import (
 )
 
 // PhotoViewAccess is the fact set behind one profile photo visibility decision.
-// It is read from household_memberships only, so it is never identity data such
-// as an OIDC identity or a session.
+// It is read from household_memberships only.
 type PhotoViewAccess struct {
 	// SharesHousehold reports a household in which both accounts are current members.
 	SharesHousehold bool

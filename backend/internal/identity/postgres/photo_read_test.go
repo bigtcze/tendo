@@ -27,7 +27,7 @@ func seedPhotoIdentity(t *testing.T, ctx context.Context, admin *pgxpool.Pool, i
 	return user
 }
 
-// TestIssuerPhotosReadsOnlyTheConfiguredIssuer proves the read adapter returns a
+// TestIssuerPhotosReadsOnlyTheConfiguredIssuer checks that the read adapter returns a
 // stored photo only for the configured issuer, and reports no photo for an
 // unknown account, a malformed ID, and a cleared (NULL) pair.
 func TestIssuerPhotosReadsOnlyTheConfiguredIssuer(t *testing.T) {
