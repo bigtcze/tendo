@@ -1101,6 +1101,11 @@ paths:
             image/jpeg: { schema: { $ref: '#/components/schemas/ProfilePhoto' } }
             image/gif: { schema: { $ref: '#/components/schemas/ProfilePhoto' } }
             image/webp: { schema: { $ref: '#/components/schemas/ProfilePhoto' } }
+        '400':
+          description: Malformed trusted forwarded request metadata.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
         '401':
           description: No valid session cookie; a stale single cookie is cleared.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }

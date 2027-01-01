@@ -7113,6 +7113,17 @@ export interface operations {
                     "image/webp": components["schemas"]["ProfilePhoto"];
                 };
             };
+            /** @description Malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No valid session cookie; a stale single cookie is cleared. */
             401: {
                 headers: {

@@ -43,7 +43,8 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
   tables through a narrow port. Identity supplies the stored photo through its own adapter.
 - **Fetch hardening.** A five-second timeout, a 1 MiB cap, at most two redirects (a third is refused, as the OIDC client
   refuses it), no HTTPS-to-HTTP downgrade, no cookies or credentials, no environment proxy. No database transaction or
-  connection is held during the fetch.
+  connection is held during the fetch. Ordinary unavailable photos, including a provider non-200, are not recorded as
+  faults; internal failures and timeouts are.
 - **SSRF boundary.** The configured issuer origin may resolve to any address, since operators run identity providers
   on private networks. Every other destination, including each redirect hop, must be public unicast. The check runs on
   the resolved IP at dial time, so a DNS answer cannot substitute a private address. The stdlib `net/netip` package does
