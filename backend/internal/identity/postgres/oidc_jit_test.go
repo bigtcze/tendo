@@ -179,7 +179,9 @@ func TestOIDCJITReturningLoginAndVerifiedEmailMatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, handleHash := jitHandle(21)
-		outcome := jitResolve(t, repo, identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-2", Email: "anna@example.test", EmailVerified: true}, handleHash, now, nil)
+		verified := identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-2", Email: "anna@example.test", EmailVerified: true,
+			Photo: identity.OIDCPhoto{URL: photoFirstURL, Revision: "0123456789abcdef0123456789abcdef"}}
+		outcome := jitResolve(t, repo, verified, handleHash, now, nil)
 		if outcome.Resolution != identity.OIDCLoginSignedIn {
 			t.Fatalf("outcome=%+v", outcome)
 		}
@@ -189,6 +191,9 @@ func TestOIDCJITReturningLoginAndVerifiedEmailMatch(t *testing.T) {
 		}
 		if linked != owner {
 			t.Fatalf("linked=%s owner=%s", linked, owner)
+		}
+		if url, revision, ok := photoState(t, ctx, admin, jitIssuer, "subject-2"); !ok || url != photoFirstURL || revision != verified.Photo.Revision {
+			t.Fatalf("attached photo=%q/%q ok=%v, want the verified claim's photo", url, revision, ok)
 		}
 		var membership int
 		if err := admin.QueryRow(ctx, `SELECT count(*) FROM household_memberships WHERE user_id=$1 AND household_id=$2`, owner, house).Scan(&membership); err != nil || membership != 1 {

@@ -420,7 +420,7 @@ export interface paths {
         };
         /**
          * Get a profile photo
-         * @description Serves the SSO profile photo of one account, fetched on demand from the provider picture URL. Visible only to the account itself, to members of a household it shares with the caller, and to an instance administrator who can list the account. Every other request, and every failed or unusable photo, answers 404 not_found with no detail, so existence is not revealed. The server refuses any picture that is not an image of a supported type or that is larger than 1 MiB. Append the photoVersion value as the v query parameter so a refreshed photo is never served from a stale cache entry.
+         * @description Serves the SSO profile photo of one account, fetched on demand from the provider picture URL. Visible only to the account itself, to members of a household it shares with the caller, and to an instance administrator who can list the account. Once the session is accepted, every refusal of the photo itself (not visible to the caller, no photo, a picture that could not be fetched or is not an image of a supported type or larger than 1 MiB, or an unknown account) answers 404 not_found with no detail, so existence is not revealed. The session and origin checks run before the photo lookup: a session whose account is still completing onboarding gets 403 onboarding_required, and a request whose authority does not match the configured public origin gets 421. A failed lookup of the session or the photo source answers 503 unavailable. Append the photoVersion value as the v query parameter so a refreshed photo is never served from a stale cache entry.
          */
         get: operations["getUserPhoto"];
         put?: never;
@@ -7133,6 +7133,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The session's account is still completing onboarding (code onboarding_required). The photo is not read. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403,
+                     *       "code": "onboarding_required"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Not visible to the caller, no photo, the photo is unavailable or unusable, or the account is unknown. */
             404: {
                 headers: {
@@ -7147,6 +7166,36 @@ export interface operations {
                      *       "title": "Not Found",
                      *       "status": 404,
                      *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Identity lookup unavailable. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];

@@ -2,7 +2,6 @@ package oidcprovider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,6 +17,9 @@ import (
 const (
 	photoFetchTimeout = 5 * time.Second
 	photoMaxBytes     = 1 << 20
+	// photoMaxRedirects is the longest request chain a fetch may hold: the
+	// original request plus two redirects. The redirect after that is refused,
+	// the same as the OIDC client policy (len(via) >= 3).
 	photoMaxRedirects = 3
 )
 
@@ -38,25 +40,28 @@ var nonPublicPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("198.51.100.0/24"), // documentation TEST-NET-2 (RFC 5737)
 	netip.MustParsePrefix("203.0.113.0/24"),  // documentation TEST-NET-3 (RFC 5737)
 	netip.MustParsePrefix("240.0.0.0/4"),     // reserved (RFC 1112)
-	// IPv6
-	netip.MustParsePrefix("::/8"),           // reserved, includes IPv4-compatible ::/96
-	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64 well-known prefix (RFC 6052)
-	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64 (RFC 8215)
-	netip.MustParsePrefix("100::/64"),       // discard-only (RFC 6666)
-	netip.MustParsePrefix("100:0:0:1::/64"), // dummy prefix (RFC 9780)
+	// IPv6: only the global unicast block 2000::/3 is public. Everything outside
+	// it (::/8, fc00::/7, fe80::/10, fec0::/10, 4000::/3, 8000::/1 and so on) is
+	// refused by the gate in publicDestination; these are the exclusions inside it.
 	netip.MustParsePrefix("2001::/23"),      // IETF protocol assignments (RFC 2928): includes Teredo 2001::/32 and benchmarking 2001:2::/48
 	netip.MustParsePrefix("2001:db8::/32"),  // documentation (RFC 3849)
 	netip.MustParsePrefix("2002::/16"),      // 6to4 embedding (RFC 3056)
 	netip.MustParsePrefix("3fff::/20"),      // documentation (RFC 9637)
-	netip.MustParsePrefix("5f00::/16"),      // SRv6 SIDs (RFC 9602)
-	netip.MustParsePrefix("400::/6"),        // reserved by IETF (RFC 3513), unallocated
+	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64 well-known prefix (RFC 6052): embeds an IPv4 address
+	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64 (RFC 8215)
 }
+
+// globalUnicastIPv6 is the only IPv6 block allocated for global unicast (IANA).
+var globalUnicastIPv6 = netip.MustParsePrefix("2000::/3")
 
 // publicDestination reports whether a photo fetch may dial ip: public unicast only.
 func publicDestination(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	if !ip.IsValid() || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() ||
 		ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return false
+	}
+	if ip.Is6() && !globalUnicastIPv6.Contains(ip) {
 		return false
 	}
 	for _, prefix := range nonPublicPrefixes {
@@ -69,7 +74,7 @@ func publicDestination(ip netip.Addr) bool {
 
 // PhotoFetcher fetches an SSO profile picture on demand (ADR 0031). It sends no
 // cookies or credentials, never uses an environment proxy, caps the response at
-// 1 MiB and the whole fetch at five seconds, and follows at most three redirects
+// 1 MiB and the whole fetch at five seconds, and follows at most two redirects
 // without an HTTPS-to-HTTP downgrade. It dials only public unicast addresses,
 // checked on the resolved IP at dial time, except the configured issuer origin,
 // which may be any address.
@@ -110,13 +115,13 @@ func NewPhotoFetcher(issuer string, allowHTTP bool) *PhotoFetcher {
 
 func (f *PhotoFetcher) checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= photoMaxRedirects {
-		return errors.New("picture redirect limit exceeded")
+		return fmt.Errorf("%w: redirect limit", identity.ErrPictureRefused)
 	}
 	if len(via) > 0 && strings.EqualFold(via[len(via)-1].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
-		return errors.New("picture HTTPS downgrade refused")
+		return fmt.Errorf("%w: https downgrade", identity.ErrPictureRefused)
 	}
 	if !identity.ValidPictureURL(req.URL.String(), f.allowHTTP) {
-		return errors.New("picture redirect target refused")
+		return fmt.Errorf("%w: redirect target", identity.ErrPictureRefused)
 	}
 	return nil
 }
@@ -124,7 +129,7 @@ func (f *PhotoFetcher) checkRedirect(req *http.Request, via []*http.Request) err
 // Fetch returns the picture bytes. Any failure is an error; the caller answers 404.
 func (f *PhotoFetcher) Fetch(ctx context.Context, picture string) ([]byte, error) {
 	if !identity.ValidPictureURL(picture, f.allowHTTP) {
-		return nil, errors.New("picture URL refused")
+		return nil, fmt.Errorf("%w: URL", identity.ErrPictureRefused)
 	}
 	ctx, cancel := context.WithTimeout(ctx, photoFetchTimeout)
 	defer cancel()
@@ -139,17 +144,17 @@ func (f *PhotoFetcher) Fetch(ctx context.Context, picture string) ([]byte, error
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("picture status %d", resp.StatusCode)
+		return nil, fmt.Errorf("%w: status %d", identity.ErrPictureRefused, resp.StatusCode)
 	}
 	if resp.ContentLength > photoMaxBytes {
-		return nil, errors.New("picture too large")
+		return nil, fmt.Errorf("%w: too large", identity.ErrPictureRefused)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, photoMaxBytes+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(body) > photoMaxBytes {
-		return nil, errors.New("picture too large")
+		return nil, fmt.Errorf("%w: too large", identity.ErrPictureRefused)
 	}
 	return body, nil
 }
@@ -168,7 +173,7 @@ func (f *PhotoFetcher) dial(ctx context.Context, network, addr string) (net.Conn
 		return nil, err
 	}
 	dialer := &net.Dialer{Timeout: photoFetchTimeout}
-	lastErr := errors.New("picture destination refused")
+	lastErr := fmt.Errorf("%w: destination", identity.ErrPictureRefused)
 	for _, ip := range candidates {
 		if !issuer && !publicDestination(ip) {
 			continue

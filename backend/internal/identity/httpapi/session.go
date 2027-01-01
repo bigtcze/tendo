@@ -276,7 +276,8 @@ func (h *SessionHandler) sessionBody(ctx context.Context, p identity.Principal, 
 }
 
 // photoVersion returns the account's SSO photo revision, or "" when there is
-// none, the photo source is not configured, or the read fails. Every session
+// none, the photo source is not configured, or the read fails. A failed read is
+// recorded as a fixed fault class unless the client cancelled. Every session
 // response shares this lookup so a pending continuation reports the same value.
 func (h *SessionHandler) photoVersion(ctx context.Context, userID string) string {
 	if h.photos == nil {
@@ -284,6 +285,9 @@ func (h *SessionHandler) photoVersion(ctx context.Context, userID string) string
 	}
 	revisions, err := h.photos.PhotoRevisionsByUserIDs(ctx, []string{userID})
 	if err != nil {
+		if ctx.Err() == nil {
+			httpx.RecordFaultContext(ctx, "photo_version")
+		}
 		return ""
 	}
 	return revisions[userID]

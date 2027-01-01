@@ -47,6 +47,10 @@ var (
 	ErrOIDCSessionChanged       = errors.New("oidc initiating session changed")
 	ErrOIDCProviderUnavailable  = errors.New("OIDC provider unavailable")
 	ErrOIDCAuthenticationFailed = errors.New("OIDC authentication failed")
+	// ErrPictureRefused reports that a stored picture was not fetched because
+	// the URL, the provider's answer, the size, a redirect or the destination
+	// broke policy. It is an ordinary unavailable photo, not a service fault.
+	ErrPictureRefused = errors.New("picture refused")
 )
 
 // OIDCVerifiedIdentity is the pinned issuer's verified subject plus, when the
@@ -73,9 +77,6 @@ type OIDCVerifiedIdentity struct {
 type OIDCPhoto struct {
 	URL, Revision string
 }
-
-// Present reports whether the identity has a photo to show.
-func (p OIDCPhoto) Present() bool { return p.URL != "" }
 
 // OIDCProfile is the subset of profile claims used to suggest a login for a new
 // account. Each field is empty when the claim is absent or not a string.
@@ -138,18 +139,11 @@ type OIDCService struct {
 	dummyPasswordHash                        string
 	// algorithm digests every OIDC application token (TENDO_TOKEN_DIGEST).
 	algorithm security.TokenDigest
-	// allowHTTPPicture mirrors the installation's plain-http mode: a picture
-	// URL may use http only when the public origin itself is http.
-	allowHTTPPicture bool
 }
 
 // SetTokenDigest selects the application-token digest for OIDC flows, pending
 // handles and the sessions they create (TENDO_TOKEN_DIGEST).
 func (s *OIDCService) SetTokenDigest(algorithm security.TokenDigest) { s.algorithm = algorithm }
-
-// SetAllowHTTPPicture permits http picture URLs. It is set only when the public
-// origin is plain http, matching the provider's own http allowance.
-func (s *OIDCService) SetAllowHTTPPicture(allow bool) { s.allowHTTPPicture = allow }
 
 type OIDCStartResult struct{ AuthorizationURL, BrowserToken string }
 type OIDCCallbackResult struct {
@@ -259,13 +253,14 @@ func failure(p OIDCPurpose, c OIDCCode) OIDCCallbackResult {
 	return OIDCCallbackResult{Destination: dest + "#oidcError=" + string(c), Code: c}
 }
 
-// photoFor turns a validated picture claim into the photo state stored by this
-// sign-in. A usable picture gets a fresh revision, so a changed or re-fetched
-// picture is never served from a stale client cache. An absent or unusable
-// claim yields the zero value, which clears the stored photo. Its failure never
-// fails sign-in: the revision draw falls back to clearing the photo.
+// photoFor turns the picture claim into the photo state stored by this sign-in.
+// The provider has already validated the claim (oidcprovider.pictureClaim, the
+// one validation point), so a non-empty picture is storable. A usable picture
+// gets a fresh revision, so a changed or re-fetched picture is never served from
+// a stale client cache. An absent claim yields the zero value, which clears the
+// stored photo. A failed revision draw never fails sign-in: it also clears it.
 func (s *OIDCService) photoFor(picture string) OIDCPhoto {
-	if !ValidPictureURL(picture, s.allowHTTPPicture) {
+	if picture == "" {
 		return OIDCPhoto{}
 	}
 	var raw [16]byte

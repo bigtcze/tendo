@@ -63,7 +63,6 @@ func photoService(t *testing.T, app *pgxpool.Pool, fake *testoidc.Provider) (*id
 	if err != nil {
 		t.Fatal(err)
 	}
-	service.SetAllowHTTPPicture(true)
 	return service, adapter
 }
 
@@ -119,8 +118,10 @@ func TestOIDCProfilePhotoInvitedFirstSignInStoresPhoto(t *testing.T) {
 	_, handleHash := jitHandle(239)
 	subject := "subject-photo-invite"
 	outcome, err := repo.ResolveLogin(ctx, identity.OIDCLoginRequest{
-		Verified:          identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: subject, Email: "invited@example.test", EmailVerified: true},
-		Photo:             identity.OIDCPhoto{URL: photoFirstURL, Revision: "0123456789abcdef0123456789abcdef"},
+		Verified: identity.OIDCVerifiedIdentity{
+			Issuer: jitIssuer, Subject: subject, Email: "invited@example.test", EmailVerified: true,
+			Photo: identity.OIDCPhoto{URL: photoFirstURL, Revision: "0123456789abcdef0123456789abcdef"},
+		},
 		Session:           identity.NewSession{Method: identity.SignInOIDC, TokenHash: make([]byte, 32), CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
 		PendingHandleHash: handleHash,
 		ClientID:          jitClient,

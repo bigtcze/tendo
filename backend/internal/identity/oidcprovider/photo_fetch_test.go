@@ -65,7 +65,7 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 			name:    "loopback host that is not the issuer is refused at dial time",
 			issuer:  "https://issuer.example.com",
 			picture: picture.URL + "/a.png",
-			wantErr: "destination refused",
+			wantErr: "picture refused: destination",
 		},
 		{
 			name:    "the configured issuer origin is dialed although loopback",
@@ -76,7 +76,7 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 			name:    "a redirect to a non-public address is refused at dial time",
 			issuer:  redirect.URL,
 			picture: redirect.URL + "/a.png",
-			wantErr: "destination refused",
+			wantErr: "picture refused: destination",
 		},
 		{
 			name:    "an https to http downgrade redirect is refused",
@@ -89,19 +89,19 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 			name:    "an http picture is refused unless HTTP is allowed",
 			issuer:  "https://issuer.example.com",
 			picture: "http://127.0.0.1:1/a.png",
-			wantErr: "picture URL refused",
+			wantErr: "picture refused: URL",
 		},
 		{
 			name:    "a non-200 picture status is refused",
 			issuer:  missing.URL,
 			picture: missing.URL + "/a.png",
-			wantErr: "picture status 404",
+			wantErr: "picture refused: status 404",
 		},
 		{
 			name:    "a declared length over the cap is refused before the body",
 			issuer:  declared.URL,
 			picture: declared.URL + "/a.png",
-			wantErr: "picture too large",
+			wantErr: "picture refused: too large",
 		},
 		{
 			// .invalid is reserved and never resolves, so this is a real lookup failure.
@@ -114,7 +114,7 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 			name:    "a malformed picture URL is refused before any dial",
 			issuer:  "https://issuer.example.com",
 			picture: "https://[::1/a.png",
-			wantErr: "picture URL refused",
+			wantErr: "picture refused: URL",
 		},
 	}
 	for _, tc := range cases {
@@ -156,6 +156,10 @@ func TestPhotoFetchCheckRedirect(t *testing.T) {
 		return req
 	}
 	httpsVia := []*http.Request{mustReq("https://cdn.example.com/a.png")}
+	// via holds the requests already in the chain: the original plus each redirect.
+	// The first redirect has one request in via, the second has two; the third has three.
+	oneVia := httpsVia
+	twoVia := []*http.Request{httpsVia[0], httpsVia[0]}
 	threeVia := []*http.Request{httpsVia[0], httpsVia[0], httpsVia[0]}
 	cases := []struct {
 		name    string
@@ -163,11 +167,13 @@ func TestPhotoFetchCheckRedirect(t *testing.T) {
 		target  string
 		wantErr string
 	}{
-		{name: "redirect limit reached", via: threeVia, target: "https://cdn.example.com/b.png", wantErr: "redirect limit"},
+		{name: "first redirect is allowed", via: oneVia, target: "https://cdn.example.com/b.png"},
+		{name: "second redirect is allowed", via: twoVia, target: "https://cdn.example.com/b.png"},
+		{name: "third redirect is refused", via: threeVia, target: "https://cdn.example.com/b.png", wantErr: "redirect limit"},
 		{name: "https to http downgrade", via: httpsVia, target: "http://cdn.example.com/b.png", wantErr: "downgrade"},
 		{name: "https redirect target is allowed", via: httpsVia, target: "https://cdn.example.com/b.png"},
 		// An http hop is not a downgrade, so the scheme check is what refuses ftp.
-		{name: "refused scheme target", via: []*http.Request{mustReq("http://cdn.example.com/a.png")}, target: "ftp://cdn.example.com/b.png", wantErr: "target refused"},
+		{name: "refused scheme target", via: []*http.Request{mustReq("http://cdn.example.com/a.png")}, target: "ftp://cdn.example.com/b.png", wantErr: "picture refused: redirect target"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,7 +240,16 @@ func TestPublicDestinationClassification(t *testing.T) {
 		{"just above 3fff::/20", "3fff:1000::1", true},
 		{"6to4 2002::/16 embedding", "2002:5db8:d822::1", false},
 		{"SRv6 SIDs 5f00::/16", "5f00::1", false},
-		{"reserved 400::/6", "400::1", false},
+		{"outside 2000::/3 reserved 400::/6", "400::1", false},
+		{"outside 2000::/3 site-local fec0::/10", "fec0::1", false},
+		{"outside 2000::/3 unallocated 4000::/3", "4000::1", false},
+		{"outside 2000::/3 unallocated 8000::/1", "8000::1", false},
+		{"outside 2000::/3 unallocated 1000::/4", "1000::1", false},
+		{"outside 2000::/3 unallocated 200::/7", "200::1", false},
+		{"outside 2000::/3 unallocated feff::/16", "feff::1", false},
+		{"outside 2000::/3 discard-only 100::/64 inside its block", "100::1", false},
+		{"outside 2000::/3 SRv6 5f00::/16", "5f00::1", false},
+		{"just below 2000::/3", "1fff:ffff::1", false},
 		{"global unicast control 2400:cb00::1", "2400:cb00::1", true},
 		{"global unicast control 2620:4f:8000::1", "2620:4f:8000::1", true},
 		{"global unicast control 2001:4860:4860::8888", "2001:4860:4860::8888", true},
@@ -242,6 +257,16 @@ func TestPublicDestinationClassification(t *testing.T) {
 		// Refusals kept from the original table.
 		{"loopback", "127.0.0.1", false},
 		{"RFC 1918 10/8", "10.1.2.3", false},
+		{"RFC 1918 172.16/12", "172.16.0.1", false},
+		{"RFC 1918 192.168/16", "192.168.1.1", false},
+		{"IPv4 multicast 224.0.0.1", "224.0.0.1", false},
+		{"IPv4 unspecified 0.0.0.0", "0.0.0.0", false},
+		{"IPv6 unspecified ::", "::", false},
+		{"IPv6 loopback ::1", "::1", false},
+		{"IPv6 multicast ff02::1", "ff02::1", false},
+		{"IPv4-mapped private is checked as IPv4 (172.16)", "::ffff:172.16.0.1", false},
+		{"6to4 2002::/16 bare", "2002::1", false},
+		{"public IPv4 93.184.216.34", "93.184.216.34", true},
 		{"link local", "169.254.1.1", false},
 		{"unique local fc00::/7", "fc00::1", false},
 		{"link-local fe80::/10", "fe80::1", false},

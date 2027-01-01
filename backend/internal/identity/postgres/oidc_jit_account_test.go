@@ -42,7 +42,8 @@ func TestOIDCJITLinkPendingAccount(t *testing.T) {
 		repo := jitRepo(app)
 		now := time.Now().UTC().Truncate(time.Second)
 		user, hash := jitLocalAccount(t, ctx, admin, "local_owner")
-		jitResolve(t, repo, identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-local", Email: "anna@example.test", EmailVerified: true}, handleHash, now, nil)
+		linkPhoto := identity.OIDCPhoto{URL: photoFirstURL, Revision: "0123456789abcdef0123456789abcdef"}
+		jitResolve(t, repo, identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-local", Email: "anna@example.test", EmailVerified: true, Photo: linkPhoto}, handleHash, now, nil)
 		_, session := jitSession(101, now)
 		outcome, err := repo.LinkPendingAccount(ctx, identity.OIDCPendingLinkParams{
 			HandleHash: handleHash, Issuer: jitIssuer, ClientID: jitClient, UserID: user,
@@ -53,6 +54,9 @@ func TestOIDCJITLinkPendingAccount(t *testing.T) {
 		}
 		if outcome.Conflict || !outcome.EmailSaved || outcome.Invitation != identity.OIDCInvitationNone {
 			t.Fatalf("outcome=%+v", outcome)
+		}
+		if url, revision, ok := photoState(t, ctx, admin, jitIssuer, "subject-local"); !ok || url != linkPhoto.URL || revision != linkPhoto.Revision {
+			t.Fatalf("linked photo=%q/%q ok=%v, want the pending photo", url, revision, ok)
 		}
 		var linked string
 		if err = admin.QueryRow(ctx, `SELECT user_id::text FROM oidc_identities WHERE issuer=$1 AND subject='subject-local'`, jitIssuer).Scan(&linked); err != nil || linked != user {
@@ -454,7 +458,8 @@ func TestOIDCJITDiscardAccount(t *testing.T) {
 	repo := jitRepo(app)
 	now := time.Now().UTC().Truncate(time.Second)
 	_, handleHash := jitHandle(130)
-	jitResolve(t, repo, identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-discard", Email: "anna@example.test", EmailVerified: true}, handleHash, now, nil)
+	discardPhoto := identity.OIDCPhoto{URL: photoFirstURL, Revision: "0123456789abcdef0123456789abcdef"}
+	jitResolve(t, repo, identity.OIDCVerifiedIdentity{Issuer: jitIssuer, Subject: "subject-discard", Email: "anna@example.test", EmailVerified: true, Photo: discardPhoto}, handleHash, now, nil)
 	_, session := jitSession(131, now)
 	created, err := repo.CreatePendingAccount(ctx, identity.OIDCPendingAccountParams{
 		HandleHash: handleHash, Issuer: jitIssuer, ClientID: jitClient, Login: "member-discard1", Session: session, Now: now,
@@ -474,6 +479,13 @@ func TestOIDCJITDiscardAccount(t *testing.T) {
 	}
 	if _, err := repo.ReadPendingLogin(ctx, newHash, now, jitIssuer, jitClient); err != nil {
 		t.Fatalf("discard did not create a continuation: %v", err)
+	}
+	var carriedURL, carriedRevision *string
+	if err := admin.QueryRow(ctx, `SELECT picture_url, picture_revision FROM oidc_pending_logins WHERE handle_hash=$1`, newHash).Scan(&carriedURL, &carriedRevision); err != nil {
+		t.Fatal(err)
+	}
+	if carriedURL == nil || *carriedURL != discardPhoto.URL || carriedRevision == nil || *carriedRevision != discardPhoto.Revision {
+		t.Fatalf("continuation photo=%v/%v, want the discarded account's photo", carriedURL, carriedRevision)
 	}
 	var accounts, identities, sessions int
 	if err := admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM user_accounts WHERE id=$1),(SELECT count(*) FROM oidc_identities WHERE subject='subject-discard'),

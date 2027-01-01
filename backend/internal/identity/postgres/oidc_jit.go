@@ -68,7 +68,7 @@ func (r *Repository) completeLinkedLogin(ctx context.Context, tx pgx.Tx, userID 
 	if err = r.recordClaimedEmail(ctx, tx, userID, req.Verified, req.Now); err != nil {
 		return identity.OIDCLoginOutcome{}, err
 	}
-	if err = setIdentityPhotoTx(ctx, tx, req.Verified.Issuer, req.Verified.Subject, req.Photo); err != nil {
+	if err = setIdentityPhotoTx(ctx, tx, req.Verified.Issuer, req.Verified.Subject, req.Verified.Photo); err != nil {
 		return identity.OIDCLoginOutcome{}, err
 	}
 	return r.signInUser(ctx, tx, userID, req, invitation)
@@ -147,7 +147,7 @@ func (r *Repository) attachVerifiedOwner(ctx context.Context, tx pgx.Tx, owner s
 	if err != nil {
 		return identity.OIDCLoginOutcome{}, err
 	}
-	if err = insertIdentityTx(ctx, tx, req.Verified.Issuer, req.Verified.Subject, owner, req.Photo, req.Now); err != nil {
+	if err = insertIdentityTx(ctx, tx, req.Verified.Issuer, req.Verified.Subject, owner, req.Verified.Photo, req.Now); err != nil {
 		return identity.OIDCLoginOutcome{}, err
 	}
 	return r.signInUser(ctx, tx, owner, req, invitation)
@@ -309,7 +309,7 @@ func insertPendingTx(ctx context.Context, tx pgx.Tx, req identity.OIDCLoginReque
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
 		req.PendingHandleHash, req.Verified.Issuer, req.Verified.Subject, email, verified,
 		req.ClientID, nullableBytes(req.InviteTokenHash), timestamptz(req.Now), timestamptz(req.PendingExpiresAt), nullableString(req.LoginCandidate),
-		nullableString(req.Photo.URL), nullableString(req.Photo.Revision))
+		nullableString(req.Verified.Photo.URL), nullableString(req.Verified.Photo.Revision))
 	return err
 }
 

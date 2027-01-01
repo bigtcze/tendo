@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/bigtcze/tendo/backend/internal/identity"
+	"github.com/bigtcze/tendo/backend/internal/platform/httpx"
 	"github.com/bigtcze/tendo/backend/internal/platform/ids"
 	"github.com/go-chi/chi/v5"
 )
@@ -55,7 +57,10 @@ func (h *PhotoHandler) get(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
-	body, contentType, ok := h.photo(r.Context(), actor.UserID, chi.URLParam(r, "userId"))
+	body, contentType, fault, ok := h.photo(r.Context(), actor.UserID, chi.URLParam(r, "userId"))
+	if fault != "" {
+		httpx.RecordFault(r, fault)
+	}
 	if !ok {
 		problem(w, http.StatusNotFound, "not_found")
 		return
@@ -69,25 +74,45 @@ func (h *PhotoHandler) get(w http.ResponseWriter, r *http.Request) {
 
 // photo resolves the photo only when it is visible, stored, fetchable and an
 // allowed image type. No database connection is held while the picture is fetched.
-func (h *PhotoHandler) photo(ctx context.Context, actorID, targetID string) ([]byte, string, bool) {
+// Every refusal answers 404 with no fault. A real service error returns a fixed
+// fault class for the access log (httpx.RecordFault), unless the client cancelled.
+func (h *PhotoHandler) photo(ctx context.Context, actorID, targetID string) (body []byte, contentType, fault string, ok bool) {
 	if h.source == nil || h.viewers == nil || h.fetcher == nil || !ids.IsCanonicalUUID(targetID) {
-		return nil, "", false
+		return nil, "", "", false
 	}
 	visible, err := h.viewers.MayViewPhoto(ctx, actorID, targetID)
-	if err != nil || !visible {
-		return nil, "", false
+	if err != nil {
+		return nil, "", photoFault(ctx, "photo_visibility"), false
+	}
+	if !visible {
+		return nil, "", "", false
 	}
 	stored, found, err := h.source.PhotoByUserID(ctx, targetID)
-	if err != nil || !found {
-		return nil, "", false
-	}
-	body, err := h.fetcher.Fetch(ctx, stored.URL)
 	if err != nil {
-		return nil, "", false
+		return nil, "", photoFault(ctx, "photo_read"), false
 	}
-	contentType := http.DetectContentType(body)
+	if !found {
+		return nil, "", "", false
+	}
+	body, err = h.fetcher.Fetch(ctx, stored.URL)
+	if err != nil {
+		if errors.Is(err, identity.ErrPictureRefused) {
+			return nil, "", "", false
+		}
+		return nil, "", photoFault(ctx, "photo_fetch"), false
+	}
+	contentType = http.DetectContentType(body)
 	if !photoTypes[contentType] {
-		return nil, "", false
+		return nil, "", "", false
 	}
-	return body, contentType, true
+	return body, contentType, "", true
+}
+
+// photoFault returns the fixed class for a real error, or "" when the client
+// cancelled: a cancelled request is not a service fault.
+func photoFault(ctx context.Context, class string) string {
+	if ctx.Err() != nil {
+		return ""
+	}
+	return class
 }

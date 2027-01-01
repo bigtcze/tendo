@@ -41,7 +41,8 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
   administrator for a live account. Everything else, every missing photo, every failed fetch and every unusable image
   answers the same 404, so existence is not revealed. The household module owns the rule and reads only household
   tables through a narrow port. Identity supplies the stored photo through its own adapter.
-- **Fetch hardening.** A five-second timeout, a 1 MiB cap, at most three redirects, no HTTPS-to-HTTP downgrade, no
+- **Fetch hardening.** A five-second timeout, a 1 MiB cap, at most two redirects (a third is refused, as the OIDC client
+  refuses it), no HTTPS-to-HTTP downgrade, no
   cookies or credentials, no environment proxy. No database transaction or connection is held during the fetch.
 - **SSRF boundary.** The configured issuer origin may resolve to any address, since operators run identity providers
   on private networks. Every other destination, including each redirect hop, must be public unicast. The check runs on
@@ -56,4 +57,3 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
   repeat fetches for one day per revision.
 - Disabling OIDC makes every `photoVersion` absent and every photo request 404. Stored URLs remain in the table until the
   next sign-in clears them.
-- The photo endpoint is not covered by the smoke operation-coverage scope in this slice. Coverage for it is a follow-up.

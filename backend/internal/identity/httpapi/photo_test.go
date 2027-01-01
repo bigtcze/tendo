@@ -1,13 +1,19 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/bigtcze/tendo/backend/internal/identity"
+	"github.com/bigtcze/tendo/backend/internal/platform/httpx"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -93,6 +99,83 @@ func TestPhotoEndpointAnswersNotFoundForEveryRefusal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if rec := servePhoto(t, h, photoActor, photoTarget); rec.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404", rec.Code)
+			}
+		})
+	}
+}
+
+// servePhotoLogged runs the photo handler through the real access-log wrapper,
+// so a RecordFault call is visible in the log. It returns the status and the
+// log entry for requestID, or nil.
+func servePhotoLogged(t *testing.T, h *PhotoHandler, requestID string, cancelled bool) (int, map[string]any) {
+	t.Helper()
+	var logs bytes.Buffer
+	app := httpx.NewAppWithLogger(nil, time.Second, nil, httpx.OriginPolicy{PublicURL: "http://example.test"}, func(r chi.Router) {
+		r.Get("/api/v1/users/{userId}/photo", func(w http.ResponseWriter, req *http.Request) {
+			ctx := context.WithValue(req.Context(), principalKey{}, identity.Principal{UserID: photoActor})
+			h.get(w, req.WithContext(ctx))
+		})
+	}, slog.New(slog.NewJSONHandler(&logs, nil)))
+	ctx, cancel := context.WithCancel(context.Background())
+	if cancelled {
+		cancel()
+	} else {
+		defer cancel()
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://example.test/api/v1/users/"+photoTarget+"/photo", nil).WithContext(ctx)
+	r.Header.Set("X-Request-ID", requestID)
+	w := httptest.NewRecorder()
+	app.ServeHTTP(w, r)
+	var found map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if entry["request_id"] == requestID {
+			found = entry
+		}
+	}
+	if strings.Contains(logs.String(), "cdn.example.com") {
+		t.Fatalf("log leaked the picture URL: %s", logs.String())
+	}
+	return w.Code, found
+}
+
+// A real source error records a fixed fault class and still answers 404; a
+// refusal and a cancelled client record nothing.
+func TestPhotoFaultIsRecordedWithoutURLOrProviderDetail(t *testing.T) {
+	photo := identity.OIDCPhoto{URL: "https://cdn.example.com/a.png", Revision: "r"}
+	cases := []struct {
+		name      string
+		handler   *PhotoHandler
+		cancelled bool
+		wantFault string
+	}{
+		{"source read fails", NewPhotos(nil, fakePhotoSource{err: errors.New("db down")}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), false, "photo_read"},
+		{"fetch transport fails", NewPhotos(nil, fakePhotoSource{photo: photo, found: true}, fakePhotoViewers{visible: true}, fakePhotoFetcher{err: errors.New("dial tcp 203.0.113.9: timeout")}), false, "photo_fetch"},
+		{"fetch refused by policy", NewPhotos(nil, fakePhotoSource{photo: photo, found: true}, fakePhotoViewers{visible: true}, fakePhotoFetcher{err: identity.ErrPictureRefused}), false, ""},
+		{"no photo stored", NewPhotos(nil, fakePhotoSource{found: false}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), false, ""},
+		{"client cancelled", NewPhotos(nil, fakePhotoSource{err: context.Canceled}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), true, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			requestID := "req-photo-" + strings.ReplaceAll(tc.name, " ", "-")
+			status, entry := servePhotoLogged(t, tc.handler, requestID, tc.cancelled)
+			if status != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404", status)
+			}
+			if tc.wantFault == "" {
+				if entry != nil && entry["fault"] != nil {
+					t.Fatalf("entry=%v, want no fault", entry)
+				}
+				return
+			}
+			if entry == nil || entry["level"] != "ERROR" || entry["fault"] != tc.wantFault {
+				t.Fatalf("entry=%v, want ERROR with fixed class %s", entry, tc.wantFault)
 			}
 		})
 	}

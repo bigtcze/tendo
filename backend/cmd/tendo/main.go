@@ -157,15 +157,15 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 	householdService := household.NewService(householdpostgres.NewRepository(pool))
 	lifecycleService := household.NewLifecycleService(householdpostgres.NewHouseholdLifecycleRepository(pool), time.Now)
 	householdhttp.New(householdService, lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
-	membershipService := householdpostgres.MembershipServiceFor(pool, identityRepository).WithPhotoVersions(newIssuerPhotos(cfg, identityRepository))
+	membershipService := householdpostgres.MembershipServiceFor(pool, identityRepository).WithPhotoVersions(newHouseholdPhotoVersions(cfg, identityRepository))
 	householdhttp.NewMembers(membershipService, sessionHandler.RequireSession, principalID).Register(routes)
 	passwordResetRepository := identitypostgres.NewPasswordResetRepository(pool, func(tx householddb.DBTX) identitypostgres.PasswordResetHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx)
 	})
-	accountService := householdpostgres.AccountServiceFor(pool, identityRepository, identityRepository, passwordResetRepository, time.Now).WithDirectAssignment(newDirectAssignmentPolicy(pool, cfg.RegistrationEnabled)).WithPhotoVersions(newIssuerPhotos(cfg, identityRepository))
+	accountService := householdpostgres.AccountServiceFor(pool, identityRepository, identityRepository, passwordResetRepository, time.Now).WithDirectAssignment(newDirectAssignmentPolicy(pool, cfg.RegistrationEnabled)).WithPhotoVersions(newHouseholdPhotoVersions(cfg, identityRepository))
 	memberRemovalService := newMemberRemovalService(pool)
 	householdhttp.NewAccounts(household.NewAccountCenter(accountService, memberRemovalService), sessionHandler.RequireSession, principalID).Register(routes)
-	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository, newIssuerPhotos(cfg, identityRepository)), lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
+	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository, newHouseholdPhotoVersions(cfg, identityRepository)), lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
 	invitationRepo := identitypostgres.NewInvitationRepository(pool, func(tx householddb.DBTX) identitypostgres.InvitationHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx, identityRepository)
 	}, newMemberPersonProvisioner)
@@ -312,7 +312,6 @@ func newOIDCService(cfg config.Config, repo identityapp.OIDCRepository, sessions
 		return nil, err
 	}
 	service.SetTokenDigest(cfg.TokenDigest)
-	service.SetAllowHTTPPicture(publicOrigin.Scheme == "http")
 	return service, nil
 }
 
@@ -336,6 +335,32 @@ func newIssuerPhotos(cfg config.Config, repo *identitypostgres.Repository) house
 		return nil
 	}
 	return repo.PhotosFor(cfg.OIDCIssuer)
+}
+
+// householdPhotoVersions is the household photo-version port with its fault
+// recorded. Household reads have no request of their own, so a real read error
+// is recorded on the request context the caller passed in. The error itself is
+// not forwarded: household omits the photo (ADR 0031).
+type householdPhotoVersions struct {
+	source household.PhotoVersionLookup
+}
+
+func (p householdPhotoVersions) PhotoRevisionsByUserIDs(ctx context.Context, ids []string) (map[string]string, error) {
+	revisions, err := p.source.PhotoRevisionsByUserIDs(ctx, ids)
+	if err != nil && ctx.Err() == nil {
+		httpx.RecordFaultContext(ctx, "household_photo_version")
+	}
+	return revisions, err
+}
+
+// newHouseholdPhotoVersions wraps newIssuerPhotos for the household services.
+// It returns an untyped nil when OIDC is disabled, like newIssuerPhotos.
+func newHouseholdPhotoVersions(cfg config.Config, repo *identitypostgres.Repository) household.PhotoVersionLookup {
+	source := newIssuerPhotos(cfg, repo)
+	if source == nil {
+		return nil
+	}
+	return householdPhotoVersions{source: source}
 }
 
 // newPhotoFetcher returns the on-demand photo fetcher, or an untyped nil when OIDC
