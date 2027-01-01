@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import en from '../src/i18n/locales/en.json' with { type: 'json' };
 import { ownedHouseholdTest, required, waitForSettledHome } from './appPage';
 import { linkedPersonId } from './itemsApi';
@@ -116,4 +116,154 @@ test('n15b. app shell: bottom bar never covers keyboard focus, short viewports k
     await expect(allItemsLink.getByText(en['nav.compact.allItems'], { exact: true }), `compact label shown=${compact} at ${width}`).toBeVisible({ visible: compact });
     await expect(allItemsLink.getByText(en['nav.allItems'], { exact: true }), `full label shown=${!compact} at ${width}`).toBeVisible({ visible: !compact });
   }
+});
+
+// #947: the phone More sheet slides up from behind the bottom bar. Each transition is paused and seeked through the Web
+// Animations API, so every sample is taken at a known time and nothing depends on a wall clock.
+const moreButtonSelector = `nav[aria-label="${en['nav.label']}"] button[data-nav-more]`;
+const householdNavSelector = `nav[aria-label="${en['nav.label']}"]`;
+
+/** Clicks More, then in the same task pauses the sheet's own transitions at time zero. */
+async function clickMoreAndPause(page: Page): Promise<number[]> {
+  return page.evaluate(async (selector) => {
+    document.querySelector<HTMLButtonElement>(selector)!.click();
+    // React commits a discrete click in a microtask; one await lets that commit land before the animations are read.
+    await Promise.resolve();
+    const panel = document.getElementById(document.querySelector(selector)!.getAttribute('aria-controls')!)!;
+    const animations = document.getAnimations().filter((animation) => (animation.effect as KeyframeEffect | null)?.target === panel);
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+    return animations.map((animation) => Number(animation.effect?.getComputedTiming().duration));
+  }, moreButtonSelector);
+}
+
+/** Seeks the paused sheet transitions to `ms` and reports geometry, the More button's hit test and the closed state. */
+async function seekSheet(page: Page, ms: number) {
+  return page.evaluate(([selector, time]) => {
+    const button = document.querySelector<HTMLButtonElement>(selector)!;
+    const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
+    for (const animation of document.getAnimations()) {
+      if ((animation.effect as KeyframeEffect | null)?.target === panel) animation.currentTime = time;
+    }
+    const nav = button.closest('nav')!;
+    const bar = nav.getBoundingClientRect();
+    const centre = button.getBoundingClientRect();
+    const top = document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2);
+    return {
+      // Absolutely positioned children of the fixed bar are placed from its padding edge, inside the 1 px top border.
+      barTop: bar.top,
+      paddingTop: bar.top + nav.clientTop,
+      panelTop: panel.getBoundingClientRect().top,
+      // True when the More button is the topmost element at its centre: no part of the sheet paints over it.
+      moreOnTop: top !== null && button.contains(top),
+      scrollHeight: document.documentElement.scrollHeight,
+      visibility: getComputedStyle(panel).visibility,
+      inert: panel.inert,
+    };
+  }, [moreButtonSelector, ms] as const);
+}
+
+/** Lets every sheet transition run to its end state. */
+async function finishSheet(page: Page) {
+  await page.evaluate((selector) => {
+    const panel = document.getElementById(document.querySelector(selector)!.getAttribute('aria-controls')!)!;
+    for (const animation of document.getAnimations()) {
+      if ((animation.effect as KeyframeEffect | null)?.target === panel) animation.finish();
+    }
+  }, moreButtonSelector);
+}
+
+test.describe('n947. phone More sheet motion', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('n947. the More sheet slides up from behind the bottom bar, reverses cleanly on rapid toggles, and never covers the bar', async ({ page }) => {
+    await page.goto('/');
+    await waitForSettledHome(page, householdName);
+    const bar = page.locator(householdNavSelector);
+    const barBefore = await bar.boundingBox();
+    const scrollHeightBefore = await page.evaluate(() => document.documentElement.scrollHeight);
+
+    // Opening: one 200 ms slide. The More button must stay topmost at its centre while the panel passes under it; an
+    // unclipped panel fails at 25 ms. Samples run in time order, and the 200 ms end state comes last, because a finished
+    // transition leaves getAnimations() and a later seek would read the open position.
+    expect(await clickMoreAndPause(page), 'open transition duration (ms)').toEqual([200]);
+    const opening: Awaited<ReturnType<typeof seekSheet>>[] = [];
+    for (const ms of [0, 25, 50, 100, 150]) {
+      const sample = await seekSheet(page, ms);
+      expect(sample.moreOnTop, `More button topmost at ${ms} ms of the opening slide`).toBe(true);
+      opening.push(sample);
+    }
+    opening.push(await seekSheet(page, 200));
+    expect(opening[0].visibility, 'panel is visible as soon as it opens').toBe('visible');
+    // At 0 the panel's top is 56 px (3.5rem) below the bar's padding edge. The shadow reaches about 56 px above the panel
+    // in Chromium and WebKit, so the parked panel's shadow is still behind the bar.
+    expect(opening[0].panelTop, 'panel starts behind the bar, shadow included').toBeGreaterThanOrEqual(opening[0].paddingTop + 56 - 0.5);
+    for (let index = 1; index < opening.length; index += 1) {
+      expect(opening[index].panelTop, `panel only moves up (sample ${index})`).toBeLessThanOrEqual(opening[index - 1].panelTop);
+    }
+    expect(opening[0].panelTop, 'panel moves a full slide').toBeGreaterThan(opening[opening.length - 1].panelTop);
+    for (const sample of opening) {
+      expect(sample.barTop, 'bar stays put').toBeCloseTo(barBefore!.y, 0);
+      expect(sample.scrollHeight, 'page scroll height unchanged').toBe(scrollHeightBefore);
+    }
+    await finishSheet(page);
+    expect(await page.locator(moreButtonSelector).getAttribute('aria-expanded')).toBe('true');
+    expect((await seekSheet(page, 200)).inert, 'open sheet is interactive').toBe(false);
+
+    // Closing: the same 200 ms slide back down. It stays visible until the end, then ends hidden and inert.
+    expect(await clickMoreAndPause(page), 'close transition duration (ms)').toEqual([200, 200]);
+    for (const ms of [25, 50, 100, 150]) {
+      const sample = await seekSheet(page, ms);
+      expect(sample.moreOnTop, `More button topmost at ${ms} ms of the closing slide`).toBe(true);
+      expect(sample.visibility, `closing sheet still visible at ${ms} ms`).toBe('visible');
+    }
+    await finishSheet(page);
+    const closed = await seekSheet(page, 200);
+    expect(closed.visibility, 'closed sheet is hidden').toBe('hidden');
+    expect(closed.inert, 'closed sheet is inert').toBe(true);
+
+    // Rapid toggles: open, reverse halfway to closed, reverse halfway to open. A closing reversal animates slide and
+    // visibility, an opening one only the slide, and the panel starts each reversal where it was, so nothing jumps.
+    expect(await clickMoreAndPause(page), 'rapid open duration (ms)').toEqual([200]);
+    const midOpen = await seekSheet(page, 100);
+    expect(midOpen.moreOnTop, 'More button stays topmost during a reversal to closed').toBe(true);
+    expect(await clickMoreAndPause(page), 'reversal to closed runs slide and visibility').toHaveLength(2);
+    const reversedClosed = await seekSheet(page, 0);
+    expect(reversedClosed.panelTop, 'reversal to closed does not jump').toBeCloseTo(midOpen.panelTop, 0);
+    const midClosing = await seekSheet(page, 100);
+    expect(midClosing.moreOnTop, 'More button stays topmost during a reversal to open').toBe(true);
+    const reopen = await clickMoreAndPause(page);
+    expect(reopen, 'reversal to open runs only the slide').toHaveLength(1);
+    expect(reopen[0], 'reversal to open has a positive duration').toBeGreaterThan(0);
+    const reversedOpen = await seekSheet(page, 0);
+    expect(reversedOpen.panelTop, 'reversal to open does not jump').toBeCloseTo(midClosing.panelTop, 0);
+    expect(reversedOpen.visibility, 'reversed open sheet is visible').toBe('visible');
+    await finishSheet(page);
+    expect(await page.locator(moreButtonSelector).getAttribute('aria-expanded')).toBe('true');
+    expect((await seekSheet(page, 200)).visibility).toBe('visible');
+    expect((await bar.boundingBox())!.y, 'bar still in place after rapid toggles').toBeCloseTo(barBefore!.y, 0);
+  });
+
+  test.describe('with reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('n947. reduced motion skips the More sheet slide and settles open or closed at once', async ({ page }) => {
+      await page.goto('/');
+      await waitForSettledHome(page, householdName);
+      // The global reduced-motion rule shrinks transition durations to 0.01 ms, so the slide is effectively instant.
+      const durations = await clickMoreAndPause(page);
+      expect(durations, 'reduced-motion open transition duration (ms)').toHaveLength(1);
+      for (const duration of durations) expect(duration).toBeLessThanOrEqual(1);
+      await finishSheet(page);
+      expect((await seekSheet(page, 0)).visibility).toBe('visible');
+      expect(await page.locator(moreButtonSelector).getAttribute('aria-expanded')).toBe('true');
+      // Three rapid clicks with no motion between them (close, open, close): the settled state follows the last click.
+      for (let click = 0; click < 3; click += 1) await clickMoreAndPause(page);
+      await finishSheet(page);
+      expect(await page.locator(moreButtonSelector).getAttribute('aria-expanded')).toBe('false');
+      expect((await seekSheet(page, 0)).visibility).toBe('hidden');
+    });
+  });
 });
