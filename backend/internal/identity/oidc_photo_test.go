@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestValidPictureURLAcceptsOnlyStorableHTTPS(t *testing.T) {
+func TestValidPictureURLAcceptsHTTPSAndHTTPWhenAllowed(t *testing.T) {
 	cases := []struct {
 		name      string
 		raw       string

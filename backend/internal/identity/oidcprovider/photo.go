@@ -17,19 +17,19 @@ import (
 const (
 	photoFetchTimeout = 5 * time.Second
 	photoMaxBytes     = 1 << 20
-	// photoMaxRedirects is the longest request chain a fetch may hold: the
-	// original request plus two redirects. The redirect after that is refused,
-	// the same as the OIDC client policy (len(via) >= 3).
-	photoMaxRedirects = 3
+	// photoMaxChain counts the whole request chain, the original request and its
+	// redirects: two redirects are allowed, so the third is refused. The OIDC
+	// client applies the same limit (len(via) >= 3).
+	photoMaxChain = 3
 )
 
 // nonPublicPrefixes lists the special-purpose ranges that netip reports as
 // global unicast but that a photo fetch must never reach. The source is the IANA
 // IPv4 and IPv6 Special-Purpose Address Registries (globally reachable = False,
-// or a deprecated range), plus the IPv4-compatible ::/96 form that netip does
-// not unmap. Embedding forms (6to4, Teredo) are listed because an embedded IPv4
-// address can name a private host. NAT64 needs no entry: 64:ff9b::/96 and
-// 64:ff9b:1::/48 sit outside 2000::/3, so publicDestination already refuses them.
+// or a deprecated range). Embedding forms (6to4, Teredo) are listed because an
+// embedded IPv4 address can name a private host. The IPv4-compatible ::/96 form,
+// NAT64 (64:ff9b::/96 and 64:ff9b:1::/48) and every other address outside
+// 2000::/3 need no entry: publicDestination refuses them before this list.
 var nonPublicPrefixes = []netip.Prefix{
 	// IPv4
 	netip.MustParsePrefix("0.0.0.0/8"),       // "this network" (RFC 791, 1122)
@@ -113,7 +113,7 @@ func NewPhotoFetcher(issuer string, allowHTTP bool) *PhotoFetcher {
 }
 
 func (f *PhotoFetcher) checkRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= photoMaxRedirects {
+	if len(via) >= photoMaxChain {
 		return fmt.Errorf("%w: redirect limit", identity.ErrPictureRefused)
 	}
 	if len(via) > 0 && strings.EqualFold(via[len(via)-1].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {

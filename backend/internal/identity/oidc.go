@@ -274,7 +274,8 @@ func (s *OIDCService) photoFor(picture string) OIDCPhoto {
 const maxPictureURLBytes = 2048
 
 // ValidPictureURL reports whether a picture claim is storable: an absolute
-// http(s) URL with a host, no userinfo and no fragment, at most 2048 bytes.
+// http(s) URL with a host, no userinfo and no fragment, valid UTF-8 and at most
+// 2048 bytes.
 // Plain http is accepted only when the installation itself is served over
 // plain http (allowHTTP), mirroring the endpoint rule for the issuer.
 func ValidPictureURL(raw string, allowHTTP bool) bool {

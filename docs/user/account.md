@@ -1,6 +1,6 @@
 # Your account and sign-in
 
-**Account settings** shows the username you are signed in with and how you sign in. If you sign in with an identity provider that publishes a profile picture, that picture is your avatar; otherwise you see your initials. The picture updates the next time you sign in with that provider. Select **Account** in the household navigation to open it. On phones and tablets, select **More** first, then **Account**. If you have no household yet, **Account** is in the bottom bar directly, with no **More** button.
+**Account settings** shows the username you are signed in with and how you sign in. If you sign in with an identity provider that publishes a profile picture, that picture is your avatar when Tendo can load it; otherwise you see your initials. The picture updates the next time you sign in with that provider. Select **Account** in the household navigation to open it. On phones and tablets, select **More** first, then **Account**. If you have no household yet, **Account** is in the bottom bar directly, with no **More** button.
 
 ## Create an account
 
