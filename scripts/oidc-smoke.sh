@@ -58,7 +58,7 @@ done
 misdirected=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H "Host: localhost:${TENDO_HOST_PORT}" "$origin/api/not-a-route")
 [[ "$misdirected" == 421 ]] || { printf 'Host localhost:%s on TENDO_HOST_IP expected HTTP 421, got %s\n' "$TENDO_HOST_PORT" "$misdirected" >&2; exit 1; }
 OIDC_SMOKE_ORIGIN="$origin" OIDC_SMOKE_FIXTURES="$fixtures" OIDC_HOST_PORT="$TENDO_OIDC_HOST_PORT" OIDC_SMOKE_PSQL="${compose[*]} exec -T postgres psql -U postgres -d tendo -At" OIDC_SMOKE_SECRETS="$secrets" python3 - <<'PY'
-import http.client,json,os,subprocess,urllib.error,urllib.parse,urllib.request
+import base64,http.client,json,os,subprocess,urllib.error,urllib.parse,urllib.request
 origin=os.environ['OIDC_SMOKE_ORIGIN']; hostport=os.environ['OIDC_HOST_PORT']; fixtures=[]
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs): return None
@@ -70,7 +70,9 @@ def request(method,path,body=None,headers=None,record=True):
  try:
   with opener.open(r,timeout=12) as x: status,h,raw=x.status,x.headers,x.read()
  except urllib.error.HTTPError as e: status,h,raw=e.code,e.headers,e.read()
- result=json.loads(raw) if raw else None
+ media=(h.get('Content-Type') or '').split(';',1)[0].strip().lower()
+ if media.startswith('image/'): result=raw
+ else: result=json.loads(raw) if raw else None
  with open(os.environ['OIDC_SMOKE_SECRETS'],'a',encoding='utf-8') as sf:
   for cookie in h.get_all('Set-Cookie') or []:
    value=cookie.split(';',1)[0].split('=',1)[-1]
@@ -80,8 +82,10 @@ def request(method,path,body=None,headers=None,record=True):
   if template.startswith('/api/v1/households/') and not template.startswith('/api/v1/households/{householdId}'):
    parts=template.split('/')
    template='/'.join(['','api','v1','households','{householdId}']+parts[5:])
+  if template.startswith('/api/v1/users/') and template.endswith('/photo'):
+   template='/api/v1/users/{userId}/photo'
   fixture={'path':template,'method':method.lower(),'status':status,'headers':{k.lower():(h.get_all(k) if k.lower()=='set-cookie' else h.get_all(k)[0]) for k in h.keys()}}
-  if raw: fixture['body']=result
+  if raw: fixture['body']=base64.b64encode(raw).decode() if media.startswith('image/') else result
   fixtures.append(fixture)
  return status,h,result,raw
 def provider_get(url):
@@ -160,7 +164,16 @@ login_session=session_cookie(h)
 status,_,session,_=request(
  'GET','/api/v1/session',headers={'Cookie':login_session})
 assert status==200 and session['login']=='oidc_owner',('oidc login session',status,session)
+assert isinstance(session.get('photoVersion'),str) and len(session['photoVersion'])==32,('photoVersion missing from OIDC session',session)
 household=session['defaultHouseholdId']
+# The photo is served by the server from the provider picture URL; the response
+# body is the image itself, and a request without a session is refused.
+status,h,photo,_=request('GET','/api/v1/users/'+session['userId']+'/photo?v='+session['photoVersion'],headers={'Cookie':login_session})
+assert status==200 and h.get('Content-Type')=='image/png' and h.get('X-Content-Type-Options')=='nosniff',('photo',status,dict(h))
+assert photo.startswith(b'\x89PNG\r\n\x1a\n'),('photo is not the provider PNG',photo[:16])
+assert h.get('Cache-Control')=='private, max-age=86400',('photo cache policy',h.get('Cache-Control'))
+status,h,b,_=request('GET','/api/v1/users/'+session['userId']+'/photo')
+assert status==401,('photo without session',status,b)
 status,_,hb,_=request(
  'GET','/api/v1/households/'+household,headers={'Cookie':login_session})
 assert status==200 and hb['name']=='OIDC Smoke',('OIDC household read',status,hb)
@@ -257,7 +270,7 @@ PY
 API_REQUIRE_OPERATION_COVERAGE=1 \
   API_OPERATION_COVERAGE_SCOPE=completeOidcCallback,startOidc,\
 getOidcStatus,getOidcIdentity,getOidcPending,cancelOidcPending,\
-createOidcPendingAccount,confirmOidcPendingLink,discardOidcAccount \
+createOidcPendingAccount,confirmOidcPendingLink,discardOidcAccount,getUserPhoto \
   node "$root/api/check-health.mjs" "$fixtures"
 # shellcheck source=scripts/smoke-log-search.sh
 source "$root/scripts/smoke-log-search.sh"
