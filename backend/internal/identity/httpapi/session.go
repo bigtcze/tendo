@@ -271,14 +271,22 @@ type sessionJSON struct {
 // omits it rather than failing the session: the avatar is cosmetic.
 func (h *SessionHandler) sessionBody(ctx context.Context, p identity.Principal, expires time.Time, method identity.SignInMethod) sessionJSON {
 	body := sessionJSON{UserID: p.UserID, Login: p.Login, DefaultHouseholdID: p.DefaultHouseholdID, ExpiresAt: expires.UTC().Format(time.RFC3339), InstanceAdmin: p.InstanceAdmin, OnboardingRequired: p.OnboardingRequired, SignInMethod: string(method)}
-	if h.photos != nil {
-		if revisions, err := h.photos.PhotoRevisionsByUserIDs(ctx, []string{p.UserID}); err == nil {
-			if revision, ok := revisions[p.UserID]; ok {
-				body.PhotoVersion = revision
-			}
-		}
-	}
+	body.PhotoVersion = h.photoVersion(ctx, p.UserID)
 	return body
+}
+
+// photoVersion returns the account's SSO photo revision, or "" when there is
+// none, the photo source is not configured, or the read fails. Every session
+// response shares this lookup so a pending continuation reports the same value.
+func (h *SessionHandler) photoVersion(ctx context.Context, userID string) string {
+	if h.photos == nil {
+		return ""
+	}
+	revisions, err := h.photos.PhotoRevisionsByUserIDs(ctx, []string{userID})
+	if err != nil {
+		return ""
+	}
+	return revisions[userID]
 }
 
 // recordCredentialFault marks a corrupt stored password hash on the request's

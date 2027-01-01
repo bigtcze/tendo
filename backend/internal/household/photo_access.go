@@ -6,8 +6,10 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/platform/ids"
 )
 
-// PhotoViewAccess is the household-owned fact set behind one profile photo
-// visibility decision. It carries no identity data.
+// PhotoViewAccess is the fact set behind one profile photo visibility decision.
+// Membership comes from household_memberships; the administrator grant and the
+// deleted-account check come from instance_admins and user_accounts. None of
+// these facts is identity data such as an OIDC identity or a session.
 type PhotoViewAccess struct {
 	// SharesHousehold reports a household in which both accounts are current members.
 	SharesHousehold bool
