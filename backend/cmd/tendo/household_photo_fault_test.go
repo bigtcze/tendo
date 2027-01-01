@@ -28,16 +28,27 @@ var _ household.PhotoVersionLookup = householdPhotoVersions{}
 
 // A failing household photo read records a fixed fault class on the request
 // and still returns the error to household, which omits the photo (ADR 0031).
-// A cancelled client records nothing, and the provider detail never reaches the log.
+// A client cancel records nothing, but a deadline is a service fault. The
+// deadline case uses an already-expired context, so it does not sleep. The
+// provider detail never reaches the log.
 func TestHouseholdPhotoReadFaultIsRecordedWithoutDetail(t *testing.T) {
 	cases := []struct {
 		name      string
 		err       error
-		cancelled bool
+		ctx       func() (context.Context, context.CancelFunc)
 		wantFault bool
 	}{
-		{"read fails", errors.New("dial tcp 10.0.0.5:5432: refused"), false, true},
-		{"client cancelled", context.Canceled, true, false},
+		{"read fails", errors.New("dial tcp 10.0.0.5:5432: refused"), func() (context.Context, context.CancelFunc) {
+			return context.WithCancel(context.Background())
+		}, true},
+		{"client cancelled", context.Canceled, func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx, cancel
+		}, false},
+		{"household budget expired", context.DeadlineExceeded, func() (context.Context, context.CancelFunc) {
+			return context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+		}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,12 +61,8 @@ func TestHouseholdPhotoReadFaultIsRecordedWithoutDetail(t *testing.T) {
 					w.WriteHeader(http.StatusOK)
 				})
 			}, slog.New(slog.NewJSONHandler(&logs, nil)))
-			ctx, cancel := context.WithCancel(context.Background())
-			if tc.cancelled {
-				cancel()
-			} else {
-				defer cancel()
-			}
+			ctx, cancel := tc.ctx()
+			defer cancel()
 			const requestID = "req-household-photo"
 			r := httptest.NewRequest(http.MethodGet, "http://example.test/api/v1/households/members", nil).WithContext(ctx)
 			r.Header.Set("X-Request-ID", requestID)

@@ -285,7 +285,7 @@ func (h *SessionHandler) photoVersion(ctx context.Context, userID string) string
 	}
 	revisions, err := h.photos.PhotoRevisionsByUserIDs(ctx, []string{userID})
 	if err != nil {
-		if ctx.Err() == nil {
+		if !errors.Is(ctx.Err(), context.Canceled) {
 			httpx.RecordFaultContext(ctx, "photo_version")
 		}
 		return ""

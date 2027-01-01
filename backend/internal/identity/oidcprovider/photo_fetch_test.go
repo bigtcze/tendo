@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/bigtcze/tendo/backend/internal/identity"
 )
 
 // pngBody is a PNG signature prefix. The fetcher does not sniff the body.
@@ -60,6 +63,8 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 		allow   bool
 		picture string
 		wantErr string // substring of the refusal; "" means the picture is returned
+		// transport marks a real network or lookup fault, which is not a refusal.
+		transport bool
 	}{
 		{
 			name:    "loopback host that is not the issuer is refused at dial time",
@@ -105,10 +110,11 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 		},
 		{
 			// .invalid is reserved and never resolves, so this is a real lookup failure.
-			name:    "an unresolvable picture host is refused",
-			issuer:  "https://issuer.example.com",
-			picture: "https://photo-host.invalid/a.png",
-			wantErr: "photo-host.invalid",
+			name:      "an unresolvable picture host is refused",
+			issuer:    "https://issuer.example.com",
+			picture:   "https://photo-host.invalid/a.png",
+			wantErr:   "photo-host.invalid",
+			transport: true,
 		},
 		{
 			name:    "a malformed picture URL is refused before any dial",
@@ -138,6 +144,10 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err=%v, want refusal containing %q", err, tc.wantErr)
+			}
+			// A policy refusal is the sentinel; a transport fault must not be, or it is not recorded as one.
+			if isRefusal := errors.Is(err, identity.ErrPictureRefused); isRefusal == tc.transport {
+				t.Fatalf("errors.Is(err, ErrPictureRefused)=%v for transport=%v, err=%v", isRefusal, tc.transport, err)
 			}
 		})
 	}

@@ -109,9 +109,9 @@ func (h *PhotoHandler) photo(ctx context.Context, actorID, targetID string) (bod
 }
 
 // photoFault returns the fixed class for a real error, or "" when the client
-// cancelled: a cancelled request is not a service fault.
+// cancelled: a cancelled request is not a service fault. A deadline is a fault.
 func photoFault(ctx context.Context, class string) string {
-	if ctx.Err() != nil {
+	if errors.Is(ctx.Err(), context.Canceled) {
 		return ""
 	}
 	return class

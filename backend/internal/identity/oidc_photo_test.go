@@ -1,6 +1,9 @@
 package identity
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidPictureURLAcceptsOnlyStorableHTTPS(t *testing.T) {
 	cases := []struct {
@@ -19,6 +22,10 @@ func TestValidPictureURLAcceptsOnlyStorableHTTPS(t *testing.T) {
 		{"other scheme", "ftp://cdn.example.com/a.png", false, false},
 		{"empty", "", false, false},
 		{"over 2048 bytes", "https://cdn.example.com/" + longPath(2048), false, false},
+		{"exactly 2048 bytes", "https://cdn.example.com/" + longPath(2048-len("https://cdn.example.com/")), false, true},
+		{"over 2048 bytes but under 2048 runes", "https://cdn.example.com/" + strings.Repeat("é", 1100), false, false},
+		{"NUL byte", "https://cdn.example.com/a\x00.png", false, false},
+		{"invalid UTF-8", "https://cdn.example.com/\xff.png", false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

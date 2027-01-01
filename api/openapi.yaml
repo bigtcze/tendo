@@ -1075,7 +1075,7 @@ paths:
     get:
       operationId: getUserPhoto
       summary: Get a profile photo
-      description: 'Serves the SSO profile photo of one account, fetched on demand from the provider picture URL. Visible only to the account itself, to members of a household it shares with the caller, and to an instance administrator who can list the account. Once the session is accepted, every refusal of the photo itself (not visible to the caller, no photo, a picture that could not be fetched or is not an image of a supported type or larger than 1 MiB, or an unknown account) answers 404 not_found with no detail, so existence is not revealed. The session and origin checks run before the photo lookup: a session whose account is still completing onboarding gets 403 onboarding_required, and a request whose authority does not match the configured public origin gets 421. A failed lookup of the session or the photo source answers 503 unavailable. Append the photoVersion value as the v query parameter so a refreshed photo is never served from a stale cache entry.'
+      description: 'Serves the SSO profile photo of one account, fetched on demand from the provider picture URL. Visible only to the account itself, to members of a household it shares with the caller, and to an instance administrator who can list the account. Once the session is accepted, every refusal of the photo itself (not visible to the caller, no photo, a picture that could not be fetched or is not an image of a supported type or larger than 1 MiB, or an unknown account) answers 404 not_found with no detail, so existence is not revealed. The session and origin checks run before the photo lookup: a session whose account is still completing onboarding gets 403 onboarding_required, and a request whose authority does not match the configured public origin gets 421. A failed lookup of the session answers 503 unavailable; a failed read of the photo source answers 404 like any other unusable photo. Append the photoVersion value as the v query parameter so a refreshed photo is never served from a stale cache entry.'
       tags: [Account]
       security: [{ SessionCookie: [] }]
       parameters:
@@ -1107,7 +1107,7 @@ paths:
           content:
             application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } }
         '403':
-          description: The session's account is still completing onboarding (code onboarding_required). The photo is not read.
+          description: Request Origin is foreign, malformed, or duplicated (no code), or the session's account is still completing onboarding (code onboarding_required). The photo is not read.
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
           content:
             application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Forbidden, status: 403, code: onboarding_required } }

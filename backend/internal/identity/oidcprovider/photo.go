@@ -27,8 +27,9 @@ const (
 // global unicast but that a photo fetch must never reach. The source is the IANA
 // IPv4 and IPv6 Special-Purpose Address Registries (globally reachable = False,
 // or a deprecated range), plus the IPv4-compatible ::/96 form that netip does
-// not unmap. Embedding forms (NAT64, 6to4, Teredo) are listed because an
-// embedded IPv4 address can name a private host.
+// not unmap. Embedding forms (6to4, Teredo) are listed because an embedded IPv4
+// address can name a private host. NAT64 needs no entry: 64:ff9b::/96 and
+// 64:ff9b:1::/48 sit outside 2000::/3, so publicDestination already refuses them.
 var nonPublicPrefixes = []netip.Prefix{
 	// IPv4
 	netip.MustParsePrefix("0.0.0.0/8"),       // "this network" (RFC 791, 1122)
@@ -43,12 +44,10 @@ var nonPublicPrefixes = []netip.Prefix{
 	// IPv6: only the global unicast block 2000::/3 is public. Everything outside
 	// it (::/8, fc00::/7, fe80::/10, fec0::/10, 4000::/3, 8000::/1 and so on) is
 	// refused by the gate in publicDestination; these are the exclusions inside it.
-	netip.MustParsePrefix("2001::/23"),      // IETF protocol assignments (RFC 2928): includes Teredo 2001::/32 and benchmarking 2001:2::/48
-	netip.MustParsePrefix("2001:db8::/32"),  // documentation (RFC 3849)
-	netip.MustParsePrefix("2002::/16"),      // 6to4 embedding (RFC 3056)
-	netip.MustParsePrefix("3fff::/20"),      // documentation (RFC 9637)
-	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64 well-known prefix (RFC 6052): embeds an IPv4 address
-	netip.MustParsePrefix("64:ff9b:1::/48"), // local-use NAT64 (RFC 8215)
+	netip.MustParsePrefix("2001::/23"),     // IETF protocol assignments (RFC 2928): includes Teredo 2001::/32 and benchmarking 2001:2::/48
+	netip.MustParsePrefix("2001:db8::/32"), // documentation (RFC 3849)
+	netip.MustParsePrefix("2002::/16"),     // 6to4 embedding (RFC 3056)
+	netip.MustParsePrefix("3fff::/20"),     // documentation (RFC 9637)
 }
 
 // globalUnicastIPv6 is the only IPv6 block allocated for global unicast (IANA).
@@ -143,6 +142,8 @@ func (f *PhotoFetcher) Fetch(ctx context.Context, picture string) ([]byte, error
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	// A provider non-200 is an unrecorded refusal by decision: the provider
+	// declined the picture, which is not a fault of this service (ADR 0031).
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%w: status %d", identity.ErrPictureRefused, resp.StatusCode)
 	}
