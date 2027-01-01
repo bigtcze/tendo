@@ -107,27 +107,31 @@ func TestPhotoEndpointAnswersNotFoundForEveryRefusal(t *testing.T) {
 // servePhotoLogged runs the photo handler through the real access-log wrapper,
 // so a RecordFault call is visible in the log. It returns the status and the
 // log entry for requestID, or nil.
-func servePhotoLogged(t *testing.T, h *PhotoHandler, requestID string, cancelled bool) (int, map[string]any) {
+func servePhotoLogged(t *testing.T, h *PhotoHandler, ctx context.Context, requestID string) (int, map[string]any) {
 	t.Helper()
 	var logs bytes.Buffer
 	app := httpx.NewAppWithLogger(nil, time.Second, nil, httpx.OriginPolicy{PublicURL: "http://example.test"}, func(r chi.Router) {
 		r.Get("/api/v1/users/{userId}/photo", func(w http.ResponseWriter, req *http.Request) {
-			ctx := context.WithValue(req.Context(), principalKey{}, identity.Principal{UserID: photoActor})
-			h.get(w, req.WithContext(ctx))
+			authed := context.WithValue(req.Context(), principalKey{}, identity.Principal{UserID: photoActor})
+			h.get(w, req.WithContext(authed))
 		})
 	}, slog.New(slog.NewJSONHandler(&logs, nil)))
-	ctx, cancel := context.WithCancel(context.Background())
-	if cancelled {
-		cancel()
-	} else {
-		defer cancel()
-	}
 	r := httptest.NewRequest(http.MethodGet, "http://example.test/api/v1/users/"+photoTarget+"/photo", nil).WithContext(ctx)
 	r.Header.Set("X-Request-ID", requestID)
 	w := httptest.NewRecorder()
 	app.ServeHTTP(w, r)
+	if strings.Contains(logs.String(), "cdn.example.com") {
+		t.Fatalf("log leaked the picture URL: %s", logs.String())
+	}
+	return w.Code, logEntry(t, logs.String(), requestID)
+}
+
+// logEntry returns the JSON access-log entry for requestID, or nil. It is the
+// only access-log parser in the httpapi package's tests.
+func logEntry(t *testing.T, logs, requestID string) map[string]any {
+	t.Helper()
 	var found map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(logs), "\n") {
 		if line == "" {
 			continue
 		}
@@ -139,32 +143,52 @@ func servePhotoLogged(t *testing.T, h *PhotoHandler, requestID string, cancelled
 			found = entry
 		}
 	}
-	if strings.Contains(logs.String(), "cdn.example.com") {
-		t.Fatalf("log leaked the picture URL: %s", logs.String())
-	}
-	return w.Code, found
+	return found
 }
 
-// A real source error records a fixed fault class and still answers 404; a
-// refusal and a cancelled client record nothing.
+// liveContext is a context that is neither cancelled nor expired.
+func liveContext() (context.Context, context.CancelFunc) {
+	return context.WithCancel(context.Background())
+}
+
+// cancelledContext is a context the client has cancelled (context.Canceled).
+func cancelledContext() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx, cancel
+}
+
+// expiredContext is a context whose deadline has already passed, so a timeout
+// case needs no sleep (context.DeadlineExceeded).
+func expiredContext() (context.Context, context.CancelFunc) {
+	return context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+}
+
+// A real source error records a fixed fault class and still answers 404. A
+// refusal and a cancelled client record nothing, and a deadline is a service
+// fault. The cancelled row uses a non-Canceled stub error, so only ctx.Err()
+// decides whether the fault is recorded.
 func TestPhotoFaultIsRecordedWithoutURLOrProviderDetail(t *testing.T) {
 	photo := identity.OIDCPhoto{URL: "https://cdn.example.com/a.png", Revision: "r"}
 	cases := []struct {
 		name      string
 		handler   *PhotoHandler
-		cancelled bool
+		ctx       func() (context.Context, context.CancelFunc)
 		wantFault string
 	}{
-		{"source read fails", NewPhotos(nil, fakePhotoSource{err: errors.New("db down")}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), false, "photo_read"},
-		{"fetch transport fails", NewPhotos(nil, fakePhotoSource{photo: photo, found: true}, fakePhotoViewers{visible: true}, fakePhotoFetcher{err: errors.New("dial tcp 203.0.113.9: timeout")}), false, "photo_fetch"},
-		{"fetch refused by policy", NewPhotos(nil, fakePhotoSource{photo: photo, found: true}, fakePhotoViewers{visible: true}, fakePhotoFetcher{err: identity.ErrPictureRefused}), false, ""},
-		{"no photo stored", NewPhotos(nil, fakePhotoSource{found: false}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), false, ""},
-		{"client cancelled", NewPhotos(nil, fakePhotoSource{err: context.Canceled}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), true, ""},
+		{"source read fails", NewPhotos(nil, fakePhotoSource{err: errors.New("db down")}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), liveContext, "photo_read"},
+		{"deadline expired", NewPhotos(nil, fakePhotoSource{err: context.DeadlineExceeded}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), expiredContext, "photo_read"},
+		{"fetch transport fails", NewPhotos(nil, fakePhotoSource{photo: photo, found: true}, fakePhotoViewers{visible: true}, fakePhotoFetcher{err: errors.New("dial tcp 203.0.113.9: timeout")}), liveContext, "photo_fetch"},
+		{"fetch refused by policy", NewPhotos(nil, fakePhotoSource{photo: photo, found: true}, fakePhotoViewers{visible: true}, fakePhotoFetcher{err: identity.ErrPictureRefused}), liveContext, ""},
+		{"no photo stored", NewPhotos(nil, fakePhotoSource{found: false}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), liveContext, ""},
+		{"client cancelled", NewPhotos(nil, fakePhotoSource{err: errors.New("db down")}, fakePhotoViewers{visible: true}, fakePhotoFetcher{body: pngBytes}), cancelledContext, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			requestID := "req-photo-" + strings.ReplaceAll(tc.name, " ", "-")
-			status, entry := servePhotoLogged(t, tc.handler, requestID, tc.cancelled)
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			status, entry := servePhotoLogged(t, tc.handler, ctx, requestID)
 			if status != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404", status)
 			}

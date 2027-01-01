@@ -26,6 +26,25 @@ func (f failingPhotoVersions) PhotoRevisionsByUserIDs(context.Context, []string)
 
 var _ household.PhotoVersionLookup = householdPhotoVersions{}
 
+// accessLogEntry returns the JSON access-log entry for requestID, or nil.
+func accessLogEntry(t *testing.T, logs, requestID string) map[string]any {
+	t.Helper()
+	var found map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs), "\n") {
+		if line == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if entry["request_id"] == requestID {
+			found = entry
+		}
+	}
+	return found
+}
+
 // A failing household photo read records a fixed fault class on the request
 // and still returns the error to household, which omits the photo (ADR 0031).
 // A client cancel records nothing, but a deadline is a service fault. The
@@ -71,19 +90,7 @@ func TestHouseholdPhotoReadFaultIsRecordedWithoutDetail(t *testing.T) {
 			if gotErr == nil {
 				t.Fatal("wrapper must return the read error so household can omit the photo")
 			}
-			var entry map[string]any
-			for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
-				if line == "" {
-					continue
-				}
-				var e map[string]any
-				if err := json.Unmarshal([]byte(line), &e); err != nil {
-					t.Fatalf("log line %q: %v", line, err)
-				}
-				if e["request_id"] == requestID {
-					entry = e
-				}
-			}
+			entry := accessLogEntry(t, logs.String(), requestID)
 			if strings.Contains(logs.String(), "10.0.0.5") {
 				t.Fatalf("log leaked the provider error detail: %s", logs.String())
 			}

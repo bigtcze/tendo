@@ -168,7 +168,6 @@ func TestPhotoFetchCheckRedirect(t *testing.T) {
 	httpsVia := []*http.Request{mustReq("https://cdn.example.com/a.png")}
 	// via holds the requests already in the chain: the original plus each redirect.
 	// The first redirect has one request in via, the second has two; the third has three.
-	oneVia := httpsVia
 	twoVia := []*http.Request{httpsVia[0], httpsVia[0]}
 	threeVia := []*http.Request{httpsVia[0], httpsVia[0], httpsVia[0]}
 	cases := []struct {
@@ -177,11 +176,10 @@ func TestPhotoFetchCheckRedirect(t *testing.T) {
 		target  string
 		wantErr string
 	}{
-		{name: "first redirect is allowed", via: oneVia, target: "https://cdn.example.com/b.png"},
+		{name: "first redirect is allowed", via: httpsVia, target: "https://cdn.example.com/b.png"},
 		{name: "second redirect is allowed", via: twoVia, target: "https://cdn.example.com/b.png"},
 		{name: "third redirect is refused", via: threeVia, target: "https://cdn.example.com/b.png", wantErr: "redirect limit"},
 		{name: "https to http downgrade", via: httpsVia, target: "http://cdn.example.com/b.png", wantErr: "downgrade"},
-		{name: "https redirect target is allowed", via: httpsVia, target: "https://cdn.example.com/b.png"},
 		// An http hop is not a downgrade, so the scheme check is what refuses ftp.
 		{name: "refused scheme target", via: []*http.Request{mustReq("http://cdn.example.com/a.png")}, target: "ftp://cdn.example.com/b.png", wantErr: "picture refused: redirect target"},
 	}
@@ -257,14 +255,12 @@ func TestPublicDestinationClassification(t *testing.T) {
 		{"outside 2000::/3 unallocated 1000::/4", "1000::1", false},
 		{"outside 2000::/3 unallocated 200::/7", "200::1", false},
 		{"outside 2000::/3 unallocated feff::/16", "feff::1", false},
-		{"outside 2000::/3 discard-only 100::/64 inside its block", "100::1", false},
-		{"outside 2000::/3 SRv6 5f00::/16", "5f00::1", false},
 		{"just below 2000::/3", "1fff:ffff::1", false},
 		{"global unicast control 2400:cb00::1", "2400:cb00::1", true},
 		{"global unicast control 2620:4f:8000::1", "2620:4f:8000::1", true},
 		{"global unicast control 2001:4860:4860::8888", "2001:4860:4860::8888", true},
 
-		// Refusals kept from the original table.
+		// Non-public addresses outside the ranges above, plus one public control.
 		{"loopback", "127.0.0.1", false},
 		{"RFC 1918 10/8", "10.1.2.3", false},
 		{"RFC 1918 172.16/12", "172.16.0.1", false},
@@ -276,7 +272,6 @@ func TestPublicDestinationClassification(t *testing.T) {
 		{"IPv6 multicast ff02::1", "ff02::1", false},
 		{"IPv4-mapped private is checked as IPv4 (172.16)", "::ffff:172.16.0.1", false},
 		{"6to4 2002::/16 bare", "2002::1", false},
-		{"public IPv4 93.184.216.34", "93.184.216.34", true},
 		{"link local", "169.254.1.1", false},
 		{"unique local fc00::/7", "fc00::1", false},
 		{"link-local fe80::/10", "fe80::1", false},

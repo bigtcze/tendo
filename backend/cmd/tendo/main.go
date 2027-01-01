@@ -340,8 +340,8 @@ func newIssuerPhotos(cfg config.Config, repo *identitypostgres.Repository) house
 // householdPhotoVersions is the household photo-version port with its fault
 // recorded. Household reads have no request of their own, so a real read error
 // is recorded on the request context the caller passed in, unless the client
-// cancelled. A deadline is a service fault and is recorded. The error itself is
-// not forwarded: household omits the photo (ADR 0031).
+// cancelled. A deadline is a service fault and is recorded. The wrapper returns
+// the error unchanged; household omits the photo (ADR 0031).
 type householdPhotoVersions struct {
 	source household.PhotoVersionLookup
 }
