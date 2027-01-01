@@ -413,10 +413,7 @@ func (s *InstanceAdminCenter) decorate(ctx context.Context, records []AccountRec
 	if err != nil {
 		return nil, err
 	}
-	photos, err := photoVersions(ctx, s.photos, userIDs)
-	if err != nil {
-		return nil, err
-	}
+	photos := photoVersions(ctx, s.photos, userIDs)
 	accounts := make([]AdminAccount, 0, len(records))
 	for _, record := range records {
 		login, ok := logins[record.UserID]

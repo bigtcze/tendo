@@ -33,6 +33,10 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
 - **Cache-busting through `photoVersion`.** Session, member, account and administrator responses carry an optional
   `photoVersion` (absent when there is no photo, and absent when OIDC is disabled). The client appends it as `?v=`. A
   refreshed photo gets a new revision, so a stale cache entry is never shown.
+- **Photo availability never fails a response.** A failed photo-version read omits the photo from that response and the
+  response still succeeds. This applies to every consumer: the session, the pending continuation, the member list and
+  membership role responses, the account list and detail, and the administrator account list. Household reads share one
+  helper (`photoVersions`) so the rule cannot drift per caller.
 - **Visibility.** The account itself, any account that shares a current household with the caller, and an instance
   administrator for a live account. Everything else, every missing photo, every failed fetch and every unusable image
   answers the same 404, so existence is not revealed. The household module owns the rule and reads only household

@@ -161,10 +161,7 @@ func (s *MembershipService) ListMembers(ctx context.Context, actorID, householdI
 	if e != nil {
 		return nil, "", e
 	}
-	photos, e := photoVersions(bounded, s.photos, ids)
-	if e != nil {
-		return nil, "", e
-	}
+	photos := photoVersions(bounded, s.photos, ids)
 	members := make([]Member, 0, len(records))
 	for _, record := range records {
 		login, ok := logins[record.UserID]

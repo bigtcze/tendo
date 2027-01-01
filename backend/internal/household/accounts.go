@@ -171,12 +171,19 @@ func (s *AccountService) WithPhotoVersions(photos PhotoVersionLookup) *AccountSe
 }
 
 // photoVersions reads the photo revision of the listed accounts. A nil source
-// means no photos anywhere: the result is empty, never an error.
-func photoVersions(ctx context.Context, lookup PhotoVersionLookup, ids []string) (map[string]string, error) {
+// means no photos anywhere. A failed read omits every photo rather than failing
+// the response (ADR 0031): a photo is a convenience, so its availability never
+// decides whether a list or a membership answer succeeds. Every household caller
+// reads through this one helper.
+func photoVersions(ctx context.Context, lookup PhotoVersionLookup, ids []string) map[string]string {
 	if lookup == nil || len(ids) == 0 {
-		return map[string]string{}, nil
+		return map[string]string{}
 	}
-	return lookup.PhotoRevisionsByUserIDs(ctx, ids)
+	revisions, err := lookup.PhotoRevisionsByUserIDs(ctx, ids)
+	if err != nil || revisions == nil {
+		return map[string]string{}
+	}
+	return revisions
 }
 
 // WithDirectAssignment enables the household-admin direct add. Without it the
@@ -425,10 +432,7 @@ func (s *AccountService) decorate(ctx context.Context, householdID string, recor
 	if err != nil {
 		return nil, err
 	}
-	photos, err := photoVersions(ctx, s.photos, ids)
-	if err != nil {
-		return nil, err
-	}
+	photos := photoVersions(ctx, s.photos, ids)
 	accounts := make([]Account, 0, len(records))
 	for _, record := range records {
 		login, ok := logins[record.UserID]
