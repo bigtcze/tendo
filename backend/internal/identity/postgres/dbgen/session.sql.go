@@ -180,6 +180,67 @@ func (q *Queries) MemberLogins(ctx context.Context, dollar_1 []pgtype.UUID) ([]M
 	return items, nil
 }
 
+const photoByUserID = `-- name: PhotoByUserID :one
+SELECT picture_url, picture_revision FROM oidc_identities WHERE issuer=$1 AND user_id=$2
+`
+
+type PhotoByUserIDParams struct {
+	Issuer string
+	UserID pgtype.UUID
+}
+
+type PhotoByUserIDRow struct {
+	PictureUrl      pgtype.Text
+	PictureRevision pgtype.Text
+}
+
+// The stored photo pair of one configured-issuer identity. No row means no
+// identity; a NULL pair means no photo. The endpoint fetches the URL after this
+// read, outside any transaction.
+func (q *Queries) PhotoByUserID(ctx context.Context, arg PhotoByUserIDParams) (PhotoByUserIDRow, error) {
+	row := q.db.QueryRow(ctx, photoByUserID, arg.Issuer, arg.UserID)
+	var i PhotoByUserIDRow
+	err := row.Scan(&i.PictureUrl, &i.PictureRevision)
+	return i, err
+}
+
+const photoRevisionsByUserIDs = `-- name: PhotoRevisionsByUserIDs :many
+SELECT i.user_id::text AS user_id, i.picture_revision AS revision
+FROM oidc_identities i WHERE i.issuer=$1 AND i.user_id = ANY($2::uuid[]) AND i.picture_url IS NOT NULL
+`
+
+type PhotoRevisionsByUserIDsParams struct {
+	Issuer  string
+	Column2 []pgtype.UUID
+}
+
+type PhotoRevisionsByUserIDsRow struct {
+	UserID   string
+	Revision pgtype.Text
+}
+
+// The configured issuer's stored photo revision per account. A row exists only
+// for an identity with a photo; an account with no photo has no row.
+func (q *Queries) PhotoRevisionsByUserIDs(ctx context.Context, arg PhotoRevisionsByUserIDsParams) ([]PhotoRevisionsByUserIDsRow, error) {
+	rows, err := q.db.Query(ctx, photoRevisionsByUserIDs, arg.Issuer, arg.Column2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PhotoRevisionsByUserIDsRow{}
+	for rows.Next() {
+		var i PhotoRevisionsByUserIDsRow
+		if err := rows.Scan(&i.UserID, &i.Revision); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordAccountActivity = `-- name: RecordAccountActivity :exec
 UPDATE user_accounts SET last_activity_at = $1::timestamptz
 WHERE id = (

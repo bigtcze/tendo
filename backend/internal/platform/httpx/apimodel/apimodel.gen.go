@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for AccountRole.
@@ -1918,9 +1919,12 @@ type Account struct {
 
 	// PasswordReset Outstanding admin-issued reset link for this account, or null when there is no usable link. A link is reported when its issuer currently administers this household, whichever household it was issued through, so co-admins see each other's links; a link from someone with no admin role here stays hidden. Only createdAt and expiresAt are exposed. Expired, revoked and used links are never reported.
 	PasswordReset *AccountPasswordReset `json:"passwordReset"`
-	Role          AccountRole           `json:"role"`
-	SignInMethods AccountSignInMethods  `json:"signInMethods"`
-	UserId        string                `json:"userId"`
+
+	// PhotoVersion Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials.
+	PhotoVersion  *PhotoVersion        `json:"photoVersion,omitempty"`
+	Role          AccountRole          `json:"role"`
+	SignInMethods AccountSignInMethods `json:"signInMethods"`
+	UserId        string               `json:"userId"`
 }
 
 // AccountList defines model for AccountList.
@@ -1948,7 +1952,10 @@ type AccountSignInMethods struct {
 
 // AdminAccount defines model for AdminAccount.
 type AdminAccount struct {
-	Login         string               `json:"login"`
+	Login string `json:"login"`
+
+	// PhotoVersion Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials.
+	PhotoVersion  *PhotoVersion        `json:"photoVersion,omitempty"`
 	Role          MemberRole           `json:"role"`
 	SignInMethods AccountSignInMethods `json:"signInMethods"`
 	UserId        string               `json:"userId"`
@@ -2953,9 +2960,12 @@ type McpTokenResponseTokenType string
 
 // Member defines model for Member.
 type Member struct {
-	Login  string     `json:"login"`
-	Role   MemberRole `json:"role"`
-	UserId string     `json:"userId"`
+	Login string `json:"login"`
+
+	// PhotoVersion Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials.
+	PhotoVersion *PhotoVersion `json:"photoVersion,omitempty"`
+	Role         MemberRole    `json:"role"`
+	UserId       string        `json:"userId"`
 }
 
 // MemberList defines model for MemberList.
@@ -3121,6 +3131,9 @@ type PasswordResetRedeemed struct {
 	Login string `json:"login"`
 }
 
+// PhotoVersion Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials.
+type PhotoVersion = string
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Stable machine-readable code, for example admin_required, instance_admin_required, cannot_delete_self, last_admin, last_instance_admin, not_found, invalid_request, invalid_query, invalid_value, precondition_required, precondition_failed, unauthenticated, unavailable.
@@ -3132,6 +3145,9 @@ type Problem struct {
 	Type                 string         `json:"type"`
 	AdditionalProperties map[string]any `json:"-"`
 }
+
+// ProfilePhoto The profile photo image bytes, in the media type named by the response, at most 1 MiB.
+type ProfilePhoto = openapi_types.File
 
 // QueryProblem defines model for QueryProblem.
 type QueryProblem struct {
@@ -3196,6 +3212,9 @@ type Session struct {
 
 	// OnboardingRequired True while a self-registered account still has to create its first household. Every operation other than session reads and logout, and the household completion route, returns 403 onboarding_required while this is true.
 	OnboardingRequired bool `json:"onboardingRequired"`
+
+	// PhotoVersion Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials.
+	PhotoVersion *PhotoVersion `json:"photoVersion,omitempty"`
 
 	// SignInMethod How this session was established. A client offers the local password change only for password; legacy marks a session that predates the recording of the kind, whose flows are restricted to those that need no local credential.
 	SignInMethod SessionSignInMethod `json:"signInMethod"`
@@ -4342,6 +4361,15 @@ type CreateSessionParams struct {
 
 	// Origin Must match the configured canonical public origin.
 	Origin string `json:"Origin"`
+}
+
+// GetUserPhotoParams defines parameters for GetUserPhoto.
+type GetUserPhotoParams struct {
+	// V Opaque photoVersion value. Ignored by the server; it only keys the client cache.
+	V *PhotoVersion `form:"v,omitempty" json:"v,omitempty"`
+
+	// XRequestID Optional caller-supplied correlation ID.
+	XRequestID *RequestId `json:"X-Request-ID,omitempty"`
 }
 
 // GetLivenessParams defines parameters for GetLiveness.

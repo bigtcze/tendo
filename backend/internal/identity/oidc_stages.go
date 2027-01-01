@@ -218,7 +218,7 @@ func (s *OIDCService) loginCallback(ctx context.Context, flow OIDCFlow, v OIDCVe
 	}
 	candidate, _ := LoginCandidate(v.Profile)
 	outcome, err := s.repo.ResolveLogin(ctx, OIDCLoginRequest{
-		Verified: v, LoginCandidate: candidate, Session: session, PendingHandleHash: s.digest(pendingRaw),
+		Verified: v, LoginCandidate: candidate, Photo: v.Photo, Session: session, PendingHandleHash: s.digest(pendingRaw),
 		ClientID: flow.ClientID, InviteTokenHash: flow.InviteTokenHash,
 		Now: now, PendingExpiresAt: now.Add(OIDCPendingLifetime),
 	})

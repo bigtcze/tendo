@@ -153,18 +153,19 @@ func registerAPI(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, overr
 		return err
 	}
 	newOIDCHandler(oidcService, sessionHandler, cfg.PublicURL).Register(routes)
+	registerPhotos(routes, cfg, pool, identityRepository, sessionHandler)
 	householdService := household.NewService(householdpostgres.NewRepository(pool))
 	lifecycleService := household.NewLifecycleService(householdpostgres.NewHouseholdLifecycleRepository(pool), time.Now)
 	householdhttp.New(householdService, lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
-	membershipService := householdpostgres.MembershipServiceFor(pool, identityRepository)
+	membershipService := householdpostgres.MembershipServiceFor(pool, identityRepository).WithPhotoVersions(newIssuerPhotos(cfg, identityRepository))
 	householdhttp.NewMembers(membershipService, sessionHandler.RequireSession, principalID).Register(routes)
 	passwordResetRepository := identitypostgres.NewPasswordResetRepository(pool, func(tx householddb.DBTX) identitypostgres.PasswordResetHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx)
 	})
-	accountService := householdpostgres.AccountServiceFor(pool, identityRepository, identityRepository, passwordResetRepository, time.Now).WithDirectAssignment(newDirectAssignmentPolicy(pool, cfg.RegistrationEnabled))
+	accountService := householdpostgres.AccountServiceFor(pool, identityRepository, identityRepository, passwordResetRepository, time.Now).WithDirectAssignment(newDirectAssignmentPolicy(pool, cfg.RegistrationEnabled)).WithPhotoVersions(newIssuerPhotos(cfg, identityRepository))
 	memberRemovalService := newMemberRemovalService(pool)
 	householdhttp.NewAccounts(household.NewAccountCenter(accountService, memberRemovalService), sessionHandler.RequireSession, principalID).Register(routes)
-	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository), lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
+	householdhttp.NewAdmin(newInstanceAdminCenter(pool, identityRepository, identityRepository, newIssuerPhotos(cfg, identityRepository)), lifecycleService, sessionHandler.RequireSession, principalID).Register(routes)
 	invitationRepo := identitypostgres.NewInvitationRepository(pool, func(tx householddb.DBTX) identitypostgres.InvitationHouseholdService {
 		return householdpostgres.MembershipServiceFor(tx, identityRepository)
 	}, newMemberPersonProvisioner)
@@ -311,7 +312,40 @@ func newOIDCService(cfg config.Config, repo identityapp.OIDCRepository, sessions
 		return nil, err
 	}
 	service.SetTokenDigest(cfg.TokenDigest)
+	service.SetAllowHTTPPicture(publicOrigin.Scheme == "http")
 	return service, nil
+}
+
+// registerPhotos wires the SSO photo source, the session photo version and the
+// photo endpoint (ADR 0031). Disabled OIDC leaves every source nil.
+func registerPhotos(routes chi.Router, cfg config.Config, pool *pgxpool.Pool, repo *identitypostgres.Repository, sessions *identityhttp.SessionHandler) {
+	sessions.WithPhotoVersions(newIssuerPhotos(cfg, repo))
+	var source identityhttp.PhotoSource
+	if cfg.OIDCIssuer != "" {
+		source = repo.PhotosFor(cfg.OIDCIssuer)
+	}
+	identityhttp.NewPhotos(sessions, source, household.NewPhotoViewers(householdpostgres.NewPhotoAccessRepository(pool)), newPhotoFetcher(cfg)).Register(routes)
+}
+
+// newIssuerPhotos returns the SSO photo source for the configured issuer, or nil
+// when OIDC is disabled: then no response carries photoVersion (ADR 0031).
+// It returns an untyped nil interface (not a typed nil pointer) so the household
+// and session nil checks hold.
+func newIssuerPhotos(cfg config.Config, repo *identitypostgres.Repository) household.PhotoVersionLookup {
+	if cfg.OIDCIssuer == "" {
+		return nil
+	}
+	return repo.PhotosFor(cfg.OIDCIssuer)
+}
+
+// newPhotoFetcher returns the on-demand photo fetcher, or an untyped nil when OIDC
+// is disabled.
+func newPhotoFetcher(cfg config.Config) identityhttp.PhotoFetcher {
+	if cfg.OIDCIssuer == "" {
+		return nil
+	}
+	publicOrigin, _ := httporigin.Parse(cfg.PublicURL, true)
+	return oidcprovider.NewPhotoFetcher(cfg.OIDCIssuer, publicOrigin.Scheme == "http")
 }
 
 func newRuntimeServer(addr string, handler http.Handler, serviceTimeout time.Duration) *http.Server {

@@ -1071,6 +1071,46 @@ paths:
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
           content:
             application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Service Unavailable, status: 503, code: unavailable } }
+  /api/v1/users/{userId}/photo:
+    get:
+      operationId: getUserPhoto
+      summary: Get a profile photo
+      description: 'Serves the SSO profile photo of one account, fetched on demand from the provider picture URL. Visible only to the account itself, to members of a household it shares with the caller, and to an instance administrator who can list the account. Every other request, and every failed or unusable photo, answers 404 not_found with no detail, so existence is not revealed. The server refuses any picture that is not an image of a supported type or that is larger than 1 MiB. Append the photoVersion value as the v query parameter so a refreshed photo is never served from a stale cache entry.'
+      tags: [Account]
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: v
+          in: query
+          required: false
+          description: Opaque photoVersion value. Ignored by the server; it only keys the client cache.
+          schema: { $ref: '#/components/schemas/PhotoVersion' }
+      responses:
+        '200':
+          description: The profile photo bytes.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+            X-Content-Type-Options: { description: Always nosniff., schema: { type: string, const: nosniff } }
+            Cache-Control: { description: 'Private; cacheable by the browser for one day.', schema: { type: string, const: 'private, max-age=86400' } }
+          content:
+            image/png: { schema: { $ref: '#/components/schemas/ProfilePhoto' } }
+            image/jpeg: { schema: { $ref: '#/components/schemas/ProfilePhoto' } }
+            image/gif: { schema: { $ref: '#/components/schemas/ProfilePhoto' } }
+            image/webp: { schema: { $ref: '#/components/schemas/ProfilePhoto' } }
+        '401':
+          description: No valid session cookie; a stale single cookie is cleared.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' }, Set-Cookie: { $ref: '#/components/headers/ClearStaleSessionCookie' } }
+          content:
+            application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Unauthorized, status: 401, code: unauthenticated } }
+        '404':
+          description: Not visible to the caller, no photo, the photo is unavailable or unusable, or the account is unknown.
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' }, Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/problem+json: { schema: { $ref: '#/components/schemas/Problem' }, example: { type: 'about:blank', title: Not Found, status: 404, code: not_found } }
   /api/v1/households/{householdId}/members/{userId}/person:
     get:
       operationId: getMemberPerson
@@ -5277,6 +5317,17 @@ components:
         instanceAdmin: { type: boolean, description: 'Whether the account currently holds the installation-wide administrator capability. Resolved on every request; a display hint only, never an authorization input for clients. The GET /api/v1/session ETag identifies the session row and does not change when this value changes.' }
         onboardingRequired: { type: boolean, description: 'True while a self-registered account still has to create its first household. Every operation other than session reads and logout, and the household completion route, returns 403 onboarding_required while this is true.' }
         signInMethod: { type: string, enum: [password, oidc, legacy], description: 'How this session was established. A client offers the local password change only for password; legacy marks a session that predates the recording of the kind, whose flows are restricted to those that need no local credential.' }
+        photoVersion: { $ref: '#/components/schemas/PhotoVersion' }
+    ProfilePhoto:
+      type: string
+      format: binary
+      description: The profile photo image bytes, in the media type named by the response, at most 1 MiB.
+    PhotoVersion:
+      type: string
+      minLength: 32
+      maxLength: 32
+      pattern: '^[0-9a-f]{32}$'
+      description: 'Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials.'
     SessionValidationProblem:
       allOf:
         - $ref: '#/components/schemas/Problem'
@@ -5370,6 +5421,7 @@ components:
         userId: { type: string, format: uuid, x-go-type: string }
         login: { type: string }
         role: { $ref: '#/components/schemas/MemberRole' }
+        photoVersion: { $ref: '#/components/schemas/PhotoVersion' }
     MemberList:
       type: object
       additionalProperties: false
@@ -5409,6 +5461,7 @@ components:
         login: { type: string }
         role: { $ref: '#/components/schemas/AccountRole' }
         signInMethods: { $ref: '#/components/schemas/AccountSignInMethods' }
+        photoVersion: { $ref: '#/components/schemas/PhotoVersion' }
         passwordReset:
           oneOf: [{ $ref: '#/components/schemas/AccountPasswordReset' }, { type: 'null' }]
           description: 'Outstanding admin-issued reset link for this account, or null when there is no usable link. A link is reported when its issuer currently administers this household, whichever household it was issued through, so co-admins see each other''s links; a link from someone with no admin role here stays hidden. Only createdAt and expiresAt are exposed. Expired, revoked and used links are never reported.'
@@ -5494,6 +5547,7 @@ components:
         login: { type: string }
         role: { $ref: '#/components/schemas/MemberRole' }
         signInMethods: { $ref: '#/components/schemas/AccountSignInMethods' }
+        photoVersion: { $ref: '#/components/schemas/PhotoVersion' }
     AdminAccountList:
       type: object
       additionalProperties: false

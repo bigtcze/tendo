@@ -58,7 +58,7 @@ func (h *MembersHandler) list(w http.ResponseWriter, r *http.Request) {
 			httpx.ProblemResponse(w, 503, "unavailable")
 			return
 		}
-		out.Items = append(out.Items, apimodel.Member{UserId: m.UserID, Login: m.Login, Role: apimodel.MemberRole(m.Role)})
+		out.Items = append(out.Items, apimodel.Member{UserId: m.UserID, Login: m.Login, Role: apimodel.MemberRole(m.Role), PhotoVersion: photoVersionPtr(m.PhotoVersion)})
 	}
 	if next != "" {
 		out.NextCursor = &next

@@ -37,6 +37,13 @@ type SignInMethodsLookup interface {
 	SignInMethodsByUserIDs(context.Context, []string) (map[string]SignInMethods, error)
 }
 
+// PhotoVersionLookup is an identity-owned batched lookup of the profile photo
+// revision per account. Household code never reads identity tables. A user ID
+// missing from the result has no photo, so the response omits photoVersion.
+type PhotoVersionLookup interface {
+	PhotoRevisionsByUserIDs(context.Context, []string) (map[string]string, error)
+}
+
 // PasswordReset is one outstanding admin-issued reset link for an account.
 type PasswordReset struct {
 	CreatedAt time.Time
@@ -65,6 +72,8 @@ type Account struct {
 	Version       int64
 	SignInMethods SignInMethods
 	PasswordReset *PasswordReset
+	// PhotoVersion is the profile photo revision, empty when there is no photo.
+	PhotoVersion string
 }
 
 // Actor authorities recorded on membership audit rows. They name the grant the
@@ -149,8 +158,25 @@ type AccountService struct {
 	logins     LoginLookup
 	signIn     SignInMethodsLookup
 	resets     PasswordResetLookup
+	photos     PhotoVersionLookup
 	clock      func() time.Time
 	direct     *DirectAssignmentPolicy
+}
+
+// WithPhotoVersions supplies the profile photo source. Without it no account
+// carries a photo version, which is the disabled-OIDC answer.
+func (s *AccountService) WithPhotoVersions(photos PhotoVersionLookup) *AccountService {
+	s.photos = photos
+	return s
+}
+
+// photoVersions reads the photo revision of the listed accounts. A nil source
+// means no photos anywhere: the result is empty, never an error.
+func photoVersions(ctx context.Context, lookup PhotoVersionLookup, ids []string) (map[string]string, error) {
+	if lookup == nil || len(ids) == 0 {
+		return map[string]string{}, nil
+	}
+	return lookup.PhotoRevisionsByUserIDs(ctx, ids)
 }
 
 // WithDirectAssignment enables the household-admin direct add. Without it the
@@ -399,6 +425,10 @@ func (s *AccountService) decorate(ctx context.Context, householdID string, recor
 	if err != nil {
 		return nil, err
 	}
+	photos, err := photoVersions(ctx, s.photos, ids)
+	if err != nil {
+		return nil, err
+	}
 	accounts := make([]Account, 0, len(records))
 	for _, record := range records {
 		login, ok := logins[record.UserID]
@@ -409,7 +439,7 @@ func (s *AccountService) decorate(ctx context.Context, householdID string, recor
 		if !ok {
 			return nil, errors.New("account sign-in methods missing")
 		}
-		account := Account{UserID: record.UserID, Login: login, Role: record.Role, Version: record.Version, SignInMethods: method}
+		account := Account{UserID: record.UserID, Login: login, Role: record.Role, Version: record.Version, SignInMethods: method, PhotoVersion: photos[record.UserID]}
 		if reset, ok := resets[record.UserID]; ok {
 			account.PasswordReset = &reset
 		}

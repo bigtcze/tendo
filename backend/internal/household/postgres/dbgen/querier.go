@@ -117,6 +117,11 @@ type Querier interface {
 	// Reports whether the user is a current member of the household. Used by the
 	// reminder job to recheck membership immediately before a send.
 	MembershipExists(ctx context.Context, arg MembershipExistsParams) (bool, error)
+	// The household facts behind one profile photo visibility decision (ADR 0031).
+	// shares_household: both accounts are current members of one household.
+	// instance_admin: the actor holds a live instance-admin grant.
+	// target_live: the photo's account is not deleted.
+	PhotoViewAccess(ctx context.Context, arg PhotoViewAccessParams) (PhotoViewAccessRow, error)
 	// Runs after the caller's authority is established and the household row is
 	// locked (see household_lifecycle.go). A NULL argument leaves that column as it
 	// is, so a name-only, timezone-only or combined update is one committed write

@@ -262,7 +262,24 @@ func (p *Provider) validateClaims(id *oidc.IDToken, nonce string) (identity.OIDC
 		return identity.OIDCVerifiedIdentity{}, identity.ErrOIDCAuthenticationFailed
 	}
 	email, emailVerified := verifiedEmailClaims(id.Claims)
-	return identity.OIDCVerifiedIdentity{Issuer: id.Issuer, Subject: id.Subject, Email: email, EmailVerified: emailVerified, Profile: profileClaims(id.Claims)}, nil
+	return identity.OIDCVerifiedIdentity{Issuer: id.Issuer, Subject: id.Subject, Email: email, EmailVerified: emailVerified, Profile: profileClaims(id.Claims), Picture: pictureClaim(id.Claims, p.allowHTTP)}, nil
+}
+
+// pictureClaim reads the optional picture claim from the verified ID token
+// only. A missing, non-string or unusable claim is absent: it never fails
+// sign-in and never reaches storage (identity.ValidPictureURL decides).
+func pictureClaim(claims func(any) error, allowHTTP bool) string {
+	var raw struct {
+		Picture any `json:"picture"`
+	}
+	if claims(&raw) != nil {
+		return ""
+	}
+	text, ok := raw.Picture.(string)
+	if !ok || !identity.ValidPictureURL(text, allowHTTP) {
+		return ""
+	}
+	return text
 }
 
 // profileClaims reads the optional profile claims from the verified ID token

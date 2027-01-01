@@ -21,6 +21,8 @@ type Member struct {
 	UserID string
 	Login  string
 	Role   string
+	// PhotoVersion is the profile photo revision, empty when there is no photo.
+	PhotoVersion string
 }
 type MembershipRecord struct{ UserID, Role string }
 type MembershipRepository interface {
@@ -35,6 +37,7 @@ type LoginLookup interface {
 type MembershipService struct {
 	repository MembershipRepository
 	logins     LoginLookup
+	photos     PhotoVersionLookup
 }
 
 func NewMembershipService(repository MembershipRepository, logins ...LoginLookup) *MembershipService {
@@ -43,6 +46,12 @@ func NewMembershipService(repository MembershipRepository, logins ...LoginLookup
 		service.logins = logins[0]
 	}
 	return service
+}
+
+// WithPhotoVersions supplies the profile photo source for member rows.
+func (s *MembershipService) WithPhotoVersions(photos PhotoVersionLookup) *MembershipService {
+	s.photos = photos
+	return s
 }
 func EncodeMemberCursor(id string) string {
 	return "m1" + base64.RawURLEncoding.EncodeToString([]byte(id))
@@ -152,13 +161,17 @@ func (s *MembershipService) ListMembers(ctx context.Context, actorID, householdI
 	if e != nil {
 		return nil, "", e
 	}
+	photos, e := photoVersions(bounded, s.photos, ids)
+	if e != nil {
+		return nil, "", e
+	}
 	members := make([]Member, 0, len(records))
 	for _, record := range records {
 		login, ok := logins[record.UserID]
 		if !ok {
 			return nil, "", errors.New("member login missing")
 		}
-		members = append(members, Member{UserID: record.UserID, Login: login, Role: record.Role})
+		members = append(members, Member{UserID: record.UserID, Login: login, Role: record.Role, PhotoVersion: photos[record.UserID]})
 	}
 	return members, next, nil
 }

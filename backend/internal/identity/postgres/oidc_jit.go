@@ -68,6 +68,9 @@ func (r *Repository) completeLinkedLogin(ctx context.Context, tx pgx.Tx, userID 
 	if err = r.recordClaimedEmail(ctx, tx, userID, req.Verified, req.Now); err != nil {
 		return identity.OIDCLoginOutcome{}, err
 	}
+	if err = setIdentityPhotoTx(ctx, tx, req.Verified.Issuer, req.Verified.Subject, req.Photo); err != nil {
+		return identity.OIDCLoginOutcome{}, err
+	}
 	return r.signInUser(ctx, tx, userID, req, invitation)
 }
 
@@ -144,7 +147,7 @@ func (r *Repository) attachVerifiedOwner(ctx context.Context, tx pgx.Tx, owner s
 	if err != nil {
 		return identity.OIDCLoginOutcome{}, err
 	}
-	if err = insertIdentityTx(ctx, tx, req.Verified.Issuer, req.Verified.Subject, owner, req.Now); err != nil {
+	if err = insertIdentityTx(ctx, tx, req.Verified.Issuer, req.Verified.Subject, owner, req.Photo, req.Now); err != nil {
 		return identity.OIDCLoginOutcome{}, err
 	}
 	return r.signInUser(ctx, tx, owner, req, invitation)
@@ -215,12 +218,22 @@ func emailOwners(ctx context.Context, tx pgx.Tx, email, issuer string) (int, str
 	return count, owner.String, nil
 }
 
-func insertIdentityTx(ctx context.Context, tx pgx.Tx, issuer, subject, userID string, now time.Time) error {
+func insertIdentityTx(ctx context.Context, tx pgx.Tx, issuer, subject, userID string, photo identity.OIDCPhoto, now time.Time) error {
 	id, err := uuidOrNull(userID)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO oidc_identities(issuer,subject,user_id,created_at) VALUES($1,$2,$3,$4)`, issuer, subject, id, timestamptz(now))
+	_, err = tx.Exec(ctx, `INSERT INTO oidc_identities(issuer,subject,user_id,created_at,picture_url,picture_revision) VALUES($1,$2,$3,$4,$5,$6)`,
+		issuer, subject, id, timestamptz(now), nullableString(photo.URL), nullableString(photo.Revision))
+	return err
+}
+
+// setIdentityPhotoTx refreshes the stored photo of an identity the sign-in has
+// just verified. It runs in the caller's transaction, after the identity lock,
+// so the photo state is the one this sign-in observed. A zero photo clears it.
+func setIdentityPhotoTx(ctx context.Context, tx pgx.Tx, issuer, subject string, photo identity.OIDCPhoto) error {
+	_, err := tx.Exec(ctx, `UPDATE oidc_identities SET picture_url=$3, picture_revision=$4 WHERE issuer=$1 AND subject=$2`,
+		issuer, subject, nullableString(photo.URL), nullableString(photo.Revision))
 	return err
 }
 
@@ -292,10 +305,11 @@ func insertPendingTx(ctx context.Context, tx pgx.Tx, req identity.OIDCLoginReque
 	if verified {
 		email = req.Verified.Email
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,invite_token_hash,created_at,expires_at,login_candidate)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+	_, err := tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,invite_token_hash,created_at,expires_at,login_candidate,picture_url,picture_revision)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
 		req.PendingHandleHash, req.Verified.Issuer, req.Verified.Subject, email, verified,
-		req.ClientID, nullableBytes(req.InviteTokenHash), timestamptz(req.Now), timestamptz(req.PendingExpiresAt), nullableString(req.LoginCandidate))
+		req.ClientID, nullableBytes(req.InviteTokenHash), timestamptz(req.Now), timestamptz(req.PendingExpiresAt), nullableString(req.LoginCandidate),
+		nullableString(req.Photo.URL), nullableString(req.Photo.Revision))
 	return err
 }
 

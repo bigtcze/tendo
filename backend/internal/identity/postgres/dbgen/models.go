@@ -275,10 +275,12 @@ type OidcFlow struct {
 }
 
 type OidcIdentity struct {
-	Issuer    string
-	Subject   string
-	UserID    pgtype.UUID
-	CreatedAt pgtype.Timestamptz
+	Issuer          string
+	Subject         string
+	UserID          pgtype.UUID
+	CreatedAt       pgtype.Timestamptz
+	PictureUrl      pgtype.Text
+	PictureRevision pgtype.Text
 }
 
 type OidcPendingLogin struct {
@@ -293,6 +295,8 @@ type OidcPendingLogin struct {
 	ExpiresAt       pgtype.Timestamptz
 	Attempts        int32
 	LoginCandidate  pgtype.Text
+	PictureUrl      pgtype.Text
+	PictureRevision pgtype.Text
 }
 
 type PasswordResetToken struct {

@@ -3,9 +3,11 @@ package identity
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net/url"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/security"
 )
@@ -57,7 +59,23 @@ type OIDCVerifiedIdentity struct {
 	// Profile holds the optional profile claims of the verified ID token. Only
 	// the login derivation reads it; it is never stored as-is.
 	Profile OIDCProfile
+	// Picture is the validated picture claim of the verified ID token, or empty
+	// when the claim is absent or unusable. The service turns it into Photo.
+	Picture string
+	// Photo is the profile photo state this sign-in stores. The zero value
+	// clears any stored photo.
+	Photo OIDCPhoto
 }
+
+// OIDCPhoto is the stored profile photo of one identity: the provider picture
+// URL and an opaque revision that changes on every sign-in that carries a
+// picture. Both are empty together when there is no photo.
+type OIDCPhoto struct {
+	URL, Revision string
+}
+
+// Present reports whether the identity has a photo to show.
+func (p OIDCPhoto) Present() bool { return p.URL != "" }
 
 // OIDCProfile is the subset of profile claims used to suggest a login for a new
 // account. Each field is empty when the claim is absent or not a string.
@@ -120,11 +138,18 @@ type OIDCService struct {
 	dummyPasswordHash                        string
 	// algorithm digests every OIDC application token (TENDO_TOKEN_DIGEST).
 	algorithm security.TokenDigest
+	// allowHTTPPicture mirrors the installation's plain-http mode: a picture
+	// URL may use http only when the public origin itself is http.
+	allowHTTPPicture bool
 }
 
 // SetTokenDigest selects the application-token digest for OIDC flows, pending
 // handles and the sessions they create (TENDO_TOKEN_DIGEST).
 func (s *OIDCService) SetTokenDigest(algorithm security.TokenDigest) { s.algorithm = algorithm }
+
+// SetAllowHTTPPicture permits http picture URLs. It is set only when the public
+// origin is plain http, matching the provider's own http allowance.
+func (s *OIDCService) SetAllowHTTPPicture(allow bool) { s.allowHTTPPicture = allow }
 
 type OIDCStartResult struct{ AuthorizationURL, BrowserToken string }
 type OIDCCallbackResult struct {
@@ -220,6 +245,7 @@ func (s *OIDCService) Callback(ctx context.Context, params url.Values, browserTo
 	if err != nil {
 		return failure(flow.Purpose, exchangeFailureCode(err)), nil
 	}
+	verified.Photo = s.photoFor(verified.Picture)
 	if flow.Purpose == OIDCPurposeLink {
 		return s.issueCallbackSession(ctx, flow, verified, flow.UserID, currentSessionToken)
 	}
@@ -231,6 +257,47 @@ func failure(p OIDCPurpose, c OIDCCode) OIDCCallbackResult {
 		dest = "/account"
 	}
 	return OIDCCallbackResult{Destination: dest + "#oidcError=" + string(c), Code: c}
+}
+
+// photoFor turns a validated picture claim into the photo state stored by this
+// sign-in. A usable picture gets a fresh revision, so a changed or re-fetched
+// picture is never served from a stale client cache. An absent or unusable
+// claim yields the zero value, which clears the stored photo. Its failure never
+// fails sign-in: the revision draw falls back to clearing the photo.
+func (s *OIDCService) photoFor(picture string) OIDCPhoto {
+	if !ValidPictureURL(picture, s.allowHTTPPicture) {
+		return OIDCPhoto{}
+	}
+	var raw [16]byte
+	if err := s.random(raw[:]); err != nil {
+		return OIDCPhoto{}
+	}
+	return OIDCPhoto{URL: picture, Revision: hex.EncodeToString(raw[:])}
+}
+
+// maxPictureURLBytes bounds the stored picture URL (the column CHECK agrees).
+const maxPictureURLBytes = 2048
+
+// ValidPictureURL reports whether a picture claim is storable: an absolute
+// http(s) URL with a host, no userinfo and no fragment, at most 2048 bytes.
+// Plain http is accepted only when the installation itself is served over
+// plain http (allowHTTP), mirroring the endpoint rule for the issuer.
+func ValidPictureURL(raw string, allowHTTP bool) bool {
+	if raw == "" || len(raw) > maxPictureURLBytes || !utf8.ValidString(raw) {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !u.IsAbs() || u.Host == "" || u.User != nil || u.Fragment != "" || u.Hostname() == "" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		return allowHTTP
+	default:
+		return false
+	}
 }
 
 // digest is the application-token digest: the operator-selected TENDO_TOKEN_DIGEST
