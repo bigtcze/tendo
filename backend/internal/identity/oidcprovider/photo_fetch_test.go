@@ -18,8 +18,8 @@ import (
 // pngBody is a PNG signature prefix. The fetcher does not sniff the body.
 const pngBody = "\x89PNG\r\n\x1a\n"
 
-// newTLSPictureServer starts a TLS server on loopback, the only address a test
-// can reach locally. Whether the fetcher dials it depends on the issuer.
+// newTLSPictureServer starts a TLS server on loopback. Whether the fetcher dials
+// it depends on the issuer: only the configured issuer origin is exempt.
 func newTLSPictureServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	t.Helper()
 	server := httptest.NewUnstartedServer(handler)
@@ -30,8 +30,8 @@ func newTLSPictureServer(t *testing.T, handler http.HandlerFunc) *httptest.Serve
 }
 
 // TestPhotoFetchDialAndRedirectRules drives the real fetcher client, including
-// its dial-time address check, with no client swap. Every case is a refusal
-// or an issuer-exempt success, so none waits on a timeout.
+// its dial-time address check, with no client swap. Every case is either a
+// refusal or an issuer-exempt success.
 func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 	picture := newTLSPictureServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(pngBody))
@@ -199,8 +199,9 @@ func TestPhotoFetchCheckRedirect(t *testing.T) {
 	}
 }
 
-// TestPublicDestinationClassification checks the special-purpose ranges at
-// their first and last addresses and just outside them, so a prefix off-by-one fails.
+// TestPublicDestinationClassification checks each named special-purpose range
+// with an address inside it. Some ranges also have rows at their first or last
+// address, or just outside, so an off-by-one at those boundaries is caught there.
 func TestPublicDestinationClassification(t *testing.T) {
 	cases := []struct {
 		name string

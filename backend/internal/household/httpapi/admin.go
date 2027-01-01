@@ -362,7 +362,6 @@ func adminAccountDTO(account household.AdminAccount) apimodel.AdminAccount {
 	return apimodel.AdminAccount{
 		UserId: account.UserID, Login: account.Login, Role: apimodel.MemberRole(account.Role),
 		SignInMethods: apimodel.AccountSignInMethods{Password: account.SignInMethods.Password, Oidc: account.SignInMethods.OIDC},
-		PhotoVersion:  photoVersionPtr(account.PhotoVersion),
 	}
 }
 

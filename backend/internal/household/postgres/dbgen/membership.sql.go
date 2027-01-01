@@ -132,13 +132,9 @@ func (q *Queries) MembershipExists(ctx context.Context, arg MembershipExistsPara
 }
 
 const photoViewAccess = `-- name: PhotoViewAccess :one
-SELECT
-  EXISTS (SELECT 1 FROM household_memberships a
+SELECT EXISTS (SELECT 1 FROM household_memberships a
     JOIN household_memberships t ON t.household_id = a.household_id
-    WHERE a.user_id = $1::uuid AND t.user_id = $2::uuid) AS shares_household,
-  EXISTS (SELECT 1 FROM instance_admins g JOIN user_accounts u ON u.id = g.user_id
-    WHERE g.user_id = $1::uuid AND u.deleted_at IS NULL) AS instance_admin,
-  EXISTS (SELECT 1 FROM user_accounts WHERE id = $2::uuid AND deleted_at IS NULL) AS target_live
+    WHERE a.user_id = $1::uuid AND t.user_id = $2::uuid) AS shares_household
 `
 
 type PhotoViewAccessParams struct {
@@ -146,19 +142,12 @@ type PhotoViewAccessParams struct {
 	TargetID pgtype.UUID
 }
 
-type PhotoViewAccessRow struct {
-	SharesHousehold bool
-	InstanceAdmin   bool
-	TargetLive      bool
-}
-
-// The household facts behind one profile photo visibility decision (ADR 0031).
-// shares_household: both accounts are current members of one household.
-// instance_admin: the actor holds a live instance-admin grant.
-// target_live: the photo's account is not deleted.
-func (q *Queries) PhotoViewAccess(ctx context.Context, arg PhotoViewAccessParams) (PhotoViewAccessRow, error) {
+// The household fact behind one profile photo visibility decision (ADR 0031):
+// shares_household is true when both accounts are current members of one
+// household. It reads household_memberships only.
+func (q *Queries) PhotoViewAccess(ctx context.Context, arg PhotoViewAccessParams) (bool, error) {
 	row := q.db.QueryRow(ctx, photoViewAccess, arg.ActorID, arg.TargetID)
-	var i PhotoViewAccessRow
-	err := row.Scan(&i.SharesHousehold, &i.InstanceAdmin, &i.TargetLive)
-	return i, err
+	var shares_household bool
+	err := row.Scan(&shares_household)
+	return shares_household, err
 }

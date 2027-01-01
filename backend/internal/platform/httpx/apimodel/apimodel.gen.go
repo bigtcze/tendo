@@ -1952,10 +1952,7 @@ type AccountSignInMethods struct {
 
 // AdminAccount defines model for AdminAccount.
 type AdminAccount struct {
-	Login string `json:"login"`
-
-	// PhotoVersion Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials.
-	PhotoVersion  *PhotoVersion        `json:"photoVersion,omitempty"`
+	Login         string               `json:"login"`
 	Role          MemberRole           `json:"role"`
 	SignInMethods AccountSignInMethods `json:"signInMethods"`
 	UserId        string               `json:"userId"`

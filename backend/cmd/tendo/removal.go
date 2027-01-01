@@ -65,7 +65,7 @@ func newDirectAssignmentPolicyAt(pool *pgxpool.Pool, registrationEnabled bool, n
 // newInstanceAdminCenter wires the instance-admin household center (ADR 0020):
 // the removal effects of ADR 0019 plus the assignment effects of the identity
 // and subject modules, all on the instance-admin transaction.
-func newInstanceAdminCenter(pool *pgxpool.Pool, logins household.LoginLookup, signIn household.SignInMethodsLookup, photos household.PhotoVersionLookup) *household.InstanceAdminCenter {
+func newInstanceAdminCenter(pool *pgxpool.Pool, logins household.LoginLookup, signIn household.SignInMethodsLookup) *household.InstanceAdminCenter {
 	repository := householdpostgres.NewInstanceAdminCenterRepository(pool, memberRemovalEffectFactories(), householdpostgres.AssignmentEffectFactories{
 		Accounts: func(tx householddb.DBTX) household.AssignableAccountLocker {
 			return identitypostgres.NewAssignmentEffects(tx)
@@ -87,7 +87,7 @@ func newInstanceAdminCenter(pool *pgxpool.Pool, logins household.LoginLookup, si
 		pool, memberRemovalEffectFactories(), func(tx householddb.DBTX) household.AccountEraser {
 			return identitypostgres.NewAccountEraser(tx)
 		}), time.Now)
-	return household.NewInstanceAdminCenter(repository, logins, signIn, time.Now).WithAccountDeletion(deletions).WithPhotoVersions(photos)
+	return household.NewInstanceAdminCenter(repository, logins, signIn, time.Now).WithAccountDeletion(deletions)
 }
 
 // newMemberRemovalService wires each module's transactional removal effect

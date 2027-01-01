@@ -24,23 +24,23 @@ becoming an SSRF primitive, and keep sign-in free of network I/O.
 - **Pending continuations carry the photo.** A first-login continuation stores the picture state of the sign-in that
   created it, so the account created or linked from it gets the same photo. Discarding an account carries its stored
   photo forward the same way.
-- **Validation.** A picture is stored only if it is an absolute http(s) URL with a host, no userinfo, no fragment, and
-  at most 2048 bytes. Plain http is accepted only when the public origin is itself plain http.
+- **Validation.** A picture is stored only if it is an absolute http(s) URL with a host, no userinfo, no fragment,
+  valid UTF-8, and at most 2048 bytes. Plain http is accepted only when the public origin is itself plain http.
 - **Server-proxied delivery.** `GET /api/v1/users/{userId}/photo` fetches the provider URL on demand. The browser never
   loads the provider URL, so the Content-Security-Policy stays `img-src 'self'`. The response is the image bytes with
   a sniffed type limited to png, jpeg, gif and webp, `X-Content-Type-Options: nosniff` and
   `Cache-Control: private, max-age=86400`.
-- **Cache-busting through `photoVersion`.** Session, member, account and administrator responses carry an optional
+- **Cache-busting through `photoVersion`.** Session, member and household account responses carry an optional
   `photoVersion` (absent when there is no photo, and absent when OIDC is disabled). The client appends it as `?v=`. A
   refreshed photo gets a new revision, so a stale cache entry is never shown.
 - **Photo availability never fails a response.** A failed photo-version read omits the photo from that response and the
-  response still succeeds. This applies to every consumer: the session, the pending continuation, the member list and
-  membership role responses, the account list and detail, and the administrator account list. Household reads share one
-  helper (`photoVersions`) so the rule cannot drift per caller.
-- **Visibility.** The account itself, any account that shares a current household with the caller, and an instance
-  administrator for a live account. Everything else, every missing photo, every failed fetch and every unusable image
-  answers the same 404, so existence is not revealed. The household module owns the rule and reads only household
-  tables through a narrow port. Identity supplies the stored photo through its own adapter.
+  response still succeeds. This applies to every consumer: the session, the pending continuation, the member list, and
+  the household account list and detail. Household reads share one helper (`photoVersions`) so the rule cannot drift
+  per caller.
+- **Visibility.** The account itself, and any account that shares a current household with the caller. An instance
+  administrator has no extra access to a photo. Everything else, every missing photo, every failed fetch and every
+  unusable image answers the same 404, so existence is not revealed. The household module owns the rule and reads only
+  household_memberships through a narrow port. Identity supplies the stored photo through its own adapter.
 - **Fetch hardening.** A five-second timeout, a 1 MiB cap, at most two redirects (a third is refused, as the OIDC client
   refuses it), no HTTPS-to-HTTP downgrade, no cookies or credentials, no environment proxy. No database transaction or
   connection is held during the fetch. Ordinary unavailable photos, including a provider non-200, are not recorded as

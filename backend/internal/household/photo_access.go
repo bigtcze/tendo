@@ -7,16 +7,11 @@ import (
 )
 
 // PhotoViewAccess is the fact set behind one profile photo visibility decision.
-// Membership comes from household_memberships; the administrator grant and the
-// deleted-account check come from instance_admins and user_accounts. None of
-// these facts is identity data such as an OIDC identity or a session.
+// It is read from household_memberships only, so it is never identity data such
+// as an OIDC identity or a session.
 type PhotoViewAccess struct {
 	// SharesHousehold reports a household in which both accounts are current members.
 	SharesHousehold bool
-	// InstanceAdmin reports a live instance-admin grant held by the actor.
-	InstanceAdmin bool
-	// TargetLive reports that the photo's account is not deleted.
-	TargetLive bool
 }
 
 // PhotoAccessLookup reads PhotoViewAccess from the household repository.
@@ -25,9 +20,8 @@ type PhotoAccessLookup interface {
 }
 
 // PhotoViewers decides who may see an account's SSO profile photo (ADR 0031).
-// The rule is household-owned: the account itself, any account that shares a
-// household with it, and an instance administrator for a live account (the
-// same accounts the administrator directory lists).
+// The rule is household-owned: the account itself, and any account that shares
+// a current household with it. An instance administrator has no extra access.
 type PhotoViewers struct {
 	lookup PhotoAccessLookup
 }
@@ -50,5 +44,5 @@ func (v *PhotoViewers) MayViewPhoto(ctx context.Context, actorID, targetID strin
 	if err != nil {
 		return false, err
 	}
-	return access.SharesHousehold || (access.InstanceAdmin && access.TargetLive), nil
+	return access.SharesHousehold, nil
 }

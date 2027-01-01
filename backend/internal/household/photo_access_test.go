@@ -25,10 +25,8 @@ func TestMayViewPhotoFollowsHouseholdRule(t *testing.T) {
 		access PhotoViewAccess
 		want   bool
 	}{
-		{"shares a household", PhotoViewAccess{SharesHousehold: true, TargetLive: true}, true},
-		{"admin sees a live account", PhotoViewAccess{InstanceAdmin: true, TargetLive: true}, true},
-		{"admin does not see a deleted account", PhotoViewAccess{InstanceAdmin: true, TargetLive: false}, false},
-		{"stranger", PhotoViewAccess{TargetLive: true}, false},
+		{"shares a household", PhotoViewAccess{SharesHousehold: true}, true},
+		{"stranger", PhotoViewAccess{}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

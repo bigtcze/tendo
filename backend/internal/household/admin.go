@@ -46,8 +46,6 @@ type AdminAccount struct {
 	Role          string
 	Version       int64
 	SignInMethods SignInMethods
-	// PhotoVersion is the profile photo revision, empty when there is no photo.
-	PhotoVersion string
 }
 
 // DirectoryAccount is one installation account in the instance-admin account
@@ -136,16 +134,8 @@ type InstanceAdminCenter struct {
 	repository InstanceAdminCenterRepository
 	logins     LoginLookup
 	signIn     SignInMethodsLookup
-	photos     PhotoVersionLookup
 	clock      func() time.Time
 	deletions  *AccountDeletionService
-}
-
-// WithPhotoVersions supplies the profile photo source for administrator account
-// rows. Without it no row carries a photo version.
-func (s *InstanceAdminCenter) WithPhotoVersions(photos PhotoVersionLookup) *InstanceAdminCenter {
-	s.photos = photos
-	return s
 }
 
 func NewInstanceAdminCenter(repository InstanceAdminCenterRepository, logins LoginLookup, signIn SignInMethodsLookup, clock func() time.Time) *InstanceAdminCenter {
@@ -413,7 +403,6 @@ func (s *InstanceAdminCenter) decorate(ctx context.Context, records []AccountRec
 	if err != nil {
 		return nil, err
 	}
-	photos := photoVersions(ctx, s.photos, userIDs)
 	accounts := make([]AdminAccount, 0, len(records))
 	for _, record := range records {
 		login, ok := logins[record.UserID]
@@ -424,7 +413,7 @@ func (s *InstanceAdminCenter) decorate(ctx context.Context, records []AccountRec
 		if !ok {
 			return nil, errors.New("account sign-in methods missing")
 		}
-		accounts = append(accounts, AdminAccount{UserID: record.UserID, Login: login, Role: record.Role, Version: record.Version, SignInMethods: method, PhotoVersion: photos[record.UserID]})
+		accounts = append(accounts, AdminAccount{UserID: record.UserID, Login: login, Role: record.Role, Version: record.Version, SignInMethods: method})
 	}
 	return accounts, nil
 }

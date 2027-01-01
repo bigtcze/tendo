@@ -82,9 +82,11 @@ func TestPhotoEndpointServesVisibleImageWithHeaders(t *testing.T) {
 	}
 }
 
-// TestPhotoEndpointAnswersNotFoundForEveryRefusal proves that a hidden account,
-// a missing photo, a failed fetch and a non-image body are indistinguishable.
+// TestPhotoEndpointAnswersNotFoundForEveryRefusal checks that a hidden account,
+// a missing photo, a failed fetch, a viewer error and a non-image body all get
+// the same 404 status and the same problem body.
 func TestPhotoEndpointAnswersNotFoundForEveryRefusal(t *testing.T) {
+	const wantBody = "{\"code\":\"not_found\",\"status\":404,\"title\":\"Not Found\",\"type\":\"about:blank\"}\n"
 	photo := identity.OIDCPhoto{URL: "https://cdn.example.com/a.png", Revision: "r"}
 	cases := map[string]*PhotoHandler{
 		"not visible":     NewPhotos(nil, fakePhotoSource{photo: photo, found: true}, fakePhotoViewers{visible: false}, fakePhotoFetcher{body: pngBytes}),
@@ -97,8 +99,12 @@ func TestPhotoEndpointAnswersNotFoundForEveryRefusal(t *testing.T) {
 	}
 	for name, h := range cases {
 		t.Run(name, func(t *testing.T) {
-			if rec := servePhoto(t, h, photoActor, photoTarget); rec.Code != http.StatusNotFound {
+			rec := servePhoto(t, h, photoActor, photoTarget)
+			if rec.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404", rec.Code)
+			}
+			if got := rec.Body.String(); got != wantBody {
+				t.Fatalf("body = %q, want %q", got, wantBody)
 			}
 		})
 	}

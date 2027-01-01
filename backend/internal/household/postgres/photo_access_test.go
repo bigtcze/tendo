@@ -10,10 +10,9 @@ import (
 	"github.com/bigtcze/tendo/backend/internal/platform/database"
 )
 
-// TestPhotoViewersAgainstPostgres proves the household-owned visibility rule
+// TestPhotoViewersAgainstPostgres checks the household-owned visibility rule
 // over real PostgreSQL: a household co-member sees the photo, an unrelated
-// account does not, an instance administrator sees a live account only, and a
-// removed household member does not share a household any more.
+// account does not, and deleting the co-member's membership refuses access.
 func TestPhotoViewersAgainstPostgres(t *testing.T) {
 	appURL, adminURL := os.Getenv("TEST_DATABASE_URL"), os.Getenv("TEST_DATABASE_ADMIN_URL")
 	if appURL == "" || adminURL == "" {
@@ -93,28 +92,21 @@ func TestPhotoViewersAgainstPostgres(t *testing.T) {
 	repo := NewPhotoAccessRepository(app)
 	for _, bad := range []struct{ actor, target string }{{"not-a-uuid", member}, {member, "not-a-uuid"}} {
 		access, err := repo.PhotoViewAccess(ctx, bad.actor, bad.target)
-		if err != nil || access.SharesHousehold || access.InstanceAdmin || access.TargetLive {
+		if err != nil || access.SharesHousehold {
 			t.Fatalf("malformed %+v access=%+v err=%v, want no facts and no error", bad, access, err)
 		}
 	}
 	access, err := repo.PhotoViewAccess(ctx, member, coMember)
-	if err != nil || !access.SharesHousehold || !access.TargetLive {
-		t.Fatalf("co-member access=%+v err=%v, want shared household and a live target", access, err)
+	if err != nil || !access.SharesHousehold {
+		t.Fatalf("co-member access=%+v err=%v, want a shared household", access, err)
 	}
 
-	// An instance administrator sees a live account, and nothing once it is deleted.
-	if _, err := admin.Exec(ctx, `INSERT INTO instance_admins(user_id, granted_at, grant_source) VALUES ($1::uuid, now(), 'cli')`, stranger); err != nil {
+	// Removing the co-member's membership ends the shared household, so the
+	// photo is refused at once.
+	if _, err := admin.Exec(ctx, `DELETE FROM household_memberships WHERE household_id=$1::uuid AND user_id=$2::uuid`, shared, coMember); err != nil {
 		t.Fatal(err)
 	}
-	if !may(stranger, member) {
-		t.Fatal("an instance administrator must see a live account")
-	}
-	// A tombstone follows the deletion contract: the ~deleted- login prefix, no
-	// default household and no email (user_accounts_deleted_tombstone).
-	if _, err := admin.Exec(ctx, `UPDATE user_accounts SET login = '~deleted-' || replace(id::text, '-', ''), deleted_at = now(), default_household_id = NULL WHERE id=$1::uuid`, member); err != nil {
-		t.Fatal(err)
-	}
-	if may(stranger, member) {
-		t.Fatal("an instance administrator must not see a deleted account")
+	if may(member, coMember) {
+		t.Fatal("a removed co-member must not see the photo")
 	}
 }
