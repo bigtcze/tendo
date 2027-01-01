@@ -61,6 +61,7 @@
   - Legacy v3 accounts have no email column and no recorded email: the safe recovery path is a one-time verification or admin-mediated resolution, never blanket "all old accounts are mergeable by email".
   - Concurrent callbacks and email changes are handled safely.
   - Account takeover via unverified or mutable email, issuer mismatch, or race conditions must be blocked.
+- SSO profile photo (ADR 0031): the `picture` claim is read only from the verified ID token and stored as a URL, never as bytes. Sign-in performs no photo network I/O. The server fetches the URL on demand with a 5 s timeout, a 1 MiB cap, no credentials, and a public-unicast-only dial check (the configured issuer origin excepted). The photo is visible only to the account and its household co-members, and every refusal is a 404.
 - A provider outage never breaks local password login.
 - Legacy manual SSO account-linking/pairing UI and flow is removed from the frontend. Existing linked identities keep signing in. Legacy API compatibility is kept or removed only after a proven-safe audit.
 - Callback/state/nonce/PKCE handling and public-origin/callback URLs follow ARCHITECTURE "Reverse proxy / networking".

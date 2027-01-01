@@ -365,6 +365,14 @@ func adminAccountDTO(account household.AdminAccount) apimodel.AdminAccount {
 	}
 }
 
+// photoVersionPtr returns the optional photoVersion field: nil when the account has no photo.
+func photoVersionPtr(version string) *apimodel.PhotoVersion {
+	if version == "" {
+		return nil
+	}
+	return &version
+}
+
 // adminConflictCode names the conflict an installation administrator can meet, with its stable code, or "" for none.
 func adminConflictCode(err error) string {
 	conflicts := []struct {

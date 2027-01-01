@@ -61,6 +61,8 @@ type TestEmail struct {
 // emitted, so tests can model a missing claim.
 type TestProfile struct {
 	GivenName, FamilyName, Name, PreferredUsername string
+	// Picture is the optional picture claim (#939). It is emitted as a string.
+	Picture string
 }
 type code struct {
 	challenge, redirect, nonce, subject string
@@ -356,7 +358,7 @@ func (p *Provider) addProfileClaims(claims map[string]any, subject string) {
 	if !ok {
 		return
 	}
-	for name, value := range map[string]string{"given_name": profile.GivenName, "family_name": profile.FamilyName, "name": profile.Name, "preferred_username": profile.PreferredUsername} {
+	for name, value := range map[string]string{"given_name": profile.GivenName, "family_name": profile.FamilyName, "name": profile.Name, "preferred_username": profile.PreferredUsername, "picture": profile.Picture} {
 		if value != "" {
 			claims[name] = value
 		}

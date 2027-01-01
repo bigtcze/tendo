@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"flag"
 	"fmt"
 
@@ -15,10 +16,13 @@ import (
 	"time"
 )
 
+// picturePNG is a 1x1 PNG served at /picture.png. The picture claim points to it only when pictures are enabled.
+const picturePNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
 type options struct {
 	listen, tlsCert, tlsKey, issuer, client, secret, redirect, subjects string
 	subjectEmails                                                       string
-	healthcheck                                                         bool
+	healthcheck, pictures                                               bool
 }
 
 func parseOptions() options {
@@ -33,6 +37,7 @@ func parseOptions() options {
 	flag.StringVar(&opts.redirect, "redirect-uri", env("REDIRECT_URI", ""), "registered redirect URI")
 	flag.StringVar(&opts.subjects, "subjects", env("SUBJECTS", "subject-1"), "comma-separated subjects")
 	flag.StringVar(&opts.subjectEmails, "subject-emails", env("SUBJECT_EMAILS", ""), "subject=address:true|false|string email claims")
+	flag.BoolVar(&opts.pictures, "pictures", env("PICTURE_CLAIM", "") == "true", "emit a picture claim for every subject, served at /picture.png on the issuer origin")
 	flag.Parse()
 	return opts
 }
@@ -108,6 +113,14 @@ func serveProvider(opts options, tlsEnabled bool) {
 	if opts.issuer != "" {
 		p.Server.URL = strings.TrimRight(opts.issuer, "/")
 	}
+	if opts.pictures {
+		if p.Profiles == nil {
+			p.Profiles = map[string]testoidc.TestProfile{}
+		}
+		for _, subject := range split(opts.subjects) {
+			p.Profiles[subject] = testoidc.TestProfile{Picture: p.Issuer() + "/picture.png"}
+		}
+	}
 	log.Printf("fake OIDC issuer=%s", p.Issuer())
 	server := &http.Server{Addr: opts.listen, Handler: providerHandler(p), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
@@ -120,6 +133,15 @@ func serveProvider(opts options, tlsEnabled bool) {
 func providerHandler(p *testoidc.Provider) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/picture.png", func(w http.ResponseWriter, _ *http.Request) {
+		body, err := base64.StdEncoding.DecodeString(picturePNG)
+		if err != nil {
+			http.Error(w, "picture unavailable", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(body)
+	})
 	mux.Handle("/", p.Server.Config.Handler)
 	return mux
 }

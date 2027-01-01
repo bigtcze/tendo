@@ -243,6 +243,12 @@ func TestAccountDeletionAgainstPostgres(t *testing.T) {
 		f.addSession(target)
 		f.addSession(target)
 		f.addIdentity(target, "https://issuer.test", "delete-target-subject")
+		if _, err := f.admin.Exec(ctx, `UPDATE oidc_identities SET picture_url='https://pictures.test/t.png', picture_revision='0123456789abcdef0123456789abcdef' WHERE user_id=$1::uuid`, target); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := identitypostgres.New(f.app, nil).PhotosFor("https://issuer.test").PhotoByUserID(ctx, target); err != nil || !found {
+			t.Fatalf("fixture photo found=%v err=%v, want the photo before deletion", found, err)
+		}
 		f.addLinkFlow(target)
 		invitation := f.addInvitation(first, target, "delete-happy-invite")
 		targetReset := f.addReset(first, target, otherAdmin)
@@ -288,6 +294,11 @@ func TestAccountDeletionAgainstPostgres(t *testing.T) {
 			t.Fatalf("default household survived the deletion: %q", *defaultHousehold)
 		}
 
+		// The photo reads only oidc_identities, so the erased identity row takes the
+		// stored photo with it: the endpoint source then finds no photo for the account.
+		if _, found, err := identitypostgres.New(f.app, nil).PhotosFor("https://issuer.test").PhotoByUserID(ctx, target); err != nil || found {
+			t.Fatalf("deleted account photo found=%v err=%v, want none", found, err)
+		}
 		for name, query := range map[string]string{
 			"credentials": `SELECT count(*) FROM local_credentials WHERE user_id=$1::uuid`,
 			"sessions":    `SELECT count(*) FROM user_sessions WHERE user_id=$1::uuid`,

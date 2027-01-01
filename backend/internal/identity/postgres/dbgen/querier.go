@@ -271,6 +271,13 @@ type Querier interface {
 	// administer every household the target belongs to, and only an instance
 	// administrator may reset another instance administrator (ADR 0017).
 	PasswordResetPermitted(ctx context.Context, arg PasswordResetPermittedParams) (pgtype.Bool, error)
+	// The stored photo pair of one configured-issuer identity. No row means no
+	// identity; a NULL pair means no photo. The endpoint fetches the URL after this
+	// read, outside any transaction.
+	PhotoByUserID(ctx context.Context, arg PhotoByUserIDParams) (PhotoByUserIDRow, error)
+	// The configured issuer's stored photo revision per account. A row exists only
+	// for an identity with a photo; an account with no photo has no row.
+	PhotoRevisionsByUserIDs(ctx context.Context, arg PhotoRevisionsByUserIDsParams) ([]PhotoRevisionsByUserIDsRow, error)
 	PruneOIDCFlows(ctx context.Context, expiresAt pgtype.Timestamptz) error
 	PruneOIDCPendingLogins(ctx context.Context, expiresAt pgtype.Timestamptz) error
 	// A live account's stored policy without a lock. No row means the account is

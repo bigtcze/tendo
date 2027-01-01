@@ -4,7 +4,7 @@ import { InstallationAiAppsScreen } from '../features/installation/InstallationA
 import type { Route } from './routes';
 import type { useAppNavigation } from './useAppNavigation';
 
-type Shared = { login: string; onSignedOut: () => void; onForbidden: () => void; onOwnLoginChanged: () => void };
+type Shared = { login: string; photoVersion?: string; onSignedOut: () => void; onForbidden: () => void; onOwnLoginChanged: () => void };
 
 /**
  * The installation sections about accounts rather than households: the account directory, the installation's AI

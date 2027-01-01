@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { ActionMenu, type ActionMenuAction } from '../../app/ActionMenu';
 import type { Translate } from '../../i18n';
-import { MemberInitial } from '../members/MemberInitial';
+import { AccountAvatar } from '../members/AccountAvatar';
 import { signInMethod, type Account } from './adminApi';
 import { isSoleAdmin } from './soleAdmin';
 import type { RemovalTarget } from './useAccountRemoval';
@@ -67,7 +67,7 @@ export function AdminAccountRow({ account, viewerId, adminCount, busy, formatExp
   const actions = rowActions(account, viewerId, soleAdmin, soleAdmin ? explanationId : undefined, handlers, t);
 
   return <li data-account-id={account.userId} className="flex items-center gap-3 py-3">
-    <MemberInitial login={account.login} />
+    <AccountAvatar userId={account.userId} login={account.login} photoVersion={account.photoVersion} />
     <div className="min-w-0 flex-1">
       <p className="min-w-0 break-words text-row-title font-semibold text-ink">
         <span data-account-login>{account.login}</span>

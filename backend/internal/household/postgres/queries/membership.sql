@@ -1,3 +1,11 @@
+-- name: PhotoViewAccess :one
+-- The household fact behind one profile photo visibility decision (ADR 0031):
+-- shares_household is true when both accounts are current members of one
+-- household. It reads household_memberships only.
+SELECT EXISTS (SELECT 1 FROM household_memberships a
+    JOIN household_memberships t ON t.household_id = a.household_id
+    WHERE a.user_id = sqlc.arg(actor_id)::uuid AND t.user_id = sqlc.arg(target_id)::uuid) AS shares_household;
+
 -- name: GetMembership :one
 SELECT role FROM household_memberships WHERE user_id=$1 AND household_id=$2;
 

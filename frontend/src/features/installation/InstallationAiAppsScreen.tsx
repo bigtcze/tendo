@@ -22,8 +22,9 @@ import { useAiAppsSettings, type AiAppsSettingsState } from './useAiAppsSettings
  * changes on screen before the server agrees, and turning apps off pauses connected apps — it never disconnects them.
  * Either read refused for the grant takes the whole section with it.
  */
-export function InstallationAiAppsScreen({ login, viewerId, onSignedOut, onForbidden, onOpenAccounts }: {
+export function InstallationAiAppsScreen({ login, photoVersion, viewerId, onSignedOut, onForbidden, onOpenAccounts }: {
   login: string;
+  photoVersion?: string;
   viewerId: string;
   onSignedOut: () => void;
   onForbidden: () => void;
@@ -57,7 +58,7 @@ export function InstallationAiAppsScreen({ login, viewerId, onSignedOut, onForbi
     forbiddenHeadingRef.current?.focus();
   }, [forbidden]);
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
+  return <Layout actions={<AccountActions userId={viewerId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}>
     <section className="settle">
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       <AdminSectionSwitcher current="aiApps" />

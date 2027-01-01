@@ -105,8 +105,8 @@ func TestMigration036UpgradePreservesPopulatedData(t *testing.T) {
 	if err := database.Migrate(ctx, admin); err != nil {
 		t.Fatalf("upgrade: %v", err)
 	}
-	if v := version(); v != 41 {
-		t.Fatalf("schema version after the upgrade=%d, want 41", v)
+	if v := version(); v != 42 {
+		t.Fatalf("schema version after the upgrade=%d, want 42", v)
 	}
 	if err := database.ValidateSchema(ctx, admin); err != nil {
 		t.Fatalf("schema invalid after the upgrade: %v", err)

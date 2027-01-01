@@ -48,6 +48,8 @@ type OIDCPendingStatus struct {
 // table in one transaction. A pending handle is generated up front so rows 3/5
 // can store it without a second write path.
 type OIDCLoginRequest struct {
+	// Verified.Photo is the photo state of this sign-in. A continuation stores it
+	// so the account created from it receives the same photo.
 	Verified          OIDCVerifiedIdentity
 	LoginCandidate    string
 	Session           NewSession

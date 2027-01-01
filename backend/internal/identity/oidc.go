@@ -3,9 +3,11 @@ package identity
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net/url"
 	"time"
+	"unicode/utf8"
 
 	"github.com/bigtcze/tendo/backend/internal/platform/security"
 )
@@ -45,6 +47,10 @@ var (
 	ErrOIDCSessionChanged       = errors.New("oidc initiating session changed")
 	ErrOIDCProviderUnavailable  = errors.New("OIDC provider unavailable")
 	ErrOIDCAuthenticationFailed = errors.New("OIDC authentication failed")
+	// ErrPictureRefused reports that a stored picture was not fetched because
+	// the URL, the provider's answer, the size, a redirect or the destination
+	// broke policy. It is an ordinary unavailable photo, not a service fault.
+	ErrPictureRefused = errors.New("picture refused")
 )
 
 // OIDCVerifiedIdentity is the pinned issuer's verified subject plus, when the
@@ -57,6 +63,19 @@ type OIDCVerifiedIdentity struct {
 	// Profile holds the optional profile claims of the verified ID token. Only
 	// the login derivation reads it; it is never stored as-is.
 	Profile OIDCProfile
+	// Picture is the validated picture claim of the verified ID token, or empty
+	// when the claim is absent or unusable. The service turns it into Photo.
+	Picture string
+	// Photo is the profile photo state this sign-in stores. The zero value
+	// clears any stored photo.
+	Photo OIDCPhoto
+}
+
+// OIDCPhoto is the stored profile photo of one identity: the provider picture
+// URL and an opaque revision that changes on every sign-in that carries a
+// picture. Both are empty together when there is no photo.
+type OIDCPhoto struct {
+	URL, Revision string
 }
 
 // OIDCProfile is the subset of profile claims used to suggest a login for a new
@@ -220,6 +239,7 @@ func (s *OIDCService) Callback(ctx context.Context, params url.Values, browserTo
 	if err != nil {
 		return failure(flow.Purpose, exchangeFailureCode(err)), nil
 	}
+	verified.Photo = s.photoFor(verified.Picture)
 	if flow.Purpose == OIDCPurposeLink {
 		return s.issueCallbackSession(ctx, flow, verified, flow.UserID, currentSessionToken)
 	}
@@ -231,6 +251,48 @@ func failure(p OIDCPurpose, c OIDCCode) OIDCCallbackResult {
 		dest = "/account"
 	}
 	return OIDCCallbackResult{Destination: dest + "#oidcError=" + string(c), Code: c}
+}
+
+// photoFor turns the picture claim into the photo state stored by this sign-in.
+// The provider has validated the claim (oidcprovider.pictureClaim) before it
+// reaches here. A usable picture gets a fresh revision, so a changed picture gets
+// a new URL. An absent claim yields the zero value, which clears the stored photo.
+// A failed revision draw never fails sign-in: it also clears it.
+func (s *OIDCService) photoFor(picture string) OIDCPhoto {
+	if picture == "" {
+		return OIDCPhoto{}
+	}
+	var raw [16]byte
+	if err := s.random(raw[:]); err != nil {
+		return OIDCPhoto{}
+	}
+	return OIDCPhoto{URL: picture, Revision: hex.EncodeToString(raw[:])}
+}
+
+// maxPictureURLBytes bounds the stored picture URL (the column CHECK agrees).
+const maxPictureURLBytes = 2048
+
+// ValidPictureURL reports whether a picture claim is storable: an absolute
+// http(s) URL with a host, no userinfo and no fragment, valid UTF-8 and at most
+// 2048 bytes.
+// Plain http is accepted only when the installation itself is served over
+// plain http (allowHTTP).
+func ValidPictureURL(raw string, allowHTTP bool) bool {
+	if raw == "" || len(raw) > maxPictureURLBytes || !utf8.ValidString(raw) {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !u.IsAbs() || u.Host == "" || u.User != nil || u.Fragment != "" || u.Hostname() == "" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		return allowHTTP
+	default:
+		return false
+	}
 }
 
 // digest is the application-token digest: the operator-selected TENDO_TOKEN_DIGEST

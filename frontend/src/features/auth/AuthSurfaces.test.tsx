@@ -18,6 +18,7 @@ const inviteToken = 'a'.repeat(43);
 const resetToken = 'B'.repeat(43);
 const page = (items: unknown[]) => json(200, { items, nextCursor: null });
 
+const PHOTO_VERSION = '0123456789abcdef0123456789abcdef';
 const member = { userId: session().userId, login: 'anna', role: 'admin' as const };
 const account: components['schemas']['Account'] = {
   userId: session().userId, login: 'anna', role: 'admin', signInMethods: { password: true, oidc: false }, passwordReset: null,
@@ -159,7 +160,7 @@ describe('account page is an identity summary and two groups', () => {
   });
 
   it('summarises the identity with the login, its initial and the sign-in method, without an extra sign-in heading', async () => {
-    installFakeServer(signedInRoutes());
+    installFakeServer(signedInRoutes({ 'GET /api/v1/session': json(200, { ...session(), photoVersion: PHOTO_VERSION }) }));
     open('/account');
     await screen.findByRole('heading', { level: 1, name: 'Account settings' });
     const main = screen.getByRole('main');
@@ -169,10 +170,11 @@ describe('account page is an identity summary and two groups', () => {
     expect(identity).toHaveTextContent('anna');
     expect(identity).toHaveTextContent('Signed in with a password');
     // The initial is decorative: the login is the accessible text, and the avatar carries no name of its own.
-    const initial = identity.querySelector('[data-member-initial]');
+    const initial = identity.querySelector('[data-avatar]');
     if (!initial) throw new Error('identity initial missing');
     expect(initial).toHaveAttribute('aria-hidden', 'true');
-    expect(initial).toHaveAttribute('data-member-initial', 'A');
+    expect(initial).toHaveAttribute('data-initial', 'A');
+    expect(initial?.querySelector('img')).toHaveAttribute('src', `/api/v1/users/${session().userId}/photo?v=${PHOTO_VERSION}`);
   });
 });
 

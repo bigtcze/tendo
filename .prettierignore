@@ -380,7 +380,6 @@ frontend/src/features/members/InviteProviderSignIn.tsx
 frontend/src/features/members/InviteScreen.test.tsx
 frontend/src/features/members/InviteScreen.tsx
 frontend/src/features/members/LeaveHousehold.tsx
-frontend/src/features/members/MemberInitial.tsx
 frontend/src/features/members/MemberListSection.tsx
 frontend/src/features/members/MemberListShell.tsx
 frontend/src/features/members/membersApi.test.ts

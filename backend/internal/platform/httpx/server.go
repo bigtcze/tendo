@@ -27,7 +27,13 @@ type faultKey struct{}
 // access log entry, which is then written at error level. The class must be a
 // constant: never a credential, hash, identifier or raw error text.
 func RecordFault(r *http.Request, class string) {
-	if fault, ok := r.Context().Value(faultKey{}).(*string); ok {
+	RecordFaultContext(r.Context(), class)
+}
+
+// RecordFaultContext is RecordFault for code that holds the request context
+// rather than the request. It does nothing when ctx carries no fault slot.
+func RecordFaultContext(ctx context.Context, class string) {
+	if fault, ok := ctx.Value(faultKey{}).(*string); ok {
 		*fault = class
 	}
 }

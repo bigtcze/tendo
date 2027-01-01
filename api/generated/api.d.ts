@@ -411,6 +411,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{userId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a profile photo
+         * @description Serves the SSO profile photo of one account, fetched on demand from the provider picture URL. Visible only to the account itself and to members of a household it shares with the caller. Once the session is accepted, every refusal of the photo itself (not visible to the caller, no photo, a picture that could not be fetched or is not an image of a supported type or larger than 1 MiB, or an unknown account) answers 404 not_found with no detail, so existence is not revealed. The session and origin checks run before the photo lookup: a session whose account is still completing onboarding gets 403 onboarding_required, and a request whose authority does not match the configured public origin gets 421. A failed lookup of the session answers 503 unavailable; a failed read of the photo source answers 404 like any other unusable photo. Append the photoVersion value as the v query parameter so a refreshed photo has a new URL.
+         */
+        get: operations["getUserPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/households/{householdId}/members/{userId}/person": {
         parameters: {
             query?: never;
@@ -1955,7 +1975,15 @@ export interface components {
              * @enum {string}
              */
             signInMethod: "password" | "oidc" | "legacy";
+            photoVersion?: components["schemas"]["PhotoVersion"];
         };
+        /**
+         * Format: binary
+         * @description The profile photo image bytes, in the media type named by the response, at most 1 MiB.
+         */
+        ProfilePhoto: string;
+        /** @description Opaque profile photo revision. Present only when the account has an SSO profile photo and the installation is configured for OIDC. A client requests GET /api/v1/users/{userId}/photo?v={photoVersion}; the value changes whenever the photo is refreshed. Absent means show initials. */
+        PhotoVersion: string;
         SessionValidationProblem: components["schemas"]["Problem"] & {
             /** @enum {string} */
             field: "defaultHouseholdId";
@@ -2047,6 +2075,7 @@ export interface components {
             userId: string;
             login: string;
             role: components["schemas"]["MemberRole"];
+            photoVersion?: components["schemas"]["PhotoVersion"];
         };
         MemberList: {
             items: components["schemas"]["Member"][];
@@ -2073,6 +2102,7 @@ export interface components {
             login: string;
             role: components["schemas"]["AccountRole"];
             signInMethods: components["schemas"]["AccountSignInMethods"];
+            photoVersion?: components["schemas"]["PhotoVersion"];
             /** @description Outstanding admin-issued reset link for this account, or null when there is no usable link. A link is reported when its issuer currently administers this household, whichever household it was issued through, so co-admins see each other's links; a link from someone with no admin role here stays hidden. Only createdAt and expiresAt are exposed. Expired, revoked and used links are never reported. */
             passwordReset: components["schemas"]["AccountPasswordReset"] | null;
         };
@@ -7025,6 +7055,144 @@ export interface operations {
                 };
             };
             /** @description Persistence or identity lookup unavailable. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getUserPhoto: {
+        parameters: {
+            query?: {
+                /** @description Opaque photoVersion value. Ignored by the server; it only keys the client cache. */
+                v?: components["schemas"]["PhotoVersion"];
+            };
+            header?: {
+                /**
+                 * @description Optional caller-supplied correlation ID.
+                 * @example smoke-test_01
+                 */
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile photo bytes. */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    /** @description Always nosniff. */
+                    "X-Content-Type-Options"?: "nosniff";
+                    /** @description Private; cacheable by the browser for one day. */
+                    "Cache-Control"?: "private, max-age=86400";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": components["schemas"]["ProfilePhoto"];
+                    "image/jpeg": components["schemas"]["ProfilePhoto"];
+                    "image/gif": components["schemas"]["ProfilePhoto"];
+                    "image/webp": components["schemas"]["ProfilePhoto"];
+                };
+            };
+            /** @description Malformed trusted forwarded request metadata. */
+            400: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie; a stale single cookie is cleared. */
+            401: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "Set-Cookie": components["headers"]["ClearStaleSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "unauthenticated"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Origin is foreign, malformed, or duplicated (no code), or the session's account is still completing onboarding (code onboarding_required). The photo is not read. */
+            403: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403,
+                     *       "code": "onboarding_required"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not visible to the caller, no photo, the photo is unavailable or unusable, or the account is unknown. */
+            404: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "code": "not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request authority does not match the configured public origin. */
+            421: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Identity lookup unavailable. */
             503: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];

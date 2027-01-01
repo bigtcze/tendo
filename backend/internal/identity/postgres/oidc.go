@@ -161,7 +161,7 @@ func (r *Repository) LinkAndCreateSession(ctx context.Context, f identity.OIDCFl
 	}
 	// The (issuer, subject) primary key and the (user_id, issuer) unique key decide
 	// conflicts atomically, including concurrent links.
-	if err = linkOIDCIdentity(ctx, tx, user, f.UserID, v.Issuer, v.Subject, s.CreatedAt); err != nil {
+	if err = linkOIDCIdentity(ctx, tx, user, f.UserID, v.Issuer, v.Subject, v.Photo, s.CreatedAt); err != nil {
 		return "", err
 	}
 	id, err := db.New(tx).CreateSession(ctx, db.CreateSessionParams{UserID: newUser, TokenHash: s.TokenHash, CreatedAt: timestamptz(s.CreatedAt), ExpiresAt: timestamptz(s.ExpiresAt), SignInMethod: method})
@@ -177,20 +177,24 @@ func (r *Repository) LinkAndCreateSession(ctx context.Context, f identity.OIDCFl
 // linkOIDCIdentity binds (issuer, subject) to the account. Re-linking the same
 // identity to the same account is an idempotent no-op; any other holder or a
 // concurrent insert of the same identity is a conflict.
-func linkOIDCIdentity(ctx context.Context, tx pgx.Tx, user pgtype.UUID, userID, issuer, subject string, now time.Time) error {
+func linkOIDCIdentity(ctx context.Context, tx pgx.Tx, user pgtype.UUID, userID, issuer, subject string, photo identity.OIDCPhoto, now time.Time) error {
 	var linkedUser string
 	err := tx.QueryRow(ctx, `SELECT user_id::text FROM oidc_identities WHERE issuer=$1 AND subject=$2`, issuer, subject).Scan(&linkedUser)
 	switch {
 	case err == nil && linkedUser != userID:
 		return identity.ErrOIDCConflict
-	case errors.Is(err, pgx.ErrNoRows):
-		if _, err = tx.Exec(ctx, `INSERT INTO oidc_identities(issuer,subject,user_id,created_at) VALUES($1,$2,$3,$4)`, issuer, subject, user, timestamptz(now)); err != nil {
-			if isOIDCUniqueViolation(err) {
-				return identity.ErrOIDCConflict
-			}
-			return err
+	case err == nil:
+		// Idempotent re-link: the sign-in refreshes the stored photo.
+		return setIdentityPhotoTx(ctx, tx, issuer, subject, photo)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO oidc_identities(issuer,subject,user_id,created_at,picture_url,picture_revision) VALUES($1,$2,$3,$4,$5,$6)`,
+		issuer, subject, user, timestamptz(now), nullableString(photo.URL), nullableString(photo.Revision)); err != nil {
+		if isOIDCUniqueViolation(err) {
+			return identity.ErrOIDCConflict
 		}
-	case err != nil:
 		return err
 	}
 	return nil

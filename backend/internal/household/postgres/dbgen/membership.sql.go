@@ -130,3 +130,24 @@ func (q *Queries) MembershipExists(ctx context.Context, arg MembershipExistsPara
 	err := row.Scan(&exists)
 	return exists, err
 }
+
+const photoViewAccess = `-- name: PhotoViewAccess :one
+SELECT EXISTS (SELECT 1 FROM household_memberships a
+    JOIN household_memberships t ON t.household_id = a.household_id
+    WHERE a.user_id = $1::uuid AND t.user_id = $2::uuid) AS shares_household
+`
+
+type PhotoViewAccessParams struct {
+	ActorID  pgtype.UUID
+	TargetID pgtype.UUID
+}
+
+// The household fact behind one profile photo visibility decision (ADR 0031):
+// shares_household is true when both accounts are current members of one
+// household. It reads household_memberships only.
+func (q *Queries) PhotoViewAccess(ctx context.Context, arg PhotoViewAccessParams) (bool, error) {
+	row := q.db.QueryRow(ctx, photoViewAccess, arg.ActorID, arg.TargetID)
+	var shares_household bool
+	err := row.Scan(&shares_household)
+	return shares_household, err
+}

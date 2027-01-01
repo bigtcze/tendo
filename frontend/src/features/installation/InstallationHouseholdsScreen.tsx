@@ -31,8 +31,9 @@ const ROW_LINK = [
  * shows only what a household is (its name and when it was created) and never its contents, so opening one is
  * a plain drill-down, not a household switch.
  */
-export function InstallationHouseholdsScreen({ login, viewerId, notice, onNoticeDone, onSignedOut, onForbidden, onOpenHousehold, onCreated }: {
+export function InstallationHouseholdsScreen({ login, photoVersion, viewerId, notice, onNoticeDone, onSignedOut, onForbidden, onOpenHousehold, onCreated }: {
   login: string;
+  photoVersion?: string;
   viewerId: string;
   /** A notice the shell hands over from an action that ended here, such as a household deleted from its own screen. */
   notice: NoticeSpec | null;
@@ -58,7 +59,7 @@ export function InstallationHouseholdsScreen({ login, viewerId, notice, onNotice
     onCreated,
   });
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
+  return <Layout actions={<AccountActions userId={viewerId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}>
     <section className="settle">
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       <AdminSectionSwitcher current="households" />

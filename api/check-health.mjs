@@ -221,7 +221,11 @@ function assertResponse(path, status, body, method, headers = {}, { url } = {}) 
       `${path} HTTP ${status} invalid request ID ${requestId ?? '(missing)'}`,
     )
   }
-  if (responseSpec.headers?.['Cache-Control']) assert.equal(headers['cache-control'], 'no-store', `${path} HTTP ${status} cache-control must be no-store`)
+  if (responseSpec.headers?.['Cache-Control']) {
+    // The documented value is the one the response declares; the default is no-store.
+    const documented = responseSpec.headers['Cache-Control'].schema?.const ?? 'no-store'
+    assert.equal(headers['cache-control'], documented, `${path} HTTP ${status} cache-control must be ${documented}`)
+  }
   if (responseSpec.headers?.ETag) {
     assert.ok(
       typeof headers.etag === 'string' && headers.etag.length > 0,

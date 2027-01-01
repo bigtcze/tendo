@@ -146,8 +146,7 @@ func sqlState(err error) string {
 // RevertVersion17SQL reverses migration 017 and removes its ledger row so an
 // upgrade fixture can present the exact version 16 schema before migrating
 // forward again. It restores the legacy owner role value and check constraint.
-// The reversal body is derived from the embedded migration's actual Down
-// section so it cannot drift from the shipped schema.
+// The reversal body is read from the embedded migration's Down section.
 var RevertVersion17SQL = revertVersion17SQL()
 
 // RevertVersion18SQL reverses migration 018 and removes its ledger row so an
@@ -161,10 +160,16 @@ var RevertVersion18SQL = revertVersion18SQL()
 // forward again.
 var RevertVersion19SQL = revertVersion19SQL()
 
-// RevertVersion41SQL reverses migration 041 and removes its ledger row so an
-// upgrade fixture can present the exact version 40 schema before migrating
+// RevertVersion42SQL reverses migration 042 and removes its ledger row so an
+// upgrade fixture can present the exact version 41 schema before migrating
 // forward again.
-var RevertVersion41SQL = revertVersion41SQL()
+var RevertVersion42SQL = revertVersion42SQL()
+
+// RevertVersion41SQL reverses migrations 042 and 041 and removes both ledger
+// rows so an upgrade fixture can present the exact version 40 schema before
+// migrating forward again. It is a concatenation: it runs the later reverts
+// first.
+var RevertVersion41SQL = RevertVersion42SQL + " ; " + revertVersion41SQL()
 
 // RevertVersion40SQL reverses migrations 041 and 040 and removes both ledger
 // rows so an upgrade fixture can present the exact version 39 schema before
@@ -173,14 +178,13 @@ var RevertVersion40SQL = RevertVersion41SQL + " ; " + revertVersion40SQL()
 
 // RevertVersion39SQL reverses migrations 041, 040 and 039 and removes their
 // ledger rows so an upgrade fixture can present the exact version 38 schema
-// before migrating forward again. Every RevertVersionN includes the later migrations,
-// because the chain runs in one transaction and the ledger must match.
+// before migrating forward again. It is built by concatenating the later
+// reverts.
 var RevertVersion39SQL = RevertVersion40SQL + " ; " + revertVersion39SQL()
 
 // RevertVersion38SQL reverses migrations 039 and 038 and removes both ledger
 // rows so an upgrade fixture can present the exact version 37 schema before
-// migrating forward again. Every RevertVersionN includes the later migrations,
-// because the chain runs in one transaction and the ledger must match.
+// migrating forward again. It is built by concatenating the later reverts.
 var RevertVersion38SQL = RevertVersion39SQL + " ; " + revertVersion38SQL()
 
 // RevertVersion37SQL reverses migrations 038 and 037 and removes both ledger
@@ -190,14 +194,12 @@ var RevertVersion37SQL = RevertVersion38SQL + " ; " + revertVersion37SQL()
 
 // RevertVersion36SQL reverses migrations 037 and 036 and removes both ledger
 // rows so an upgrade fixture can present the exact version 35 schema before
-// migrating forward again. Every RevertVersionN includes the later migrations,
-// because the chain runs in one transaction and the ledger must match.
+// migrating forward again. It is built by concatenating the later reverts.
 var RevertVersion36SQL = RevertVersion37SQL + " ; " + revertVersion36SQL()
 
 // RevertVersion35SQL reverses migrations 036 and 035 and removes both ledger
 // rows so an upgrade fixture can present the exact version 34 schema before
-// migrating forward again. Every RevertVersionN includes the later migrations,
-// because the chain runs in one transaction and the ledger must match.
+// migrating forward again. It is built by concatenating the later reverts.
 var RevertVersion35SQL = RevertVersion36SQL + " ; " + revertVersion35SQL()
 
 // RevertVersion34SQL reverses migrations 036, 035 and 034 and removes their ledger
@@ -274,6 +276,14 @@ var RevertVersion21SQL = RevertVersion22SQL + " ; " + revertVersion21SQL()
 // 022, 021 and then 020, removing their ledger rows so fixtures written before
 // 021 keep presenting the exact version 19 schema.
 var RevertVersion20SQL = RevertVersion21SQL + " ; " + revertVersion20SQL()
+
+func revertVersion42SQL() string {
+	down, err := database.MigrationDownSQL(42)
+	if err != nil {
+		panic("revert version 42 SQL unavailable: " + err.Error())
+	}
+	return down + " DELETE FROM tendo_schema_migrations WHERE version=42"
+}
 
 func revertVersion41SQL() string {
 	down, err := database.MigrationDownSQL(41)

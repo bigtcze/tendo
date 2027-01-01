@@ -144,6 +144,7 @@ func accountDTO(account household.Account) apimodel.Account {
 		UserId: account.UserID, Login: account.Login, Role: apimodel.AccountRole(account.Role),
 		SignInMethods: apimodel.AccountSignInMethods{Password: account.SignInMethods.Password, Oidc: account.SignInMethods.OIDC},
 	}
+	dto.PhotoVersion = photoVersionPtr(account.PhotoVersion)
 	if account.PasswordReset != nil {
 		dto.PasswordReset = &apimodel.AccountPasswordReset{
 			CreatedAt: account.PasswordReset.CreatedAt.UTC(),

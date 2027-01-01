@@ -12,6 +12,18 @@ SELECT password_hash, credential_version FROM local_credentials WHERE user_id=$1
 -- name: MemberLogins :many
 SELECT id::text AS user_id, login FROM user_accounts WHERE id = ANY($1::uuid[]);
 
+-- name: PhotoByUserID :one
+-- The stored photo pair of one configured-issuer identity. No row means no
+-- identity; a NULL pair means no photo. The endpoint fetches the URL after this
+-- read, outside any transaction.
+SELECT picture_url, picture_revision FROM oidc_identities WHERE issuer=$1 AND user_id=$2;
+
+-- name: PhotoRevisionsByUserIDs :many
+-- The configured issuer's stored photo revision per account. A row exists only
+-- for an identity with a photo; an account with no photo has no row.
+SELECT i.user_id::text AS user_id, i.picture_revision AS revision
+FROM oidc_identities i WHERE i.issuer=$1 AND i.user_id = ANY($2::uuid[]) AND i.picture_url IS NOT NULL;
+
 -- name: SignInMethodsByUserIDs :many
 SELECT u.id::text AS user_id,
   EXISTS(SELECT 1 FROM local_credentials c WHERE c.user_id=u.id) AS password,

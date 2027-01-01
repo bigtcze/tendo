@@ -35,8 +35,9 @@ const QUERY_ERROR_ID = `${QUERY_ID}-error`;
  * answers. Nothing is deleted locally: the dialog asks the reader to repeat the login, the server decides, and the
  * list is then read again.
  */
-export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onForbidden, onOwnLoginChanged, onOpenAiApps }: {
+export function InstallationAccountsScreen({ login, photoVersion, viewerId, onSignedOut, onForbidden, onOwnLoginChanged, onOpenAiApps }: {
   login: string;
+  photoVersion?: string;
   viewerId: string;
   onSignedOut: () => void;
   onForbidden: () => void;
@@ -98,7 +99,7 @@ export function InstallationAccountsScreen({ login, viewerId, onSignedOut, onFor
     setSubmitted({ needle });
   }
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
+  return <Layout actions={<AccountActions userId={viewerId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}>
     <section className="settle">
       <Heading className="text-h1 font-semibold text-ink">{t('install.page.title')}</Heading>
       {/* The one live host, exactly where the other installation screens keep it. */}

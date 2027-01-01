@@ -12,10 +12,11 @@ import { buildQuery } from './allItemsUrl';
 import { useAllItems } from './useAllItems';
 import { useAllItemsFacets } from './useAllItemsFacets';
 
-export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut, onOpenItem }: {
+export function AllItemsScreen({ householdId, login, userId, photoVersion, onAdd, onSignedOut, onOpenItem }: {
   householdId: string;
   login: string;
   userId: string;
+  photoVersion?: string;
   /** Add item: the form lives on Home, which opens it on arrival. */
   onAdd: () => void;
   onSignedOut: () => void;
@@ -26,7 +27,7 @@ export function AllItemsScreen({ householdId, login, userId, onAdd, onSignedOut,
   const facets = useAllItemsFacets(userId, householdId, onSignedOut, onNoHousehold);
   const view = resultsView(context, page, buildQuery(context));
   const subjects = new Map(facets.subjects.values.map((subject) => [subject.id, subject]));
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
+  return <Layout actions={<AccountActions userId={userId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}>
     <section className="settle min-w-0 space-y-6 max-sm:space-y-4">
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{outcomeText(view, context, cursors, page, t)}</p>
       {/* The same compact band as Home: the screen name and its one primary action on the same line. */}

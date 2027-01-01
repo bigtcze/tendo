@@ -67,10 +67,11 @@ function UnsettledRole({ core, inv, t }: { core: Core; inv: Inv; t: Translate })
  * invitations, then the household's settings; a member gets the plain list and can leave. The accounts list is the
  * authorization probe for the administrator view, so no account data appears before the server confirms it.
  */
-export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfLeft, onDeleted }: {
+export function MembersScreen({ householdId, userId, login, photoVersion, onSignedOut, onSelfLeft, onDeleted }: {
   householdId: string;
   userId: string;
   login: string;
+  photoVersion?: string;
   onSignedOut: () => void;
   /** The viewer's own membership is gone: the shell adopts the fresh session and opens Home. */
   onSelfLeft: (household: string, alreadyGone: boolean) => void;
@@ -109,7 +110,7 @@ export function MembersScreen({ householdId, userId, login, onSignedOut, onSelfL
     setAttempt((n) => n + 1);
   };
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}><section className="settle">
+  return <Layout actions={<AccountActions userId={userId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}><section className="settle">
     <Heading className="text-h1 font-semibold text-ink">{t('members.title')}</Heading>
     <div ref={noticeRef} tabIndex={-1} role="status" aria-atomic="true" className="mt-6 outline-none empty:mt-0">
       {notice && state !== 'error' ? <Notice tone={noticeTone === 'success' ? 'success' : 'neutral'} role={null}>{notice}</Notice> : null}

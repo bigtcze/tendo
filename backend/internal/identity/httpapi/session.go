@@ -25,6 +25,19 @@ type SessionHandler struct {
 	service sessionService
 	secure  bool
 	limiter *limiter
+	photos  sessionPhotos
+}
+
+// sessionPhotos reads the session's photo revision. It is nil when OIDC is
+// disabled, so no session carries photoVersion.
+type sessionPhotos interface {
+	PhotoRevisionsByUserIDs(ctx context.Context, ids []string) (map[string]string, error)
+}
+
+// WithPhotoVersions supplies the SSO photo revision source for session responses.
+func (h *SessionHandler) WithPhotoVersions(photos sessionPhotos) *SessionHandler {
+	h.photos = photos
+	return h
 }
 
 // NewSession builds the session handler. The cookie policy follows publicURL:
@@ -99,7 +112,7 @@ func (h *SessionHandler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	h.setCookie(w, session.Token, int(identity.SessionLifetime/time.Second))
 	w.Header().Set("Location", "/api/v1/session")
-	writeJSON(w, 201, sessionResponse(session.Principal, session.ExpiresAt, session.SignInMethod))
+	writeJSON(w, 201, h.sessionBody(r.Context(), session.Principal, session.ExpiresAt, session.SignInMethod))
 }
 
 func (h *SessionHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +121,7 @@ func (h *SessionHandler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", `"session-`+info.ID+`"`)
-	writeJSON(w, 200, sessionResponse(info.Principal, info.ExpiresAt, info.SignInMethod))
+	writeJSON(w, 200, h.sessionBody(r.Context(), info.Principal, info.ExpiresAt, info.SignInMethod))
 }
 
 // update selects the account-wide default household. The value is a navigation
@@ -137,7 +150,7 @@ func (h *SessionHandler) update(w http.ResponseWriter, r *http.Request) {
 		problem(w, 503, "unavailable")
 	default:
 		info.Principal.DefaultHouseholdID = householdID
-		writeJSON(w, 200, sessionResponse(info.Principal, info.ExpiresAt, info.SignInMethod))
+		writeJSON(w, 200, h.sessionBody(r.Context(), info.Principal, info.ExpiresAt, info.SignInMethod))
 	}
 }
 
@@ -236,7 +249,9 @@ func SessionFromContext(ctx context.Context) (identity.SessionInfo, bool) {
 }
 
 type sessionJSON struct {
-	UserID             string `json:"userId"`
+	UserID string `json:"userId"`
+	// PhotoVersion is the opaque SSO photo revision, omitted when there is no photo.
+	PhotoVersion       string `json:"photoVersion,omitempty"`
 	Login              string `json:"login"`
 	DefaultHouseholdID string `json:"defaultHouseholdId,omitempty"`
 	ExpiresAt          string `json:"expiresAt"`
@@ -251,8 +266,31 @@ type sessionJSON struct {
 	SignInMethod string `json:"signInMethod"`
 }
 
-func sessionResponse(p identity.Principal, expires time.Time, method identity.SignInMethod) sessionJSON {
-	return sessionJSON{UserID: p.UserID, Login: p.Login, DefaultHouseholdID: p.DefaultHouseholdID, ExpiresAt: expires.UTC().Format(time.RFC3339), InstanceAdmin: p.InstanceAdmin, OnboardingRequired: p.OnboardingRequired, SignInMethod: string(method)}
+// sessionBody builds the session response. photoVersion is present only when
+// the account has an SSO photo on the configured issuer. A failed photo read
+// omits it rather than failing the session: the avatar is cosmetic.
+func (h *SessionHandler) sessionBody(ctx context.Context, p identity.Principal, expires time.Time, method identity.SignInMethod) sessionJSON {
+	body := sessionJSON{UserID: p.UserID, Login: p.Login, DefaultHouseholdID: p.DefaultHouseholdID, ExpiresAt: expires.UTC().Format(time.RFC3339), InstanceAdmin: p.InstanceAdmin, OnboardingRequired: p.OnboardingRequired, SignInMethod: string(method)}
+	body.PhotoVersion = h.photoVersion(ctx, p.UserID)
+	return body
+}
+
+// photoVersion returns the account's SSO photo revision, or "" when there is
+// none, the photo source is not configured, or the read fails. A failed read is
+// recorded as a fixed fault class unless the client cancelled. Every session
+// response shares this lookup so a pending continuation reports the same value.
+func (h *SessionHandler) photoVersion(ctx context.Context, userID string) string {
+	if h.photos == nil {
+		return ""
+	}
+	revisions, err := h.photos.PhotoRevisionsByUserIDs(ctx, []string{userID})
+	if err != nil {
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			httpx.RecordFaultContext(ctx, "photo_version")
+		}
+		return ""
+	}
+	return revisions[userID]
 }
 
 // recordCredentialFault marks a corrupt stored password hash on the request's

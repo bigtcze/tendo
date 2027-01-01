@@ -39,6 +39,30 @@ func (r *Repository) LoginsByUserIDs(ctx context.Context, ids []string) (map[str
 	return out, nil
 }
 
+// PhotoRevisionsByUserIDs returns the stored photo revision of each listed
+// account for the configured issuer. An account without a photo is absent.
+func (r *Repository) PhotoRevisionsByUserIDs(ctx context.Context, issuer string, ids []string) (map[string]string, error) {
+	uuids := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		var u pgtype.UUID
+		if e := u.Scan(id); e != nil {
+			return nil, e
+		}
+		uuids = append(uuids, u)
+	}
+	rows, e := identitydb.New(r.pool).PhotoRevisionsByUserIDs(ctx, identitydb.PhotoRevisionsByUserIDsParams{Issuer: issuer, Column2: uuids})
+	if e != nil {
+		return nil, e
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if row.Revision.Valid {
+			out[row.UserID] = row.Revision.String
+		}
+	}
+	return out, nil
+}
+
 func (r *Repository) SignInMethodsByUserIDs(ctx context.Context, ids []string) (map[string]household.SignInMethods, error) {
 	uuids := make([]pgtype.UUID, 0, len(ids))
 	for _, id := range ids {

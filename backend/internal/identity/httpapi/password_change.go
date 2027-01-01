@@ -107,7 +107,7 @@ func (h *PasswordChangeHandler) change(w http.ResponseWriter, r *http.Request) {
 	// hand the browser the only copy of the fresh one.
 	h.sessions.setCookie(w, session.Token, int(identity.SessionLifetime/time.Second))
 	slog.Info("local password changed", "user_id", userID)
-	writeJSON(w, http.StatusOK, sessionResponse(session.Principal, session.ExpiresAt, session.SignInMethod))
+	writeJSON(w, http.StatusOK, h.sessions.sessionBody(r.Context(), session.Principal, session.ExpiresAt, session.SignInMethod))
 }
 
 func (h *PasswordChangeHandler) writeChangeError(w http.ResponseWriter, r *http.Request, err error) {

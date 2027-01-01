@@ -19,8 +19,10 @@ type pendingRow struct {
 	EmailVerified             bool
 	InviteTokenHash           []byte
 	LoginCandidate            string
-	CreatedAt, ExpiresAt      time.Time
-	Attempts                  int
+	// Photo is the photo state the continuation was created with.
+	Photo                identity.OIDCPhoto
+	CreatedAt, ExpiresAt time.Time
+	Attempts             int
 }
 
 func (r *Repository) ReadPendingLogin(ctx context.Context, handleHash []byte, now time.Time, issuer, client string) (identity.OIDCPendingStatus, error) {
@@ -43,12 +45,12 @@ func (r *Repository) ReadPendingLogin(ctx context.Context, handleHash []byte, no
 // transaction. A second use of the same handle finds nothing.
 func consumePendingTx(ctx context.Context, tx pgx.Tx, handleHash []byte, now time.Time, issuer, client string) (pendingRow, error) {
 	var row pendingRow
-	var email, candidate pgtype.Text
+	var email, candidate, pictureURL, pictureRevision pgtype.Text
 	err := tx.QueryRow(ctx, `DELETE FROM oidc_pending_logins
 		WHERE handle_hash=$1 AND expires_at>$2 AND issuer=$3 AND client_id=$4
-		RETURNING issuer,subject,email,email_verified,client_id,invite_token_hash,login_candidate,created_at,expires_at,attempts`,
+		RETURNING issuer,subject,email,email_verified,client_id,invite_token_hash,login_candidate,picture_url,picture_revision,created_at,expires_at,attempts`,
 		handleHash, timestamptz(now), issuer, client).
-		Scan(&row.Issuer, &row.Subject, &email, &row.EmailVerified, &row.ClientID, &row.InviteTokenHash, &candidate, &row.CreatedAt, &row.ExpiresAt, &row.Attempts)
+		Scan(&row.Issuer, &row.Subject, &email, &row.EmailVerified, &row.ClientID, &row.InviteTokenHash, &candidate, &pictureURL, &pictureRevision, &row.CreatedAt, &row.ExpiresAt, &row.Attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pendingRow{}, identity.ErrOIDCPendingNotFound
 	}
@@ -60,6 +62,9 @@ func consumePendingTx(ctx context.Context, tx pgx.Tx, handleHash []byte, now tim
 	}
 	if candidate.Valid {
 		row.LoginCandidate = candidate.String
+	}
+	if pictureURL.Valid && pictureRevision.Valid {
+		row.Photo = identity.OIDCPhoto{URL: pictureURL.String, Revision: pictureRevision.String}
 	}
 	return row, nil
 }
@@ -125,7 +130,7 @@ func createJITAccount(ctx context.Context, tx pgx.Tx, pending pendingRow, params
 	if err != nil {
 		return "", false, err
 	}
-	if err = insertIdentityTx(ctx, tx, pending.Issuer, pending.Subject, userID, params.Now); err != nil {
+	if err = insertIdentityTx(ctx, tx, pending.Issuer, pending.Subject, userID, pending.Photo, params.Now); err != nil {
 		if !isOIDCUniqueViolation(err) {
 			return "", false, err
 		}
@@ -273,7 +278,7 @@ func (r *Repository) bindPendingAccount(ctx context.Context, tx pgx.Tx, params i
 	if err != nil {
 		return identity.OIDCPendingLinkOutcome{}, err
 	}
-	if err := insertIdentityTx(ctx, tx, pending.Issuer, pending.Subject, params.UserID, params.Now); err != nil {
+	if err := insertIdentityTx(ctx, tx, pending.Issuer, pending.Subject, params.UserID, pending.Photo, params.Now); err != nil {
 		if isOIDCUniqueViolation(err) {
 			// A concurrent auto-attach claimed (user_id, issuer) first. Undo
 			// every binding write (including the invitation acceptance) so the
@@ -383,6 +388,13 @@ func (r *Repository) DiscardOIDCAccount(ctx context.Context, params identity.OID
 	if verified {
 		emailValue = email
 	}
+	// The continuation keeps the discarded account's stored photo so the next
+	// account from it shows the same picture. A photo is kept only as a
+	// complete pair; a partial or absent one is kept as none.
+	photo, err := discardedPhoto(ctx, tx, params.UserID, params.Issuer)
+	if err != nil {
+		return identity.OIDCPendingStatus{}, err
+	}
 	// The discarded login is the candidate, so the next account keeps the same
 	// name instead of regressing to a generated one. A legacy login that does
 	// not satisfy the login pattern is not a candidate (the CHECK would reject
@@ -391,10 +403,11 @@ func (r *Repository) DiscardOIDCAccount(ctx context.Context, params identity.OID
 	if identity.IsLoginCandidate(login) {
 		candidate = login
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,created_at,expires_at,login_candidate)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+	if _, err = tx.Exec(ctx, `INSERT INTO oidc_pending_logins(handle_hash,issuer,subject,email,email_verified,client_id,created_at,expires_at,login_candidate,picture_url,picture_revision)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		params.HandleHash, params.Issuer, subject, emailValue, verified, params.ClientID,
-		timestamptz(params.Now), timestamptz(params.ExpiresAt), nullableString(candidate)); err != nil {
+		timestamptz(params.Now), timestamptz(params.ExpiresAt), nullableString(candidate),
+		nullableString(photo.URL), nullableString(photo.Revision)); err != nil {
 		return identity.OIDCPendingStatus{}, err
 	}
 	id, err := uuidOrNull(params.UserID)
@@ -415,6 +428,23 @@ func (r *Repository) DiscardOIDCAccount(ctx context.Context, params identity.OID
 		return identity.OIDCPendingStatus{}, err
 	}
 	return identity.OIDCPendingStatus{ExpiresAt: params.ExpiresAt, EmailVerified: verified, Invitation: false}, nil
+}
+
+// discardedPhoto reads the stored photo pair of the account's configured-issuer
+// identity. It runs under the same advisory lock as the discard decision.
+func discardedPhoto(ctx context.Context, tx pgx.Tx, userValue, issuer string) (identity.OIDCPhoto, error) {
+	id, err := uuidOrNull(userValue)
+	if err != nil {
+		return identity.OIDCPhoto{}, identity.ErrOIDCAccountNotDiscardable
+	}
+	var url, revision pgtype.Text
+	if err = tx.QueryRow(ctx, `SELECT picture_url, picture_revision FROM oidc_identities WHERE user_id=$1 AND issuer=$2`, id, issuer).Scan(&url, &revision); err != nil {
+		return identity.OIDCPhoto{}, err
+	}
+	if !url.Valid || !revision.Valid {
+		return identity.OIDCPhoto{}, nil
+	}
+	return identity.OIDCPhoto{URL: url.String, Revision: revision.String}, nil
 }
 
 // discardableSubject reads the single configured-issuer identity without locks;

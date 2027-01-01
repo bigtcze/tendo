@@ -93,7 +93,7 @@ func (h *RegistrationHandler) create(w http.ResponseWriter, r *http.Request) {
 	// always backed by a live session.
 	h.sessions.setCookie(w, session.Token, int(identity.SessionLifetime/time.Second))
 	w.Header().Set("Location", "/api/v1/session")
-	writeJSON(w, 201, sessionResponse(session.Principal, session.ExpiresAt, session.SignInMethod))
+	writeJSON(w, 201, h.sessions.sessionBody(r.Context(), session.Principal, session.ExpiresAt, session.SignInMethod))
 }
 
 // onboard creates the first household of a pending account. The session is
@@ -137,5 +137,5 @@ func (h *RegistrationHandler) onboard(w http.ResponseWriter, r *http.Request) {
 	// obligation, so the returned session is the one the app continues with.
 	info.Principal.OnboardingRequired = false
 	info.Principal.DefaultHouseholdID = householdID
-	writeJSON(w, 200, sessionResponse(info.Principal, info.ExpiresAt, info.SignInMethod))
+	writeJSON(w, 200, h.sessions.sessionBody(r.Context(), info.Principal, info.ExpiresAt, info.SignInMethod))
 }

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -76,11 +77,19 @@ func (h *OIDCHandler) pendingGuard(w http.ResponseWriter, r *http.Request, limit
 	return true
 }
 
-func pendingSession(p identity.Principal, expires time.Time, method identity.SignInMethod) apimodel.Session {
+// pendingSession builds the session body for a pending continuation. It shares
+// the session handler's photoVersion lookup, so the result matches a direct
+// session read for the same account.
+func (h *OIDCHandler) pendingSession(ctx context.Context, p identity.Principal, expires time.Time, method identity.SignInMethod) apimodel.Session {
 	session := apimodel.Session{UserId: p.UserID, Login: p.Login, ExpiresAt: expires.UTC(), InstanceAdmin: p.InstanceAdmin, OnboardingRequired: p.OnboardingRequired, SignInMethod: apimodel.SessionSignInMethod(method)}
 	if p.DefaultHouseholdID != "" {
 		household := p.DefaultHouseholdID
 		session.DefaultHouseholdId = &household
+	}
+	if h.sessions != nil {
+		if photoVersion := h.sessions.photoVersion(ctx, p.UserID); photoVersion != "" {
+			session.PhotoVersion = &photoVersion
+		}
 	}
 	return session
 }
@@ -123,7 +132,7 @@ func (h *OIDCHandler) createPendingAccount(w http.ResponseWriter, r *http.Reques
 	h.sessions.setCookie(w, result.Session.Token, int(identity.SessionLifetime/time.Second))
 	w.Header().Set("Location", "/api/v1/session")
 	writeJSON(w, 201, apimodel.OIDCPendingResult{
-		Session: pendingSession(result.Session.Principal, result.Session.ExpiresAt, result.Session.SignInMethod), Invitation: apimodel.OIDCInvitationOutcome(result.Invitation),
+		Session: h.pendingSession(r.Context(), result.Session.Principal, result.Session.ExpiresAt, result.Session.SignInMethod), Invitation: apimodel.OIDCInvitationOutcome(result.Invitation),
 	})
 }
 
@@ -157,7 +166,7 @@ func (h *OIDCHandler) linkPendingAccount(w http.ResponseWriter, r *http.Request)
 	h.sessions.setCookie(w, result.Session.Token, int(identity.SessionLifetime/time.Second))
 	w.Header().Set("Location", "/api/v1/session")
 	writeJSON(w, 201, apimodel.OIDCPendingLinkResult{
-		Session:    pendingSession(result.Session.Principal, result.Session.ExpiresAt, result.Session.SignInMethod),
+		Session:    h.pendingSession(r.Context(), result.Session.Principal, result.Session.ExpiresAt, result.Session.SignInMethod),
 		Invitation: apimodel.OIDCInvitationOutcome(result.Invitation), EmailSaved: result.EmailSaved,
 	})
 }
