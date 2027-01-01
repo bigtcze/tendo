@@ -18,7 +18,7 @@ export type InstallHandoffState = {
   clearListNotice: () => void;
 };
 
-type Shared = { login: string; onSignedOut: () => void; onForbidden: () => void; onOwnLoginChanged: () => void };
+type Shared = { login: string; photoVersion?: string; onSignedOut: () => void; onForbidden: () => void; onOwnLoginChanged: () => void };
 
 /**
  * The installation-wide side of the Admin center. It belongs to the account, not to a household, so it renders
@@ -29,6 +29,7 @@ export function renderInstallation(props: Props, install: InstallHandoffState) {
   const { route, session, navigation, sessionActions } = props;
   const shared: Shared = {
     login: session.login,
+    photoVersion: session.photoVersion,
     onSignedOut: sessionActions.sessionEnded,
     // The viewer renamed their own account: the shell's login is the session's, so the session is read again for the
     // same account. A different account behind the tab reboots the app, exactly as a refused grant does.

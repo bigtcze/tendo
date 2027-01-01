@@ -51,7 +51,7 @@ export function HomeScreen({
   if (!household) throw new Error('HomeScreen must render inside the HouseholdData provider');
 
   return (
-    <Layout actions={<AccountActions login={session.login} onSignedOut={onSignedOut} />}>
+    <Layout actions={<AccountActions userId={session.userId} login={session.login} photoVersion={session.photoVersion} onSignedOut={onSignedOut} />}>
       {homeNotice && onDismissNotice ? <HomeNoticeLine notice={homeNotice} onDismiss={onDismissNotice} /> : null}
       {household.data.kind === 'loading' ? <LoadingScreen message={t('home.loading')} /> : null}
       {household.data.kind === 'error' ? <ErrorScreen onRetry={household.retry} /> : null}

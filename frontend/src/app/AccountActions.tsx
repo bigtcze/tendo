@@ -5,7 +5,7 @@ import { HouseholdNavigationContext } from './HouseholdNavigation';
 import { useDismiss } from './useDismiss';
 import { logout } from '../features/auth/sessionApi';
 import { useTranslation } from 'react-i18next';
-import { initialOf } from '../lib/initial';
+import { AccountAvatar } from '../features/members/AccountAvatar';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 /** Phones: the 44 px initial alone. From lg the login and a chevron join it, so the bar still says who is signed in. */
@@ -23,14 +23,19 @@ function Chevron({ open }: { open: boolean }) {
 }
 
 /**
- * The top bar's one account control: the account's initial (and, from lg, its login) opens a small menu that says who
+ * The top bar's one account control: the account's avatar (and, from lg, its login) opens a small menu that says who
  * is signed in, links to the account settings and signs out in words. The bar itself carries no identity sentence and
  * no icon-only action.
  *
  * Sign out in flight is `aria-disabled`, never `disabled`: a disabled button drops keyboard focus to the document,
  * which would close the menu and with it a failure message the reader still needs.
  */
-export function AccountActions({ login, onSignedOut }: { login: string; onSignedOut: () => void }) {
+export function AccountActions({ userId, login, photoVersion, onSignedOut }: {
+  userId: string;
+  login: string;
+  photoVersion?: string;
+  onSignedOut: () => void;
+}) {
   const { t } = useTranslation();
   const contextSignOut = useContext(SignOutContext);
   const navigation = useContext(HouseholdNavigationContext);
@@ -76,11 +81,7 @@ export function AccountActions({ login, onSignedOut }: { login: string; onSigned
         onClick={toggle}
         className={TRIGGER}
       >
-        {/* The initial is drawn, not written: as text it would sit before the login in the button's visible label,
-            which then no longer matches the accessible name (WCAG 2.5.3, axe label-content-name-mismatch). Both read DOM text
-            and ignore generated content, so keep the initial in ::before; aria-hidden alone does not exempt it. */}
-        <span aria-hidden="true" data-avatar data-initial={initialOf(login)}
-          className="grid size-8 shrink-0 place-items-center rounded-full bg-nav-selected text-sm font-semibold text-ink before:content-[attr(data-initial)]" />
+        <AccountAvatar userId={userId} login={login} photoVersion={photoVersion} />
         <span className="hidden max-w-[12rem] truncate lg:inline">{login}</span>
         <Chevron open={open} />
       </button>

@@ -272,6 +272,20 @@ describe('signed in', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toHaveFocus();
   });
 
+  it('draws the top bar avatar from the session photo, at its versioned URL', async () => {
+    const photoVersion = '0123456789abcdef0123456789abcdef';
+    installFakeServer({
+      'GET /api/v1/session': json(200, { ...session(), photoVersion }),
+      [householdPath]: json(200, household),
+      ...itemRoutes(`/api/v1/households/${HOUSEHOLD_ID}`, []),
+    });
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
+    const banner = screen.getByRole('banner');
+    const avatar = banner.querySelector('[data-avatar]');
+    expect(avatar?.querySelector('img')).toHaveAttribute('src', `/api/v1/users/${session().userId}/photo?v=${photoVersion}`);
+  });
+
   it('the top bar holds one account menu: no identity sentence and no icon-only sign out until it is opened', async () => {
     installFakeServer({
       'GET /api/v1/session': json(200, session()),

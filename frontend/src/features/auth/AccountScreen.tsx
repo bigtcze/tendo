@@ -4,7 +4,7 @@ import { Heading } from '../../app/Heading';
 import { Layout } from '../../app/Layout';
 import type { PlainKey } from '../../i18n';
 import { useTranslation } from 'react-i18next';
-import { MemberInitial } from '../members/MemberInitial';
+import { AccountAvatar } from '../members/AccountAvatar';
 import { EmailNotificationSection } from '../notifications/EmailNotificationSection';
 import { ConnectedAppsSection } from '../mcp/ConnectedAppsSection';
 import { OwnAiAppsSection } from '../mcp/OwnAiAppsSection';
@@ -35,13 +35,13 @@ export function AccountScreen({ session, onSessionChanged, onSignedOut }: {
 
   return (
     <Layout
-      actions={<AccountActions login={session.login} onSignedOut={onSignedOut} />}
+      actions={<AccountActions userId={session.userId} login={session.login} photoVersion={session.photoVersion} onSignedOut={onSignedOut} />}
     >
       <section className="settle">
         <Heading className="text-h1 font-semibold text-ink" headingRef={pageHeadingRef}>{t('account.title')}</Heading>
         <div className="mt-6 max-w-3xl sm:mt-8">
           <div data-account-identity className="flex min-w-0 items-center gap-3">
-            <MemberInitial login={session.login} />
+            <AccountAvatar userId={session.userId} login={session.login} photoVersion={session.photoVersion} />
             <div className="min-w-0">
               <p className="break-words font-semibold text-ink">{session.login}</p>
               {session.instanceAdmin ? <p className="text-small text-muted">{t('instanceAdmin.label')}</p> : null}

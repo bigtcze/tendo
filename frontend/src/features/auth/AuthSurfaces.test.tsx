@@ -169,10 +169,10 @@ describe('account page is an identity summary and two groups', () => {
     expect(identity).toHaveTextContent('anna');
     expect(identity).toHaveTextContent('Signed in with a password');
     // The initial is decorative: the login is the accessible text, and the avatar carries no name of its own.
-    const initial = identity.querySelector('[data-member-initial]');
+    const initial = identity.querySelector('[data-avatar]');
     if (!initial) throw new Error('identity initial missing');
     expect(initial).toHaveAttribute('aria-hidden', 'true');
-    expect(initial).toHaveAttribute('data-member-initial', 'A');
+    expect(initial).toHaveAttribute('data-initial', 'A');
   });
 });
 

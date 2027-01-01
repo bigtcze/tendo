@@ -1,11 +1,11 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import type { Translate } from '../../i18n';
 import type { Member } from './membersApi';
-import { MemberInitial } from './MemberInitial';
+import { AccountAvatar } from './AccountAvatar';
 import { MemberListShell } from './MemberListShell';
 
 /**
- * The household's people as one flat divided list: a decorative initial, the login (with "you") and its role as plain
+ * The household's people as one flat divided list: a decorative avatar, the login (with "you") and its role as plain
  * muted text. The viewer's own row can carry one action (leaving the household). The roles explanation stays under
  * the list because it says what the roles mean. The member view always renders its list, even with no rows.
  */
@@ -27,7 +27,7 @@ export function MemberListSection({ members, userId, headingRef, stack, cursor, 
     {members.map((member) => {
       const self = member.userId === userId;
       return <li key={member.userId} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-3">
-        <MemberInitial login={member.login} />
+        <AccountAvatar userId={member.userId} login={member.login} photoVersion={member.photoVersion} />
         <div className="min-w-0 flex-1">
           <p className="min-w-0 break-words text-row-title font-semibold text-ink">
             <span data-member-login>{member.login}</span>{self ? <span className="font-normal text-muted"> ({t('members.you')})</span> : null}

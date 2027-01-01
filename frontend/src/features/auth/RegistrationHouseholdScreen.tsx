@@ -27,7 +27,11 @@ export function RegistrationHouseholdScreen({
   const target = form.error ? errorTarget(form.error) : null;
 
   return (
-    <Layout actions={<AccountActions login={session.login} onSignedOut={onSignedOut} />}>
+    <Layout
+      actions={
+        <AccountActions userId={session.userId} login={session.login} photoVersion={session.photoVersion} onSignedOut={onSignedOut} />
+      }
+    >
       <section className="settle mx-auto w-full max-w-md lg:mt-10">
         <Heading className={AUTH_TITLE_CLASS}>{t('registration.household.title')}</Heading>
         <p className="mt-3 text-center text-base text-muted text-pretty">{t('registration.household.intro')}</p>

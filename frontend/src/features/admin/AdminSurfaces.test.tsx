@@ -60,9 +60,9 @@ describe('Members admin view calm surfaces', () => {
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     for (const login of ['anna', 'petr']) {
       const row = rowOf(login);
-      const initial = row.querySelector('[data-member-initial]');
+      const initial = row.querySelector('[data-avatar]');
       expect(initial).toHaveAttribute('aria-hidden', 'true');
-      expect(initial).toHaveAttribute('data-member-initial', login.charAt(0).toUpperCase());
+      expect(initial).toHaveAttribute('data-initial', login.charAt(0).toUpperCase());
       expect(row.firstElementChild).toBe(initial);
     }
   });

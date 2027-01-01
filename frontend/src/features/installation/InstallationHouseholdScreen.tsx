@@ -50,14 +50,14 @@ export type SelfChangeKind = 'role' | 'removal' | 'assignment';
  */
 export function InstallationHouseholdScreen({
   householdId, defaultHouseholdId, name, viewerId, login, handoffNotice, onSelfChange, onHandoffDone,
-  onSignedOut, onForbidden, onBack, onDeleted,
+  onSignedOut, onForbidden, onBack, onDeleted, photoVersion,
 }: {
   householdId: string;
   /** The household the shell is showing: the only one whose role the navigation rail follows. */
   defaultHouseholdId: string | null;
   name: string | null;
   viewerId: string;
-  login: string;
+  login: string; photoVersion?: string;
   /**
    * A notice handed back by the shell because an action elsewhere — a self change, or a household created here —
    * remounted or opened this screen; spoken once, then cleared.
@@ -96,7 +96,7 @@ export function InstallationHouseholdScreen({
     onForbidden: () => { list.markForbidden(); onForbidden(); },
   });
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
+  return <Layout actions={<AccountActions userId={viewerId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}>
     <section className="settle">
       <Heading headingRef={headingRef} className="text-h1 font-semibold text-ink">
         <span className="break-words">{shownName ?? t('install.household.title')}</span>

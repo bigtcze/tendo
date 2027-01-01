@@ -11,7 +11,7 @@ import { useLoadGeneration } from './useLoadGeneration';
 import { useItemDetailScreenState } from './useItemDetailScreenState';
 import { useItemDetailFocus } from './useItemDetailFocus';
 
-type Props = { householdId: string; itemId: string; login: string; userId: string; onBack: () => void; onSignedOut: () => void };
+type Props = { householdId: string; itemId: string; login: string; userId: string; photoVersion?: string; onBack: () => void; onSignedOut: () => void };
 
 /** The filtered All items page this detail was opened from, when it came from there. */
 function allItemsReturnTo(state: unknown) {
@@ -25,7 +25,7 @@ function BackToAllItems({ returnTo, onBack, t }: { returnTo: string | null; onBa
   return <NavLink href={returnTo} onNavigate={onBack} className={DETAIL_BACK_LINK_CLASS}>{t('itemDetail.backAllItems')}</NavLink>;
 }
 
-export function ItemDetailScreen({ householdId, itemId, login, userId, onBack, onSignedOut }: Props) {
+export function ItemDetailScreen({ householdId, itemId, login, userId, photoVersion, onBack, onSignedOut }: Props) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const returnTo = allItemsReturnTo(useLocation().state);
@@ -35,7 +35,7 @@ export function ItemDetailScreen({ householdId, itemId, login, userId, onBack, o
   useItemDetailFocus({ ...focus, actions: { ...focus.actions, undoFocusRef: completion.focusAfterUndo } });
   const { state, item, subjectOverride, subjectName } = detail;
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}><section className="settle">
+  return <Layout actions={<AccountActions userId={userId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}><section className="settle">
     <BackToAllItems returnTo={returnTo} onBack={onBack} t={t} />
     {/* The gone screen keeps a way out: the All items link when it came from there, the overview otherwise. */}
     <ItemDetailLoadStates state={state} t={t} onRetry={detail.retry} onOverview={returnTo ? null : onBack} />

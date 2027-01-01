@@ -145,7 +145,7 @@ function renderNotFound(props: Props, householdId: string | null, navigationActi
         archivedView: navigation.archivedView, itemOrigin: navigation.itemOrigin,
       }}>
         <ScreenTransitionContext value={props.transitioned}>
-          <Layout actions={<AccountActions login={session.login} onSignedOut={sessionActions.sessionEnded} />}>
+          <Layout actions={<AccountActions userId={session.userId} login={session.login} photoVersion={session.photoVersion} onSignedOut={sessionActions.sessionEnded} />}>
             <NotFoundScreen onHome={navigationActions.home} />
           </Layout>
         </ScreenTransitionContext>
@@ -178,10 +178,10 @@ function renderHouseholdRecords(
 ) {
   const { route, session, navigation, sessionActions } = props;
   if (route.kind === 'people') {
-    return <SubjectsScreen userId={session.userId} householdId={householdId} login={session.login} onSignedOut={sessionActions.sessionEnded} />;
+    return <SubjectsScreen userId={session.userId} householdId={householdId} login={session.login} photoVersion={session.photoVersion} onSignedOut={sessionActions.sessionEnded} />;
   }
   if (route.kind === 'members') {
-    return <MembersScreen householdId={householdId} userId={session.userId} login={session.login} onSignedOut={sessionActions.sessionEnded}
+    return <MembersScreen householdId={householdId} userId={session.userId} login={session.login} photoVersion={session.photoVersion} onSignedOut={sessionActions.sessionEnded}
       onSelfLeft={onSelfLeft} onDeleted={onDeleted} />;
   }
   if (route.kind === 'allItems') {
@@ -190,6 +190,7 @@ function renderHouseholdRecords(
       householdId={householdId}
       login={session.login}
       userId={session.userId}
+      photoVersion={session.photoVersion}
       onAdd={navigation.openAddItem}
       onSignedOut={sessionActions.sessionEnded}
       onOpenItem={navigation.openItemFromAllItems}
@@ -203,6 +204,7 @@ function renderHouseholdRecords(
       itemId={itemId}
       login={session.login}
       userId={session.userId}
+      photoVersion={session.photoVersion}
       onBack={route.kind === 'item' ? navigation.goBackFromItem : navigation.goHome}
       onSignedOut={sessionActions.sessionEnded}
     />;

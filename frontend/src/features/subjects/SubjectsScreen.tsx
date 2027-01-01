@@ -13,8 +13,8 @@ import { useSubjectActions } from './useSubjectActions';
 import { useSubjectSave } from './useSubjectSave';
 import { useMemberPersonTransfer } from './useMemberPersonTransfer';
 
-export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
-  userId: string; householdId: string; login: string; onSignedOut: () => void;
+export function SubjectsScreen({ userId, householdId, login, photoVersion, onSignedOut }: {
+  userId: string; householdId: string; login: string; photoVersion?: string; onSignedOut: () => void;
 }) {
   const { t } = useTranslation();
   const listData = useSubjectList(userId, householdId, onSignedOut);
@@ -71,7 +71,7 @@ export function SubjectsScreen({ userId, householdId, login, onSignedOut }: {
   const empty = listState.kind === 'ready' && items.length === 0;
   const yourEntry = yourEntryText(editing, t);
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
+  return <Layout actions={<AccountActions userId={userId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}>
     <SubjectsScreenContent
       showArchived={showArchived} list={listState} notice={notice} noticeRef={noticeRef} interactionLocked={interactionLocked}
       actionFailed={actionFailed} retryLoad={retryLoad} adding={adding} empty={empty} items={items}

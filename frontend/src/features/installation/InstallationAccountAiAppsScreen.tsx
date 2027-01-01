@@ -44,13 +44,14 @@ const OWN: Record<ReturnType<typeof accessWord>, PlainKey> = {
  * follows the installation's settings or sets this account differently. Households and the person can override that
  * default. Nothing changes on screen before the server agrees, and no choice here ever disconnects an app.
  */
-export function InstallationAccountAiAppsScreen({ viewerId, userId, accountLogin, login, onSignedOut, onForbidden, onBack }: {
+export function InstallationAccountAiAppsScreen({ viewerId, userId, accountLogin, login, photoVersion, onSignedOut, onForbidden, onBack }: {
   viewerId: string;
   userId: string;
   /** The login the directory row showed on the way in; a visit without one keeps the generic heading. */
   accountLogin: string | null;
-  /** The viewer's own login, for the account actions. */
+  /** The viewer's own login and photo revision, for the account actions. */
   login: string;
+  photoVersion?: string;
   onSignedOut: () => void;
   onForbidden: () => void;
   onBack: () => void;
@@ -76,7 +77,7 @@ export function InstallationAccountAiAppsScreen({ viewerId, userId, accountLogin
     if (lost?.duringAction) refusalHeadingRef.current?.focus();
   }, [lost]);
 
-  return <Layout actions={<AccountActions login={login} onSignedOut={onSignedOut} />}>
+  return <Layout actions={<AccountActions userId={viewerId} login={login} photoVersion={photoVersion} onSignedOut={onSignedOut} />}>
     <section className="settle">
       <Heading className="text-h1 font-semibold text-ink">
         <span className="break-words">{accountLogin ? t('accountAiApps.titleFor', { login: accountLogin }) : t('accountAiApps.title')}</span>
