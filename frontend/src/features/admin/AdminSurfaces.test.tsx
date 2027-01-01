@@ -19,6 +19,7 @@ const accountsPath = `GET ${base}/accounts`;
 const owner: Account = { userId: session().userId, login: 'anna', role: 'admin', signInMethods: { password: true, oidc: false }, passwordReset: null };
 const petr: Account = { userId: '0198a2f0-0000-7000-8000-000000000002', login: 'petr', role: 'member', signInMethods: { password: false, oidc: true }, passwordReset: null };
 const jana: Account = { userId: '0198a2f0-0000-7000-8000-000000000003', login: 'jana', role: 'member', signInMethods: { password: true, oidc: true }, passwordReset: null };
+const PHOTO_VERSION = '0123456789abcdef0123456789abcdef';
 
 const CARD = /rounded-2xl|bg-raised|bg-sand/;
 
@@ -56,7 +57,8 @@ describe('Members admin view calm surfaces', () => {
   });
 
   it('starts each row with a decorative initial, hidden from assistive technology, before the login', async () => {
-    app([owner, petr], [owner, petr]);
+    const petrWithPhoto = { ...petr, photoVersion: PHOTO_VERSION };
+    app([owner, petrWithPhoto], [owner, petrWithPhoto]);
     await waitFor(() => expect(rowOf('petr')).toBeVisible());
     for (const login of ['anna', 'petr']) {
       const row = rowOf(login);
@@ -65,6 +67,7 @@ describe('Members admin view calm surfaces', () => {
       expect(initial).toHaveAttribute('data-initial', login.charAt(0).toUpperCase());
       expect(row.firstElementChild).toBe(initial);
     }
+    expect(rowOf('petr').querySelector('img')).toHaveAttribute('src', `/api/v1/users/${petr.userId}/photo?v=${PHOTO_VERSION}`);
   });
 
   it('states the role as plain muted text on the same line as the sign-in method', async () => {

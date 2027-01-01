@@ -10,6 +10,7 @@ import { SignedInQueryProvider } from '../../lib/queryClient';
 import { inheritedAiApps } from '../../test/membersAdminRoutes';
 
 const base = `/api/v1/households/${HOUSEHOLD_ID}`;
+const PHOTO_VERSION = '0123456789abcdef0123456789abcdef';
 const page = (items: unknown[]) => json(200, { items, nextCursor: null });
 const members = (role = 'admin') => [{ userId: session().userId, login: 'anna', role }, { userId: 'other', login: 'petr', role: 'member' }];
 // The accounts API carries the same people plus each one's sign-in methods (the admin view reads it).
@@ -200,13 +201,15 @@ describe('members and invitations', () => {
 
   it('member view shows no accounts data, invitations or settings, and the own row carries Leave', async () => {
     const routes = defaults();
-    routes[`GET ${base}/members`] = page(members('member'));
+    routes[`GET ${base}/members`] = page([{ ...members('member')[0], photoVersion: PHOTO_VERSION }, members('member')[1]]);
     const fake = installFakeServer(routes);
     renderApp();
     await userEvent.click(await screen.findByRole('link', { name: 'Household members' }));
     const list = await screen.findByRole('list', { name: 'Members' });
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
+    expect(rows[0]!.querySelector('img')).toHaveAttribute('src', `/api/v1/users/${session().userId}/photo?v=${PHOTO_VERSION}`);
+    expect(rows[1]!.querySelector('img')).toBeNull();
     // The member view reads the flat member list only: no account rows, no menus, no sign-in data.
     expect(list.querySelector('[data-account-login]')).toBeNull();
     expect(list.querySelector('button[aria-controls]')).toBeNull();
