@@ -38,7 +38,8 @@ type SignInMethodsLookup interface {
 }
 
 // PhotoVersionLookup is an identity-owned batched lookup of the profile photo
-// revision per account. Household code never reads identity tables. A user ID
+// revision per account. The household photo reads never touch identity tables
+// (the lookup is implemented by identity). A user ID
 // missing from the result has no photo, so the response omits photoVersion.
 type PhotoVersionLookup interface {
 	PhotoRevisionsByUserIDs(context.Context, []string) (map[string]string, error)
