@@ -260,7 +260,7 @@ func TestPublicDestinationClassification(t *testing.T) {
 		{"global unicast control 2620:4f:8000::1", "2620:4f:8000::1", true},
 		{"global unicast control 2001:4860:4860::8888", "2001:4860:4860::8888", true},
 
-		// Non-public addresses outside the ranges above, plus one public control.
+		// Non-public addresses that the ranges above do not name; every row here is refused.
 		{"loopback", "127.0.0.1", false},
 		{"RFC 1918 10/8", "10.1.2.3", false},
 		{"RFC 1918 172.16/12", "172.16.0.1", false},

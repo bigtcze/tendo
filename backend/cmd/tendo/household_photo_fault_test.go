@@ -60,7 +60,7 @@ func TestHouseholdPhotoReadFaultIsRecordedWithoutDetail(t *testing.T) {
 		{"read fails", errors.New("dial tcp 10.0.0.5:5432: refused"), func() (context.Context, context.CancelFunc) {
 			return context.WithCancel(context.Background())
 		}, true},
-		{"client cancelled", context.Canceled, func() (context.Context, context.CancelFunc) {
+		{"client cancelled", errors.New("dial tcp 10.0.0.5:5432: refused"), func() (context.Context, context.CancelFunc) {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return ctx, cancel

@@ -126,8 +126,8 @@ func servePhotoLogged(t *testing.T, h *PhotoHandler, ctx context.Context, reques
 	return w.Code, logEntry(t, logs.String(), requestID)
 }
 
-// logEntry returns the JSON access-log entry for requestID, or nil. It is the
-// only access-log parser in the httpapi package's tests.
+// logEntry returns the JSON access-log entry for requestID, or nil. The log is
+// one JSON object per line; a line that does not parse fails the test.
 func logEntry(t *testing.T, logs, requestID string) map[string]any {
 	t.Helper()
 	var found map[string]any
