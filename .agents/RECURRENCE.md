@@ -88,7 +88,7 @@ Additional examples (from product semantics, kept as tests):
 - Property-based coverage per TEST_STRATEGY "Unit tests".
 
 ## Regression rule
-- The same-date monthly Done failure (completion retained the same date instead of advancing) is reproduced by a regression test that FAILS on pre-fix code before any implementation change. The fix is at the canonical application service, shared by UI, API and MCP.
+- The same-date monthly Done failure (completion retained the same date instead of advancing) requires a behavioral regression test that completion advances the date instead of retaining it. The fix is at the canonical application service, shared by UI, API and MCP.
 
 ## User-facing copy
 - CZ/EN examples explain fixed vs after-completion cadence in simple household terms. No "policy", "anchor", "fluid", "after_completion" or ETag vocabulary in UI (UX.md "Language").

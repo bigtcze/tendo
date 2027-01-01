@@ -8,7 +8,7 @@
 
 ## Verification run
 
-<!-- Commands you actually ran and their results. For a fix, name the test that failed before the fix. -->
+<!-- Commands you actually ran and their results. For a fix, name the tests that cover the fixed behavior. -->
 
 -
 

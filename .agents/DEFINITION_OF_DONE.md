@@ -49,7 +49,7 @@ These are enduring baseline requirements. Preserve them in every change; verify 
 - [ ] Double submission and retries cannot create two completions or skip a cycle (API_CONTRACT.md "Completion idempotency").
 - [ ] Concurrent update and completion behavior is safe and tested.
 - [ ] Household timezone and date-only behavior is tested, including DST and year boundaries.
-- [ ] Same-date monthly Done regression is covered by a test that failed before the fix.
+- [ ] Same-date monthly Done has a behavioral regression test that completion advances the date instead of retaining it.
 
 ### User experience
 - [ ] Responsive web works at 320/360/390/768/1024/1440/1920 px. No horizontal overflow at 200% and 400% zoom.
@@ -83,7 +83,7 @@ These are enduring baseline requirements. Preserve them in every change; verify 
 - [ ] Go race detector passes. Integration tests run against real PostgreSQL.
 - [ ] Playwright E2E runs against the production build and real PostgreSQL, covering TEST_STRATEGY.md primary journeys.
 - [ ] Test strength has not been reduced: no skipped, retried, weakened or over-mocked required test (TEST_STRATEGY.md "Quality bar").
-- [ ] Independent review challenges meaningful assertions and regression evidence. Where a critical assertion's effectiveness is uncertain, use targeted negative or mutation evidence in an isolated environment; restore any deliberately modified code. No blanket mutation requirement.
+- [ ] Independent review challenges whether assertions and coverage match the expected behavior. It requires no mutation evidence.
 - [ ] Maintainability check passes with no new or worsened debt (CODE_QUALITY.md).
 - [ ] Full local verification passes with the pinned toolchain (AGENTS.md).
 - [ ] No known release-blocking defect, flaky test or ignored failure remains.

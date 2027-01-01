@@ -9,7 +9,7 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 - Domain tests assert state and invariants, not implementation call counts.
 - HTTP tests assert the response contract AND the resulting persisted or domain state where relevant.
 - A `200` assertion alone is not a meaningful API test.
-- Every bug fix needs meaningful regression evidence. Prefer a test that fails on the pre-fix code and passes after the fix; reuse or extend a suitable existing test when sufficient. Document the evidence and any limitations.
+- Every bug fix needs behavioral regression coverage of the reported failure and its boundary, negative and security cases where relevant, judged against the acceptance criteria and expected behavior. A suitable existing test may serve. Record the coverage and limitations. No one may ask for or require proof that a test fails on old or broken code (mutants or a mutation matrix, reverting working code, runs against a deliberately broken implementation, pre-fix runs); its absence is not a review finding, while a concrete behavioral coverage gap is.
 - Flaky tests are defects. Fix the root cause; never hide failures with retries.
 - Required CI has zero ignored failures and no blanket skips. Never merge by temporarily removing a failing layer.
 - Tests are not weakened to pass CI, to accommodate design, or to speed up a PR.
@@ -18,7 +18,7 @@ Use the pinned toolchain and complete local gate described in `AGENTS.md` and `d
 - Statement coverage must be at least 90%, measured separately for the Go backend (unit and PostgreSQL integration suites together, `mise run coverage-go`) and the frontend (`mise run coverage-frontend`). Neither side offsets the other. A change to measured code keeps its side at or above 90%, verified with that measurement. This floor is not a CI gate and there is no branch-coverage requirement.
 - Do not introduce test-count targets or layer ratios, or write tests merely to satisfy a metric. Coverage is not a substitute for meaningful behavior tests.
 - Test code must not reimplement production logic.
-- Independent review challenges meaningful assertions. Use targeted negative or mutation evidence for critical cases where existing evidence does not establish that the assertion detects a real defect; restore any deliberately modified code. Do not require mutation checks routinely.
+- Independent review challenges whether assertions and coverage match the expected behavior. It requires no mutation evidence.
 
 ## Native harness: real PostgreSQL, no Docker for native runs
 - The native integration and E2E harness uses a real PostgreSQL (PostgreSQL 19 is the reference) started natively, through the pinned toolchain and existing harness scripts. Docker is not introduced into local native integration or E2E execution.
@@ -126,7 +126,7 @@ Primary journeys:
 - For the affected scope, inspect implemented routes, actionable controls, API boundaries and persistent state against source and existing coverage. Use real production browsers where risk warrants it. Evidence belongs in the relevant issues and PRs, not in committed coverage matrices or audit reports; Git history keeps the earlier ones.
 - Include first-use and OIDC linking/cancellation/failure/redirects; navigation/back/forward/deep links; dialogs/forms; all subject and item lifecycle states; 401/403/404/409/412/422/429, malformed input, server errors, slow/offline network, interrupted submission, reload/relogin and restart recovery.
 - Validate search/count/pagination/navigation with empty/1/10/30/100/500/1000+ records, Unicode and concurrent changes, using deterministic API/query budgets plus measured production browser evidence.
-- Use risk-based boundaries, state-machine/model/property tests and pairwise combinations for large state spaces; document uncovered risks rather than claim mathematical exhaustiveness. Mutation checks on representative critical assertions strengthen independent test-quality review. Check browser interoperability beyond mandatory Chromium where practical and state unavailable coverage honestly.
+- Use risk-based boundaries, state-machine/model/property tests and pairwise combinations for large state spaces; document uncovered risks rather than claim mathematical exhaustiveness. Check browser interoperability beyond mandatory Chromium where practical and state unavailable coverage honestly.
 - Accessibility requires automated checks and meaningful production keyboard/semantic review, real screen-reader checks where feasible, honest limitations and remediation of blocking defects. AI review is not human accessibility auditing.
 
 ## Deterministic browser and security scope

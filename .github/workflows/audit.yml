@@ -1,6 +1,6 @@
 name: Audit
 
-# Weekly dependency and Go vulnerability audit. It is not a pull request gate: new advisories appear without any change
+# Weekly dependency, Go and published-image vulnerability audit. It is not a pull request gate: new advisories appear without any change
 # to the repository, so a scheduled run is the place to see them. Pull requests get dependency review in required.yml.
 on:
   schedule:
@@ -26,11 +26,11 @@ jobs:
           (cd frontend && npm ci --ignore-scripts)
       - name: Dependency and Go vulnerability audit
         run: mise run audit
-      # The published image is what users run, so its Go binary is scanned too (the source scan above covers the code
-      # this checkout builds). The image is the newest stable release, resolved by scripts/latest-release.py, and must
-      # pass the same build-provenance check as the upgrade smoke before anything is pulled or extracted.
-      - name: Scan the published image binary
-        timeout-minutes: 10
+      # The published image is what users run, so its Go binary and OS packages are scanned too (the source scan above
+      # covers the code this checkout builds). The image is the newest stable release, resolved by scripts/latest-release.py,
+      # and must pass the same build-provenance check as the upgrade smoke before anything is pulled or extracted.
+      - name: Scan the published image (Go binary and OS packages)
+        timeout-minutes: 15
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -72,3 +72,33 @@ jobs:
             exit 1
           fi
           echo "Published $tag image: only the accepted hold $(jq -c -s '[.[] | .finding | select(.) | .osv] | unique' "$work/govulncheck.json") is reported"
+          # OS packages of both published platforms. Syft catalogues the image and Grype matches that SBOM, so the scanned
+          # packages are the catalogued ones. Only Debian packages (type deb) with a fix available at medium or higher fail
+          # the step; Go module matches are left to govulncheck above. Each scanner error, a missing Debian distro and an
+          # empty Debian package list fail the step, so a pass needs the OS packages actually identified.
+          for arch in amd64 arm64; do
+            sbom="$work/sbom-$arch.json"
+            grype_json="$work/grype-$arch.json"
+            if ! mise exec -- syft "registry:$image" --platform "linux/$arch" -o "syft-json=$sbom" >/dev/null; then
+              echo "Syft could not catalogue $image for linux/$arch; the OS package scan did not complete" >&2
+              exit 1
+            fi
+            if ! jq -e '[.artifacts[] | select(.type == "deb")] | length > 0' "$sbom" >/dev/null; then
+              echo "Syft found no Debian packages in $image for linux/$arch; the OS package scan did not run" >&2
+              exit 1
+            fi
+            if ! mise exec -- grype "sbom:$sbom" -o json > "$grype_json"; then
+              echo "grype failed on $image for linux/$arch; the OS package scan did not complete" >&2
+              exit 1
+            fi
+            if ! jq -e '.distro.name == "debian"' "$grype_json" >/dev/null; then
+              echo "grype did not identify the Debian distro of $image for linux/$arch; the OS package scan did not run" >&2
+              exit 1
+            fi
+            unexpected=$(jq -c '[.matches[] | select(.artifact.type == "deb" and .vulnerability.fix.state == "fixed" and (.vulnerability.severity | IN("Medium", "High", "Critical"))) | "\(.artifact.name) \(.artifact.version): \(.vulnerability.id)"] | unique' "$grype_json")
+            if [[ $unexpected != '[]' ]]; then
+              echo "Published $tag image has fixable OS package vulnerabilities on linux/$arch: $unexpected" >&2
+              exit 1
+            fi
+            echo "Published $tag image linux/$arch: $(jq -r '[.artifacts[] | select(.type == "deb")] | length' "$sbom") Debian packages catalogued, no fixable OS package finding at medium or higher"
+          done
