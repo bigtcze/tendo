@@ -132,7 +132,7 @@ Some of these advisories are missing from the GitHub advisory database, so `npm 
 
 ### npm audit findings
 
-`mise run audit` runs `npm audit --audit-level=moderate` for the root, `api/` and `frontend/`, and `govulncheck` for the backend. The [audit workflow](../../.github/workflows/audit.yml) runs it weekly, and release qualification runs it before each release. The workflow also scans the newest published image, with govulncheck for its Go binary and with Syft and Grype for its OS packages on both `linux/amd64` and `linux/arm64`. The OS scan fails on a Debian package vulnerability that has a fix and is medium or higher. It fails closed when a scanner errors or the Debian packages are not identified. It is not a pull request gate: a new advisory should not block unrelated changes.
+`mise run audit` runs `npm audit --audit-level=moderate` for the root, `api/` and `frontend/`, and `govulncheck` for the backend. The [audit workflow](../../.github/workflows/audit.yml) runs it weekly, and release qualification runs it before each release. The workflow also scans the newest published image, with govulncheck for its Go binary and with Syft and Grype for its OS packages on both `linux/amd64` and `linux/arm64`. The OS scan fails on a Debian package vulnerability that has a fix and is medium or higher. It fails closed when a scanner errors or the Debian packages are not identified. The audit workflow is not a pull request gate: a new advisory should not block unrelated changes.
 
 ## Held upgrades
 

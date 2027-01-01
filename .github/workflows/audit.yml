@@ -36,7 +36,10 @@ jobs:
         run: |
           set -euo pipefail
           tag=$(python3 scripts/latest-release.py) || { echo 'Could not resolve the newest published release' >&2; exit 1; }
-          image="ghcr.io/bigtcze/tendo:$tag"
+          # The tag is resolved once; the provenance check and every scan below use that digest.
+          digest=$(docker buildx imagetools inspect "ghcr.io/bigtcze/tendo:$tag" --format '{{.Manifest.Digest}}') \
+            || { echo "Could not resolve the digest of the published $tag image" >&2; exit 1; }
+          image="ghcr.io/bigtcze/tendo@$digest"
           gh attestation verify "oci://$image" --repo bigtcze/tendo --signer-workflow bigtcze/tendo/.github/workflows/release.yml \
             --source-ref "refs/tags/$tag" --deny-self-hosted-runners --limit 100 >/dev/null \
             || { echo "Published $tag image has no valid build provenance; not scanning it" >&2; exit 1; }
@@ -99,6 +102,11 @@ jobs:
             if [[ $unexpected != '[]' ]]; then
               echo "Published $tag image has fixable OS package vulnerabilities on linux/$arch: $unexpected" >&2
               exit 1
+            fi
+            # An unrated advisory does not fail the step, but it is reported.
+            unrated=$(jq -c '[.matches[] | select(.artifact.type == "deb" and .vulnerability.fix.state == "fixed" and .vulnerability.severity == "Unknown") | "\(.artifact.name) \(.artifact.version): \(.vulnerability.id)"] | unique' "$grype_json")
+            if [[ $unrated != '[]' ]]; then
+              echo "Published $tag image has fixable OS package vulnerabilities of unknown severity on linux/$arch: $unrated"
             fi
             echo "Published $tag image linux/$arch: $(jq -r '[.artifacts[] | select(.type == "deb")] | length' "$sbom") Debian packages catalogued, no fixable OS package finding at medium or higher"
           done

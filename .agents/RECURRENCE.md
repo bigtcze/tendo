@@ -56,7 +56,7 @@ This product-critical contract applies to domain, application, storage, API, fro
 | daily fixed | due 2026-11-11, complete 2026-11-11 | 2026-11-12 |
 | weekly fixed | due 2026-12-30, complete 2026-12-30 | 2027-01-06 |
 
-These sample dates are REQUIRED behavioral decisions, not unverified claims about the currently implemented engine. If a collision with an existing critical invariant is found, document it with a failing test and a reviewed compatibility/migration decision; never silently override historical data.
+These sample dates are REQUIRED behavioral decisions, not unverified claims about the currently implemented engine. If a collision with an existing critical invariant is found, document it with a reviewed compatibility/migration decision and behavioral coverage of the decided outcome; never silently override historical data.
 
 Additional examples (from product semantics, kept as tests):
 - Yearly item scheduled 2026-09-01, completed 2026-09-20 -> next 2027-09-01 (fixed).

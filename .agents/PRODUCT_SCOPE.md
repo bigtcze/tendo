@@ -142,7 +142,7 @@ All schedule and completion semantics, golden cases and undo rules are in RECURR
 ## Known unknowns
 - GitHub immutable releases are disabled. Enabling them is an owner decision; until then a published release asset can be replaced (assurance-case, release section).
 - Playwright browser downloads are not checksum-verified by this repository. Their revision follows the locked `@playwright/test` version.
-- The weekly audit's published-image scan has not run in CI yet. It scans the newest attested stable release, and its first scheduled run is the evidence.
+- The weekly audit's OS package scan of the published image has not run in CI yet; its first run there is the evidence.
 - The published image carries one accepted Go advisory, GO-2026-5932, which covers the `openpgp` package of `golang.org/x/crypto`; Tendo does not import it. The image scan allows only that ID ([dependencies](../docs/development/dependencies.md#go-2026-5932-in-golangorgxcryptoopenpgp)).
 
 ## Explicitly deferred or excluded
