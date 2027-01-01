@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { AccountAvatar } from '../features/members/AccountAvatar';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
-/** Phones: the 44 px initial alone. From lg the login and a chevron join it, so the bar still says who is signed in. */
+/** Phones: the avatar alone, in a 44 px target. From lg the login and a chevron join it, so the bar still says who is signed in. */
 const TRIGGER = `flex min-h-11 min-w-11 max-w-full items-center justify-center gap-2 rounded-full text-small font-medium text-ink transition-colors hover:bg-sand lg:rounded-lg lg:pl-1 lg:pr-2 ${FOCUS}`;
 // Phones pin the panel to the header's own width (16 px insets); from sm it hangs under the trigger's right edge.
 const PANEL = 'absolute right-0 top-[calc(100%+0.375rem)] z-30 w-[min(17rem,calc(100vw-2rem))] max-sm:inset-x-4 max-sm:w-auto rounded-xl border border-line bg-raised p-1.5 shadow-[0_20px_50px_-32px_rgb(15_23_33/0.5)]';
