@@ -88,6 +88,20 @@ func TestPhotoViewersAgainstPostgres(t *testing.T) {
 		t.Fatal("an account must see its own photo")
 	}
 
+	// A malformed actor or target grants nothing and reports no error; a
+	// well-formed pair reads the live facts.
+	repo := NewPhotoAccessRepository(app)
+	for _, bad := range []struct{ actor, target string }{{"not-a-uuid", member}, {member, "not-a-uuid"}} {
+		access, err := repo.PhotoViewAccess(ctx, bad.actor, bad.target)
+		if err != nil || access.SharesHousehold || access.InstanceAdmin || access.TargetLive {
+			t.Fatalf("malformed %+v access=%+v err=%v, want no facts and no error", bad, access, err)
+		}
+	}
+	access, err := repo.PhotoViewAccess(ctx, member, coMember)
+	if err != nil || !access.SharesHousehold || !access.TargetLive {
+		t.Fatalf("co-member access=%+v err=%v, want shared household and a live target", access, err)
+	}
+
 	// An instance administrator sees a live account, and nothing once it is deleted.
 	if _, err := admin.Exec(ctx, `INSERT INTO instance_admins(user_id, granted_at, grant_source) VALUES ($1::uuid, now(), 'cli')`, stranger); err != nil {
 		t.Fatal(err)

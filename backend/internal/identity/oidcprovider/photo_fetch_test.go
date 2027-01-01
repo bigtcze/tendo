@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -42,6 +43,15 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 	// A plain HTTP origin, used to show the downgrade target is refused.
 	downgrade := newTLSPictureServer(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://127.0.0.1:1/b.png", http.StatusFound)
+	})
+	// A picture host that answers with a non-200 status.
+	missing := newTLSPictureServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "gone", http.StatusNotFound)
+	})
+	// A picture that declares a length over the cap; the fetch refuses it from
+	// the header, before any body is read.
+	declared := newTLSPictureServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(photoMaxBytes+1))
 	})
 
 	cases := []struct {
@@ -81,6 +91,31 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 			picture: "http://127.0.0.1:1/a.png",
 			wantErr: "picture URL refused",
 		},
+		{
+			name:    "a non-200 picture status is refused",
+			issuer:  missing.URL,
+			picture: missing.URL + "/a.png",
+			wantErr: "picture status 404",
+		},
+		{
+			name:    "a declared length over the cap is refused before the body",
+			issuer:  declared.URL,
+			picture: declared.URL + "/a.png",
+			wantErr: "picture too large",
+		},
+		{
+			// .invalid is reserved and never resolves, so this is a real lookup failure.
+			name:    "an unresolvable picture host is refused",
+			issuer:  "https://issuer.example.com",
+			picture: "https://photo-host.invalid/a.png",
+			wantErr: "photo-host.invalid",
+		},
+		{
+			name:    "a malformed picture URL is refused before any dial",
+			issuer:  "https://issuer.example.com",
+			picture: "https://[::1/a.png",
+			wantErr: "picture URL refused",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,6 +126,8 @@ func TestPhotoFetchDialAndRedirectRules(t *testing.T) {
 			roots.AddCert(redirect.Certificate())
 			roots.AddCert(private.Certificate())
 			roots.AddCert(downgrade.Certificate())
+			roots.AddCert(missing.Certificate())
+			roots.AddCert(declared.Certificate())
 			fetcher.client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}
 			body, err := fetcher.Fetch(context.Background(), tc.picture)
 			if tc.wantErr == "" {
