@@ -4,7 +4,7 @@ The version of each pinned component lives in its owning file. This page says wh
 
 | Kind | Owning file |
 |---|---|
-| Developer and CI tools (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, Syft for the release SBOM, mise minimum) and the govulncheck pin used by `mise run audit` (checked by the Go checksum database, not `mise.lock`) | [`mise.toml`](../../mise.toml), with checksums in [`mise.lock`](../../mise.lock) |
+| Developer and CI tools (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, Syft for the release SBOM and the published-image scan, Grype for the published-image OS package scan, mise minimum) and the govulncheck pin used by `mise run audit` (checked by the Go checksum database, not `mise.lock`) | [`mise.toml`](../../mise.toml), with checksums in [`mise.lock`](../../mise.lock) |
 | Root npm tooling (Prettier) | [`package.json`](../../package.json) and [`package-lock.json`](../../package-lock.json) |
 | Formatter and type-checker configuration (Prettier, Ruff format, shfmt, `ty`, gofmt) | [`.editorconfig`](../../.editorconfig), [`.prettierrc.json`](../../.prettierrc.json), [`.prettierignore`](../../.prettierignore), [`ruff.toml`](../../ruff.toml) |
 | CI mise binary (version and SHA-256) | [`.github/actions/toolchain/action.yml`](../../.github/actions/toolchain/action.yml) |
@@ -23,7 +23,7 @@ Renovate is configured in [`renovate.json`](../../renovate.json).
 
 ## Upgrading a pin
 
-1. **Developer tools in `mise.toml`** (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, Syft):
+1. **Developer tools in `mise.toml`** (Go, Node.js, sqlc, golangci-lint, actionlint, ShellCheck, oasdiff, Ruff, ty, shfmt, Syft, Grype):
    1. Change the version in `mise.toml`.
    2. Run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64` in the checkout. Locked mode and CI refuse a stale lock.
    3. Commit `mise.toml` and `mise.lock` together.
@@ -132,7 +132,7 @@ Some of these advisories are missing from the GitHub advisory database, so `npm 
 
 ### npm audit findings
 
-`mise run audit` runs `npm audit --audit-level=moderate` for the root, `api/` and `frontend/`, and `govulncheck` for the backend. The [audit workflow](../../.github/workflows/audit.yml) runs it weekly, and release qualification runs it before each release. It is not a pull request gate: a new advisory should not block unrelated changes.
+`mise run audit` runs `npm audit --audit-level=moderate` for the root, `api/` and `frontend/`, and `govulncheck` for the backend. The [audit workflow](../../.github/workflows/audit.yml) runs it weekly, and release qualification runs it before each release. The workflow also scans the newest published image, with govulncheck for its Go binary and with Syft and Grype for its OS packages on both `linux/amd64` and `linux/arm64`. The OS scan fails on a Debian package vulnerability that has a fix and is medium or higher. It fails closed when a scanner errors or the Debian packages are not identified. The audit workflow is not a pull request gate: a new advisory should not block unrelated changes.
 
 ## Held upgrades
 
@@ -151,7 +151,7 @@ Do not move `typescript` past the version that `typescript-eslint` accepts. The 
 - **Reason:** `govulncheck` lists this advisory, which marks the whole `openpgp` package as unmaintained, for the required `golang.org/x/crypto` version. Tendo does not import or call the package, and `govulncheck` reports no reachable vulnerability in the Go modules.
 - **Rule:** do not import `golang.org/x/crypto/openpgp`. An import would make the advisory apply to Tendo.
 - **Removal condition:** `backend/go.mod` requires `golang.org/x/crypto` v0.59.0 or newer. v0.59.0 and v0.62.0 do not contain the package, and `govulncheck` does not list the advisory for them (checked 2026-12-23). The update arrives as a normal Renovate pull request.
-- **Published image:** the audit workflow scans the newest published image binary and fails on any advisory other than this one ([`audit.yml`](../../.github/workflows/audit.yml)). Remove the allow-list entry for GO-2026-5932 only after a release built with `golang.org/x/crypto` v0.59.0 or newer is published. Until then the scan reads the older image, which still reports the advisory.
+- **Published image:** the audit workflow scans the newest published image binary and fails on any Go advisory other than this one ([`audit.yml`](../../.github/workflows/audit.yml)). Remove the allow-list entry for GO-2026-5932 only after a release built with `golang.org/x/crypto` v0.59.0 or newer is published. Until then the scan reads the older image, which still reports the advisory.
 
 ## Constraints that still apply
 

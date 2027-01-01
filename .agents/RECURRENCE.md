@@ -56,7 +56,7 @@ This product-critical contract applies to domain, application, storage, API, fro
 | daily fixed | due 2026-11-11, complete 2026-11-11 | 2026-11-12 |
 | weekly fixed | due 2026-12-30, complete 2026-12-30 | 2027-01-06 |
 
-These sample dates are REQUIRED behavioral decisions, not unverified claims about the currently implemented engine. If a collision with an existing critical invariant is found, document it with a failing test and a reviewed compatibility/migration decision; never silently override historical data.
+These sample dates are REQUIRED behavioral decisions, not unverified claims about the currently implemented engine. If a collision with an existing critical invariant is found, document it with a reviewed compatibility/migration decision and behavioral coverage of the decided outcome; never silently override historical data.
 
 Additional examples (from product semantics, kept as tests):
 - Yearly item scheduled 2026-09-01, completed 2026-09-20 -> next 2027-09-01 (fixed).
@@ -88,7 +88,7 @@ Additional examples (from product semantics, kept as tests):
 - Property-based coverage per TEST_STRATEGY "Unit tests".
 
 ## Regression rule
-- The same-date monthly Done failure (completion retained the same date instead of advancing) is reproduced by a regression test that FAILS on pre-fix code before any implementation change. The fix is at the canonical application service, shared by UI, API and MCP.
+- The same-date monthly Done failure (completion retained the same date instead of advancing) requires a behavioral regression test that completion advances the date instead of retaining it. The fix is at the canonical application service, shared by UI, API and MCP.
 
 ## User-facing copy
 - CZ/EN examples explain fixed vs after-completion cadence in simple household terms. No "policy", "anchor", "fluid", "after_completion" or ETag vocabulary in UI (UX.md "Language").
